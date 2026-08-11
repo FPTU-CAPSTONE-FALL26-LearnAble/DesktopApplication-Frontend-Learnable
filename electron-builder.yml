@@ -1,0 +1,19 @@
+# Đóng gói Windows (Phase 1) — NSIS installer (§1)
+appId: vn.learnable.desktop
+productName: LearnAble
+directories:
+  output: release
+files:
+  - out/**
+  - package.json
+win:
+  target:
+    - nsis
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  installerLanguages:
+    - vi_VN
+  language: 1066
+# Ký số installer trước khi phát hành (D5) — cấu hình chứng chỉ qua env:
+#   CSC_LINK / CSC_KEY_PASSWORD

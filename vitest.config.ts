@@ -1,0 +1,19 @@
+import { defineConfig } from "vitest/config";
+import react from "@vitejs/plugin-react";
+import path from "node:path";
+
+// Vitest không đọc electron.vite.config.ts — config test riêng, cùng alias.
+// §8.3: desktop chạy lại đúng bộ test của cây sync sau mỗi lần sync.
+export default defineConfig({
+  plugins: [react()],
+  resolve: {
+    alias: {
+      "@": path.resolve(__dirname, "src/renderer"),
+    },
+  },
+  test: {
+    environment: "jsdom",
+    setupFiles: ["src/renderer/test/setup.ts"],
+    globals: true,
+  },
+});

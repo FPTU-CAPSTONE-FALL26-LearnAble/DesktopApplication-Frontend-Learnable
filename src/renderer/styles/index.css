@@ -1,0 +1,58 @@
+@import "tailwindcss";
+/* index.css của @fontsource-variable/inter chứa sẵn subset vietnamese (§9). */
+@import "@fontsource-variable/inter";
+@import "../shared/tokens/tokens.css";
+
+@theme {
+  --color-bg: var(--color-bg);
+  --color-surface: var(--color-surface);
+  --color-text: var(--color-text);
+  --color-text-muted: var(--color-text-muted);
+  --color-primary: var(--color-primary);
+  --color-primary-text: var(--color-primary-text);
+  --color-primary-hover: var(--color-primary-hover);
+  --color-border: var(--color-border);
+  --color-error: var(--color-error);
+  --color-error-text: var(--color-error-text);
+  --color-success: var(--color-success);
+  --color-warning-bg: var(--color-warning-bg);
+  --color-warning-text: var(--color-warning-text);
+  --color-focus: var(--color-focus);
+  --color-selected-bg: var(--color-selected-bg);
+  --color-selected-text: var(--color-selected-text);
+}
+
+html {
+  /* RULE-17 / NFR-15: chữ lớn là mặc định, không phải cài đặt. */
+  font-size: 18px;
+}
+
+body {
+  font-family: var(--font-body);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+  background-color: var(--color-bg);
+}
+
+h1,
+h2,
+h3,
+h4 {
+  line-height: var(--leading-heading);
+}
+
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
