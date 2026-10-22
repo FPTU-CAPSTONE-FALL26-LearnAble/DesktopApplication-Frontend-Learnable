@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { DeviceCheckRoute } from "./DeviceCheckRoute";
+import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
+import { deviceCheck as t } from "../strings";
+import type { CameraProbeResult, Ports } from "../machine/types";
+
+function fakePorts(over?: {
+  cameras?: { deviceId: string; label: string }[];
+  probe?: () => CameraProbeResult;
+  outputs?: { deviceId: string; label: string }[];
+}): Ports {
+  return {
+    camera: {
+      list: async () => over?.cameras ?? [{ deviceId: "c1", label: "Cam 1" }],
+      probe: async () => over?.probe?.() ?? { ok: true, gestureAvailable: true },
+    },
+    audio: {
+      list: async () => over?.outputs ?? [{ deviceId: "o1", label: "Out 1" }],
+      playTone: async () => {},
+      stop: () => {},
+    },
+    announce: () => {},
+  };
+}
+
+function renderRoute(ports: Ports) {
+  return render(
+    <MemoryRouter initialEntries={["/kiem-tra-thiet-bi"]}>
+      <Routes>
+        <Route
+          path="/kiem-tra-thiet-bi"
+          element={<DeviceCheckRoute ports={ports} />}
+        />
+        <Route path="/cho-thi" element={<div>WAITING SCREEN</div>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+const ctrl = (key: string) => fireEvent.keyDown(window, { key, ctrlKey: true });
+
+describe("DeviceCheckRoute", () => {
+  it("không có vi phạm axe ở màn intro", async () => {
+    const { container } = renderRoute(fakePorts());
+    expect(screen.getByRole("heading", { name: t.title })).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
+  it("đi hết luồng camera-ok → audio → heard → done → SCR-22", async () => {
+    renderRoute(fakePorts());
+    expect(screen.queryByText("WAITING SCREEN")).toBeNull();
+
+    ctrl("Enter"); // intro → camera (quét) → cameraOk
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: t.continue })).toBeInTheDocument(),
+    );
+    expect(screen.queryByText("WAITING SCREEN")).toBeNull();
+
+    ctrl("Enter"); // cameraOk → audio
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: t.heard })).toBeInTheDocument(),
+    );
+    expect(screen.queryByText("WAITING SCREEN")).toBeNull();
+
+    ctrl("1"); // heard → done
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: t.goNow })).toBeInTheDocument(),
+    );
+    expect(screen.queryByText("WAITING SCREEN")).toBeNull(); // chưa điều hướng
+
+    ctrl("Enter"); // done → SCR-22
+    await waitFor(() =>
+      expect(screen.getByText("WAITING SCREEN")).toBeInTheDocument(),
+    );
+  });
+
+  it("KHÔNG thể sang SCR-22 khi chưa đạt (Ctrl+1 ở intro không làm gì)", async () => {
+    renderRoute(fakePorts());
+    ctrl("1"); // heard ở intro → bị bỏ qua
+    await Promise.resolve();
+    expect(screen.queryByText("WAITING SCREEN")).toBeNull();
+    expect(screen.getByRole("button", { name: t.start })).toBeInTheDocument();
+  });
+
+  it("camera lỗi → màn lỗi (role=alert), vẫn ở device check", async () => {
+    renderRoute(
+      fakePorts({ probe: () => ({ ok: false, reason: "no-person" }) }),
+    );
+    ctrl("Enter"); // intro → camera → cameraError
+    await waitFor(() => {
+      const alert = screen.getByRole("alert");
+      expect(alert.textContent).toContain(t.cameraReason("no-person"));
+    });
+    expect(screen.queryByText("WAITING SCREEN")).toBeNull();
+  });
+});
