@@ -42,7 +42,9 @@ function createWindow(): void {
   if (process.env.ELECTRON_RENDERER_URL) {
     mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL);
   } else {
-    mainWindow.loadFile(path.join(import.meta.dirname, "../renderer/index.html"));
+    mainWindow.loadFile(
+      path.join(import.meta.dirname, "../renderer/index.html"),
+    );
   }
 }
 
@@ -55,9 +57,11 @@ app.on("second-instance", () => {
 
 app.whenReady().then(() => {
   // Chỉ cấp quyền camera/mic (giám sát thi + cử chỉ) — mọi quyền khác từ chối.
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
-    callback(permission === "media");
-  });
+  session.defaultSession.setPermissionRequestHandler(
+    (_wc, permission, callback) => {
+      callback(permission === "media");
+    },
+  );
 
   registerIpcHandlers();
   createWindow();

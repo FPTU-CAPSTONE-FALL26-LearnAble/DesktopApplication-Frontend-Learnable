@@ -8,7 +8,7 @@ import { DesktopHomeDemoRoute } from "@/features/demo/DesktopHomeDemoRoute";
  * Slug tiếng Việt không dấu (§7).
  */
 export const router = createHashRouter([
-  { path: "/", element: <Navigate to="/dang-nhap" replace /> },
+  { path: "/", element: <Navigate to="/desktop-demos/home" replace /> },
   { path: "/dang-nhap", element: <LoginRoute /> },
   { path: "/thi/:sessionId", element: <ExamRoute /> },
   { path: "/desktop-demos/home", element: <DesktopHomeDemoRoute /> },

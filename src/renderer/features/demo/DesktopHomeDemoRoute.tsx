@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
-import { Clock, Calendar, ArrowRight, CheckCircle2, FileText, User } from "lucide-react";
+import { useNavigate } from "react-router";
+import { CheckCircle2, User } from "lucide-react";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { announce } from "@/shared/a11y/announcer";
 

@@ -1,17 +1,19 @@
 import { useMemo, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
-import { ExamShell } from "@/shared/ui/patterns/ExamShell";
-import { QuestionCard } from "@/shared/ui/patterns/QuestionCard";
-import { AnswerOptionList } from "@/shared/ui/patterns/AnswerOptionList";
-import { Button } from "@/shared/ui/primitives/Button";
-import { Card, CardTitle } from "@/shared/ui/primitives/Card";
-import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/shared/ui/primitives/Dialog";
+import { ExamShell } from "@/shared/ui/patterns/exam/ExamShell";
+import { QuestionCard } from "@/shared/ui/patterns/exam/QuestionCard";
+import { AnswerOptionList } from "@/shared/ui/patterns/exam/AnswerOptionList";
+import { Button } from "@/shared/ui/primitives/button";
+import { Card, CardTitle } from "@/shared/ui/primitives/card";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
 import type { ExamSession } from "@/api/exam";
 import { logProctoringEvent } from "@/api/proctoring";
-import { useSessionQuestions, useSubmitExam } from "@/features/exam/api/useExamSession";
+import {
+  useSessionQuestions,
+  useSubmitExam,
+} from "@/features/exam/api/useExamSession";
 import { useAutoSave } from "@/features/exam/hooks/useAutoSave";
 import { useExamTimer } from "@/features/exam/hooks/useExamTimer";
 import { useGestureInput } from "@/features/exam/hooks/useGestureInput";
@@ -19,6 +21,12 @@ import { useProctoring } from "@/features/exam/hooks/useProctoring";
 import { ExamTimer } from "@/features/exam/components/ExamTimer";
 import { GestureIndicator } from "@/features/exam/components/GestureIndicator";
 import { ProctoringConsent } from "@/features/exam/components/ProctoringConsent";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTrigger,
+} from "@/shared/ui/primitives";
 
 /** SCR-03 — FR-03, FR-04, FR-05, FR-06, FR-30. Cùng ExamShell với SCR-04 web. */
 export function ExamRoute() {
@@ -42,7 +50,13 @@ export function ExamRoute() {
 
 type Step = "consent" | "exam" | "submitted";
 
-function ExamFlow({ sessionId, session }: { sessionId: string; session: ExamSession }) {
+function ExamFlow({
+  sessionId,
+  session,
+}: {
+  sessionId: string;
+  session: ExamSession;
+}) {
   const [step, setStep] = useState<Step>("consent");
   const [declined, setDeclined] = useState(false);
 
@@ -68,7 +82,10 @@ function ExamFlow({ sessionId, session }: { sessionId: string; session: ExamSess
 
   if (step === "submitted") {
     return (
-      <main id="main" className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center p-6">
+      <main
+        id="main"
+        className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center p-6"
+      >
         <Card className="flex flex-col gap-4">
           <CardTitle>
             <h1 tabIndex={-1}>{vi.announce.examSubmitted}</h1>
@@ -79,7 +96,13 @@ function ExamFlow({ sessionId, session }: { sessionId: string; session: ExamSess
     );
   }
 
-  return <ExamScreen sessionId={sessionId} session={session} onSubmitted={() => setStep("submitted")} />;
+  return (
+    <ExamScreen
+      sessionId={sessionId}
+      session={session}
+      onSubmitted={() => setStep("submitted")}
+    />
+  );
 }
 
 function ExamScreen({
@@ -99,7 +122,10 @@ function ExamScreen({
 
   useProctoring(sessionId, true);
 
-  const questions = useMemo(() => questionsQuery.data ?? [], [questionsQuery.data]);
+  const questions = useMemo(
+    () => questionsQuery.data ?? [],
+    [questionsQuery.data],
+  );
   const question = questions[currentIndex];
 
   const doSubmit = (): void => {
@@ -119,7 +145,8 @@ function ExamScreen({
   const gesture = useGestureInput({
     sessionId,
     onAction: (action) => {
-      if (action === "next") setCurrentIndex((i) => Math.min(i + 1, questions.length - 1));
+      if (action === "next")
+        setCurrentIndex((i) => Math.min(i + 1, questions.length - 1));
       if (action === "prev") setCurrentIndex((i) => Math.max(i - 1, 0));
       if (action === "confirm" && question) {
         // Thumb_Up xoay vòng phương án của câu hiện tại — 3 cử chỉ đủ làm trọn bài.
@@ -161,7 +188,13 @@ function ExamScreen({
   return (
     <>
       {/* Video cho MediaPipe — không phải nội dung, ẩn khỏi mọi giác quan trừ pipeline */}
-      <video ref={gesture.videoRef} muted playsInline aria-hidden className="sr-only" />
+      <video
+        ref={gesture.videoRef}
+        muted
+        playsInline
+        aria-hidden
+        className="sr-only"
+      />
       <ExamShell
         title={session.examName}
         questions={navState}
@@ -170,19 +203,27 @@ function ExamScreen({
         timer={<ExamTimer remainingMs={remainingMs} />}
         saveState={saveState}
         inputModeIndicator={
-          <GestureIndicator mode={gesture.mode} starting={gesture.starting} onToggle={gesture.toggle} />
+          <GestureIndicator
+            mode={gesture.mode}
+            starting={gesture.starting}
+            onToggle={gesture.toggle}
+          />
         }
         submitAction={
           <Dialog>
             <DialogTrigger asChild>
-              <Button variant="danger">{vi.exam.submit}</Button>
+              <Button variant="destructive">{vi.exam.submit}</Button>
             </DialogTrigger>
-            <DialogContent
-              title={vi.exam.submitConfirmTitle}
-              description={vi.exam.submitConfirmBody(answeredCount, questions.length)}
-            >
+            <DialogContent title={vi.exam.submitConfirmTitle}>
               <div className="flex flex-wrap gap-3">
-                <Button variant="danger" onClick={doSubmit} disabled={submitMutation.isPending}>
+                <span>
+                  {vi.exam.submitConfirmBody(answeredCount, questions.length)}
+                </span>
+                <Button
+                  variant="destructive"
+                  onClick={doSubmit}
+                  disabled={submitMutation.isPending}
+                >
                   {vi.exam.submitConfirmYes}
                 </Button>
                 <DialogClose asChild>
@@ -199,7 +240,9 @@ function ExamScreen({
           stem={question.stem}
           stemLang={question.stemLang}
           flagged={Boolean(flags[question.id])}
-          onToggleFlag={() => setFlags((f) => ({ ...f, [question.id]: !f[question.id] }))}
+          onToggleFlag={() =>
+            setFlags((f) => ({ ...f, [question.id]: !f[question.id] }))
+          }
         >
           <AnswerOptionList
             options={question.options}

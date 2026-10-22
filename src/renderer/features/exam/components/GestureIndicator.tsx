@@ -1,5 +1,5 @@
 import { Camera, CameraOff, Hand, Keyboard } from "lucide-react";
-import { Button } from "@/shared/ui/primitives/Button";
+import { Button } from "@/shared/ui/primitives/button";
 import { vi } from "@/shared/strings/vi";
 import type { InputMode } from "@/features/exam/hooks/useGestureInput";
 

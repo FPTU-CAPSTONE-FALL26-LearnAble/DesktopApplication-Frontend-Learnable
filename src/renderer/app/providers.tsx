@@ -1,7 +1,7 @@
 import { type ReactNode } from "react";
 import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { LiveRegion } from "@/shared/a11y/LiveRegion";
-import { Toaster, toast } from "@/shared/ui/primitives/Toast";
+import { Toaster, toast } from "@/shared/ui/primitives/sonner";
 import { vi } from "@/shared/strings/vi";
 import { ApiFailure } from "@/api/client";
 
@@ -31,7 +31,7 @@ export function describeError(error: unknown): string {
 const queryClient = new QueryClient({
   queryCache: new QueryCache({
     onError: (error) => {
-      toast({ title: vi.common.error, description: describeError(error), variant: "error" });
+      toast.error(vi.common.error, { description: describeError(error) });
     },
   }),
   defaultOptions: {

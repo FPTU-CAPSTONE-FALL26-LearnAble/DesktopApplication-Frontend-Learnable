@@ -1,0 +1,8 @@
+/* SYNCED FROM learnable-web — do not edit in this repo.
+   Edit src/shared/... in learnable-web and run pnpm sync:ui. */
+import { Input } from "@/shared/ui/primitives/input";
+import { Label } from "@/shared/ui/primitives/label";
+import { QuestionFrame, type QuestionFrameProps } from "./QuestionFrame";
+export interface GraphicTextEntryField { id: string; label: string; x?: number; y?: number; }
+export interface GraphicTextEntryQuestionProps extends Omit<QuestionFrameProps, "children" | "hasAnswer"> { fields: GraphicTextEntryField[]; value: Record<string, string>; onValueChange: (value: Record<string, string>) => void; }
+export function GraphicTextEntryQuestion({ questionNumber, stem, fields, value, onValueChange, onReset, flagged, onToggleFlag, className }: GraphicTextEntryQuestionProps) { return <QuestionFrame questionNumber={questionNumber} stem={stem} hasAnswer={Object.values(value).some((answer) => answer.trim())} onReset={onReset} flagged={flagged} onToggleFlag={onToggleFlag} className={className}><div className="relative min-h-80 rounded bg-muted p-4 outline outline-1 outline-black/10 dark:outline-white/10">{fields.map((field) => <div key={field.id} className="grid gap-2 rounded bg-card p-3 shadow-sm sm:absolute sm:w-56" style={{ left: `${field.x ?? 10}%`, top: `${field.y ?? 10}%` }}><Label htmlFor={`graphic-text-${questionNumber}-${field.id}`} className="text-base">{field.label}</Label><Input id={`graphic-text-${questionNumber}-${field.id}`} value={value[field.id] ?? ""} onChange={(event) => onValueChange({ ...value, [field.id]: event.target.value })} className="h-11 bg-card text-base" /></div>)}</div></QuestionFrame>; }

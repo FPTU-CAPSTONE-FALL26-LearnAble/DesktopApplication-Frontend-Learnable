@@ -2,9 +2,10 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useNavigate } from "react-router";
-import { Input } from "@/shared/ui/primitives/Input";
-import { Button } from "@/shared/ui/primitives/Button";
-import { Card } from "@/shared/ui/primitives/Card";
+import { Input } from "@/shared/ui/primitives/input";
+import { Label } from "@/shared/ui/primitives/label";
+import { Button } from "@/shared/ui/primitives/button";
+import { Card } from "@/shared/ui/primitives/card";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
@@ -12,7 +13,7 @@ import { ApiFailure } from "@/api/client";
 import { useLoginAndStartExam } from "@/features/auth/api/useLogin";
 
 const loginFormSchema = z.object({
-  email: z.string().email(vi.auth.errEmailFormat),
+  identifier: z.string().trim().min(1, vi.auth.errIdentifierRequired),
   password: z.string().min(1, vi.auth.errPasswordRequired),
 });
 type LoginForm = z.infer<typeof loginFormSchema>;
@@ -36,18 +37,23 @@ export function LoginRoute() {
     : null;
 
   const onSubmit = handleSubmit((values) => {
-    loginMutation.mutate(values, {
-      onSuccess: (session) =>
-        navigate(`/thi/${session.sessionId}`, { replace: true, state: { session } }),
-      onError: (error) => {
-        announce(
-          error instanceof ApiFailure && error.detail.kind === "unauthorized"
-            ? vi.auth.errInvalid
-            : vi.auth.errNetwork,
-          { assertive: true },
-        );
+    // Backend nhận credential ở trường `email` — "email hoặc username" là lựa chọn
+    // nhập liệu, còn kênh gửi lên API không đổi (API-04).
+    loginMutation.mutate(
+      { email: values.identifier, password: values.password },
+      {
+        onSuccess: (session) =>
+          navigate(`/thi/${session.sessionId}`, { replace: true, state: { session } }),
+        onError: (error) => {
+          announce(
+            error instanceof ApiFailure && error.detail.kind === "unauthorized"
+              ? vi.auth.errInvalid
+              : vi.auth.errNetwork,
+            { assertive: true },
+          );
+        },
       },
-    });
+    );
   });
 
   return (
@@ -57,22 +63,51 @@ export function LoginRoute() {
           {vi.auth.title}
         </h1>
         <form onSubmit={onSubmit} noValidate className="mt-6 flex flex-col gap-5">
-          <Input
-            label={vi.auth.email}
-            type="email"
-            autoComplete="email"
-            error={errors.email?.message}
-            {...register("email")}
-          />
-          <Input
-            label={vi.auth.password}
-            type="password"
-            autoComplete="current-password"
-            error={errors.password?.message}
-            {...register("password")}
-          />
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="identifier">
+              {vi.auth.identifier}{" "}
+              <span aria-hidden className="text-destructive">
+                *
+              </span>
+            </Label>
+            <Input
+              id="identifier"
+              type="text"
+              autoComplete="username"
+              placeholder={vi.auth.identifierPlaceholder}
+              aria-invalid={Boolean(errors.identifier)}
+              aria-describedby={errors.identifier ? "identifier-error" : undefined}
+              {...register("identifier")}
+            />
+            {errors.identifier ? (
+              <p id="identifier-error" role="alert" className="text-sm font-medium text-destructive">
+                {errors.identifier.message}
+              </p>
+            ) : null}
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="password">
+              {vi.auth.password}{" "}
+              <span aria-hidden className="text-destructive">
+                *
+              </span>
+            </Label>
+            <Input
+              id="password"
+              type="password"
+              autoComplete="current-password"
+              aria-invalid={Boolean(errors.password)}
+              aria-describedby={errors.password ? "password-error" : undefined}
+              {...register("password")}
+            />
+            {errors.password ? (
+              <p id="password-error" role="alert" className="text-sm font-medium text-destructive">
+                {errors.password.message}
+              </p>
+            ) : null}
+          </div>
           {serverError ? (
-            <p role="alert" className="font-medium text-[var(--color-error)]">
+            <p role="alert" className="font-medium text-destructive">
               {serverError}
             </p>
           ) : null}
