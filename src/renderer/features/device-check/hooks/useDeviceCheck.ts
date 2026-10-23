@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { announce } from "@/shared/a11y/announcer";
 import { createCameraPort } from "@/lib/media/cameraProbe";
 import { createAudioPort } from "@/lib/media/audioOutputs";
+import { createDebugLogger } from "@/lib/debug";
 import { useKeymap } from "@/lib/keymap/useKeymap";
 import type { KeymapAction } from "@/lib/keymap/keymap";
 import { createController } from "../machine/controller";
@@ -19,6 +20,8 @@ import { deviceCheck } from "../strings";
 
 const DONE_COUNTDOWN_S = 5; // spec §3: done → đếm ngược 5s rồi sang SCR-22
 const AUDIO_REPEAT_MS = 15_000; // spec §3: audio không bấm phím 15s → đọc lại câu hỏi
+
+const log = createDebugLogger("device-check");
 
 /** Gộp các port thật thành một `Ports` cho controller. */
 function createRealPorts(): Ports {
@@ -46,7 +49,9 @@ export function useDeviceCheck(opts: {
   const ports = useMemo(() => opts.ports ?? createRealPorts(), [opts.ports]);
 
   const dispatch = useCallback((event: Event): MachineState => {
-    const next = reduce(stateRef.current, event);
+    const prev = stateRef.current;
+    const next = reduce(prev, event);
+    log(`${prev.phase} --${event.type}--> ${next.phase}`);
     stateRef.current = next;
     setState(next);
     return next;
@@ -117,6 +122,7 @@ export function useDeviceCheck(opts: {
       setCountdown((value) => {
         if (value <= 1) {
           clearInterval(id);
+          log("countdown hết → điều hướng SCR-22", stateRef.current.context.result);
           onDoneRef.current(stateRef.current.context.result);
           return 0;
         }
@@ -139,7 +145,10 @@ export function useDeviceCheck(opts: {
     if (from === "intro" || from === "cameraError") void controller.startCamera();
     else if (from === "cameraOk" || from === "audioError")
       void controller.startAudio();
-    else if (from === "done") onDoneRef.current(next.context.result);
+    else if (from === "done") {
+      log("Ctrl+Enter ở done → điều hướng SCR-22", next.context.result);
+      onDoneRef.current(next.context.result);
+    }
   }, [controller, dispatch]);
 
   const repeat = useCallback(() => {
@@ -198,6 +207,22 @@ export function useDeviceCheck(opts: {
     else if (next.phase === "audio") void controller.playCurrentOutput();
   }, [controller, dispatch]);
 
+  const selectCamera = useCallback(
+    (index: number) => {
+      const next = dispatch({ type: "SELECT_CAMERA", index });
+      if (next.phase === "camera") void controller.switchCamera();
+    },
+    [controller, dispatch],
+  );
+
+  const selectOutput = useCallback(
+    (index: number) => {
+      const next = dispatch({ type: "SELECT_OUTPUT", index });
+      if (next.phase === "audio") void controller.playCurrentOutput();
+    },
+    [controller, dispatch],
+  );
+
   const onAction = useCallback(
     (action: KeymapAction) => {
       switch (action.kind) {
@@ -236,5 +261,7 @@ export function useDeviceCheck(opts: {
     notHeard,
     prevDevice,
     nextDevice,
+    selectCamera,
+    selectOutput,
   };
 }

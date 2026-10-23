@@ -1,4 +1,7 @@
 import type { Ports } from "@/features/device-check/machine/types";
+import { createDebugLogger } from "@/lib/debug";
+
+const log = createDebugLogger("audio");
 
 /**
  * FR-37 §5 — audio output port THẬT. Liệt kê `audiooutput` và phát âm thử qua loa
@@ -15,8 +18,11 @@ const TONE_FREQ = 440;
 const TONE_SECONDS = 0.6;
 const SAMPLE_RATE = 44_100;
 
-/** Sinh WAV PCM 16-bit mono (sine) và trả về data URI để phát bằng <audio>. */
-function sineWavDataUri(
+/**
+ * Sinh WAV PCM 16-bit mono (sine) và trả về `blob:` URL để phát bằng <audio>.
+ * Dùng blob: (CSP media-src đã cho phép) thay vì data: — tránh phải nới CSP.
+ */
+function sineWavBlobUrl(
   freq = TONE_FREQ,
   seconds = TONE_SECONDS,
   sampleRate = SAMPLE_RATE,
@@ -48,26 +54,24 @@ function sineWavDataUri(
     const value = Math.sin(2 * Math.PI * freq * t) * envelope * 0.5;
     view.setInt16(44 + i * 2, value * 0x7fff, true);
   }
-  let binary = "";
-  const bytes = new Uint8Array(buffer);
-  for (let i = 0; i < bytes.length; i += 1)
-    binary += String.fromCharCode(bytes[i]);
-  return `data:audio/wav;base64,${btoa(binary)}`;
+  return URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
 }
 
 export function createAudioPort(): Ports["audio"] {
-  const toneUri = sineWavDataUri();
+  const toneUri = sineWavBlobUrl();
   let current: HTMLAudioElement | null = null;
 
   return {
     async list() {
       const devices = await navigator.mediaDevices.enumerateDevices();
-      return devices
+      const outputs = devices
         .filter((device) => device.kind === "audiooutput")
         .map((device) => ({
           deviceId: device.deviceId,
           label: device.label || "Speaker",
         }));
+      log("list:", outputs.length, "loa:", outputs.map((o) => o.label));
+      return outputs;
     },
 
     async playTone(deviceId) {
@@ -77,12 +81,21 @@ export function createAudioPort(): Ports["audio"] {
       if (audio.setSinkId && deviceId && deviceId !== "default") {
         try {
           await audio.setSinkId(deviceId);
-        } catch {
+          log("playTone: setSinkId ok →", deviceId);
+        } catch (error) {
           // Không đặt được sink (quyền / id lạ) — phát trên loa mặc định.
+          log("playTone: setSinkId lỗi →", error);
         }
+      } else {
+        log("playTone: loa mặc định (deviceId =", deviceId, ")");
       }
       current = audio;
-      await audio.play();
+      try {
+        await audio.play();
+        log("playTone: đang phát âm thử");
+      } catch (error) {
+        log("playTone: play() lỗi →", error);
+      }
     },
 
     stop() {

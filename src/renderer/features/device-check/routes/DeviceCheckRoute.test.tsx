@@ -44,7 +44,9 @@ const ctrl = (key: string) => fireEvent.keyDown(window, { key, ctrlKey: true });
 describe("DeviceCheckRoute", () => {
   it("không có vi phạm axe ở màn intro", async () => {
     const { container } = renderRoute(fakePorts());
-    expect(screen.getByRole("heading", { name: t.title })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: t.ui.intro.title }),
+    ).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
 
@@ -54,19 +56,25 @@ describe("DeviceCheckRoute", () => {
 
     ctrl("Enter"); // intro → camera (quét) → cameraOk
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: t.continue })).toBeInTheDocument(),
+      expect(
+        screen.getByRole("button", { name: t.ui.camera.continue }),
+      ).toBeInTheDocument(),
     );
     expect(screen.queryByText("WAITING SCREEN")).toBeNull();
 
     ctrl("Enter"); // cameraOk → audio
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: t.heard })).toBeInTheDocument(),
+      expect(
+        screen.getByRole("button", { name: t.ui.audio.yes }),
+      ).toBeInTheDocument(),
     );
     expect(screen.queryByText("WAITING SCREEN")).toBeNull();
 
     ctrl("1"); // heard → done
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: t.goNow })).toBeInTheDocument(),
+      expect(
+        screen.getByRole("button", { name: t.ui.done.goNow }),
+      ).toBeInTheDocument(),
     );
     expect(screen.queryByText("WAITING SCREEN")).toBeNull(); // chưa điều hướng
 
@@ -81,18 +89,24 @@ describe("DeviceCheckRoute", () => {
     ctrl("1"); // heard ở intro → bị bỏ qua
     await Promise.resolve();
     expect(screen.queryByText("WAITING SCREEN")).toBeNull();
-    expect(screen.getByRole("button", { name: t.start })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: t.ui.intro.start }),
+    ).toBeInTheDocument();
   });
 
-  it("camera lỗi → màn lỗi (role=alert), vẫn ở device check", async () => {
+  it("camera lỗi → hiện lý do, vẫn ở device check", async () => {
     renderRoute(
       fakePorts({ probe: () => ({ ok: false, reason: "no-person" }) }),
     );
     ctrl("Enter"); // intro → camera → cameraError
-    await waitFor(() => {
-      const alert = screen.getByRole("alert");
-      expect(alert.textContent).toContain(t.cameraReason("no-person"));
-    });
+    await waitFor(() =>
+      expect(
+        screen.getByText(t.cameraReason("no-person")),
+      ).toBeInTheDocument(),
+    );
     expect(screen.queryByText("WAITING SCREEN")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: t.ui.cameraError.tryAgain }),
+    ).toBeInTheDocument();
   });
 });

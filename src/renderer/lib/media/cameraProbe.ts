@@ -7,7 +7,10 @@ import {
   mediapipePersonDetector,
   type PersonDetectorFactory,
 } from "@/lib/vision/personDetector";
+import { createDebugLogger } from "@/lib/debug";
 import { excludeVirtualCameras } from "./virtualCameraBlocklist";
+
+const log = createDebugLogger("camera");
 
 /**
  * FR-37 §4 — camera port THẬT (dùng `navigator.mediaDevices`). `list()` xin quyền
@@ -71,7 +74,7 @@ async function hasImage(video: HTMLVideoElement): Promise<boolean> {
   const canvas = document.createElement("canvas");
   canvas.width = SAMPLE_WIDTH;
   canvas.height = SAMPLE_HEIGHT;
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) return true; // không lấy mẫu được thì không chặn
   const sample = (): Uint8ClampedArray => {
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
@@ -142,23 +145,38 @@ export function createCameraPort(deps?: {
           deviceId: device.deviceId,
           label: device.label || "Camera",
         }));
-      return excludeVirtualCameras(cameras);
+      const kept = excludeVirtualCameras(cameras);
+      log(
+        "list:",
+        cameras.length,
+        "videoinput →",
+        kept.length,
+        "sau khi loại ảo:",
+        kept.map((c) => c.label),
+      );
+      return kept;
     },
 
     async probe(deviceId): Promise<CameraProbeResult> {
       let stream: MediaStream | null = null;
       let video: HTMLVideoElement | null = null;
       try {
+        log("probe: mở stream", deviceId);
         stream = await openStream(deviceId);
         video = await attach(stream);
-        if (!(await hasImage(video))) return { ok: false, reason: "no-image" };
+        const imaged = await hasImage(video);
+        log("probe: có ảnh?", imaged);
+        if (!imaged) return { ok: false, reason: "no-image" };
         const persons = await countPersons(factory, video);
+        log("probe: số người =", persons);
         if (persons === 0) return { ok: false, reason: "no-person" };
         if (persons >= 2) return { ok: false, reason: "multiple-persons" };
         const gestureAvailable = await checkGesture().catch(() => false);
+        log("probe: model bàn tay chạy được?", gestureAvailable);
         return { ok: true, gestureAvailable };
-      } catch {
+      } catch (error) {
         // Mở stream thất bại (thiết bị bận / rút ra) — coi như không có ảnh.
+        log("probe: lỗi mở stream →", error);
         return { ok: false, reason: "no-image" };
       } finally {
         stream?.getTracks().forEach((track) => track.stop());

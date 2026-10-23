@@ -68,6 +68,8 @@ export type Event =
   | { type: "NOT_HEARD" } // Ctrl+2
   | { type: "SWITCH_PREV" } // Ctrl+←
   | { type: "SWITCH_NEXT" } // Ctrl+→
+  | { type: "SELECT_CAMERA"; index: number } // chọn trực tiếp qua <select>
+  | { type: "SELECT_OUTPUT"; index: number } // chọn trực tiếp qua <select>
   // Kết quả từ controller (sau khi đã gọi port thiết bị).
   | { type: "CAMERA_SCANNED"; cameras: DeviceInfo[] }
   | { type: "CAMERA_PASSED"; deviceId: string; gestureAvailable: boolean }

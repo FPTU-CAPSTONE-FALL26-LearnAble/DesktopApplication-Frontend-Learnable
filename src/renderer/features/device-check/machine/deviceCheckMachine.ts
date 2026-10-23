@@ -41,6 +41,8 @@ export function reduce(state: MachineState, event: Event): MachineState {
           return switchCamera(state, -1);
         case "SWITCH_NEXT":
           return switchCamera(state, +1);
+        case "SELECT_CAMERA":
+          return selectCamera(state, event.index);
         default:
           return state;
       }
@@ -53,6 +55,8 @@ export function reduce(state: MachineState, event: Event): MachineState {
           return switchCamera(state, -1);
         case "SWITCH_NEXT":
           return switchCamera(state, +1);
+        case "SELECT_CAMERA":
+          return selectCamera(state, event.index);
         default:
           return state;
       }
@@ -84,6 +88,8 @@ export function reduce(state: MachineState, event: Event): MachineState {
           return switchOutput(state, -1);
         case "SWITCH_NEXT":
           return switchOutput(state, +1);
+        case "SELECT_OUTPUT":
+          return selectOutput(state, event.index);
         default:
           return state;
       }
@@ -119,6 +125,20 @@ function switchCamera(state: MachineState, delta: number): MachineState {
   if (context.cameras.length === 0) return state;
   const cameraIndex = wrap(context.cameraIndex + delta, context.cameras.length);
   return at("camera", { ...context, cameraIndex, errorReason: null });
+}
+
+/** Chọn camera trực tiếp (qua <select>) → quay lại `camera` để controller dò lại. */
+function selectCamera(state: MachineState, index: number): MachineState {
+  const { context } = state;
+  if (index < 0 || index >= context.cameras.length) return state;
+  return at("camera", { ...context, cameraIndex: index, errorReason: null });
+}
+
+/** Chọn loa trực tiếp (qua <select>) → ở lại `audio`, controller phát lại. */
+function selectOutput(state: MachineState, index: number): MachineState {
+  const { context } = state;
+  if (index < 0 || index >= context.outputs.length) return state;
+  return at("audio", { ...context, outputIndex: index });
 }
 
 /** Đổi loa → ở lại `audio`, controller phát lại trên loa mới (spec §5.3). */

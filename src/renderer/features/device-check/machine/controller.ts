@@ -6,12 +6,15 @@
  * đọc trạng thái mới nhất qua `getState`, nên khi ghép với reducer, mọi kịch bản
  * thiết bị mô phỏng là tất định (test không cần camera/loa thật).
  */
+import { createDebugLogger } from "@/lib/debug";
 import type {
   CameraErrorReason,
   Event,
   MachineState,
   Ports,
 } from "./types";
+
+const log = createDebugLogger("device-check");
 
 /** Lời đọc do controller phát (phần còn lại các màn tự đọc theo phase). */
 export interface ControllerCopy {
@@ -41,10 +44,12 @@ export function createController(opts: {
   const { ports, dispatch, getState, copy } = opts;
 
   async function startCamera(): Promise<void> {
+    log("startCamera: quét nguồn camera");
     ports.announce(copy.checkingCamera);
     const cameras = await ports.camera.list();
     dispatch({ type: "CAMERA_SCANNED", cameras });
     if (cameras.length === 0) {
+      log("startCamera: không có camera → cameraError");
       dispatch({ type: "CAMERA_FAILED", reason: "no-camera" });
       return;
     }
@@ -53,6 +58,7 @@ export function createController(opts: {
     for (const camera of cameras) {
       const result = await ports.camera.probe(camera.deviceId);
       if (result.ok) {
+        log("startCamera: đạt ở", camera.label);
         dispatch({
           type: "CAMERA_PASSED",
           deviceId: camera.deviceId,
@@ -62,6 +68,7 @@ export function createController(opts: {
       }
       lastReason = result.reason;
     }
+    log("startCamera: mọi nguồn lỗi →", lastReason);
     dispatch({ type: "CAMERA_FAILED", reason: lastReason });
   }
 
@@ -83,9 +90,11 @@ export function createController(opts: {
   }
 
   async function startAudio(): Promise<void> {
+    log("startAudio: liệt kê loa");
     const outputs = await ports.audio.list();
     dispatch({ type: "AUDIO_SCANNED", outputs });
     if (outputs.length === 0) {
+      log("startAudio: không có loa → audioError");
       dispatch({ type: "AUDIO_NO_DEVICE" });
       return;
     }
@@ -96,6 +105,7 @@ export function createController(opts: {
     const { context } = getState();
     const output = context.outputs[context.outputIndex];
     if (!output) return;
+    log("playCurrentOutput:", output.label, context.outputIndex + 1, "/", context.outputs.length);
     ports.announce(
       copy.deviceSwitch(output.label, context.outputIndex + 1, context.outputs.length),
     );

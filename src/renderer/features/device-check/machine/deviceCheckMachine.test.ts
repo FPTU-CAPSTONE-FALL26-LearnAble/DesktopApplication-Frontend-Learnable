@@ -73,6 +73,27 @@ describe("deviceCheckMachine reducer", () => {
     expect(s.context.cameraIndex).toBe(0);
   });
 
+  it("SELECT_CAMERA chọn trực tiếp chỉ số hợp lệ, quay lại camera", () => {
+    let s = run(initialState, [
+      { type: "CONFIRM" },
+      { type: "CAMERA_SCANNED", cameras: [cam("a"), cam("b"), cam("c")] },
+      { type: "CAMERA_PASSED", deviceId: "a", gestureAvailable: true },
+    ]);
+    s = reduce(s, { type: "SELECT_CAMERA", index: 2 });
+    expect(s.phase).toBe("camera");
+    expect(s.context.cameraIndex).toBe(2);
+    // chỉ số ngoài phạm vi bị bỏ qua
+    expect(reduce(s, { type: "SELECT_CAMERA", index: 9 })).toBe(s);
+  });
+
+  it("SELECT_OUTPUT chọn trực tiếp loa", () => {
+    let s = atAudio([out("o1"), out("o2"), out("o3")]);
+    s = reduce(s, { type: "SELECT_OUTPUT", index: 2 });
+    expect(s.phase).toBe("audio");
+    expect(s.context.outputIndex).toBe(2);
+    expect(reduce(s, { type: "SELECT_OUTPUT", index: 9 })).toBe(s);
+  });
+
   it("audio --HEARD--> done, lưu loa đang chọn", () => {
     const s = reduce(atAudio([out("o1")]), { type: "HEARD" });
     expect(s.phase).toBe("done");
