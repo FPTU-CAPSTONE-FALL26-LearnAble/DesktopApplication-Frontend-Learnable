@@ -1,0 +1,151 @@
+import type { ReactNode } from "react";
+import { Check, TriangleAlert } from "lucide-react";
+import { Button } from "@/shared/ui/primitives";
+import { Keycap } from "./Keycap";
+
+/**
+ * Các mảnh dùng chung trong thẻ device check (canvas): tiêu đề, nút chính, danh
+ * sách kết quả và danh sách nhãn/giá trị. Không chứa logic — chỉ bố cục + ngữ nghĩa.
+ */
+
+export function CardHeader({
+  title,
+  lead,
+  warn,
+}: {
+  title: string;
+  lead?: string;
+  warn?: boolean;
+}) {
+  return (
+    <div className="flex flex-col gap-2.5 px-10 pt-10">
+      <h1
+        tabIndex={-1}
+        className="flex items-center gap-3 text-3xl leading-[38px] font-semibold tracking-tight outline-none"
+      >
+        {warn ? (
+          <TriangleAlert
+            aria-hidden
+            className="size-7.5 shrink-0 text-destructive"
+          />
+        ) : null}
+        {title}
+      </h1>
+      {lead ? (
+        <p className="max-w-2xl text-lg leading-7 text-muted-foreground">
+          {lead}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Nút chính của màn (Ctrl+Enter) — size `xl` của codebase, chip phím trên nền primary. */
+export function ActionBar({
+  onClick,
+  label,
+  keys = "Ctrl + Enter",
+  shortcut = "Control+Enter",
+  disabled,
+}: {
+  onClick: () => void;
+  label: string;
+  keys?: string;
+  shortcut?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="flex justify-center px-10 pt-7 pb-8">
+      <Button
+        size="xl"
+        onClick={onClick}
+        disabled={disabled}
+        aria-keyshortcuts={shortcut}
+      >
+        {label}
+        <Keycap tone="onPrimary">{keys}</Keycap>
+      </Button>
+    </div>
+  );
+}
+
+/** Danh sách kết quả: mỗi dòng nhãn + giá trị, badge ✓ (hoặc icon trung tính). */
+export function ResultList({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <dl aria-label={label} className="m-0 flex flex-col border-t border-border">
+      {children}
+    </dl>
+  );
+}
+
+export function ResultRow({
+  label,
+  children,
+  icon,
+  strongLabel,
+}: {
+  label: string;
+  children: ReactNode;
+  /** Mặc định: badge ✓ thành công. Truyền icon khác cho kết quả trung tính. */
+  icon?: ReactNode;
+  strongLabel?: boolean;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border py-4">
+      <dt
+        className={`w-64 shrink-0 text-lg ${strongLabel ? "font-semibold" : ""}`}
+      >
+        {label}
+      </dt>
+      <dd className="m-0 flex items-center gap-2.5 text-lg font-medium">
+        {icon ?? (
+          <span
+            aria-hidden
+            className="flex size-7 shrink-0 items-center justify-center rounded-full bg-success text-success-foreground"
+          >
+            <Check className="size-4" strokeWidth={3} />
+          </span>
+        )}
+        {children}
+      </dd>
+    </div>
+  );
+}
+
+/** Danh sách nhãn/giá trị cho màn lỗi (Problem / tried / How to fix). */
+export function KeyValueList({ children }: { children: ReactNode }) {
+  return (
+    <dl className="m-0 flex flex-col border-t border-border">{children}</dl>
+  );
+}
+
+export function KeyValueRow({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap gap-x-6 gap-y-2 border-b border-border py-4.5">
+      <dt className="w-50 shrink-0 text-lg leading-7 font-semibold">{label}</dt>
+      <dd className="m-0 min-w-60 flex-1 text-lg leading-7">{children}</dd>
+    </div>
+  );
+}
+
+export function FixSteps({ steps }: { steps: readonly string[] }) {
+  return (
+    <ol className="m-0 flex list-decimal flex-col gap-1.5 pl-6">
+      {steps.map((step) => (
+        <li key={step}>{step}</li>
+      ))}
+    </ol>
+  );
+}

@@ -94,6 +94,47 @@ describe("DeviceCheckRoute", () => {
     ).toBeInTheDocument();
   });
 
+  it("không có vi phạm axe ở màn loa và màn hoàn tất", async () => {
+    const { container } = renderRoute(fakePorts());
+    ctrl("Enter"); // → cameraOk
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: t.ui.camera.continue }),
+      ).toBeEnabled(),
+    );
+    ctrl("Enter"); // → audio
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: t.ui.audio.yes }),
+      ).toBeInTheDocument(),
+    );
+    await expectNoAxeViolations(container);
+
+    ctrl("1"); // → done
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: t.ui.done.goNow }),
+      ).toBeInTheDocument(),
+    );
+    await expectNoAxeViolations(container);
+  });
+
+  it("bước hiện tại được đánh dấu aria-current, gợi ý phím nằm dưới thanh bước", async () => {
+    renderRoute(fakePorts());
+    const nav = screen.getByRole("navigation", { name: t.ui.stepsLabel });
+    const hints = screen.getByRole("group", { name: t.ui.hints.label });
+    expect(
+      nav.compareDocumentPosition(hints) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    ctrl("Enter"); // → camera
+    await waitFor(() =>
+      expect(nav.querySelector('[aria-current="step"]')).toHaveTextContent(
+        t.ui.steps.camera,
+      ),
+    );
+  });
+
   it("camera lỗi → hiện lý do, vẫn ở device check", async () => {
     renderRoute(
       fakePorts({ probe: () => ({ ok: false, reason: "no-person" }) }),
@@ -108,5 +149,18 @@ describe("DeviceCheckRoute", () => {
     expect(
       screen.getByRole("button", { name: t.ui.cameraError.tryAgain }),
     ).toBeInTheDocument();
+  });
+
+  it("không có vi phạm axe ở màn lỗi camera", async () => {
+    const { container } = renderRoute(
+      fakePorts({ probe: () => ({ ok: false, reason: "no-image" }) }),
+    );
+    ctrl("Enter");
+    await waitFor(() =>
+      expect(
+        screen.getByText(t.ui.cameraError.noImageCaption["no-image"]),
+      ).toBeInTheDocument(),
+    );
+    await expectNoAxeViolations(container);
   });
 });

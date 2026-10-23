@@ -1,22 +1,18 @@
-import type { ReactNode } from "react";
+import { LoaderCircle } from "lucide-react";
 import { announce } from "@/shared/a11y/announcer";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { useKeymap } from "@/lib/keymap/useKeymap";
-import {
-  Card,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-} from "@/shared/ui/primitives";
+import { Card } from "@/shared/ui/primitives";
 import { deviceCheck as t } from "@/features/device-check/strings";
+import { ExamTopBar } from "@/features/device-check/components/ExamTopBar";
+import { KeyHints } from "@/features/device-check/components/KeyHints";
+import { StatusBand } from "@/features/device-check/components/StatusBand";
 
 /**
- * SCR-22 Exam Waiting Screen (Report 3 §3.2.3) — dựng theo wireframe bằng Card +
- * Table shadcn: thanh trên cùng, dải tiêu đề thẻ, bảng thông tin ca thi, dải
- * trạng thái MSG12, ghi chú chân. BẢN TỐI THIỂU: luồng thời gian thực MSG11 →
- * MSG13 qua WebSocket là subtask riêng. TODO(FFCB): nối dữ liệu phiên thi thật.
+ * SCR-22 Exam Waiting Screen (Report 3 §3.2.3) — dựng theo canvas: thanh trên
+ * cùng (đã kết nối), thẻ chữ lớn với thông tin ca thi, dải trạng thái MSG12 tông
+ * info + loader. BẢN TỐI THIỂU: luồng thời gian thực MSG11 → MSG13 qua WebSocket
+ * là subtask riêng. TODO(FFCB): nối dữ liệu phiên thi thật.
  */
 export function WaitingRoute() {
   const w = t.waiting;
@@ -25,86 +21,53 @@ export function WaitingRoute() {
     if (action.kind === "repeat") announce(w.status);
   });
 
-  const checkedInAt = new Date().toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const rows = [
+    [w.subjectLabel, w.subjectValue],
+    [w.shiftLabel, w.shiftValue],
+    [w.roomLabel, w.roomValue],
+    [w.seatLabel, w.seatValue],
+  ] as const;
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background text-foreground">
-      <header className="flex items-center justify-between border-b border-border bg-card px-6 py-3">
-        <div className="flex flex-col leading-tight">
-          <span className="font-bold">{t.ui.topbar.studentId}</span>
-          <span className="text-sm text-muted-foreground">
-            {t.ui.topbar.connected}{" "}
-            <span aria-hidden className="text-foreground">
-              ●
-            </span>{" "}
-            · {t.ui.topbar.examMeta}
-          </span>
-        </div>
-        <span className="text-sm text-muted-foreground">{t.ui.topbar.waiting}</span>
-      </header>
+    <div className="flex min-h-dvh flex-col bg-secondary text-foreground">
+      <ExamTopBar screen={t.ui.topbar.waiting} showConnection />
 
-      <main id="main" className="flex flex-1 items-center justify-center p-6">
-        <Card className="w-full max-w-3xl gap-0 overflow-hidden rounded-none border-border py-0 shadow-none">
-          <div className="flex items-center justify-between bg-muted px-6 py-3 text-sm text-muted-foreground">
-            <span>{w.banner}</span>
-            <span>{w.checkedInAt(checkedInAt)}</span>
-          </div>
-
-          <div className="px-10 pt-8 pb-5 text-center">
-            <h1 tabIndex={-1} className="text-3xl font-bold">
+      <main
+        id="main"
+        className="flex flex-1 items-center justify-center px-6 py-10"
+      >
+        <Card className="w-full max-w-4xl gap-0 rounded-2xl py-0 text-base">
+          <div className="flex flex-col gap-7 p-10">
+            <h1
+              tabIndex={-1}
+              className="text-4xl leading-11 font-bold tracking-tight outline-none"
+            >
               {w.examName}
             </h1>
+            <dl className="m-0 flex flex-col border-t border-border">
+              {rows.map(([label, value]) => (
+                <div
+                  key={label}
+                  className="flex flex-wrap gap-x-6 gap-y-2 border-b border-border py-4.5 text-[22px] leading-7.5"
+                >
+                  <dt className="w-45 shrink-0 font-semibold">{label}</dt>
+                  <dd className="m-0 min-w-60 flex-1">{value}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
-
-          <div className="px-10">
-            <Table>
-              <TableBody>
-                <Row label={w.subjectLabel}>{w.subjectValue}</Row>
-                <Row label={w.shiftLabel}>{w.shiftValue}</Row>
-                <Row label={w.roomLabel}>{w.roomValue}</Row>
-                <Row label={w.seatLabel}>{w.seatValue}</Row>
-              </TableBody>
-            </Table>
-          </div>
-
-          <div
-            aria-live="polite"
-            className="bg-muted px-10 py-4 text-center text-lg"
+          <StatusBand
+            tone="info"
+            icon={<LoaderCircle className="motion-safe:animate-spin" />}
           >
-            {w.status}
-          </div>
-          <p className="px-10 py-4 text-center text-sm text-muted-foreground">
-            {w.footnote}
-          </p>
+            <span className="text-[22px] leading-7.5">{w.status}</span>
+          </StatusBand>
         </Card>
       </main>
 
-      <div className="flex items-center justify-center gap-1.5 border-t border-border bg-card px-6 py-3 text-sm text-muted-foreground">
-        <kbd
-          aria-hidden
-          className="inline-flex items-center rounded border border-border bg-background px-1.5 py-0.5 text-sm font-medium text-foreground"
-        >
-          Ctrl + 5
-        </kbd>
-        {w.repeat}
-      </div>
+      <footer>
+        <KeyHints items={[{ keys: "Ctrl + 5", label: w.repeat }]} />
+      </footer>
     </div>
-  );
-}
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <TableRow>
-      <TableHead
-        scope="row"
-        className="h-auto w-56 bg-muted align-top font-semibold whitespace-normal text-foreground"
-      >
-        {label}
-      </TableHead>
-      <TableCell className="align-top whitespace-normal">{children}</TableCell>
-    </TableRow>
   );
 }
