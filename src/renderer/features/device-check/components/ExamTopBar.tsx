@@ -13,7 +13,7 @@ export function ExamTopBar({
   showConnection?: boolean;
 }) {
   return (
-    <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border bg-background py-3 pr-4 pl-6">
+    <header className="flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-4 border-b border-border bg-background py-2 pr-4 pl-6">
       <div className="flex flex-col gap-0.5 text-sm">
         <span className="font-medium text-muted-foreground">
           {t.ui.topbar.studentId}

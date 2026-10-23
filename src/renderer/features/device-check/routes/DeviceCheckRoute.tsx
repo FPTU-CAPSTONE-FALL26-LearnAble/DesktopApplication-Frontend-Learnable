@@ -30,17 +30,18 @@ export function DeviceCheckRoute({ ports }: { ports?: Ports } = {}) {
   });
 
   return (
-    <div className="flex min-h-dvh flex-col bg-secondary text-foreground">
+    <div className="flex h-dvh flex-col overflow-hidden bg-secondary text-foreground">
       <ExamTopBar screen={t.ui.topbar.deviceCheck} />
-      <main
-        id="main"
-        className="flex flex-1 items-center justify-center px-6 py-10"
-      >
-        <Card className="w-full max-w-4xl gap-0 rounded-2xl py-0 text-base">
-          <PhaseContent dc={dc} />
-        </Card>
+      {/* Chỉ vùng nội dung cuộn; header/footer đứng yên. `m-auto` căn giữa khi
+          vừa, và bắt đầu từ trên khi thẻ cao hơn vùng nhìn (không bị cắt đầu). */}
+      <main id="main" className="flex min-h-0 flex-1 overflow-y-auto px-6 py-10">
+        <div className="m-auto w-full max-w-4xl">
+          <Card className="w-full gap-0 rounded-2xl py-0 text-base">
+            <PhaseContent dc={dc} />
+          </Card>
+        </div>
       </main>
-      <footer>
+      <footer className="shrink-0">
         <StepBar phase={dc.phase} />
         <KeyHints items={hintsFor(dc.phase)} />
       </footer>

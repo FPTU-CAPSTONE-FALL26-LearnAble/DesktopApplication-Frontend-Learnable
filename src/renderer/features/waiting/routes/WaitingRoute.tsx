@@ -29,43 +29,43 @@ export function WaitingRoute() {
   ] as const;
 
   return (
-    <div className="flex min-h-dvh flex-col bg-secondary text-foreground">
+    <div className="flex h-dvh flex-col overflow-hidden bg-secondary text-foreground">
       <ExamTopBar screen={t.ui.topbar.waiting} showConnection />
 
-      <main
-        id="main"
-        className="flex flex-1 items-center justify-center px-6 py-10"
-      >
-        <Card className="w-full max-w-4xl gap-0 rounded-2xl py-0 text-base">
-          <div className="flex flex-col gap-7 p-10">
-            <h1
-              tabIndex={-1}
-              className="text-4xl leading-11 font-bold tracking-tight outline-none"
+      {/* Chỉ vùng nội dung cuộn; header/footer đứng yên. */}
+      <main id="main" className="flex min-h-0 flex-1 overflow-y-auto px-6 py-10">
+        <div className="m-auto w-full max-w-4xl">
+          <Card className="w-full gap-0 rounded-2xl py-0 text-base">
+            <div className="flex flex-col gap-7 p-10">
+              <h1
+                tabIndex={-1}
+                className="text-4xl leading-11 font-bold tracking-tight outline-none"
+              >
+                {w.examName}
+              </h1>
+              <dl className="m-0 flex flex-col border-t border-border">
+                {rows.map(([label, value]) => (
+                  <div
+                    key={label}
+                    className="flex flex-wrap gap-x-6 gap-y-2 border-b border-border py-4.5 text-[22px] leading-7.5"
+                  >
+                    <dt className="w-45 shrink-0 font-semibold">{label}</dt>
+                    <dd className="m-0 min-w-60 flex-1">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+            <StatusBand
+              tone="info"
+              icon={<LoaderCircle className="motion-safe:animate-spin" />}
             >
-              {w.examName}
-            </h1>
-            <dl className="m-0 flex flex-col border-t border-border">
-              {rows.map(([label, value]) => (
-                <div
-                  key={label}
-                  className="flex flex-wrap gap-x-6 gap-y-2 border-b border-border py-4.5 text-[22px] leading-7.5"
-                >
-                  <dt className="w-45 shrink-0 font-semibold">{label}</dt>
-                  <dd className="m-0 min-w-60 flex-1">{value}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-          <StatusBand
-            tone="info"
-            icon={<LoaderCircle className="motion-safe:animate-spin" />}
-          >
-            <span className="text-[22px] leading-7.5">{w.status}</span>
-          </StatusBand>
-        </Card>
+              <span className="text-[22px] leading-7.5">{w.status}</span>
+            </StatusBand>
+          </Card>
+        </div>
       </main>
 
-      <footer>
+      <footer className="shrink-0">
         <KeyHints items={[{ keys: "Ctrl + 5", label: w.repeat }]} />
       </footer>
     </div>

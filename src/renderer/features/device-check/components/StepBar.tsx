@@ -49,7 +49,7 @@ function Segment({ label, seg }: { label: string; seg: Seg }) {
   return (
     <li
       aria-current={seg.active ? "step" : undefined}
-      className={`flex flex-1 items-center justify-center gap-2.5 px-2 py-5 text-base ${box}`}
+      className={`flex min-h-16 flex-1 items-center justify-center gap-2.5 px-2 py-2 text-base ${box}`}
     >
       {seg.mark === "check" ? (
         <Check aria-hidden className="size-4.5 text-success-foreground" strokeWidth={3} />
