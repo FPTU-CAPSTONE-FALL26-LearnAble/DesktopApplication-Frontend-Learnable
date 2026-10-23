@@ -130,6 +130,11 @@ export function createCameraPort(deps?: {
   const checkGesture = deps?.checkGesture ?? defaultCheckGesture;
 
   return {
+    openPreview(deviceId) {
+      log("preview: mở stream", deviceId);
+      return openStream(deviceId);
+    },
+
     async list() {
       // Xin quyền một lần để `enumerateDevices` trả về nhãn (spec §4.1).
       try {

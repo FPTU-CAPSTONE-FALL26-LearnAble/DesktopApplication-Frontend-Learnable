@@ -7,13 +7,7 @@ import { StatusBand } from "../StatusBand";
 import type { DeviceCheckApi } from "./types";
 
 /** `camera` (đang dò) và `cameraOk` dùng chung một màn; chỉ kết quả + nút khác nhau. */
-export function CameraPhase({
-  dc,
-  previewStream,
-}: {
-  dc: DeviceCheckApi;
-  previewStream?: MediaStream | null;
-}) {
+export function CameraPhase({ dc }: { dc: DeviceCheckApi }) {
   const c = dc.context;
   const checking = dc.phase === "camera";
 
@@ -30,7 +24,7 @@ export function CameraPhase({
           onPrev={dc.prevDevice}
           onNext={dc.nextDevice}
         />
-        <CameraPreview stream={previewStream} />
+        <CameraPreview stream={dc.previewStream} />
         {checking ? null : (
           <ResultList label={t.ui.camera.resultsLabel}>
             <ResultRow label={t.ui.camera.imageReceived}>

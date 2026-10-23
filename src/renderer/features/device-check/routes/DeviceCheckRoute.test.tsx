@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { DeviceCheckRoute } from "./DeviceCheckRoute";
@@ -10,11 +10,13 @@ function fakePorts(over?: {
   cameras?: { deviceId: string; label: string }[];
   probe?: () => CameraProbeResult;
   outputs?: { deviceId: string; label: string }[];
+  openPreview?: Ports["camera"]["openPreview"];
 }): Ports {
   return {
     camera: {
       list: async () => over?.cameras ?? [{ deviceId: "c1", label: "Cam 1" }],
       probe: async () => over?.probe?.() ?? { ok: true, gestureAvailable: true },
+      openPreview: over?.openPreview,
     },
     audio: {
       list: async () => over?.outputs ?? [{ deviceId: "o1", label: "Out 1" }],
@@ -149,6 +151,21 @@ describe("DeviceCheckRoute", () => {
     expect(
       screen.getByRole("button", { name: t.ui.cameraError.tryAgain }),
     ).toBeInTheDocument();
+  });
+
+  it("cameraOk mở hình trực tiếp của camera đạt và dừng track khi rời màn", async () => {
+    const stop = vi.fn();
+    const openPreview = vi.fn(
+      async () => ({ getTracks: () => [{ stop }] }) as unknown as MediaStream,
+    );
+    renderRoute(fakePorts({ openPreview }));
+
+    ctrl("Enter"); // → cameraOk
+    await waitFor(() => expect(openPreview).toHaveBeenCalledWith("c1"));
+    expect(stop).not.toHaveBeenCalled();
+
+    ctrl("Enter"); // → audio: camera không được giữ sang màn sau
+    await waitFor(() => expect(stop).toHaveBeenCalledTimes(1));
   });
 
   it("không có vi phạm axe ở màn lỗi camera", async () => {

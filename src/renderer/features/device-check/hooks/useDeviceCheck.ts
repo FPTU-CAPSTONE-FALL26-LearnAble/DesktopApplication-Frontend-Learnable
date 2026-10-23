@@ -132,6 +132,33 @@ export function useDeviceCheck(opts: {
     return () => clearInterval(id);
   }, [state.phase]);
 
+  // cameraOk: mở hình trực tiếp của camera đã đạt; rời màn / unmount → dừng mọi
+  // track để không giữ camera sang màn sau. Cờ `cancelled` chặn stream về muộn.
+  const [previewStream, setPreviewStream] = useState<MediaStream | null>(null);
+  const previewDeviceId =
+    state.phase === "cameraOk" ? state.context.result.cameraDeviceId : null;
+  useEffect(() => {
+    const open = ports.camera.openPreview;
+    if (!previewDeviceId || !open) return;
+    let cancelled = false;
+    let stream: MediaStream | null = null;
+    open(previewDeviceId)
+      .then((s) => {
+        if (cancelled) {
+          s.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        stream = s;
+        setPreviewStream(s);
+      })
+      .catch((error) => log("preview: không mở được →", error));
+    return () => {
+      cancelled = true;
+      stream?.getTracks().forEach((track) => track.stop());
+      setPreviewStream(null);
+    };
+  }, [ports, previewDeviceId]);
+
   // audio: 15s không thao tác → đọc lại câu hỏi (reset mỗi khi state đổi).
   useEffect(() => {
     if (state.phase !== "audio") return;
@@ -255,6 +282,7 @@ export function useDeviceCheck(opts: {
     phase: state.phase,
     context: state.context,
     countdown,
+    previewStream,
     primary,
     repeat,
     heard,

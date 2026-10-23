@@ -99,6 +99,11 @@ export interface Ports {
     list(): Promise<DeviceInfo[]>;
     /** Dò một camera: có ảnh + đúng 1 người + model bàn tay. */
     probe(deviceId: string): Promise<CameraProbeResult>;
+    /**
+     * Mở stream xem trực tiếp cho camera đã đạt (màn `cameraOk`). Tùy chọn: port
+     * không có thì UI hiện placeholder. Người gọi PHẢI dừng mọi track khi rời màn.
+     */
+    openPreview?(deviceId: string): Promise<MediaStream>;
   };
   audio: {
     list(): Promise<DeviceInfo[]>;

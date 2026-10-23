@@ -16,7 +16,8 @@ export function CameraPreview({ stream }: { stream?: MediaStream | null }) {
     const video = videoRef.current;
     if (!video) return;
     video.srcObject = stream ?? null;
-    if (stream) void video.play().catch(() => {});
+    // play() trả Promise trên Chromium; jsdom (test) không cài đặt → trả undefined.
+    if (stream) video.play()?.catch(() => {});
     return () => {
       video.srcObject = null;
     };
