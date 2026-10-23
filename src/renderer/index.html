@@ -3,10 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- CSP cho app thi: chỉ self; media/worker cho MediaPipe; connect https cho model + API dev -->
+    <!-- CSP cho app thi: chỉ self; media/worker cho MediaPipe; connect https cho model + API dev.
+         script-src thêm cdn.jsdelivr.net + 'wasm-unsafe-eval' để nạp wasm loader của
+         MediaPipe (tasks-vision) — ĐÂY LÀ ĐƯỜNG DEV. Trước khi đóng gói phòng thi (D5)
+         phải bundle wasm + model vào installer, trỏ env vào file cục bộ, rồi bỏ CDN khỏi CSP. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://rsms.me; font-src 'self' https://rsms.me; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' ws: https:"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://rsms.me; font-src 'self' https://rsms.me; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' ws: https:"
     />
     <title>LearnAble</title>
   </head>
