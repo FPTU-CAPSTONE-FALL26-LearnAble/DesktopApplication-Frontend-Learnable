@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { TEST_DAY_PATHS, TestDayGuard, expectedPath } from "./guard";
 import { testDayStore } from "./store/testDayStore";
@@ -8,7 +8,10 @@ import { session } from "./machine/fixtures";
 
 const at = (step: Step, context = initialContext): MachineState => ({ step, context });
 
-afterEach(() => testDayStore.setState({ state: initialState }));
+afterEach(() => {
+  cleanup(); // gỡ cây trước khi reset store, tránh cập nhật ngoài act()
+  testDayStore.setState({ state: initialState });
+});
 
 describe("expectedPath", () => {
   it.each([

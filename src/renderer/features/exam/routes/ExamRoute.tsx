@@ -9,6 +9,7 @@ import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
 import type { ExamSession } from "@/api/exam";
+import { useTestDayState } from "@/features/test-day/store/testDayStore";
 import { logProctoringEvent } from "@/api/proctoring";
 import {
   useSessionQuestions,
@@ -32,7 +33,12 @@ import {
 export function ExamRoute() {
   const { sessionId } = useParams<"sessionId">();
   const location = useLocation();
-  const session = (location.state as { session?: ExamSession } | null)?.session;
+  // TD-05 → máy test-day giữ phiên vừa bắt đầu; `location.state` còn cho demo.
+  // TODO(P5): nạp lại phiên dở từ server khi chỉ có sessionId (UC-18).
+  const flowSession = useTestDayState((s) => s.context.session);
+  const session =
+    (location.state as { session?: ExamSession } | null)?.session ??
+    (flowSession?.sessionId === sessionId ? flowSession : undefined);
 
   if (!sessionId || !session) {
     // Vào thẳng URL không qua đăng nhập (hot reload…) — quay lại luồng chuẩn.

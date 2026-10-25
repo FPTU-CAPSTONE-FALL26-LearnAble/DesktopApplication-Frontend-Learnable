@@ -38,6 +38,11 @@ function createRealPorts(): Ports {
 export function useDeviceCheck(opts: {
   onDone: (result: DeviceCheckResult) => void;
   ports?: Ports;
+  /**
+   * Câu đọc ngay trước lời dẫn intro, gộp làm MỘT thông báo (announce() ghi đè):
+   * TD-04 dùng để đọc MSG12 "You are checked in…" khi vừa được điểm danh.
+   */
+  introPrefix?: string;
 }) {
   const [state, setState] = useState<MachineState>(initialState);
   const [countdown, setCountdown] = useState(DONE_COUNTDOWN_S);
@@ -45,6 +50,7 @@ export function useDeviceCheck(opts: {
 
   const onDoneRef = useRef(opts.onDone);
   onDoneRef.current = opts.onDone;
+  const introPrefixRef = useRef(opts.introPrefix);
 
   const ports = useMemo(() => opts.ports ?? createRealPorts(), [opts.ports]);
 
@@ -77,7 +83,13 @@ export function useDeviceCheck(opts: {
     const { phase, context } = stateRef.current;
     switch (phase) {
       case "intro":
-        announce(deviceCheck.intro);
+        // Tiền tố chỉ đọc lần đầu vào màn; Ctrl+5 đọc lại lời dẫn thường.
+        announce(
+          introPrefixRef.current
+            ? `${introPrefixRef.current} ${deviceCheck.intro}`
+            : deviceCheck.intro,
+        );
+        introPrefixRef.current = undefined;
         break;
       case "cameraOk":
         announce(deviceCheck.cameraOk);

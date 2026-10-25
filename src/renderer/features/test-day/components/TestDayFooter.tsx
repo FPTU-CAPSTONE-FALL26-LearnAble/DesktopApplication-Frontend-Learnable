@@ -12,6 +12,11 @@ export interface TestDayAction {
   disabled?: boolean;
   /** Icon trước nhãn khi tắt (đồng hồ, khóa…) — tín hiệu không phụ thuộc màu. */
   disabledIcon?: ReactNode;
+  /**
+   * id của <form> mà nút này submit (TD-01): nút thành nút submit mặc định của
+   * form, nên Enter trong ô mật khẩu cũng gửi. `onPress` vẫn chạy với Ctrl+Enter.
+   */
+  form?: string;
 }
 
 export interface TestDayFooterProps {
@@ -20,6 +25,11 @@ export interface TestDayFooterProps {
   action: TestDayAction;
   /** Vd. liên kết "Log out" ở TD-02 / TD-03. */
   secondary?: ReactNode;
+  /**
+   * false khi màn đã tự gắn keymap cho Ctrl+Enter (TD-04: hook device check),
+   * để một lần bấm không chạy hai lần.
+   */
+  shortcut?: boolean;
 }
 
 /**
@@ -31,14 +41,14 @@ export interface TestDayFooterProps {
  * reader đọc được nhãn + trạng thái "unavailable", và không bị mờ 40% (mất tương
  * phản) như `disabled:opacity-40` của Button.
  */
-export function TestDayFooter({ status, action, secondary }: TestDayFooterProps) {
+export function TestDayFooter({ status, action, secondary, shortcut = true }: TestDayFooterProps) {
   const press = () => {
     if (!action.disabled) action.onPress();
   };
 
   useKeymap((keymapAction) => {
     if (keymapAction.kind === "primary") press();
-  });
+  }, shortcut);
 
   return (
     <footer className="flex shrink-0 flex-wrap items-center justify-end gap-x-8 gap-y-3 border-t border-border px-12 py-4">
@@ -50,10 +60,19 @@ export function TestDayFooter({ status, action, secondary }: TestDayFooterProps)
       <p className="m-0 text-lg">{status}</p>
       {/* Nhãn 20px đậm: chữ trắng trên brand-500 chỉ ~3.9:1, đạt AA chữ lớn. */}
       <Button
-        type="button"
+        type={action.form ? "submit" : "button"}
+        form={action.form}
         size="xl"
         aria-disabled={action.disabled || undefined}
-        onClick={press}
+        aria-keyshortcuts="Control+Enter"
+        onClick={(event) => {
+          // Submit của form do form.onSubmit lo; tắt thì chặn luôn submit.
+          if (action.form) {
+            if (action.disabled) event.preventDefault();
+            return;
+          }
+          press();
+        }}
         className={cn(
           "min-h-15 min-w-50 gap-3.5 rounded-lg text-xl font-bold",
           action.disabled

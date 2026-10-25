@@ -1,0 +1,32 @@
+/**
+ * Ngày giờ theo SRS §5.2: dd/MM/yyyy, 24 giờ, giờ Việt Nam (UTC+7) — bất kể máy
+ * phòng thi đặt múi giờ nào.
+ */
+const TIME_ZONE = "Asia/Ho_Chi_Minh";
+
+const timeFormat = new Intl.DateTimeFormat("en-GB", {
+  timeZone: TIME_ZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+const dateFormat = new Intl.DateTimeFormat("en-GB", {
+  timeZone: TIME_ZONE,
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
+
+export const formatTime = (iso: string | number): string => timeFormat.format(new Date(iso));
+export const formatDate = (iso: string | number): string => dateFormat.format(new Date(iso));
+
+/** mm:ss (hoặc h:mm:ss khi ≥ 1 giờ) cho đồng hồ đếm ngược. */
+export function formatCountdown(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}

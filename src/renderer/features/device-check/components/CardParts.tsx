@@ -7,6 +7,13 @@ import { Button, Kbd } from "@/shared/ui/primitives";
  * sách kết quả và danh sách nhãn/giá trị. Không chứa logic — chỉ bố cục + ngữ nghĩa.
  */
 
+/**
+ * true khi device check nằm trong khung test-day (TD-04): màn đã có <h1> riêng
+ * nên tiêu đề thẻ thành <h2>, và nút chính đã ở footer (quy tắc S-4 "một nút
+ * chính, không đổi chỗ") nên ActionBar trong thẻ ẩn đi.
+ */
+export const EmbeddedContext = createContext(false);
+
 export function CardHeader({
   title,
   lead,
@@ -16,9 +23,10 @@ export function CardHeader({
   lead?: string;
   warn?: boolean;
 }) {
+  const Heading = useContext(EmbeddedContext) ? "h2" : "h1";
   return (
     <div className="flex flex-col gap-2.5 px-10 pt-10">
-      <h1
+      <Heading
         tabIndex={-1}
         className="flex items-center gap-3 text-base font-medium outline-none"
       >
@@ -29,7 +37,7 @@ export function CardHeader({
           />
         ) : null}
         {title}
-      </h1>
+      </Heading>
       {lead ? (
         <p className="max-w-prose text-base text-muted-foreground">
           {lead}
@@ -40,11 +48,6 @@ export function CardHeader({
 }
 
 /** Nút chính của màn (Ctrl+Enter) — size `xl` của codebase, chip phím trên nền primary. */
-/**
- * true khi device check nằm trong khung test-day (TD-04): nút chính đã ở footer
- * (quy tắc S-4 "một nút chính, không đổi chỗ"), nên ActionBar trong thẻ ẩn đi.
- */
-export const HideActionBarContext = createContext(false);
 
 export function ActionBar({
   onClick,
@@ -59,7 +62,7 @@ export function ActionBar({
   shortcut?: string;
   disabled?: boolean;
 }) {
-  const hidden = useContext(HideActionBarContext);
+  const hidden = useContext(EmbeddedContext);
   if (hidden) return null;
   return (
     <div className="flex justify-center px-10 pt-7 pb-8">
