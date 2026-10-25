@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { Check, TriangleAlert } from "lucide-react";
 import { Button, Kbd } from "@/shared/ui/primitives";
 
@@ -40,6 +40,12 @@ export function CardHeader({
 }
 
 /** Nút chính của màn (Ctrl+Enter) — size `xl` của codebase, chip phím trên nền primary. */
+/**
+ * true khi device check nằm trong khung test-day (TD-04): nút chính đã ở footer
+ * (quy tắc S-4 "một nút chính, không đổi chỗ"), nên ActionBar trong thẻ ẩn đi.
+ */
+export const HideActionBarContext = createContext(false);
+
 export function ActionBar({
   onClick,
   label,
@@ -53,6 +59,8 @@ export function ActionBar({
   shortcut?: string;
   disabled?: boolean;
 }) {
+  const hidden = useContext(HideActionBarContext);
+  if (hidden) return null;
   return (
     <div className="flex justify-center px-10 pt-7 pb-8">
       <Button

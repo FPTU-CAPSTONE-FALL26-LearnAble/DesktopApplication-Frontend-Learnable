@@ -15,9 +15,11 @@ export function DonePhase({ dc }: { dc: DeviceCheckApi }) {
       <div className="px-10 pt-7 pb-9">
         <ResultList label={t.ui.done.resultsLabel}>
           <ResultRow label={t.ui.done.camera} strongLabel>
-            {camera
-              ? `${t.ui.done.cameraResult} · ${camera}`
-              : t.ui.done.cameraResult}
+            {c.cameraSkipped
+              ? t.ui.done.cameraSkippedResult
+              : camera
+                ? `${t.ui.done.cameraResult} · ${camera}`
+                : t.ui.done.cameraResult}
           </ResultRow>
           <ResultRow label={t.ui.done.speakers} strongLabel>
             {output

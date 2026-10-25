@@ -1,4 +1,5 @@
-import { X } from "lucide-react";
+import { VideoOff, X } from "lucide-react";
+import { Button } from "@/shared/ui/primitives";
 import type { CameraErrorReason } from "../../machine/types";
 import { deviceCheck as t } from "../../strings";
 import {
@@ -50,6 +51,13 @@ export function CameraErrorPhase({ dc }: { dc: DeviceCheckApi }) {
         {t.ui.cameraError.band(c.cameraAttempts)}
       </StatusBand>
       <ActionBar onClick={dc.primary} label={t.ui.cameraError.tryAgain} />
+      {/* Hành động phụ (S-4): luôn có, kể cả khi ActionBar được footer TD-04 thay. */}
+      <div className="flex justify-center px-10 pb-8">
+        <Button variant="outline" size="xl" onClick={dc.skipCamera}>
+          <VideoOff aria-hidden />
+          {t.ui.cameraError.continueWithout}
+        </Button>
+      </div>
     </>
   );
 }

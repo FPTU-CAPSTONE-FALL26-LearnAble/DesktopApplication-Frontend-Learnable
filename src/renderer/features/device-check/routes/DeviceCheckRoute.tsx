@@ -19,15 +19,19 @@ import type { DeviceCheckApi } from "../components/phases/types";
 /**
  * SCR-21 Device Check (FR-37) — dựng theo canvas "FR-37 Device Check – Desktop".
  * Một cột: thẻ (tiêu đề → nội dung → dải trạng thái → hành động chính); thanh
- * bước rồi gợi ý phím ở đáy. Mọi phím Ctrl đều có control thật (BR-09); CHỈ có
- * đường sang SCR-22 ở `done`. `ports` inject được để test render.
+ * bước rồi gợi ý phím ở đáy. Mọi phím Ctrl đều có control thật (BR-09).
+ * Bản đứng riêng (demo FR-37); trong luồng ngày thi, TD-04 (features/test-day)
+ * dùng lại PhaseContent + hintsFor trong khung test-day. `ports` inject để test.
  */
-export function DeviceCheckRoute({ ports }: { ports?: Ports } = {}) {
+export function DeviceCheckRoute({
+  ports,
+  doneTo = "/desktop-demos/home",
+}: { ports?: Ports; doneTo?: string } = {}) {
   const navigate = useNavigate();
   useRouteAnnouncer(t.pageTitle, t.ui.intro.title);
   const dc = useDeviceCheck({
     ports,
-    onDone: () => navigate("/cho-thi", { replace: true }),
+    onDone: () => navigate(doneTo, { replace: true }),
   });
 
   return (
@@ -54,7 +58,7 @@ export function DeviceCheckRoute({ ports }: { ports?: Ports } = {}) {
   );
 }
 
-function PhaseContent({ dc }: { dc: DeviceCheckApi }) {
+export function PhaseContent({ dc }: { dc: DeviceCheckApi }) {
   switch (dc.phase) {
     case "intro":
       return <IntroPhase dc={dc} />;
@@ -76,7 +80,7 @@ function PhaseContent({ dc }: { dc: DeviceCheckApi }) {
 
 /* ── Gợi ý phím theo từng màn ──────────────────────────────────────────── */
 
-function hintsFor(phase: Phase): { keys: string; label: string }[] {
+export function hintsFor(phase: Phase): { keys: string; label: string }[] {
   const h = t.ui.hints;
   switch (phase) {
     case "intro":

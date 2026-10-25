@@ -52,6 +52,11 @@ export interface Context {
   /** deviceId các loa đã phát mà SV báo "không nghe thấy". */
   outputsTried: string[];
   errorReason: CameraErrorReason | AudioErrorReason | null;
+  /**
+   * SV chọn "Continue without camera" (Test-Day spec v2, TD-04): nhập bằng bàn
+   * phím, phiên bị gắn cờ cho giám khảo xem lại (NFR 4.1, BR-07).
+   */
+  cameraSkipped: boolean;
   result: DeviceCheckResult;
 }
 
@@ -76,7 +81,8 @@ export type Event =
   | { type: "CAMERA_FAILED"; reason: CameraErrorReason }
   | { type: "AUDIO_SCANNED"; outputs: DeviceInfo[] }
   | { type: "AUDIO_NO_DEVICE" }
-  | { type: "COUNTDOWN_DONE" };
+  | { type: "COUNTDOWN_DONE" }
+  | { type: "SKIP_CAMERA" }; // cameraError → audio, không camera
 
 export interface CameraProbeOk {
   ok: true;
@@ -123,6 +129,7 @@ export const initialContext: Context = {
   outputIndex: 0,
   outputsTried: [],
   errorReason: null,
+  cameraSkipped: false,
   result: {
     cameraDeviceId: null,
     audioOutputDeviceId: null,

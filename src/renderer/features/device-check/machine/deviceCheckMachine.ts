@@ -65,6 +65,14 @@ export function reduce(state: MachineState, event: Event): MachineState {
       // Thử lại từ camera mặc định (spec §3: CONFIRM → camera).
       if (event.type === "CONFIRM")
         return at("camera", { ...context, cameraIndex: 0, errorReason: null });
+      // Không camera vẫn thi được bằng bàn phím; phiên bị gắn cờ (TD-04).
+      if (event.type === "SKIP_CAMERA")
+        return at("audio", {
+          ...context,
+          errorReason: null,
+          cameraSkipped: true,
+          result: { ...context.result, cameraDeviceId: null, gestureAvailable: false },
+        });
       return state;
 
     case "audio":
@@ -75,8 +83,10 @@ export function reduce(state: MachineState, event: Event): MachineState {
           return at("audioError", { ...context, errorReason: "no-output" });
         case "HEARD": {
           const output = context.outputs[context.outputIndex];
-          // Bất biến: không sang done nếu camera chưa đạt hoặc chưa có loa hiện tại.
-          if (!context.result.cameraDeviceId || !output) return state;
+          // Bất biến: không sang done nếu camera chưa đạt (trừ khi SV đã chọn bỏ
+          // camera) hoặc chưa có loa hiện tại.
+          const cameraDecided = Boolean(context.result.cameraDeviceId) || context.cameraSkipped;
+          if (!cameraDecided || !output) return state;
           return at("done", {
             ...context,
             result: { ...context.result, audioOutputDeviceId: output.deviceId },

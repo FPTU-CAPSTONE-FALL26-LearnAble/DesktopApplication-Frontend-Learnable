@@ -30,15 +30,17 @@ export const deviceCheck = {
     "Camera is working. One person detected. Press Ctrl+Enter to continue.",
   audioQuestion:
     "A test sound is playing. If you heard it, press Ctrl+1. If not, press Ctrl+2. Press Ctrl+5 to play it again.",
-  done: "Device check complete. Your camera and speakers are working. Going to the waiting screen. Press Ctrl+Enter to go now.",
+  done: "Device check complete. Going to the next step. Press Ctrl+Enter to go now.",
   handNotDetected: "Hand not detected. Keyboard input is now active.", // MSG15
+  cameraSkipped:
+    "Continuing without a camera. Keyboard input is now active. Your session will be flagged for review.",
 
   deviceSwitch: (label: string, index: number, total: number): string =>
     `${label}, ${index} of ${total}.`,
 
   cameraReason: (reason: CameraErrorReason): string => cameraReasonText[reason],
   cameraError: (reason: CameraErrorReason): string =>
-    `Camera problem. ${cameraReasonText[reason]}. Check your webcam and sit facing the screen, then press Ctrl+Enter to try again. If it still fails, raise your hand to call the lecturer.`,
+    `Camera problem. ${cameraReasonText[reason]}. Check your webcam and sit facing the screen, then press Ctrl+Enter to try again. You can also continue without a camera: your session will be flagged for review.`,
   audioError: (reason: AudioErrorReason, tried: number, total: number): string =>
     reason === "no-output"
       ? "No audio output device was found. Raise your hand to call the lecturer."
@@ -99,7 +101,7 @@ export const deviceCheck = {
     },
     cameraError: {
       title: "Camera problem",
-      lead: "You can’t go to the waiting screen until the camera works.",
+      lead: "Try again, or continue with the keyboard. Without a camera your session is flagged for review.",
       noImageCaption: {
         "no-camera": "No camera found",
         "no-image": "No image from the camera",
@@ -117,6 +119,7 @@ export const deviceCheck = {
       band: (attempt: number) =>
         `Camera check not passed · Attempt ${attempt}`,
       tryAgain: "Try again",
+      continueWithout: "Continue without camera",
     },
     audio: {
       title: "Speaker check",
@@ -130,7 +133,7 @@ export const deviceCheck = {
     },
     audioError: {
       title: "No sound heard",
-      lead: "You can’t go to the waiting screen until you can hear the test sound.",
+      lead: "You can’t continue until you can hear the test sound.",
       outputsTriedLabel: "Outputs tried",
       noneFound: "None found",
       howToFixLabel: "How to fix",
@@ -148,13 +151,14 @@ export const deviceCheck = {
       resultsLabel: "Device check results",
       camera: "Camera",
       cameraResult: "Working, you are in the frame",
+      cameraSkippedResult: "No camera · keyboard input, session flagged",
       speakers: "Speakers",
       speakersResult: "Sound confirmed",
       input: "Input",
       inputGesture: "Hand gesture + keyboard",
       inputKeyboard: "Keyboard only",
       band: (seconds: number) =>
-        `Opening the waiting screen in ${seconds} seconds…`,
+        `Moving on in ${seconds} seconds…`,
       goNow: "Complete device check",
     },
     tried: (count: number, total: number, labels: string[]) =>

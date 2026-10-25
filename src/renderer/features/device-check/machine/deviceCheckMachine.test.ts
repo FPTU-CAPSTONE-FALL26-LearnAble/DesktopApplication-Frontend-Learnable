@@ -25,6 +25,27 @@ describe("deviceCheckMachine reducer", () => {
     expect(initialState.phase).toBe("intro");
   });
 
+  it("cameraError --SKIP_CAMERA--> audio, rồi HEARD vẫn tới done không có camera", () => {
+    const failed = run(initialState, [
+      { type: "CONFIRM" },
+      { type: "CAMERA_FAILED", reason: "no-camera" },
+      { type: "SKIP_CAMERA" },
+    ]);
+    expect(failed.phase).toBe("audio");
+    expect(failed.context.cameraSkipped).toBe(true);
+    expect(failed.context.result).toMatchObject({ cameraDeviceId: null, gestureAvailable: false });
+    const done = run(failed, [
+      { type: "AUDIO_SCANNED", outputs: [out("o1")] },
+      { type: "HEARD" },
+    ]);
+    expect(done.phase).toBe("done");
+    expect(done.context.result.audioOutputDeviceId).toBe("o1");
+  });
+
+  it("SKIP_CAMERA chỉ có tác dụng ở cameraError", () => {
+    expect(reduce(initialState, { type: "SKIP_CAMERA" })).toBe(initialState);
+  });
+
   it("intro --CONFIRM--> camera", () => {
     expect(reduce(initialState, { type: "CONFIRM" }).phase).toBe("camera");
   });

@@ -212,6 +212,13 @@ export function useDeviceCheck(opts: {
     }
   }, [controller]);
 
+  const skipCamera = useCallback(() => {
+    if (stateRef.current.phase !== "cameraError") return;
+    dispatch({ type: "SKIP_CAMERA" });
+    announce(deviceCheck.cameraSkipped, { assertive: true });
+    void controller.startAudio();
+  }, [controller, dispatch]);
+
   const heard = useCallback(() => {
     if (stateRef.current.phase === "audio") dispatch({ type: "HEARD" });
   }, [dispatch]);
@@ -285,6 +292,7 @@ export function useDeviceCheck(opts: {
     previewStream,
     primary,
     repeat,
+    skipCamera,
     heard,
     notHeard,
     prevDevice,

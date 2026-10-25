@@ -33,7 +33,7 @@ function renderRoute(ports: Ports) {
       <Routes>
         <Route
           path="/kiem-tra-thiet-bi"
-          element={<DeviceCheckRoute ports={ports} />}
+          element={<DeviceCheckRoute ports={ports} doneTo="/cho-thi" />}
         />
         <Route path="/cho-thi" element={<div>WAITING SCREEN</div>} />
       </Routes>
