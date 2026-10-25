@@ -17,6 +17,14 @@ const DevFeedbackToolbar = agentationEnabled
   ? lazy(() => import("agentation").then((m) => ({ default: m.Agentation })))
   : null;
 
+// Thanh lùi / tiến / omnibox để debug điều hướng (cửa sổ Electron không có thanh
+// địa chỉ). Cùng kiểu cổng DEV + opt-out VITE_DEV_NAV="false" như trên.
+const devNavEnabled =
+  import.meta.env.DEV && import.meta.env.VITE_DEV_NAV !== "false";
+const DevNavBar = devNavEnabled
+  ? lazy(() => import("@/app/DevNavBar").then((m) => ({ default: m.DevNavBar })))
+  : null;
+
 async function enableMocking() {
   // MSW chỉ chạy trong dev (service worker cần http origin — bản file:// không dùng).
   if (!import.meta.env.DEV || import.meta.env.VITE_USE_MSW === "false") return;
@@ -30,6 +38,11 @@ enableMocking().then(() => {
       <Providers>
         <RouterProvider router={router} />
       </Providers>
+      {DevNavBar ? (
+        <Suspense fallback={null}>
+          <DevNavBar />
+        </Suspense>
+      ) : null}
       {DevFeedbackToolbar ? (
         <Suspense fallback={null}>
           <DevFeedbackToolbar endpoint="http://localhost:4747" />
