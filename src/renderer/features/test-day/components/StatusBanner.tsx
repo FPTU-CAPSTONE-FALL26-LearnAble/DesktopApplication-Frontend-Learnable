@@ -1,0 +1,45 @@
+import type { ReactNode } from "react";
+import { cn } from "@/shared/ui/cn";
+
+export type StatusBannerTone = "info" | "success" | "warning" | "danger";
+
+const toneClass: Record<StatusBannerTone, string> = {
+  info: "bg-info text-info-foreground",
+  success: "bg-success text-success-foreground",
+  warning: "bg-warning text-warning-foreground",
+  danger: "border-2 border-destructive bg-background text-foreground",
+};
+
+/**
+ * Băng trạng thái trong nội dung (MSG11/12, MSG29–31…). Giống StatusBand của
+ * device check: CHỈ là lớp thị giác — màn gọi announce() để đọc, KHÔNG gắn
+ * aria-live ở đây, nếu không NVDA đọc hai lần. Icon trang trí; trạng thái có chữ.
+ */
+export function StatusBanner({
+  tone,
+  icon,
+  children,
+  className,
+}: {
+  tone: StatusBannerTone;
+  icon?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex max-w-250 items-center gap-4 rounded-lg px-6 py-5 text-[1.375rem]/snug font-semibold",
+        toneClass[tone],
+        className,
+      )}
+    >
+      {icon ? (
+        <span aria-hidden className="flex shrink-0 [&_svg]:size-7">
+          {icon}
+        </span>
+      ) : null}
+      <span>{children}</span>
+    </div>
+  );
+}
