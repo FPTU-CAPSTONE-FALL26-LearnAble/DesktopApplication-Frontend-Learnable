@@ -1,5 +1,6 @@
 import { HttpResponse, delay, http } from "msw";
 import type { ExamQuestion } from "@/api/exam";
+import { testDayHandlers } from "@/mocks/testDay";
 
 /**
  * MSW cho các endpoint desktop (API-01, 04–08, 20) — hợp đồng bám SRS §9.
@@ -96,4 +97,7 @@ export const handlers = [
     await delay(100);
     return HttpResponse.json({ logged: true });
   }),
+
+  // Ngày thi (TD-02 → TD-05) — kịch bản đổi bằng ?scenario=
+  ...testDayHandlers,
 ];

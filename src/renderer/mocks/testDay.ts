@@ -1,0 +1,246 @@
+import { HttpResponse, delay, http, ws } from "msw";
+import type { Enrollment, EnrollmentStatus, EnrollmentStatusValue } from "@/api/testDay";
+
+/**
+ * MSW cho luồng ngày thi (plan §3). Một "kịch bản" quyết định dữ liệu và dòng
+ * thời gian; đổi bằng `?scenario=` trên URL (trước dấu #) hoặc
+ * localStorage["learnable.mock.scenario"], rồi tải lại trang.
+ *
+ *   one            1 ca: điểm danh sau 8 s, mở đề sau 40 s (mặc định)
+ *   several        2 ca cùng lúc + 1 ca chiều (chưa chọn được)
+ *   none           không có ca nào bây giờ, có ca kế tiếp
+ *   late           đến muộn: đề đã mở, còn ít thời gian hơn thời lượng bài
+ *   checkedIn      đã được điểm danh trước khi đăng nhập (bỏ qua TD-03)
+ *   inProgress     đang làm dở (crash) → vào lại phiên (UC-18)
+ *   startFails     bấm Start bị lỗi server 500
+ *
+ * "Không có camera" là chuyện thiết bị, không phải API — giả lập ở port camera.
+ */
+
+export const MOCK_SCENARIOS = [
+  "one",
+  "several",
+  "none",
+  "late",
+  "checkedIn",
+  "inProgress",
+  "startFails",
+] as const;
+export type MockScenario = (typeof MOCK_SCENARIOS)[number];
+
+const STORAGE_KEY = "learnable.mock.scenario";
+const BASE = "/api/v1";
+const MINUTE = 60_000;
+
+export function readMockScenario(): MockScenario {
+  const fromUrl = new URLSearchParams(location.search).get("scenario");
+  const fromStorage = (() => {
+    try {
+      return localStorage.getItem(STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  })();
+  const value = fromUrl ?? fromStorage;
+  return MOCK_SCENARIOS.includes(value as MockScenario) ? (value as MockScenario) : "one";
+}
+
+interface MockEnrollment {
+  data: Omit<Enrollment, "status">;
+  /** Mốc điểm danh; null = chưa bao giờ (mặc định cho ca không phải của bây giờ). */
+  checkInAt: number | null;
+  devicesChecked: boolean;
+  startedSessionId: string | null;
+}
+
+interface MockState {
+  scenario: MockScenario;
+  enrollments: MockEnrollment[];
+}
+
+let state: MockState | null = null;
+
+/** Dựng lại dữ liệu kịch bản; test gọi để bắt đầu sạch với mốc thời gian mới. */
+export function resetTestDayMock(scenario: MockScenario = readMockScenario(), now = Date.now()) {
+  state = { scenario, enrollments: buildEnrollments(scenario, now) };
+  return state;
+}
+
+function current(): MockState {
+  return state ?? resetTestDayMock();
+}
+
+function makeEnrollment(
+  id: string,
+  over: Partial<Omit<Enrollment, "status" | "shiftStart" | "shiftEnd" | "checkInOpensAt">> & {
+    /** ms epoch */
+    shiftStart: number;
+    durationMinutes: number;
+  },
+  checkInAt: number | null,
+): MockEnrollment {
+  const shiftStart = over.shiftStart;
+  const shiftEnd = shiftStart + over.durationMinutes * MINUTE;
+  return {
+    data: {
+      enrollmentId: id,
+      examName: over.examName ?? "Final exam",
+      subjectCode: over.subjectCode ?? "PRO192",
+      subjectName: over.subjectName ?? "Object-Oriented Programming",
+      shiftStart: new Date(shiftStart).toISOString(),
+      shiftEnd: new Date(shiftEnd).toISOString(),
+      checkInOpensAt: new Date(shiftStart - 30 * MINUTE).toISOString(),
+      room: over.room ?? "BE-301",
+      seat: over.seat ?? "14",
+      durationMinutes: over.durationMinutes,
+    },
+    checkInAt,
+    devicesChecked: false,
+    startedSessionId: null,
+  };
+}
+
+function buildEnrollments(scenario: MockScenario, now: number): MockEnrollment[] {
+  const onTime = () => makeEnrollment("enr-1", { shiftStart: now + 40_000, durationMinutes: 90 }, now + 8_000);
+  switch (scenario) {
+    case "one":
+    case "startFails":
+      return [onTime()];
+    case "several":
+      return [
+        onTime(),
+        makeEnrollment(
+          "enr-2",
+          { subjectCode: "SWR302", subjectName: "Software Requirements", shiftStart: now + 40_000, durationMinutes: 60, room: "BE-302", seat: "3" },
+          now + 8_000,
+        ),
+        makeEnrollment(
+          "enr-3",
+          { subjectCode: "MAD101", subjectName: "Discrete Mathematics", shiftStart: now + 5 * 60 * MINUTE, durationMinutes: 60 },
+          null,
+        ),
+      ];
+    case "none":
+      return [
+        makeEnrollment(
+          "enr-9",
+          { subjectCode: "MAD101", subjectName: "Discrete Mathematics", shiftStart: now + 3 * 60 * MINUTE, durationMinutes: 60 },
+          null,
+        ),
+      ];
+    case "late":
+      // Ca 90 phút đã mở được 75 phút → còn 15 phút.
+      return [makeEnrollment("enr-1", { shiftStart: now - 75 * MINUTE, durationMinutes: 90 }, now + 3_000)];
+    case "checkedIn":
+      return [makeEnrollment("enr-1", { shiftStart: now + 40_000, durationMinutes: 90 }, now - MINUTE)];
+    case "inProgress": {
+      const e = makeEnrollment("enr-1", { shiftStart: now - 20 * MINUTE, durationMinutes: 90 }, now - 30 * MINUTE);
+      e.devicesChecked = true;
+      e.startedSessionId = "phien-thi-demo";
+      return [e];
+    }
+  }
+}
+
+function statusOf(e: MockEnrollment, now: number): EnrollmentStatusValue {
+  if (e.startedSessionId) return "inProgress";
+  if (e.checkInAt === null || now < e.checkInAt) return "notCheckedIn";
+  return e.devicesChecked ? "devicesChecked" : "checkedIn";
+}
+
+function snapshot(e: MockEnrollment, now: number): EnrollmentStatus {
+  return {
+    status: statusOf(e, now),
+    examOpen: now >= Date.parse(e.data.shiftStart),
+    shiftEnded: now >= Date.parse(e.data.shiftEnd),
+    serverTime: new Date(now).toISOString(),
+    ...(e.startedSessionId ? { sessionId: e.startedSessionId } : {}),
+  };
+}
+
+function find(id: unknown): MockEnrollment | undefined {
+  return current().enrollments.find((e) => e.data.enrollmentId === id);
+}
+
+/** Ca "bây giờ" = trong cửa sổ điểm danh và chưa hết ca. */
+function isAvailableNow(e: MockEnrollment, now: number): boolean {
+  return now >= Date.parse(e.data.checkInOpensAt) && now < Date.parse(e.data.shiftEnd);
+}
+
+const enrollmentSocket = ws.link(/\/ws\/enrollments\/[^/?]+/);
+
+export const testDayHandlers = [
+  http.get(`${BASE}/me/exam-enrollments`, async () => {
+    await delay(300);
+    const now = Date.now();
+    return HttpResponse.json({
+      enrollments: current().enrollments.map((e) => ({
+        ...e.data,
+        status: statusOf(e, now),
+      })),
+    });
+  }),
+
+  http.get(`${BASE}/exam-enrollments/:id`, async ({ params }) => {
+    await delay(150);
+    const e = find(params.id);
+    if (!e) return HttpResponse.json({ message: "Not found" }, { status: 404 });
+    return HttpResponse.json(snapshot(e, Date.now()));
+  }),
+
+  http.post(`${BASE}/exam-enrollments/:id/device-check`, async ({ params, request }) => {
+    await delay(250);
+    const e = find(params.id);
+    if (!e) return HttpResponse.json({ message: "Not found" }, { status: 404 });
+    const body = (await request.json()) as { cameraOk?: boolean };
+    e.devicesChecked = true;
+    return HttpResponse.json({ flagged: body.cameraOk === false });
+  }),
+
+  http.post(`${BASE}/exam-enrollments/:id/start`, async ({ params }) => {
+    await delay(400);
+    const e = find(params.id);
+    if (!e) return HttpResponse.json({ message: "Not found" }, { status: 404 });
+    const now = Date.now();
+    const snap = snapshot(e, now);
+    if (current().scenario === "startFails") {
+      return HttpResponse.json({ message: "Server error" }, { status: 500 });
+    }
+    if (!snap.examOpen || snap.shiftEnded || !isAvailableNow(e, now)) {
+      return HttpResponse.json({ message: "Exam is not open" }, { status: 409 });
+    }
+    // BR-11 (mới): phải được điểm danh và đã kiểm thiết bị; phiên dở thì trả lại.
+    if (!e.startedSessionId && snap.status !== "devicesChecked") {
+      return HttpResponse.json({ message: "Not ready to start" }, { status: 409 });
+    }
+    e.startedSessionId ??= "phien-thi-demo";
+    const endsAt = Math.min(now + e.data.durationMinutes * MINUTE, Date.parse(e.data.shiftEnd));
+    return HttpResponse.json({
+      sessionId: e.startedSessionId,
+      examName: `${e.data.subjectCode} — ${e.data.examName}`,
+      durationMinutes: Math.round((endsAt - now) / MINUTE),
+      endsAt: new Date(endsAt).toISOString(),
+    });
+  }),
+
+  // Đẩy CHECKED_IN / EXAM_OPENED / SHIFT_ENDED đúng mốc của kịch bản.
+  enrollmentSocket.addEventListener("connection", ({ client }) => {
+    const id = decodeURIComponent(client.url.pathname.split("/").pop() ?? "");
+    const e = find(id);
+    if (!e) {
+      client.close(4404, "Unknown enrollment");
+      return;
+    }
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const at = (time: number | null, type: string) => {
+      if (time === null) return;
+      const wait = time - Date.now();
+      if (wait <= 0) return; // đã qua: client bắt kịp bằng GET khi mở socket
+      timers.push(setTimeout(() => client.send(JSON.stringify({ type })), wait));
+    };
+    at(e.checkInAt, "CHECKED_IN");
+    at(Date.parse(e.data.shiftStart), "EXAM_OPENED");
+    at(Date.parse(e.data.shiftEnd), "SHIFT_ENDED");
+    client.addEventListener("close", () => timers.forEach(clearTimeout));
+  }),
+];
