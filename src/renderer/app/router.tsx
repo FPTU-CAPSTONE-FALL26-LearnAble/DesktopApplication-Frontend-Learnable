@@ -4,6 +4,7 @@ import { ExamRoute } from "@/features/exam/routes/ExamRoute";
 import { DeviceCheckRoute } from "@/features/device-check/routes/DeviceCheckRoute";
 import { WaitingRoute } from "@/features/waiting/routes/WaitingRoute";
 import { DesktopHomeDemoRoute } from "@/features/demo/DesktopHomeDemoRoute";
+import { AssessmentPlayerDemoRoute } from "@/features/demo/AssessmentPlayerDemoRoute";
 
 /**
  * Hash router — bản đóng gói chạy từ file://, BrowserRouter không hoạt động.
@@ -16,4 +17,6 @@ export const router = createHashRouter([
   { path: "/cho-thi", element: <WaitingRoute /> },
   { path: "/thi/:sessionId", element: <ExamRoute /> },
   { path: "/desktop-demos/home", element: <DesktopHomeDemoRoute /> },
+  { path: "/thi-thu", element: <AssessmentPlayerDemoRoute /> },
+  { path: "/desktop-demos/assessment-player", element: <AssessmentPlayerDemoRoute /> },
 ]);
