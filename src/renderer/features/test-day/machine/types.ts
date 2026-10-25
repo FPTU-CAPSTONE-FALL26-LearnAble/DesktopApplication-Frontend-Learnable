@@ -1,0 +1,114 @@
+/**
+ * Test-day flow (TD-01 → TD-05) — kiểu dữ liệu của máy trạng thái thuần.
+ *
+ * Cùng cách tách với device check: reducer ĐỒNG BỘ (testDayMachine.ts) + controller
+ * BẤT ĐỒNG BỘ (controller.ts) gọi API / realtime qua port rồi dispatch kết quả.
+ * Máy là nơi DUY NHẤT quyết định "sinh viên đang ở bước nào": route chỉ render
+ * theo nó, guard đẩy mọi deep link về đúng bước (BR-11, UC-18).
+ */
+import type { ExamSession } from "@/api/exam";
+import type {
+  DeviceCheckReport,
+  Enrollment,
+  EnrollmentStatus,
+} from "@/api/testDay";
+import type { EnrollmentEvents } from "@/lib/realtime/enrollmentEvents";
+import type { ServerClock } from "@/lib/time/serverClock";
+
+export type Step =
+  | "signIn" // TD-01
+  | "loading" // đang tải ca thi / trạng thái (màn hiện tại giữ nguyên)
+  | "confirmExam" // TD-02 (1 hoặc nhiều ca)
+  | "noExam" // TD-02 — không có ca nào bây giờ
+  | "waitCheckIn" // TD-03
+  | "devices" // TD-04
+  | "waitOpen" // TD-05 — chờ mở đề
+  | "ready" // TD-05 — đề đã mở, chờ bấm Start
+  | "starting" // TD-05 — đang gọi /start
+  | "inExam" // SCR-23
+  | "ended"; // hết ca / bị hủy / đã nộp
+
+export type EndedReason = "shiftEnded" | "cancelled" | "submitted";
+
+export type TestDayError =
+  | "load" // không tải được ca thi / trạng thái
+  | "deviceReport" // không gửi được kết quả kiểm thiết bị
+  | "start" // /start lỗi server hoặc mạng
+  | "notStartable"; // /start trả 409 — đọc lại trạng thái
+
+/** Kết quả TD-04 mà luồng giữ lại (gửi server + đưa sang màn thi). */
+export interface DeviceResult extends DeviceCheckReport {
+  cameraDeviceId: string | null;
+  audioOutputDeviceId: string | null;
+}
+
+export interface Context {
+  /** Mọi ca thi hôm nay (TD-02 cần cả ca chưa chọn được để đọc lý do). */
+  enrollments: Enrollment[];
+  /** id các ca chọn được ngay bây giờ (tính theo giờ server lúc tải). */
+  availableIds: string[];
+  /** Ca đã xác nhận ở TD-02. */
+  enrollment: Enrollment | null;
+  /** Bản chụp trạng thái mới nhất của ca đã xác nhận. */
+  status: EnrollmentStatus | null;
+  deviceResult: DeviceResult | null;
+  /** Server báo phiên bị gắn cờ (không có camera). */
+  flagged: boolean;
+  session: ExamSession | null;
+  /** id phiên đang dở (UC-18) khi chưa có `session` đầy đủ. */
+  sessionId: string | null;
+  error: TestDayError | null;
+  endedReason: EndedReason | null;
+}
+
+export interface MachineState {
+  step: Step;
+  context: Context;
+}
+
+export type Event =
+  | { type: "SIGNED_IN" }
+  | { type: "SIGNED_OUT" }
+  | { type: "ENROLLMENTS_LOADED"; enrollments: Enrollment[]; now: number }
+  | { type: "LOAD_FAILED" }
+  | { type: "EXAM_CONFIRMED"; enrollmentId: string }
+  | { type: "CHOOSE_ANOTHER" }
+  | { type: "STATUS_LOADED"; status: EnrollmentStatus }
+  | { type: "DEVICES_DONE"; result: DeviceResult; flagged: boolean }
+  | { type: "DEVICE_REPORT_FAILED" }
+  | { type: "START_PRESSED" }
+  | { type: "START_OK"; session: ExamSession }
+  | { type: "START_FAILED"; notStartable: boolean }
+  // Đẩy từ lib/realtime (đã khử trùng lặp ở port).
+  | { type: "CHECKED_IN" }
+  | { type: "EXAM_OPENED" }
+  | { type: "SHIFT_ENDED" }
+  | { type: "CANCELLED" };
+
+/** Các port controller phụ thuộc — bản thật ở runtime.ts, bản test là fake. */
+export interface TestDayPorts {
+  api: {
+    listTodayEnrollments(): Promise<Enrollment[]>;
+    getEnrollmentStatus(enrollmentId: string): Promise<EnrollmentStatus>;
+    reportDeviceCheck(enrollmentId: string, body: DeviceCheckReport): Promise<{ flagged: boolean }>;
+    startEnrollment(enrollmentId: string): Promise<ExamSession>;
+    isNotStartable(error: unknown): boolean;
+  };
+  events: EnrollmentEvents;
+  clock: Pick<ServerClock, "now">;
+}
+
+export const initialContext: Context = {
+  enrollments: [],
+  availableIds: [],
+  enrollment: null,
+  status: null,
+  deviceResult: null,
+  flagged: false,
+  session: null,
+  sessionId: null,
+  error: null,
+  endedReason: null,
+};
+
+export const initialState: MachineState = { step: "signIn", context: initialContext };

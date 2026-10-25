@@ -1,0 +1,81 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { act, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { TEST_DAY_PATHS, TestDayGuard, expectedPath } from "./guard";
+import { testDayStore } from "./store/testDayStore";
+import { initialContext, initialState, type MachineState, type Step } from "./machine/types";
+import { session } from "./machine/fixtures";
+
+const at = (step: Step, context = initialContext): MachineState => ({ step, context });
+
+afterEach(() => testDayStore.setState({ state: initialState }));
+
+describe("expectedPath", () => {
+  it.each([
+    ["signIn", TEST_DAY_PATHS.signIn],
+    ["confirmExam", TEST_DAY_PATHS.confirmExam],
+    ["noExam", TEST_DAY_PATHS.confirmExam],
+    ["waitCheckIn", TEST_DAY_PATHS.waitCheckIn],
+    ["devices", TEST_DAY_PATHS.devices],
+    ["waitOpen", TEST_DAY_PATHS.start],
+    ["ready", TEST_DAY_PATHS.start],
+    ["starting", TEST_DAY_PATHS.start],
+    ["ended", TEST_DAY_PATHS.ended],
+  ] as const)("%s → %s", (step, path) => {
+    expect(expectedPath(at(step))).toBe(path);
+  });
+
+  it("stays put while loading", () => {
+    expect(expectedPath(at("loading"))).toBeNull();
+  });
+
+  it("sends a running exam to its session", () => {
+    expect(expectedPath(at("inExam", { ...initialContext, session }))).toBe("/thi/sess-1");
+    expect(expectedPath(at("inExam", { ...initialContext, sessionId: "sess-9" }))).toBe(
+      "/thi/sess-9",
+    );
+  });
+});
+
+function renderAt(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route element={<TestDayGuard />}>
+          <Route path={TEST_DAY_PATHS.signIn} element={<p>SIGN IN</p>} />
+          <Route path={TEST_DAY_PATHS.confirmExam} element={<p>CONFIRM</p>} />
+          <Route path={TEST_DAY_PATHS.devices} element={<p>DEVICES</p>} />
+          <Route path={TEST_DAY_PATHS.start} element={<p>START</p>} />
+        </Route>
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+describe("TestDayGuard", () => {
+  it("sends a deep link to the step the flow is on", () => {
+    testDayStore.setState({ state: at("devices") });
+    renderAt(TEST_DAY_PATHS.start);
+    expect(screen.getByText("DEVICES")).toBeInTheDocument();
+  });
+
+  it("renders the route when it matches the step", () => {
+    testDayStore.setState({ state: at("confirmExam") });
+    renderAt(TEST_DAY_PATHS.confirmExam);
+    expect(screen.getByText("CONFIRM")).toBeInTheDocument();
+  });
+
+  it("keeps the current screen while loading", () => {
+    testDayStore.setState({ state: at("loading") });
+    renderAt(TEST_DAY_PATHS.confirmExam);
+    expect(screen.getByText("CONFIRM")).toBeInTheDocument();
+  });
+
+  it("follows the flow when the step changes", async () => {
+    testDayStore.setState({ state: at("devices") });
+    renderAt(TEST_DAY_PATHS.devices);
+    expect(screen.getByText("DEVICES")).toBeInTheDocument();
+    act(() => testDayStore.setState({ state: at("ready") }));
+    expect(await screen.findByText("START")).toBeInTheDocument();
+  });
+});
