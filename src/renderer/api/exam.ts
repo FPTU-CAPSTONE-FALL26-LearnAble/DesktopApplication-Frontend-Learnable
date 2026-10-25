@@ -43,6 +43,14 @@ export function startExamSession(): Promise<ExamSession> {
   return request("/exam-sessions/start", examSessionSchema, { method: "POST" });
 }
 
+/**
+ * GET /exam-sessions/:id — phiên đang thi, để vào lại sau crash / tải lại (UC-18).
+ * Mới, thuộc hợp đồng ngày thi (Test-Day Implementation Plan §3) — chưa chốt BE.
+ */
+export function getExamSession(sessionId: string): Promise<ExamSession> {
+  return request(`/exam-sessions/${encodeURIComponent(sessionId)}`, examSessionSchema);
+}
+
 export function getSessionQuestions(sessionId: string): Promise<ExamQuestion[]> {
   return request(`/exam-sessions/${sessionId}/questions`, questionsResponseSchema).then(
     (r) => r.questions,

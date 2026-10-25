@@ -51,6 +51,8 @@ interface MockEnrollment {
   checkInAt: number | null;
   devicesChecked: boolean;
   startedSessionId: string | null;
+  /** ms epoch — hết giờ của phiên đã bắt đầu (min(start + thời lượng, hết ca)). */
+  sessionEndsAt: number | null;
 }
 
 interface MockState {
@@ -97,6 +99,7 @@ function makeEnrollment(
     checkInAt,
     devicesChecked: false,
     startedSessionId: null,
+    sessionEndsAt: null,
   };
 }
 
@@ -137,6 +140,7 @@ function buildEnrollments(scenario: MockScenario, now: number): MockEnrollment[]
       const e = makeEnrollment("enr-1", { shiftStart: now - 20 * MINUTE, durationMinutes: 90 }, now - 30 * MINUTE);
       e.devicesChecked = true;
       e.startedSessionId = "phien-thi-demo";
+      e.sessionEndsAt = Date.parse(e.data.shiftEnd);
       return [e];
     }
   }
@@ -155,6 +159,16 @@ function snapshot(e: MockEnrollment, now: number): EnrollmentStatus {
     shiftEnded: now >= Date.parse(e.data.shiftEnd),
     serverTime: new Date(now).toISOString(),
     ...(e.startedSessionId ? { sessionId: e.startedSessionId } : {}),
+  };
+}
+
+function sessionOf(e: MockEnrollment, now: number) {
+  const endsAt = e.sessionEndsAt ?? Date.parse(e.data.shiftEnd);
+  return {
+    sessionId: e.startedSessionId,
+    examName: `${e.data.subjectCode} — ${e.data.examName}`,
+    durationMinutes: Math.max(0, Math.round((endsAt - now) / MINUTE)),
+    endsAt: new Date(endsAt).toISOString(),
   };
 }
 
@@ -214,13 +228,16 @@ export const testDayHandlers = [
       return HttpResponse.json({ message: "Not ready to start" }, { status: 409 });
     }
     e.startedSessionId ??= "phien-thi-demo";
-    const endsAt = Math.min(now + e.data.durationMinutes * MINUTE, Date.parse(e.data.shiftEnd));
-    return HttpResponse.json({
-      sessionId: e.startedSessionId,
-      examName: `${e.data.subjectCode} — ${e.data.examName}`,
-      durationMinutes: Math.round((endsAt - now) / MINUTE),
-      endsAt: new Date(endsAt).toISOString(),
-    });
+    e.sessionEndsAt ??= Math.min(now + e.data.durationMinutes * MINUTE, Date.parse(e.data.shiftEnd));
+    return HttpResponse.json(sessionOf(e, now));
+  }),
+
+  // Vào lại phiên đang dở (UC-18): cùng hình dạng với /start.
+  http.get(`${BASE}/exam-sessions/:sessionId`, async ({ params }) => {
+    await delay(200);
+    const e = current().enrollments.find((x) => x.startedSessionId === params.sessionId);
+    if (!e) return HttpResponse.json({ message: "Not found" }, { status: 404 });
+    return HttpResponse.json(sessionOf(e, Date.now()));
   }),
 
   // Đẩy CHECKED_IN / EXAM_OPENED / SHIFT_ENDED đúng mốc của kịch bản.

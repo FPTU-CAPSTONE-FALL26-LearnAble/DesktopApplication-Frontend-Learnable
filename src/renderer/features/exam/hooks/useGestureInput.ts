@@ -15,6 +15,10 @@ export type InputMode = "keyboard" | "gesture";
 export function useGestureInput(opts: {
   sessionId: string;
   onAction: (action: GestureAction) => void;
+  /** Camera đã đạt ở TD-04 — mở đúng thiết bị đó; null = mặc định của OS. */
+  cameraDeviceId?: string | null;
+  /** true → tự bật một lần khi sẵn sàng (TD-04 báo cử chỉ dùng được). */
+  autoStart?: boolean;
 }) {
   const [mode, setMode] = useState<InputMode>("keyboard");
   const [starting, setStarting] = useState(false);
@@ -41,6 +45,7 @@ export function useGestureInput(opts: {
     try {
       controllerRef.current = await startGestureRecognition({
         video: videoRef.current,
+        deviceId: opts.cameraDeviceId ?? undefined,
         onAction: (action, gesture) => {
           onActionRef.current(action);
           // API-08: log tần suất thấp cho nhật ký giám thị (FR-21) — không chặn UI
@@ -67,7 +72,7 @@ export function useGestureInput(opts: {
     } finally {
       setStarting(false);
     }
-  }, [opts.sessionId, starting]);
+  }, [opts.sessionId, opts.cameraDeviceId, starting]);
 
   const toggle = useCallback((): void => {
     if (mode === "gesture") stop();
@@ -75,6 +80,14 @@ export function useGestureInput(opts: {
   }, [mode, start, stop]);
 
   useEffect(() => stop, [stop]);
+
+  // Tự bật đúng một lần; SV tắt đi thì không bật lại (RULE-02: cử chỉ là bổ sung).
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!opts.autoStart || autoStarted.current || !videoRef.current) return;
+    autoStarted.current = true;
+    void start();
+  }, [opts.autoStart, start]);
 
   return { mode, starting, toggle, videoRef };
 }

@@ -33,10 +33,16 @@ export interface GestureController {
 
 export async function startGestureRecognition(opts: {
   video: HTMLVideoElement;
+  /** Camera cụ thể (đã đạt ở device check); bỏ trống = mặc định của OS. */
+  deviceId?: string;
   onAction: (action: GestureAction, gesture: string) => void;
 }): Promise<GestureController> {
   const stream = await navigator.mediaDevices.getUserMedia({
-    video: { width: 640, height: 480 },
+    video: {
+      width: 640,
+      height: 480,
+      ...(opts.deviceId ? { deviceId: { exact: opts.deviceId } } : {}),
+    },
     audio: false,
   });
   opts.video.srcObject = stream;
