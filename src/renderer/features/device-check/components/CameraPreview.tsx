@@ -59,8 +59,8 @@ export function CameraErrorPreview({
   reason: CameraErrorReason | null;
 }) {
   return (
-    <figure className="m-0 flex aspect-[4/3] w-80 max-w-full flex-col items-center justify-center gap-3 self-center rounded-xl bg-foreground text-background">
-      <CameraOff aria-hidden className="size-12" strokeWidth={1.75} />
+    <figure className="m-0 flex aspect-[4/3] w-[20em] max-w-full flex-col items-center justify-center gap-[0.75em] self-center rounded-xl bg-foreground p-[1em] text-center text-base text-background">
+      <CameraOff aria-hidden className="size-[3em]" strokeWidth={1.75} />
       <figcaption className="text-base font-semibold">
         {t.ui.cameraError.noImageCaption[reason ?? "no-image"]}
       </figcaption>

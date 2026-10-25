@@ -33,15 +33,13 @@ export function CardHeader({
         {warn ? (
           <TriangleAlert
             aria-hidden
-            className="size-9 shrink-0 text-destructive"
+            className="size-[2.25em] shrink-0 text-destructive"
           />
         ) : null}
         {title}
       </Heading>
       {lead ? (
-        <p className="max-w-prose text-base text-muted-foreground">
-          {lead}
-        </p>
+        <p className="max-w-prose text-base text-muted-foreground">{lead}</p>
       ) : null}
     </div>
   );
@@ -111,17 +109,17 @@ export function ResultRow({
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border py-4">
       <dt
-        className={`w-64 shrink-0 text-base ${strongLabel ? "font-semibold" : ""}`}
+        className={`w-[16em] shrink-0 text-base ${strongLabel ? "font-semibold" : ""}`}
       >
         {label}
       </dt>
-      <dd className="m-0 flex items-center gap-2.5 text-base font-medium">
+      <dd className="m-0 flex items-center gap-[0.625em] text-base font-medium">
         {icon ?? (
           <span
             aria-hidden
-            className="flex size-7 shrink-0 items-center justify-center rounded-full bg-success text-success-foreground"
+            className="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-success text-success-foreground"
           >
-            <Check className="size-4" strokeWidth={3} />
+            <Check className="size-[1em]" strokeWidth={3} />
           </span>
         )}
         {children}
@@ -146,8 +144,8 @@ export function KeyValueRow({
 }) {
   return (
     <div className="flex flex-wrap gap-x-6 gap-y-2 border-b border-border py-4.5">
-      <dt className="w-50 shrink-0 text-base font-semibold">{label}</dt>
-      <dd className="m-0 min-w-60 flex-1 text-base">{children}</dd>
+      <dt className="w-[12.5em] shrink-0 text-base font-semibold">{label}</dt>
+      <dd className="m-0 min-w-[15em] flex-1 text-base">{children}</dd>
     </div>
   );
 }

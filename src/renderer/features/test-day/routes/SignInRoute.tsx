@@ -3,16 +3,20 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { z } from "zod";
-import { CircleAlert, Eye, EyeOff, X } from "lucide-react";
+import { CircleAlert, X } from "lucide-react";
 import { login } from "@/api/auth";
 import { ApiFailure } from "@/api/client";
 import { tokenStore } from "@/lib/auth/tokenStore";
 import { useAuthStore } from "@/features/auth/store/authStore";
 import { announce } from "@/shared/a11y/announcer";
-import { Button } from "@/shared/ui/primitives/button";
 import { Input } from "@/shared/ui/primitives/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/shared/ui/primitives/input-group";
 import { Label } from "@/shared/ui/primitives/label";
-import { cn } from "@/shared/ui/cn";
 import { TestDayShell } from "../components/TestDayShell";
 import { TestDayFooter } from "../components/TestDayFooter";
 import { StatusBanner } from "../components/StatusBanner";
@@ -32,7 +36,8 @@ type SignInForm = z.infer<typeof schema>;
 function messageFor(error: unknown): string {
   if (error instanceof ApiFailure) {
     if (error.detail.kind === "unauthorized") return t.errInvalid;
-    if (error.detail.kind === "server" && error.detail.status === 403) return t.errDeactivated;
+    if (error.detail.kind === "server" && error.detail.status === 403)
+      return t.errDeactivated;
   }
   return t.errNetwork;
 }
@@ -58,7 +63,10 @@ export function SignInRoute() {
 
   const mutation = useMutation({
     mutationFn: async (values: SignInForm) => {
-      const { token, user } = await login({ email: values.email, password: values.password });
+      const { token, user } = await login({
+        email: values.email,
+        password: values.password,
+      });
       tokenStore.set(token);
       setUser(user);
     },
@@ -66,9 +74,12 @@ export function SignInRoute() {
     onError: (error) => {
       setValue("password", "");
       setFocus("password");
-      announce(`${testDay.common.errorPrefix} ${messageFor(error)} ${t.passwordAgain}`, {
-        assertive: true,
-      });
+      announce(
+        `${testDay.common.errorPrefix} ${messageFor(error)} ${t.passwordAgain}`,
+        {
+          assertive: true,
+        },
+      );
     },
   });
 
@@ -86,24 +97,32 @@ export function SignInRoute() {
     pageTitle: t.pageTitle,
     entry: `${t.title}. ${t.lead}`,
     status,
-    repeat: serverError ? `${serverError} ${t.passwordAgain}` : `${t.title}. ${t.lead}`,
+    repeat: serverError
+      ? `${serverError} ${t.passwordAgain}`
+      : `${t.title}. ${t.lead}`,
     urgent: loadFailed,
   });
 
-  const submit = handleSubmit((values) => mutation.mutate(values), (invalid) => {
-    const first = invalid.email?.message ?? invalid.password?.message;
-    if (first) announce(`${testDay.common.errorPrefix} ${first}`, { assertive: true });
-  });
+  const submit = handleSubmit(
+    (values) => mutation.mutate(values),
+    (invalid) => {
+      const first = invalid.email?.message ?? invalid.password?.message;
+      if (first)
+        announce(`${testDay.common.errorPrefix} ${first}`, { assertive: true });
+    },
+  );
 
   return (
     <TestDayShell
       step="signIn"
       footer={
         <TestDayFooter
-          status={status}
           action={
             loadFailed
-              ? { label: testDay.common.retry, onPress: () => void testDayController.retryLoad() }
+              ? {
+                  label: testDay.common.retry,
+                  onPress: () => void testDayController.retryLoad(),
+                }
               : {
                   label: busy ? t.signingIn : t.action,
                   onPress: () => void submit(),
@@ -114,17 +133,25 @@ export function SignInRoute() {
         />
       }
     >
-      <h1 className="m-0 text-4xl/snug font-semibold outline-none">{t.title}</h1>
-      <p className="m-0 max-w-225 text-xl">{t.lead}</p>
-      <p className="m-0 max-w-225 text-xl">{t.next}</p>
+      <h1 className="m-0 text-3xl/snug font-semibold outline-none">
+        {t.title}
+      </h1>
+      <p className="m-0 max-w-225 text-base">{t.lead}</p>
+      <p className="m-0 max-w-225 text-base">{t.next}</p>
 
       {loadFailed ? (
-        <StatusBanner tone="danger" icon={<CircleAlert className="text-destructive" />}>
+        <StatusBanner
+          tone="danger"
+          icon={<CircleAlert className="text-destructive" />}
+        >
           {testDay.common.errorPrefix} {testDay.common.loadError}
         </StatusBanner>
       ) : null}
       {serverError && !loadFailed ? (
-        <StatusBanner tone="danger" icon={<CircleAlert className="text-destructive" />}>
+        <StatusBanner
+          tone="danger"
+          icon={<CircleAlert className="text-destructive" />}
+        >
           {testDay.common.errorPrefix} {serverError}
         </StatusBanner>
       ) : null}
@@ -136,63 +163,99 @@ export function SignInRoute() {
           event.preventDefault();
           if (!busy) void submit();
         }}
-        className="mt-2 grid max-w-160 grid-cols-[8.75rem_minmax(0,1fr)] items-center gap-x-5 gap-y-4"
+        className="mt-4 flex max-w-[32.5em] flex-col gap-2 text-base"
       >
-        <Label htmlFor="email" className="text-lg font-semibold">
-          {t.email}
-        </Label>
-        <Input
-          id="email"
-          type="email"
-          autoComplete="username"
-          aria-invalid={Boolean(errors.email)}
-          aria-describedby={errors.email ? "email-error" : undefined}
-          className="h-15 text-xl md:text-xl"
-          {...register("email")}
-        />
-        {errors.email ? <FieldError id="email-error">{errors.email.message}</FieldError> : null}
-
-        <Label htmlFor="password" className="text-lg font-semibold">
-          {t.password}
-        </Label>
-        <div className="flex gap-2.5">
+        {/* Đo bằng em: phóng theo cỡ chữ (nút Accessibility). Hết chỗ thì nhãn
+            xuống dòng trên ô nhập thay vì ép ô nhập hẹp lại. */}
+        <Field label={t.email} htmlFor="email">
           <Input
-            id="password"
-            type={showPassword ? "text" : "password"}
-            autoComplete="current-password"
-            aria-invalid={Boolean(errors.password) || Boolean(serverError)}
-            aria-describedby={
-              errors.password ? "password-error" : serverError ? "password-again" : undefined
-            }
-            className={cn("h-15 min-w-0 flex-1 text-xl md:text-xl", serverError && "border-destructive")}
-            {...register("password")}
+            id="email"
+            type="email"
+            autoComplete="username"
+            aria-invalid={Boolean(errors.email)}
+            aria-describedby={errors.email ? "email-error" : undefined}
+            className="h-[2.5em] text-base md:text-base"
+            {...register("email")}
           />
-          <Button
-            type="button"
-            variant="secondary"
-            size="icon-xl"
-            aria-pressed={showPassword}
-            aria-label={showPassword ? t.hidePassword : t.showPassword}
-            onClick={() => setShowPassword((v) => !v)}
-            className="size-15 border border-foreground/40"
-          >
-            {showPassword ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-          </Button>
-        </div>
-        {errors.password ? (
-          <FieldError id="password-error">{errors.password.message}</FieldError>
-        ) : serverError ? (
-          <FieldError id="password-again">{t.passwordAgain}</FieldError>
-        ) : null}
+          {errors.email ? (
+            <FieldError id="email-error">{errors.email.message}</FieldError>
+          ) : null}
+        </Field>
+
+        <Field label={t.password} htmlFor="password">
+          <InputGroup className="h-[2.5em] text-base">
+            <InputGroupInput
+              id="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              aria-invalid={Boolean(errors.password) || Boolean(serverError)}
+              aria-describedby={
+                errors.password
+                  ? "password-error"
+                  : serverError
+                    ? "password-again"
+                    : undefined
+              }
+              className="text-base md:text-base"
+              {...register("password")}
+            />
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                variant="secondary"
+                className="h-[2.5em] px-[0.75em] rounded-sm"
+                onClick={() => setShowPassword((v) => !v)}
+              >
+                {showPassword ? t.hidePassword : t.showPassword}
+              </InputGroupButton>
+            </InputGroupAddon>
+          </InputGroup>
+          {errors.password ? (
+            <FieldError id="password-error">
+              {errors.password.message}
+            </FieldError>
+          ) : serverError ? (
+            <FieldError id="password-again">{t.passwordAgain}</FieldError>
+          ) : null}
+        </Field>
       </form>
     </TestDayShell>
   );
 }
 
-function FieldError({ id, children }: { id: string; children: React.ReactNode }) {
+/** Một hàng nhãn + ô nhập; nhãn rộng 8.75em, ô nhập tối thiểu 16em rồi mới xuống dòng. */
+function Field({
+  label,
+  htmlFor,
+  children,
+}: {
+  label: string;
+  htmlFor: string;
+  children: React.ReactNode;
+}) {
   return (
-    <p id={id} className="col-start-2 m-0 flex items-center gap-2 text-lg">
-      <X aria-hidden className="size-5 shrink-0 text-destructive" strokeWidth={2.5} />
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <Label htmlFor={htmlFor} className="w-[8.75em] text-base font-semibold">
+        {label}
+      </Label>
+      <div className="flex min-w-[16em] flex-1 flex-col gap-1">{children}</div>
+    </div>
+  );
+}
+
+function FieldError({
+  id,
+  children,
+}: {
+  id: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <p id={id} className="m-0 flex items-center gap-[0.5em] text-base">
+      <X
+        aria-hidden
+        className="size-[1.25em] shrink-0 text-destructive"
+        strokeWidth={2.5}
+      />
       <span>
         <span className="sr-only">{testDay.common.errorPrefix} </span>
         {children}

@@ -56,7 +56,7 @@ export function DeviceSelectRow({
         {/* Hiển thị nhãn do ta kiểm soát (SelectValue có thể trống khi chưa mở). */}
         <SelectTrigger
           id={selectId}
-          className="h-13 min-w-70 flex-1 rounded-xl px-4 text-base"
+          className="h-[3.25em] min-w-[17.5em] flex-1 rounded-xl px-[1em] text-base"
         >
           <span className="truncate">
             {current ? optionText(current, index) : ""}
@@ -64,7 +64,11 @@ export function DeviceSelectRow({
         </SelectTrigger>
         <SelectContent>
           {devices.map((d, i) => (
-            <SelectItem key={d.deviceId} value={d.deviceId} className="text-base">
+            <SelectItem
+              key={d.deviceId}
+              value={d.deviceId}
+              className="text-base"
+            >
               {optionText(d, i)}
             </SelectItem>
           ))}

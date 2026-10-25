@@ -20,7 +20,6 @@ function renderShell(opts: { disabled?: boolean; onPress?: () => void } = {}) {
       camera={{ label: "No camera – keyboard input", warn: true }}
       footer={
         <TestDayFooter
-          status="This step finishes by itself."
           action={{
             label: opts.disabled ? "Waiting for check-in" : "Continue",
             onPress,
@@ -71,11 +70,23 @@ describe("TestDayShell", () => {
     expect(screen.getByText("No camera – keyboard input")).toBeInTheDocument();
   });
 
+  it("puts the step action before Log out, with no status line", () => {
+    renderShell();
+    const action = screen.getByRole("button", { name: /Continue/ });
+    const logOut = screen.getByRole("link", { name: "Log out" });
+    expect(
+      action.compareDocumentPosition(logOut) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.queryByText("This step finishes by itself.")).toBeNull();
+  });
+
   it("hides the identity strip before sign-in", () => {
     render(
       <TestDayShell
         step="signIn"
-        footer={<TestDayFooter status="" action={{ label: "Sign in", onPress: () => {} }} />}
+        footer={
+          <TestDayFooter action={{ label: "Sign in", onPress: () => {} }} />
+        }
       >
         <h1>Sign in</h1>
       </TestDayShell>,
@@ -131,8 +142,8 @@ describe("TestDayFooter", () => {
     );
     unmount();
     renderShell({ disabled: true });
-    expect(screen.getByRole("button", { name: "Waiting for check-in" })).not.toHaveTextContent(
-      t.footer.primaryKeys,
-    );
+    expect(
+      screen.getByRole("button", { name: "Waiting for check-in" }),
+    ).not.toHaveTextContent(t.footer.primaryKeys);
   });
 });

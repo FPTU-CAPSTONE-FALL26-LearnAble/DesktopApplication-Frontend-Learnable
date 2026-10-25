@@ -29,20 +29,40 @@ export function ExamDetails({
   return (
     <section
       aria-labelledby={headingId}
-      className="flex max-w-215 flex-col gap-4.5 rounded-lg border border-foreground/40 px-7 py-6"
+      className="flex max-w-[53.75em] flex-col gap-[1.125em] rounded-lg border border-foreground/40 px-[1.75em] py-[1.5em] text-base"
     >
-      <div className="flex flex-col gap-1">
-        <span className="font-mono text-base font-semibold text-muted-foreground">{code}</span>
-        <h2 id={headingId} className="m-0 text-2xl/snug font-semibold">
+      <div className="flex flex-col gap-[0.25em]">
+        <span className="font-mono text-base font-semibold text-muted-foreground">
+          {code}
+        </span>
+        <h2 id={headingId} className="m-0 text-xl/snug font-semibold">
           {title}
         </h2>
       </div>
-      {meta ? <p className="m-0 text-xl">{meta}</p> : null}
-      <dl className={cn("m-0 grid gap-3", columns === 3 ? "grid-cols-3" : "grid-cols-2")}>
+      {meta ? <p className="m-0 text-base">{meta}</p> : null}
+      <dl
+        className={cn(
+          "m-0 grid gap-[0.75em]",
+          // Giữ 2/3 cột ở cỡ chữ thường; chữ lớn thì ô không dưới 10em, tự xuống hàng.
+          columns === 3
+            ? "grid-cols-[repeat(auto-fill,minmax(max(10em,calc((100%-1.5em)/3)),1fr))]"
+            : "grid-cols-[repeat(auto-fill,minmax(max(10em,calc((100%-0.75em)/2)),1fr))]",
+        )}
+      >
         {items.map((item) => (
-          <div key={item.label} className="rounded-md bg-secondary px-4 py-3">
-            <dt className="text-base font-semibold text-muted-foreground">{item.label}</dt>
-            <dd className={cn("m-0 text-2xl font-semibold", item.mono && "font-mono")}>
+          <div
+            key={item.label}
+            className="rounded-md bg-secondary px-[1em] py-[0.75em]"
+          >
+            <dt className="text-base font-semibold text-muted-foreground">
+              {item.label}
+            </dt>
+            <dd
+              className={cn(
+                "m-0 text-xl font-semibold",
+                item.mono && "font-mono",
+              )}
+            >
               {item.value}
             </dd>
           </div>

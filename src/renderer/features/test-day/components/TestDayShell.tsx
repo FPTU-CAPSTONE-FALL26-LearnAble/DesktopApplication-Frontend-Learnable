@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { Video, VideoOff } from "lucide-react";
 import { cn } from "@/shared/ui/cn";
+import { A11ySettingsButton } from "@/features/a11y-settings/A11ySettingsButton";
+import { useA11ySettings } from "@/lib/a11y/a11ySettings";
 import { testDay as t } from "../strings";
 import { StepTabs, type TestDayStep } from "./StepTabs";
 
@@ -30,46 +32,74 @@ export interface TestDayShellProps {
  * Khung chung TD-01 → TD-05 (spec §3, style B): thanh tab trên cùng + dải danh
  * tính ở mép phải, nội dung canh trái trên nền trắng (chỉ vùng này cuộn), footer
  * cố định ở đáy. Màn con tự render <h1> trong children.
+ *
+ * Chữ từ 150% (nút Accessibility): header + footer phình theo chữ và chiếm quá
+ * nửa khung, nên cả trang cuộn chung thay vì ghim hai thanh này (WCAG 1.4.10).
  */
-export function TestDayShell({ step, identity, camera, footer, children }: TestDayShellProps) {
+export function TestDayShell({
+  step,
+  identity,
+  camera,
+  footer,
+  children,
+}: TestDayShellProps) {
+  const pageScroll = useA11ySettings((s) => s.textScale >= 150);
+
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-background text-foreground antialiased">
+    <div
+      className={cn(
+        "flex flex-col bg-background text-foreground antialiased",
+        pageScroll ? "min-h-dvh" : "h-dvh overflow-hidden",
+      )}
+    >
       <header className="flex shrink-0 flex-wrap items-stretch justify-between gap-x-6 border-b border-border">
         <StepTabs current={step} />
-        {identity ? (
-          <div className="flex flex-col items-end justify-center gap-1.5 px-6 py-3">
-            <span className="text-base font-medium">
-              {identity.name} · <span className="font-mono">{identity.studentId}</span>
-            </span>
-            <span className="flex flex-wrap justify-end gap-2">
-              <span className="inline-flex items-center gap-2 rounded-full bg-success px-3 py-1 text-base font-medium text-success-foreground">
-                <span aria-hidden className="size-2 rounded-full bg-success-foreground" />
-                {t.identity.connected}
+        <div className="flex items-center gap-4 pr-0.5">
+          {identity ? (
+            <div className="flex flex-col items-end justify-center gap-1 px-6 py-3">
+              <span className="text-base font-medium">
+                {identity.name} ·{" "}
+                <span className="font-mono">{identity.studentId}</span>
               </span>
-              {camera ? (
-                <span
-                  className={cn(
-                    "inline-flex items-center gap-2 rounded-full px-3 py-1 text-base font-medium",
-                    camera.warn
-                      ? "bg-warning text-warning-foreground"
-                      : "bg-secondary text-secondary-foreground",
-                  )}
-                >
-                  {camera.warn ? (
-                    <VideoOff aria-hidden className="size-4.5" />
-                  ) : (
-                    <Video aria-hidden className="size-4.5" />
-                  )}
-                  {camera.label}
+              <span className="flex flex-wrap justify-end gap-2">
+                <span className="inline-flex items-center gap-2 text-base font-medium text-success-foreground">
+                  <span
+                    aria-hidden
+                    className="size-[0.5em] rounded-full bg-success-foreground"
+                  />
+                  {t.identity.connected}
                 </span>
-              ) : null}
-            </span>
-          </div>
-        ) : null}
+                {camera ? (
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-[0.5em] rounded-full px-[0.75em] py-[0.25em] text-base font-medium",
+                      camera.warn
+                        ? "bg-warning text-warning-foreground"
+                        : "bg-secondary text-secondary-foreground",
+                    )}
+                  >
+                    {camera.warn ? (
+                      <VideoOff aria-hidden className="size-[1.125em]" />
+                    ) : (
+                      <Video aria-hidden className="size-[1.125em]" />
+                    )}
+                    {camera.label}
+                  </span>
+                ) : null}
+              </span>
+            </div>
+          ) : null}
+          <A11ySettingsButton />
+        </div>
       </header>
 
-      <main id="main" className="min-h-0 flex-1 overflow-y-auto">
-        <div className="flex w-full max-w-310 flex-col gap-5.5 px-12 py-10">{children}</div>
+      <main
+        id="main"
+        className={cn("flex-1", !pageScroll && "min-h-0 overflow-y-auto")}
+      >
+        <div className="flex w-full max-w-310 flex-col gap-5.5 px-12 py-10">
+          {children}
+        </div>
       </main>
 
       {footer}

@@ -1,9 +1,13 @@
+import { Button } from "@/shared/ui/primitives/button";
 import { Clock, LoaderCircle } from "lucide-react";
 import { TestDayShell } from "../components/TestDayShell";
 import { TestDayFooter } from "../components/TestDayFooter";
 import { StatusBanner } from "../components/StatusBanner";
 import { ExamDetails } from "../components/ExamDetails";
-import { useTestDayIdentity, useTestDayScreen } from "../hooks/useTestDayScreen";
+import {
+  useTestDayIdentity,
+  useTestDayScreen,
+} from "../hooks/useTestDayScreen";
 import { useTestDayState } from "../store/testDayStore";
 import { testDayController } from "../runtime";
 import { formatTime } from "../format";
@@ -38,17 +42,16 @@ export function WaitCheckInRoute() {
       identity={identity}
       footer={
         <TestDayFooter
-          status={t.status}
           secondary={
             <>
               {canChooseAnother ? (
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="xl"
                   onClick={() => testDayController.chooseAnother()}
-                  className="min-h-15 rounded-md px-3 text-lg font-semibold text-foreground underline-offset-4 hover:underline"
                 >
                   {t.chooseAnother}
-                </button>
+                </Button>
               ) : null}
               <LogOutButton />
             </>
@@ -57,14 +60,19 @@ export function WaitCheckInRoute() {
             label: t.action,
             onPress: () => {},
             disabled: true,
-            disabledIcon: <Clock aria-hidden className="size-5" />,
+            disabledIcon: <Clock aria-hidden className="size-[1.25em]" />,
           }}
         />
       }
     >
-      <h1 className="m-0 text-4xl/snug font-semibold outline-none">{t.title}</h1>
-      <p className="m-0 max-w-225 text-xl">{t.lead}</p>
-      <StatusBanner tone="info" icon={<LoaderCircle className="motion-safe:animate-spin" />}>
+      <h1 className="m-0 text-3xl/snug font-semibold outline-none">
+        {t.title}
+      </h1>
+      <p className="m-0 max-w-225 text-base">{t.lead}</p>
+      <StatusBanner
+        tone="info"
+        icon={<LoaderCircle className="motion-safe:animate-spin" />}
+      >
         {t.msg11}
       </StatusBanner>
       {e ? (
@@ -73,7 +81,10 @@ export function WaitCheckInRoute() {
           title={testDay.confirm.examTitle(e.examName, e.subjectName)}
           columns={3}
           items={[
-            { label: c.shift, value: `${formatTime(e.shiftStart)} – ${formatTime(e.shiftEnd)}` },
+            {
+              label: c.shift,
+              value: `${formatTime(e.shiftStart)} – ${formatTime(e.shiftEnd)}`,
+            },
             { label: c.room, value: e.room, mono: true },
             { label: c.seat, value: e.seat, mono: true },
           ]}

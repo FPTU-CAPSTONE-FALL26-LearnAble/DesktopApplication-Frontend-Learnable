@@ -1,3 +1,4 @@
+import { Button } from "@/shared/ui/primitives/button";
 import { useState } from "react";
 import { CalendarDays, CircleAlert, Clock, Info } from "lucide-react";
 import type { Enrollment } from "@/api/testDay";
@@ -7,7 +8,10 @@ import { TestDayShell } from "../components/TestDayShell";
 import { TestDayFooter } from "../components/TestDayFooter";
 import { StatusBanner } from "../components/StatusBanner";
 import { ExamDetails } from "../components/ExamDetails";
-import { useTestDayIdentity, useTestDayScreen } from "../hooks/useTestDayScreen";
+import {
+  useTestDayIdentity,
+  useTestDayScreen,
+} from "../hooks/useTestDayScreen";
 import { useTestDayState } from "../store/testDayStore";
 import { signOutAll, testDayController } from "../runtime";
 import { formatDate, formatTime } from "../format";
@@ -20,7 +24,12 @@ function detailsOf(e: Enrollment) {
   return {
     code: e.subjectCode,
     title: t.examTitle(e.examName, e.subjectName),
-    meta: t.when(c.today(formatDate(e.shiftStart)), formatTime(e.shiftStart), formatTime(e.shiftEnd), e.durationMinutes),
+    meta: t.when(
+      c.today(formatDate(e.shiftStart)),
+      formatTime(e.shiftStart),
+      formatTime(e.shiftEnd),
+      e.durationMinutes,
+    ),
     items: [
       { label: c.room, value: e.room, mono: true },
       { label: c.seat, value: e.seat, mono: true },
@@ -48,9 +57,12 @@ export function ConfirmExamRoute() {
   const { step, context } = useTestDayState((s) => s);
   const identity = useTestDayIdentity();
 
-  if (step === "noExam") return <NoExamView identity={identity} enrollments={context.enrollments} />;
+  if (step === "noExam")
+    return <NoExamView identity={identity} enrollments={context.enrollments} />;
 
-  const available = context.enrollments.filter((e) => context.availableIds.includes(e.enrollmentId));
+  const available = context.enrollments.filter((e) =>
+    context.availableIds.includes(e.enrollmentId),
+  );
   return (
     <ChooseView
       identity={identity}
@@ -76,8 +88,11 @@ function ChooseView({
   loadFailed: boolean;
 }) {
   const several = available.length > 1;
-  const [selectedId, setSelectedId] = useState(available[0]?.enrollmentId ?? "");
-  const selected = available.find((e) => e.enrollmentId === selectedId) ?? available[0];
+  const [selectedId, setSelectedId] = useState(
+    available[0]?.enrollmentId ?? "",
+  );
+  const selected =
+    available.find((e) => e.enrollmentId === selectedId) ?? available[0];
 
   const status = loadFailed
     ? c.loadError
@@ -105,11 +120,13 @@ function ChooseView({
       identity={identity}
       footer={
         <TestDayFooter
-          status={status}
           secondary={<LogOutButton />}
           action={
             loadFailed
-              ? { label: c.retry, onPress: () => void testDayController.retryLoad() }
+              ? {
+                  label: c.retry,
+                  onPress: () => void testDayController.retryLoad(),
+                }
               : {
                   label: confirming ? t.confirming : t.action,
                   onPress: confirm,
@@ -119,23 +136,33 @@ function ChooseView({
         />
       }
     >
-      <h1 className="m-0 text-4xl/snug font-semibold outline-none">{several ? t.titleSeveral : t.titleOne}</h1>
-      <p className="m-0 max-w-225 text-xl">{several ? t.leadSeveral : t.leadOne}</p>
+      <h1 className="m-0 text-3xl/snug font-semibold outline-none">
+        {several ? t.titleSeveral : t.titleOne}
+      </h1>
+      <p className="m-0 max-w-225 text-base">
+        {several ? t.leadSeveral : t.leadOne}
+      </p>
 
       {loadFailed ? (
-        <StatusBanner tone="danger" icon={<CircleAlert className="text-destructive" />}>
+        <StatusBanner
+          tone="danger"
+          icon={<CircleAlert className="text-destructive" />}
+        >
           {c.errorPrefix} {c.loadError}
         </StatusBanner>
       ) : null}
 
       {several ? (
         <div className="flex flex-wrap items-start gap-6">
-          <fieldset className="m-0 min-w-70 flex-[0_1_25rem] overflow-hidden rounded-lg border border-foreground/40 p-0">
+          <fieldset className="m-0 min-w-[17.5em] flex-[0_1_25em] overflow-hidden rounded-lg border border-foreground/40 p-0">
             <legend className="sr-only">{t.legend}</legend>
-            <div aria-hidden className="border-b border-border bg-secondary px-4.5 py-3 text-base font-semibold text-muted-foreground">
+            <div
+              aria-hidden
+              className="border-b border-border bg-secondary px-[1.125em] py-[0.75em] text-base font-semibold text-muted-foreground"
+            >
               {t.legend}
             </div>
-            <div className="flex flex-col gap-1 p-2">
+            <div className="flex flex-col gap-[0.25em] p-[0.5em]">
               {enrollments.map((e) => {
                 const isAvailable = available.includes(e);
                 const checked = selected?.enrollmentId === e.enrollmentId;
@@ -143,9 +170,10 @@ function ChooseView({
                   <label
                     key={e.enrollmentId}
                     className={cn(
-                      "flex items-start gap-3.5 rounded-md px-3.5 py-3",
+                      "flex items-start gap-[0.875em] rounded-md px-[0.875em] py-[0.75em] text-base",
                       isAvailable ? "cursor-pointer" : "text-muted-foreground",
-                      checked && "bg-brand-50 shadow-[inset_4px_0_0_var(--color-primary)]",
+                      checked &&
+                        "bg-brand-50 shadow-[inset_4px_0_0_var(--color-primary)]",
                     )}
                   >
                     <input
@@ -155,18 +183,27 @@ function ChooseView({
                       checked={checked}
                       disabled={!isAvailable || confirming}
                       onChange={() => setSelectedId(e.enrollmentId)}
-                      aria-label={t.option(e.subjectCode, e.examName, formatTime(e.shiftStart), formatTime(e.shiftEnd), e.room, e.seat)}
-                      className="mt-1 size-5.5 shrink-0 accent-primary"
+                      aria-label={t.option(
+                        e.subjectCode,
+                        e.examName,
+                        formatTime(e.shiftStart),
+                        formatTime(e.shiftEnd),
+                        e.room,
+                        e.seat,
+                      )}
+                      className="mt-[0.25em] size-[1.375em] shrink-0 accent-primary"
                     />
-                    <span className="flex flex-col gap-0.5">
-                      <span className="text-xl font-semibold">{e.examName}</span>
+                    <span className="flex flex-col gap-[0.125em]">
+                      <span className="text-lg font-semibold">
+                        {e.examName}
+                      </span>
                       <span className="text-base">
                         <span className="font-mono">{e.subjectCode}</span> ·{" "}
                         {isAvailable ? (
                           t.availableNow
                         ) : (
-                          <span className="inline-flex items-center gap-1.5">
-                            <Clock aria-hidden className="size-4" />
+                          <span className="inline-flex items-center gap-[0.375em]">
+                            <Clock aria-hidden className="size-[1em]" />
                             {Date.parse(e.shiftEnd) <= serverClock.now()
                               ? t.finished
                               : t.opensAt(formatTime(e.checkInOpensAt))}
@@ -180,7 +217,7 @@ function ChooseView({
             </div>
           </fieldset>
           {selected ? (
-            <div className="min-w-0 flex-[1_1_28rem]">
+            <div className="min-w-0 flex-[1_1_28em]">
               <ExamDetails {...detailsOf(selected)} />
             </div>
           ) : null}
@@ -189,8 +226,8 @@ function ChooseView({
         <ExamDetails {...detailsOf(selected)} />
       ) : null}
 
-      <p className="m-0 flex items-center gap-2.5 text-lg text-info-foreground">
-        <Info aria-hidden className="size-5.5 shrink-0" />
+      <p className="m-0 flex items-center gap-[0.625em] text-base text-info-foreground">
+        <Info aria-hidden className="size-[1.375em] shrink-0" />
         {t.notYours}
       </p>
     </TestDayShell>
@@ -228,14 +265,13 @@ function NoExamView({
       step="confirmExam"
       identity={identity}
       footer={
-        <TestDayFooter
-          status={testDay.noExam.status}
-          action={{ label: c.logOut, onPress: signOutAll }}
-        />
+        <TestDayFooter action={{ label: c.logOut, onPress: signOutAll }} />
       }
     >
-      <h1 className="m-0 text-4xl/snug font-semibold outline-none">{testDay.noExam.title}</h1>
-      <p className="m-0 max-w-225 text-xl">{testDay.noExam.lead}</p>
+      <h1 className="m-0 text-3xl/snug font-semibold outline-none">
+        {testDay.noExam.title}
+      </h1>
+      <p className="m-0 max-w-225 text-base">{testDay.noExam.lead}</p>
       <StatusBanner tone="info" icon={<CalendarDays />}>
         {line}
       </StatusBanner>
@@ -245,12 +281,8 @@ function NoExamView({
 
 export function LogOutButton() {
   return (
-    <button
-      type="button"
-      onClick={signOutAll}
-      className="min-h-15 rounded-md px-3 text-lg font-semibold text-foreground underline-offset-4 hover:underline"
-    >
+    <Button variant="ghost" size="xl" onClick={signOutAll}>
       {c.logOut}
-    </button>
+    </Button>
   );
 }

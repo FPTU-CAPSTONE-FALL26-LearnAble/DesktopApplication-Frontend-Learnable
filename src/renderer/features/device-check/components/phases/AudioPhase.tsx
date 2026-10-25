@@ -23,7 +23,7 @@ export function AudioPhase({ dc }: { dc: DeviceCheckApi }) {
           onNext={dc.nextDevice}
         />
 
-        <div className="flex items-center gap-5 rounded-xl bg-secondary p-5">
+        <div className="flex items-center gap-[1.25em] rounded-xl bg-secondary p-[1.25em]">
           <Button
             variant="outline"
             size="icon-xl"
@@ -50,7 +50,11 @@ export function AudioPhase({ dc }: { dc: DeviceCheckApi }) {
         <div className="flex flex-wrap justify-center gap-3">
           <Button size="xl" onClick={dc.heard} aria-keyshortcuts="Control+1">
             {t.ui.audio.yes}
-            <Kbd size="exam" aria-hidden className="bg-background text-foreground">
+            <Kbd
+              size="exam"
+              aria-hidden
+              className="bg-background text-foreground"
+            >
               Ctrl + 1
             </Kbd>
           </Button>

@@ -25,10 +25,10 @@ export function StatusBand({
 }) {
   return (
     <div
-      className={`flex items-center justify-center gap-3 px-10 py-4.5 text-center text-base font-semibold ${toneClass[tone]}`}
+      className={`flex items-center justify-center gap-[0.75em] px-10 py-[1.125em] text-center text-base font-semibold ${toneClass[tone]}`}
     >
       {icon ? (
-        <span aria-hidden className="flex shrink-0 [&_svg]:size-5.5">
+        <span aria-hidden className="flex shrink-0 [&_svg]:size-[1.375em]">
           {icon}
         </span>
       ) : null}

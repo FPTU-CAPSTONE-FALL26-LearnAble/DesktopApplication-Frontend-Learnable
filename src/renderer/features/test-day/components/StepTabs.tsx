@@ -1,9 +1,17 @@
-import { CalendarCheck, Check, CirclePlay, LogIn, UserCheck, Video } from "lucide-react";
+import {
+  CalendarCheck,
+  Check,
+  CirclePlay,
+  LogIn,
+  UserCheck,
+  Video,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/shared/ui/cn";
 import { testDay as t } from "../strings";
 
-export type TestDayStep = "signIn" | "confirmExam" | "checkIn" | "devices" | "start";
+export type TestDayStep =
+  "signIn" | "confirmExam" | "checkIn" | "devices" | "start";
 
 export const STEP_ORDER: readonly TestDayStep[] = [
   "signIn",
@@ -41,21 +49,31 @@ export function StepTabs({ current }: { current: TestDayStep }) {
               key={step}
               aria-current={isCurrent ? "step" : undefined}
               className={cn(
-                "flex w-37 flex-col items-center justify-center gap-2 border-b-4 px-2 pt-4 pb-3",
+                "flex flex-col items-center justify-center gap-[0.25em] border-b-4 px-[1em] pt-[1em] pb-[0.75em] text-base",
                 done && "border-foreground",
                 isCurrent && "border-primary bg-brand-50 text-brand-700",
-                !done && !isCurrent && "border-transparent bg-secondary text-muted-foreground",
+                !done &&
+                  !isCurrent &&
+                  "border-transparent bg-secondary text-muted-foreground",
               )}
             >
               <span aria-hidden className="relative flex">
-                <Icon className="size-7.5" strokeWidth={isCurrent ? 2 : 1.75} />
+                <Icon
+                  className="size-[1.5em]"
+                  strokeWidth={isCurrent ? 2 : 1.75}
+                />
                 {done ? (
-                  <span className="absolute -right-2.5 -bottom-1.5 flex size-4.5 items-center justify-center rounded-full bg-success text-success-foreground">
-                    <Check className="size-3" strokeWidth={4} />
+                  <span className="absolute -right-[0.625em] -bottom-[0.375em] flex size-[1.125em] items-center justify-center rounded-full bg-success text-success-foreground">
+                    <Check className="size-[0.75em]" strokeWidth={4} />
                   </span>
                 ) : null}
               </span>
-              <span className={cn("text-base", isCurrent ? "font-bold" : "font-medium")}>
+              <span
+                className={cn(
+                  "text-base whitespace-nowrap",
+                  isCurrent ? "font-bold" : "font-medium",
+                )}
+              >
                 {t.steps[step]}
                 {done ? <span className="sr-only">, {t.stepDone}</span> : null}
               </span>

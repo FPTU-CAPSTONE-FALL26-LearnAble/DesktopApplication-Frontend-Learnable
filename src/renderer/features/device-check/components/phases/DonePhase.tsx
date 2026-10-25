@@ -32,9 +32,9 @@ export function DonePhase({ dc }: { dc: DeviceCheckApi }) {
             icon={
               <span
                 aria-hidden
-                className="flex size-7 shrink-0 items-center justify-center rounded-full bg-secondary"
+                className="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-secondary"
               >
-                <Keyboard className="size-4" />
+                <Keyboard className="size-[1em]" />
               </span>
             }
           >

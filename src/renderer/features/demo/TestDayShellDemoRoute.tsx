@@ -18,7 +18,6 @@ const CHECKED_IN = "You are checked in. Next, check your camera and speakers.";
  */
 export function TestDayShellDemoRoute() {
   const [checkedIn, setCheckedIn] = useState(false);
-  const [continued, setContinued] = useState(false);
   const status = checkedIn ? CHECKED_IN : NOT_CHECKED_IN;
 
   useRouteAnnouncer("Wait for check-in — LearnAble", "Wait for check-in");
@@ -37,16 +36,9 @@ export function TestDayShellDemoRoute() {
       identity={{ name: "[Student name]", studentId: "[Student ID]" }}
       footer={
         <TestDayFooter
-          status={
-            continued
-              ? "Continue pressed (demo)."
-              : checkedIn
-                ? "Opens by itself after the message."
-                : "This step finishes by itself."
-          }
           action={
             checkedIn
-              ? { label: "Continue", onPress: () => setContinued(true) }
+              ? { label: "Continue", onPress: () => announce("Continue pressed (demo).") }
               : {
                   label: "Waiting for check-in",
                   onPress: () => {},

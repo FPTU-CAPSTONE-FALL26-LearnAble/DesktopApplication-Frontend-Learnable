@@ -4,6 +4,25 @@
 
 @import "../shared/tokens/tokens.css";
 
+/* Cỡ chữ (nút Accessibility, lib/a11y): chỉ thang chữ nhân theo --text-scale.
+   Khoảng cách và bề rộng (rem) giữ nguyên để phần chỗ dư dành cho chữ; phần tử
+   cần lớn theo chữ của chính nó (ô nhập, nút) thì đo bằng em. */
+@theme {
+  --text-xs: calc(0.75rem * var(--text-scale));
+  --text-sm: calc(0.875rem * var(--text-scale));
+  --text-base: calc(1rem * var(--text-scale));
+  --text-lg: calc(1.125rem * var(--text-scale));
+  --text-xl: calc(1.25rem * var(--text-scale));
+  --text-2xl: calc(1.5rem * var(--text-scale));
+  --text-3xl: calc(1.875rem * var(--text-scale));
+  --text-4xl: calc(2.25rem * var(--text-scale));
+  --text-5xl: calc(3rem * var(--text-scale));
+}
+
+:root {
+  --text-scale: 1;
+}
+
 code,
 kbd,
 samp,
@@ -95,13 +114,14 @@ pre {
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  /* Bo góc lớn theo cỡ chữ (--text-scale) để ô nhập/nút phóng em vẫn cân. */
+  --radius-sm: calc(var(--radius) * 0.6 * var(--text-scale));
+  --radius-md: calc(var(--radius) * 0.8 * var(--text-scale));
+  --radius-lg: calc(var(--radius) * var(--text-scale));
+  --radius-xl: calc(var(--radius) * 1.4 * var(--text-scale));
+  --radius-2xl: calc(var(--radius) * 1.8 * var(--text-scale));
+  --radius-3xl: calc(var(--radius) * 2.2 * var(--text-scale));
+  --radius-4xl: calc(var(--radius) * 2.6 * var(--text-scale));
 }
 
 @layer base {
@@ -109,7 +129,7 @@ pre {
     @apply border-border outline-ring;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-base text-foreground;
   }
   html {
     @apply font-sans;

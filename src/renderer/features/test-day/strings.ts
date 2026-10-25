@@ -32,7 +32,8 @@ export const testDay = {
   common: {
     errorPrefix: "Error:",
     loading: "Loading your exams…",
-    loadError: "Your exams could not be loaded. Check the connection and try again.",
+    loadError:
+      "Your exams could not be loaded. Check the connection and try again.",
     retry: "Try again",
     logOut: "Log out",
     room: "Room",
@@ -60,14 +61,17 @@ export const testDay = {
     passwordAgain: "Type your password again. Your email was kept.",
     errRequired: (field: string) => `The ${field} field is required.`, // MSG01
     errInvalid: "Incorrect email or password. Please try again.", // MSG03
-    errDeactivated: "Your account has been deactivated. Please contact the administrator.", // MSG04
-    errNetwork: "The server could not be reached. Check the connection and try again.",
+    errDeactivated:
+      "Your account has been deactivated. Please contact the administrator.", // MSG04
+    errNetwork:
+      "The server could not be reached. Check the connection and try again.",
   },
 
   confirm: {
     pageTitle: pageTitle("Confirm exam"),
     titleOne: "Is this your exam?",
-    leadOne: "Check the subject, room and seat. If they are right, press Confirm exam.",
+    leadOne:
+      "Check the subject, room and seat. If they are right, press Confirm exam.",
     titleSeveral: "Choose your exam",
     leadSeveral:
       "You have more than one exam now. Choose the one you are sitting, check the room and seat, then press Confirm exam.",
@@ -76,24 +80,41 @@ export const testDay = {
     confirming: "Confirming…",
     statusOne: "You have one exam now.",
     statusSeveral: "Use the arrow keys to choose.",
-    notYours: "Not your exam, room or seat? Tell the lecturer before you continue.",
+    notYours:
+      "Not your exam, room or seat? Tell the lecturer before you continue.",
     availableNow: "Available now",
     opensAt: (time: string) => `Opens for check-in at ${time}`,
     finished: "Finished",
-    examTitle: (examName: string, subjectName: string) => `${examName} · ${subjectName}`,
+    examTitle: (examName: string, subjectName: string) =>
+      `${examName} · ${subjectName}`,
     when: (date: string, start: string, end: string, minutes: number) =>
       `${date} · ${start} » ${end} · ${minutes} minutes`,
-    speakOne: (subject: string, exam: string, start: string, end: string, room: string, seat: string) =>
+    speakOne: (
+      subject: string,
+      exam: string,
+      start: string,
+      end: string,
+      room: string,
+      seat: string,
+    ) =>
       `Is this your exam? ${subject} ${exam}, today, ${start} to ${end}, room ${room}, seat ${seat}. Press Ctrl+Enter to confirm.`,
-    speakSeveral: "Choose your exam. Use the arrow keys to choose, then press Ctrl+Enter to confirm.",
-    option: (subject: string, exam: string, start: string, end: string, room: string, seat: string) =>
-      `${subject} ${exam}, ${start} to ${end}, room ${room}, seat ${seat}`,
+    speakSeveral:
+      "Choose your exam. Use the arrow keys to choose, then press Ctrl+Enter to confirm.",
+    option: (
+      subject: string,
+      exam: string,
+      start: string,
+      end: string,
+      room: string,
+      seat: string,
+    ) => `${subject} ${exam}, ${start} to ${end}, room ${room}, seat ${seat}`,
   },
 
   noExam: {
     title: "There is no exam for you right now",
     lead: "If you should be sitting an exam in this room now, ask the lecturer. They will contact the examiner.",
-    next: (exam: string, date: string, time: string) => `Your next exam: ${exam}, ${date} at ${time}.`,
+    next: (exam: string, date: string, time: string) =>
+      `Your next exam: ${exam}, ${date} at ${time}.`,
     noMore: "You have no more exams today.",
     status: "Nothing to sit now.",
   },
@@ -102,10 +123,10 @@ export const testDay = {
     pageTitle: pageTitle("Wait for check-in"),
     title: "Wait for check-in",
     lead: "The lecturer will come to your seat and check you in. You don't need to do anything: the app moves on by itself.",
-    msg11: "You are not checked in yet. Please wait for the lecturer to check you in.", // MSG11
+    msg11:
+      "You are not checked in yet. Please wait for the lecturer to check you in.", // MSG11
     msg12: "You are checked in. Next, check your camera and speakers.", // MSG12 (đổi)
     action: "Waiting for check-in",
-    status: "This step finishes by itself.",
     chooseAnother: "Choose another exam",
   },
 
@@ -114,7 +135,8 @@ export const testDay = {
     title: "Check your camera and speakers",
     lead: (time: string) =>
       `The exam has not started yet. Finish these checks before the shift starts at ${time}.`,
-    leadLate: "The exam is already open. The time you spend here is not counted, but the shift end still applies.",
+    leadLate:
+      "The exam is already open. The time you spend here is not counted, but the shift end still applies.",
     actions: {
       intro: "Start check",
       camera: "Checking camera…",
@@ -124,17 +146,8 @@ export const testDay = {
       audioError: "Test again",
       done: "Continue",
     },
-    status: {
-      intro: "Two checks: camera, then speakers.",
-      camera: "Checking your camera.",
-      cameraOk: "Camera is working.",
-      cameraError: "Try again, or continue without camera.",
-      audio: "Did you hear the test sound?",
-      audioError: "No sound heard.",
-      done: "All checks passed.",
-      reporting: "Sending your results…",
-    },
-    reportError: "Your results could not be sent. Check the connection and try again.",
+    reportError:
+      "Your results could not be sent. Check the connection and try again.",
   },
 
   start: {
@@ -143,12 +156,15 @@ export const testDay = {
     titleReady: "Ready to start",
     lead: (exam: string) =>
       `${exam}. The exam opens by itself when the shift starts. The timer starts only when you press Start exam.`,
-    leadReady: (exam: string) => `${exam}. The timer starts when you press Start exam.`,
-    msg29: (time: string) => `Your devices are ready. The exam opens at ${time}.`, // MSG29
+    leadReady: (exam: string) =>
+      `${exam}. The timer starts when you press Start exam.`,
+    msg29: (time: string) =>
+      `Your devices are ready. The exam opens at ${time}.`, // MSG29
     msg30: "The exam is open. Press Start exam when you are ready.", // MSG30
     msg31: (time: string, minutes: number) =>
       `The exam is open. The shift ends at ${time}. You will have ${minutes} minutes.`, // MSG31
-    msg13: (minutes: number) => `The exam has started. You have ${minutes} minutes.`, // MSG13 (đổi)
+    msg13: (minutes: number) =>
+      `The exam has started. You have ${minutes} minutes.`, // MSG13 (đổi)
     opensIn: "Opens in",
     examOpen: "Exam",
     open: "Open",
@@ -170,12 +186,12 @@ export const testDay = {
     ],
     action: "Start exam",
     starting: "Starting…",
-    statusWaiting: (time: string) => `Start exam turns on at ${time}.`,
-    statusReady: "The timer starts on press.",
-    statusLate: "The shift end does not wait.",
     minutesLeft: (minutes: number) =>
-      minutes === 1 ? "The exam opens in 1 minute." : `The exam opens in ${minutes} minutes.`,
-    errStart: "The exam could not start. It has not started yet: press Start exam to try again.",
+      minutes === 1
+        ? "The exam opens in 1 minute."
+        : `The exam opens in ${minutes} minutes.`,
+    errStart:
+      "The exam could not start. It has not started yet: press Start exam to try again.",
     errNotStartable: "The exam is not open yet. Please wait.",
   },
 

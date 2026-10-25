@@ -2,7 +2,10 @@ import { CircleAlert } from "lucide-react";
 import { TestDayShell } from "../components/TestDayShell";
 import { TestDayFooter } from "../components/TestDayFooter";
 import { StatusBanner } from "../components/StatusBanner";
-import { useTestDayIdentity, useTestDayScreen } from "../hooks/useTestDayScreen";
+import {
+  useTestDayIdentity,
+  useTestDayScreen,
+} from "../hooks/useTestDayScreen";
 import { useTestDayState } from "../store/testDayStore";
 import { signOutAll } from "../runtime";
 import { testDay } from "../strings";
@@ -31,12 +34,11 @@ export function EndedRoute() {
       identity={identity}
       footer={
         <TestDayFooter
-          status={t.status}
           action={{ label: testDay.common.logOut, onPress: signOutAll }}
         />
       }
     >
-      <h1 className="m-0 text-4xl/snug font-semibold outline-none">{title}</h1>
+      <h1 className="m-0 text-3xl/snug font-semibold outline-none">{title}</h1>
       <StatusBanner tone="warning" icon={<CircleAlert />}>
         {t.lead}
       </StatusBanner>

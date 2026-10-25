@@ -1,12 +1,26 @@
 import { useEffect, useRef } from "react";
-import { CircleAlert, CircleCheck, Lock, LoaderCircle, Timer, TriangleAlert } from "lucide-react";
+import {
+  CircleAlert,
+  CircleCheck,
+  Lock,
+  LoaderCircle,
+  Timer,
+  TriangleAlert,
+} from "lucide-react";
 import { announce } from "@/shared/a11y/announcer";
 import { Kbd } from "@/shared/ui/primitives/kbd";
 import { cn } from "@/shared/ui/cn";
 import { TestDayShell } from "../components/TestDayShell";
 import { TestDayFooter } from "../components/TestDayFooter";
-import { StatusBanner, type StatusBannerTone } from "../components/StatusBanner";
-import { useTestDayCamera, useTestDayIdentity, useTestDayScreen } from "../hooks/useTestDayScreen";
+import {
+  StatusBanner,
+  type StatusBannerTone,
+} from "../components/StatusBanner";
+import {
+  useTestDayCamera,
+  useTestDayIdentity,
+  useTestDayScreen,
+} from "../hooks/useTestDayScreen";
 import { useServerNow } from "../hooks/useServerNow";
 import { useTestDayState } from "../store/testDayStore";
 import { testDayController } from "../runtime";
@@ -61,7 +75,8 @@ export function StartExamRoute() {
   // MSG31 trên màn đếm theo phút; lời đọc giữ số phút lúc vừa thành "muộn" để
   // không đọc lại mỗi phút (Ctrl+5 vẫn đọc số mới nhất).
   const lateMinutesAtStart = useRef<number | null>(null);
-  if (late && lateMinutesAtStart.current === null) lateMinutesAtStart.current = minutesLeftInShift;
+  if (late && lateMinutesAtStart.current === null)
+    lateMinutesAtStart.current = minutesLeftInShift;
   if (!late) lateMinutesAtStart.current = null;
   const spoken =
     late && tone === "warning" && lateMinutesAtStart.current !== null
@@ -78,15 +93,6 @@ export function StartExamRoute() {
 
   useOpeningCountdownSpeech(waiting ? opensInMs : null);
 
-  const footerStatus =
-    step === "starting"
-      ? t.starting
-      : waiting
-        ? t.statusWaiting(formatTime(shiftStart))
-        : late
-          ? t.statusLate
-          : t.statusReady;
-
   const input =
     context.deviceResult?.cameraOk && context.deviceResult.gestureAvailable
       ? t.inputGestures
@@ -99,27 +105,34 @@ export function StartExamRoute() {
       camera={camera}
       footer={
         <TestDayFooter
-          status={footerStatus}
           action={
             step === "ready"
-              ? { label: t.action, onPress: () => void testDayController.start() }
+              ? {
+                  label: t.action,
+                  onPress: () => void testDayController.start(),
+                }
               : {
                   label: step === "starting" ? t.starting : t.action,
                   onPress: () => {},
                   disabled: true,
                   disabledIcon:
                     step === "starting" ? (
-                      <LoaderCircle aria-hidden className="size-5 motion-safe:animate-spin" />
+                      <LoaderCircle
+                        aria-hidden
+                        className="size-[1.25em] motion-safe:animate-spin"
+                      />
                     ) : (
-                      <Lock aria-hidden className="size-5" />
+                      <Lock aria-hidden className="size-[1.25em]" />
                     ),
                 }
           }
         />
       }
     >
-      <h1 className="m-0 text-4xl/snug font-semibold outline-none">{title}</h1>
-      <p className="m-0 max-w-225 text-xl">{waiting ? t.lead(examLabel) : t.leadReady(examLabel)}</p>
+      <h1 className="m-0 text-3xl/snug font-semibold outline-none">{title}</h1>
+      <p className="m-0 max-w-225 text-base">
+        {waiting ? t.lead(examLabel) : t.leadReady(examLabel)}
+      </p>
 
       <StatusBanner
         tone={tone}
@@ -138,9 +151,14 @@ export function StartExamRoute() {
         {message}
       </StatusBanner>
 
-      <dl className="m-0 grid max-w-250 grid-cols-[repeat(auto-fit,minmax(12.5rem,1fr))] gap-3">
+      <dl className="m-0 grid max-w-[62.5em] grid-cols-[repeat(auto-fit,minmax(12.5em,1fr))] gap-[0.75em] text-base">
         {waiting ? (
-          <Tile dark label={t.opensIn} value={formatCountdown(opensInMs)} mono />
+          <Tile
+            dark
+            label={t.opensIn}
+            value={formatCountdown(opensInMs)}
+            mono
+          />
         ) : late ? (
           <Tile
             tone="warning"
@@ -149,20 +167,34 @@ export function StartExamRoute() {
             sub={t.timeOf(duration, formatTime(shiftEnd))}
           />
         ) : (
-          <Tile tone="success" label={t.examOpen} value={t.open} sub={t.shiftEnds(formatTime(shiftEnd))} />
+          <Tile
+            tone="success"
+            label={t.examOpen}
+            value={t.open}
+            sub={t.shiftEnds(formatTime(shiftEnd))}
+          />
         )}
-        <Tile label={testDay.common.duration} value={testDay.common.minutes(duration)} />
+        <Tile
+          label={testDay.common.duration}
+          value={testDay.common.minutes(duration)}
+        />
         <Tile label={t.input} value={input} />
       </dl>
 
-      <section aria-labelledby="keys-title" className="flex max-w-250 flex-col gap-3">
-        <h2 id="keys-title" className="m-0 text-2xl font-semibold">
+      <section
+        aria-labelledby="keys-title"
+        className="flex max-w-[62.5em] flex-col gap-[0.75em] text-base"
+      >
+        <h2 id="keys-title" className="m-0 text-xl font-semibold">
           {t.keysTitle}
         </h2>
-        <ul className="m-0 flex list-none flex-wrap gap-x-7 gap-y-3 p-0 text-lg">
+        <ul className="m-0 flex list-none flex-wrap gap-x-[1.75em] gap-y-[0.75em] p-0 text-base">
           {t.keys.map((k) => (
-            <li key={k.keys} className="flex items-center gap-2">
-              <Kbd size="exam" className="bg-background text-foreground ring-1 ring-foreground/40">
+            <li key={k.keys} className="flex items-center gap-[0.5em]">
+              <Kbd
+                size="exam"
+                className="bg-background text-foreground ring-1 ring-foreground/40"
+              >
                 {k.keys}
               </Kbd>
               {k.label}
@@ -192,17 +224,27 @@ function Tile({
   return (
     <div
       className={cn(
-        "flex flex-col gap-1 rounded-lg px-4.5 py-4",
+        "flex flex-col gap-[0.25em] rounded-lg px-[1.125em] py-[1em] text-base",
         dark && "bg-foreground text-background",
         tone === "success" && "bg-success text-success-foreground",
         tone === "warning" && "bg-warning text-warning-foreground",
         !dark && !tone && "border border-foreground/40",
       )}
     >
-      <dt className={cn("text-base font-semibold", !dark && !tone && "text-muted-foreground")}>
+      <dt
+        className={cn(
+          "text-base font-semibold",
+          !dark && !tone && "text-muted-foreground",
+        )}
+      >
         {label}
       </dt>
-      <dd className={cn("m-0 text-2xl font-semibold", mono && "font-mono text-4xl tabular-nums")}>
+      <dd
+        className={cn(
+          "m-0 text-xl font-semibold",
+          mono && "font-mono text-2xl tabular-nums",
+        )}
+      >
         {value}
       </dd>
       {sub ? <dd className="m-0 text-base">{sub}</dd> : null}

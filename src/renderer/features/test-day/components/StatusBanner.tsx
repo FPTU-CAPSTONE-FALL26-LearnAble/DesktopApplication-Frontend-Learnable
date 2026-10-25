@@ -29,13 +29,13 @@ export function StatusBanner({
   return (
     <div
       className={cn(
-        "flex max-w-250 items-center gap-4 rounded-lg px-6 py-5 text-[1.375rem]/snug font-semibold",
+        "flex max-w-[45.5em] items-center gap-[0.75em] rounded-lg px-[1.1em] py-[0.9em] text-[calc(1.375rem*var(--text-scale))]/snug font-semibold",
         toneClass[tone],
         className,
       )}
     >
       {icon ? (
-        <span aria-hidden className="flex shrink-0 [&_svg]:size-7">
+        <span aria-hidden className="flex shrink-0 [&_svg]:size-[1.25em]">
           {icon}
         </span>
       ) : null}

@@ -3,10 +3,17 @@ import { CircleAlert } from "lucide-react";
 import { announce } from "@/shared/a11y/announcer";
 import { Card } from "@/shared/ui/primitives";
 import { useDeviceCheck } from "@/features/device-check/hooks/useDeviceCheck";
-import type { DeviceCheckResult, Phase, Ports } from "@/features/device-check/machine/types";
+import type {
+  DeviceCheckResult,
+  Phase,
+  Ports,
+} from "@/features/device-check/machine/types";
 import { EmbeddedContext } from "@/features/device-check/components/CardParts";
 import { KeyHints } from "@/features/device-check/components/KeyHints";
-import { PhaseContent, hintsFor } from "@/features/device-check/routes/DeviceCheckRoute";
+import {
+  PhaseContent,
+  hintsFor,
+} from "@/features/device-check/routes/DeviceCheckRoute";
 import { TestDayShell } from "../components/TestDayShell";
 import { TestDayFooter } from "../components/TestDayFooter";
 import { StatusBanner } from "../components/StatusBanner";
@@ -67,18 +74,16 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
   }, []);
 
   useEffect(() => {
-    if (reportFailed) announce(`${testDay.common.errorPrefix} ${t.reportError}`, { assertive: true });
+    if (reportFailed)
+      announce(`${testDay.common.errorPrefix} ${t.reportError}`, {
+        assertive: true,
+      });
   }, [reportFailed]);
 
   const retryReport = () => {
-    if (lastResult.current) void testDayController.devicesDone(lastResult.current);
+    if (lastResult.current)
+      void testDayController.devicesDone(lastResult.current);
   };
-
-  const status = reportFailed
-    ? t.reportError
-    : dc.phase === "done" && lastResult.current
-      ? t.status.reporting
-      : t.status[dc.phase];
 
   const e = context.enrollment;
   const lead = context.status?.examOpen
@@ -91,7 +96,6 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
       identity={identity}
       footer={
         <TestDayFooter
-          status={status}
           shortcut={false}
           action={
             reportFailed
@@ -105,14 +109,19 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
         />
       }
     >
-      <h1 className="m-0 text-4xl/snug font-semibold outline-none">{t.title}</h1>
-      <p className="m-0 max-w-225 text-xl">{lead}</p>
+      <h1 className="m-0 text-3xl/snug font-semibold outline-none">
+        {t.title}
+      </h1>
+      <p className="m-0 max-w-225 text-base">{lead}</p>
       {reportFailed ? (
-        <StatusBanner tone="danger" icon={<CircleAlert className="text-destructive" />}>
+        <StatusBanner
+          tone="danger"
+          icon={<CircleAlert className="text-destructive" />}
+        >
           {testDay.common.errorPrefix} {t.reportError}
         </StatusBanner>
       ) : null}
-      <div className="max-w-4xl">
+      <div className="max-w-[56em] text-base">
         <Card className="w-full gap-0 rounded-2xl py-0 text-base">
           <EmbeddedContext.Provider value>
             <PhaseContent dc={dc} />

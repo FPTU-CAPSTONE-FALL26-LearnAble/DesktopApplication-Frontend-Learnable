@@ -1,14 +1,18 @@
-import { type ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { LiveRegion } from "@/shared/a11y/LiveRegion";
 import { Toaster, toast } from "@/shared/ui/primitives/sonner";
 import { vi } from "@/shared/strings/vi";
 import { ApiFailure } from "@/api/client";
+import { applyA11ySettings } from "@/lib/a11y/a11ySettings";
+import { startReadAloud } from "@/lib/a11y/readAloud";
 
 /**
  * Kênh nói duy nhất là aria-live (NVDA đọc). Theo cảnh báo §8.2: KHÔNG chồng
  * Web Speech API lên aria-live — nếu sau này cần phục vụ sinh viên không chạy
  * NVDA, đó là kênh riêng sau cờ chế độ đặt từ main process, không bao giờ cả hai.
+ * Kênh riêng đó là "Read aloud" trong nút Accessibility (lib/a11y): mặc định tắt,
+ * SV tự bật khi không chạy screen reader.
  */
 export function describeError(error: unknown): string {
   if (error instanceof ApiFailure) {
@@ -43,6 +47,16 @@ const queryClient = new QueryClient({
 });
 
 export function Providers({ children }: { children: ReactNode }) {
+  // Chạy sau effect của <LiveRegion/> (con chạy trước cha) nên vùng aria-live đã có.
+  useEffect(() => {
+    const stopApply = applyA11ySettings();
+    const stopReadAloud = startReadAloud();
+    return () => {
+      stopApply();
+      stopReadAloud();
+    };
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       <LiveRegion />
