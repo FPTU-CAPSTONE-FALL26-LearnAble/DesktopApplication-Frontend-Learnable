@@ -1,4 +1,4 @@
-import { BrowserWindow, app, session, shell } from "electron";
+import { BrowserWindow, Menu, app, session, shell } from "electron";
 import path from "node:path";
 import { registerIpcHandlers } from "./ipc";
 
@@ -15,6 +15,12 @@ if (!app.requestSingleInstanceLock()) {
 
 let mainWindow: BrowserWindow | null = null;
 
+// Kiosk (toàn màn hình, không khung, không thoát bằng phím cửa sổ): bản đóng gói
+// LUÔN bật; dev mặc định tắt để debug, bật bằng `npm run dev:kiosk` (--kiosk).
+// Electron không chặn được phím cấp hệ điều hành (Alt+Tab, Win, Ctrl+Alt+Del) —
+// khóa máy phòng thi thật cần Assigned Access / Shell Launcher của Windows.
+const kiosk = app.isPackaged || process.argv.includes("--kiosk");
+
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -22,14 +28,35 @@ function createWindow(): void {
     minWidth: 1024,
     minHeight: 700,
     show: false,
+    kiosk,
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(import.meta.dirname, "../preload/index.mjs"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // Bản phòng thi không bao giờ mở được DevTools.
+      devTools: !app.isPackaged,
     },
   });
+
+  // Chỉ ở lại trong app: chặn điều hướng khung chính sang origin khác (kéo thả
+  // link, location.href…). Đổi route hash không đi qua will-navigate.
+  const appUrl = process.env.ELECTRON_RENDERER_URL;
+  mainWindow.webContents.on("will-navigate", (event, url) => {
+    const inApp = appUrl ? url.startsWith(appUrl) : url.startsWith("file://");
+    if (!inApp) event.preventDefault();
+  });
+
+  // Kiosk dev không có menu → mất F12; giữ F12 bật/tắt DevTools khi chưa đóng gói.
+  if (kiosk && !app.isPackaged) {
+    mainWindow.webContents.on("before-input-event", (event, input) => {
+      if (input.type === "keyDown" && input.key === "F12") {
+        mainWindow?.webContents.toggleDevTools();
+        event.preventDefault();
+      }
+    });
+  }
 
   mainWindow.on("ready-to-show", () => mainWindow?.show());
 
@@ -69,6 +96,9 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionCheckHandler((_wc, permission) =>
     allowed(permission),
   );
+
+  // Menu mặc định mang phím tắt reload / DevTools / zoom / đóng cửa sổ — kiosk bỏ hết.
+  if (kiosk) Menu.setApplicationMenu(null);
 
   registerIpcHandlers();
   createWindow();

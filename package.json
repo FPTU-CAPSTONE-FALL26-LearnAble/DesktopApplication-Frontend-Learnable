@@ -8,6 +8,7 @@
   "author": "LearnAble Capstone Team",
   "scripts": {
     "dev": "electron-vite dev",
+    "dev:kiosk": "electron-vite dev -- --kiosk",
     "build": "electron-vite build",
     "typecheck": "tsc -b",
     "test": "vitest run",
