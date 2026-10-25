@@ -1,9 +1,8 @@
 import { Info, Play } from "lucide-react";
-import { Button, Progress } from "@/shared/ui/primitives";
+import { Button, Kbd, Progress } from "@/shared/ui/primitives";
 import { deviceCheck as t } from "../../strings";
 import { CardHeader } from "../CardParts";
 import { DeviceSelectRow } from "../DeviceSelectRow";
-import { Keycap } from "../Keycap";
 import { StatusBand } from "../StatusBand";
 import type { DeviceCheckApi } from "./types";
 
@@ -51,7 +50,9 @@ export function AudioPhase({ dc }: { dc: DeviceCheckApi }) {
         <div className="flex flex-wrap justify-center gap-3">
           <Button size="xl" onClick={dc.heard} aria-keyshortcuts="Control+1">
             {t.ui.audio.yes}
-            <Keycap tone="onPrimary">Ctrl + 1</Keycap>
+            <Kbd size="exam" aria-hidden className="bg-background text-foreground">
+              Ctrl + 1
+            </Kbd>
           </Button>
           <Button
             size="xl"
@@ -60,7 +61,9 @@ export function AudioPhase({ dc }: { dc: DeviceCheckApi }) {
             aria-keyshortcuts="Control+2"
           >
             {t.ui.audio.no}
-            <Keycap>Ctrl + 2</Keycap>
+            <Kbd size="exam" aria-hidden>
+              Ctrl + 2
+            </Kbd>
           </Button>
         </div>
       </div>

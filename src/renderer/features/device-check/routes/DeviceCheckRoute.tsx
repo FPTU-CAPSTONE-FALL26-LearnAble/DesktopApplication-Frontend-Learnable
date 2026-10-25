@@ -1,12 +1,13 @@
 import { useNavigate } from "react-router";
 import { Card } from "@/shared/ui/primitives";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
+import { AssessmentPlayerShell } from "@/shared/ui/patterns/exam/AssessmentPlayerShell";
 import type { Phase, Ports } from "../machine/types";
 import { useDeviceCheck } from "../hooks/useDeviceCheck";
 import { deviceCheck as t } from "../strings";
-import { ExamTopBar } from "../components/ExamTopBar";
 import { StepBar } from "../components/StepBar";
 import { KeyHints } from "../components/KeyHints";
+import { ScreenName } from "../components/ScreenName";
 import { IntroPhase } from "../components/phases/IntroPhase";
 import { CameraPhase } from "../components/phases/CameraPhase";
 import { CameraErrorPhase } from "../components/phases/CameraErrorPhase";
@@ -30,8 +31,16 @@ export function DeviceCheckRoute({ ports }: { ports?: Ports } = {}) {
   });
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-secondary text-foreground">
-      <ExamTopBar screen={t.ui.topbar.deviceCheck} />
+    <AssessmentPlayerShell
+      candidate={t.ui.topbar.candidate}
+      trailing={<ScreenName>{t.ui.topbar.deviceCheck}</ScreenName>}
+      footer={
+        <footer className="shrink-0">
+          <StepBar phase={dc.phase} />
+          <KeyHints items={hintsFor(dc.phase)} />
+        </footer>
+      }
+    >
       {/* Chỉ vùng nội dung cuộn; header/footer đứng yên. `m-auto` căn giữa khi
           vừa, và bắt đầu từ trên khi thẻ cao hơn vùng nhìn (không bị cắt đầu). */}
       <main id="main" className="flex min-h-0 flex-1 overflow-y-auto px-6 py-10">
@@ -41,11 +50,7 @@ export function DeviceCheckRoute({ ports }: { ports?: Ports } = {}) {
           </Card>
         </div>
       </main>
-      <footer className="shrink-0">
-        <StepBar phase={dc.phase} />
-        <KeyHints items={hintsFor(dc.phase)} />
-      </footer>
-    </div>
+    </AssessmentPlayerShell>
   );
 }
 

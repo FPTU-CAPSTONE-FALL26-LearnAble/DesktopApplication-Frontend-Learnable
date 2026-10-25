@@ -42,7 +42,7 @@ function segmentsFor(phase: Phase): [Seg, Seg, Seg] {
 
 function Segment({ label, seg }: { label: string; seg: Seg }) {
   const box = seg.active
-    ? `border-t-4 bg-background font-bold text-foreground ${
+    ? `border-t-4 bg-background font-semibold text-foreground ${
         seg.mark === "warn" ? "border-destructive" : "border-primary"
       }`
     : `mt-1 bg-secondary ${seg.mark === "check" ? "text-foreground" : "text-muted-foreground"}`;

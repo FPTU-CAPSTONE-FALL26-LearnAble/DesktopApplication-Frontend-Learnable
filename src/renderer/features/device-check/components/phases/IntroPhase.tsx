@@ -17,7 +17,7 @@ export function IntroPhase({ dc }: { dc: DeviceCheckApi }) {
         {steps.map((step) => (
           <li
             key={step.n}
-            className="flex flex-wrap items-center gap-5 border-t border-border py-4.5 text-lg last:border-b"
+            className="flex flex-wrap items-center gap-5 border-t border-border py-4.5 text-base last:border-b"
           >
             <span
               aria-hidden
@@ -26,7 +26,7 @@ export function IntroPhase({ dc }: { dc: DeviceCheckApi }) {
               {step.n}
             </span>
             <span className="w-40 font-semibold">{step.name}</span>
-            <span className="min-w-60 flex-1 leading-6.5">{step.what}</span>
+            <span className="min-w-60 flex-1">{step.what}</span>
           </li>
         ))}
       </ol>

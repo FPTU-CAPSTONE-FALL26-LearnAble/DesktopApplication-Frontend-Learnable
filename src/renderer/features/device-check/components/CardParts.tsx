@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { Check, TriangleAlert } from "lucide-react";
-import { Button } from "@/shared/ui/primitives";
-import { Keycap } from "./Keycap";
+import { Button, Kbd } from "@/shared/ui/primitives";
 
 /**
  * Các mảnh dùng chung trong thẻ device check (canvas): tiêu đề, nút chính, danh
@@ -21,18 +20,18 @@ export function CardHeader({
     <div className="flex flex-col gap-2.5 px-10 pt-10">
       <h1
         tabIndex={-1}
-        className="flex items-center gap-3 text-3xl leading-[38px] font-semibold tracking-tight outline-none"
+        className="flex items-center gap-3 text-base font-medium outline-none"
       >
         {warn ? (
           <TriangleAlert
             aria-hidden
-            className="size-7.5 shrink-0 text-destructive"
+            className="size-9 shrink-0 text-destructive"
           />
         ) : null}
         {title}
       </h1>
       {lead ? (
-        <p className="max-w-2xl text-lg leading-7 text-muted-foreground">
+        <p className="max-w-prose text-base text-muted-foreground">
           {lead}
         </p>
       ) : null}
@@ -63,7 +62,9 @@ export function ActionBar({
         aria-keyshortcuts={shortcut}
       >
         {label}
-        <Keycap tone="onPrimary">{keys}</Keycap>
+        <Kbd size="exam" aria-hidden className="bg-background text-foreground">
+          {keys}
+        </Kbd>
       </Button>
     </div>
   );
@@ -99,11 +100,11 @@ export function ResultRow({
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border py-4">
       <dt
-        className={`w-64 shrink-0 text-lg ${strongLabel ? "font-semibold" : ""}`}
+        className={`w-64 shrink-0 text-base ${strongLabel ? "font-semibold" : ""}`}
       >
         {label}
       </dt>
-      <dd className="m-0 flex items-center gap-2.5 text-lg font-medium">
+      <dd className="m-0 flex items-center gap-2.5 text-base font-medium">
         {icon ?? (
           <span
             aria-hidden
@@ -134,8 +135,8 @@ export function KeyValueRow({
 }) {
   return (
     <div className="flex flex-wrap gap-x-6 gap-y-2 border-b border-border py-4.5">
-      <dt className="w-50 shrink-0 text-lg leading-7 font-semibold">{label}</dt>
-      <dd className="m-0 min-w-60 flex-1 text-lg leading-7">{children}</dd>
+      <dt className="w-50 shrink-0 text-base font-semibold">{label}</dt>
+      <dd className="m-0 min-w-60 flex-1 text-base">{children}</dd>
     </div>
   );
 }

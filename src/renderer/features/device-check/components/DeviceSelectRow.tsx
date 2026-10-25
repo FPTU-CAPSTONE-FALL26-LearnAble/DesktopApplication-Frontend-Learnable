@@ -44,7 +44,7 @@ export function DeviceSelectRow({
 
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-      <Label htmlFor={selectId} className="text-lg font-semibold">
+      <Label htmlFor={selectId} className="text-base font-semibold">
         {label}
       </Label>
       <Select
@@ -56,7 +56,7 @@ export function DeviceSelectRow({
         {/* Hiển thị nhãn do ta kiểm soát (SelectValue có thể trống khi chưa mở). */}
         <SelectTrigger
           id={selectId}
-          className="h-13 min-w-70 flex-1 rounded-xl px-4 text-lg"
+          className="h-13 min-w-70 flex-1 rounded-xl px-4 text-base"
         >
           <span className="truncate">
             {current ? optionText(current, index) : ""}
@@ -64,7 +64,7 @@ export function DeviceSelectRow({
         </SelectTrigger>
         <SelectContent>
           {devices.map((d, i) => (
-            <SelectItem key={d.deviceId} value={d.deviceId}>
+            <SelectItem key={d.deviceId} value={d.deviceId} className="text-base">
               {optionText(d, i)}
             </SelectItem>
           ))}

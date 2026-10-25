@@ -52,7 +52,7 @@ export const deviceCheck = {
   ui: {
     // Thanh trên cùng — placeholder cho tới khi nối dữ liệu phiên thi (TODO).
     topbar: {
-      studentId: "[STUDENT ID] — [STUDENT NAME]",
+      candidate: { id: "[STUDENT ID]", name: "[STUDENT NAME]" },
       connected: "Connected",
       examMeta: "[Exam name] · [Shift time]",
       deviceCheck: "Device check",
@@ -86,8 +86,6 @@ export const deviceCheck = {
       checking: "Checking camera, please wait.",
       selectLabel: "Camera",
       previewLabel: "Live camera preview showing one person",
-      live: "Live",
-      personLabel: (n: number) => `Person ${n}`,
       resultsLabel: "Camera check results",
       imageReceived: "Image received",
       personInFrame: "Person in frame",

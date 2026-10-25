@@ -6,8 +6,7 @@ import { deviceCheck as t } from "../strings";
 /**
  * Khung xem camera tỉ lệ 4:3 (canvas). Có `stream` → phát hình thật (muted,
  * ẩn khỏi screen reader — kết quả đã có ở danh sách check). Không có stream →
- * hình bóng người làm placeholder. Khung nét đứt là KHUNG CANH, không bám theo
- * người: PersonDetector hiện chỉ đếm số người, chưa trả bounding box.
+ * hình bóng người làm placeholder.
  */
 export function CameraPreview({ stream }: { stream?: MediaStream | null }) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -49,23 +48,6 @@ export function CameraPreview({ stream }: { stream?: MediaStream | null }) {
           <path d="M20 270c0-76 58-118 130-118s130 42 130 118z" />
         </svg>
       )}
-      <div
-        aria-hidden
-        className="absolute top-7 left-1/2 h-[290px] max-h-[80%] w-[280px] max-w-[60%] -translate-x-1/2 rounded-xl border-2 border-dashed border-success"
-      />
-      <span
-        aria-hidden
-        className="absolute top-3 left-[calc(50%-140px)] rounded-md bg-success px-2.5 py-0.5 text-sm font-semibold text-success-foreground"
-      >
-        {t.ui.camera.personLabel(1)}
-      </span>
-      <span
-        aria-hidden
-        className="absolute top-4 left-4 flex items-center gap-2 rounded-full bg-foreground/70 px-2.5 py-1 text-sm font-semibold text-background"
-      >
-        <span className="size-2 rounded-full bg-primary" />
-        {t.ui.camera.live}
-      </span>
     </figure>
   );
 }
@@ -79,7 +61,7 @@ export function CameraErrorPreview({
   return (
     <figure className="m-0 flex aspect-[4/3] w-80 max-w-full flex-col items-center justify-center gap-3 self-center rounded-xl bg-foreground text-background">
       <CameraOff aria-hidden className="size-12" strokeWidth={1.75} />
-      <figcaption className="text-lg font-semibold">
+      <figcaption className="text-base font-semibold">
         {t.ui.cameraError.noImageCaption[reason ?? "no-image"]}
       </figcaption>
     </figure>
