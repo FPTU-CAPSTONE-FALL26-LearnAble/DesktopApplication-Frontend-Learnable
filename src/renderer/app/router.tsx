@@ -1,16 +1,16 @@
 import { createHashRouter, Navigate } from "react-router";
-import { ExamRoute } from "@/features/exam/routes/ExamRoute";
-import { DeviceCheckRoute } from "@/features/device-check/routes/DeviceCheckRoute";
-import { DesktopHomeDemoRoute } from "@/features/demo/DesktopHomeDemoRoute";
-import { AssessmentPlayerDemoRoute } from "@/features/demo/AssessmentPlayerDemoRoute";
-import { TestDayShellDemoRoute } from "@/features/demo/TestDayShellDemoRoute";
-import { TEST_DAY_PATHS, TestDayGuard } from "@/features/test-day/guard";
-import { SignInRoute } from "@/features/test-day/routes/SignInRoute";
-import { ConfirmExamRoute } from "@/features/test-day/routes/ConfirmExamRoute";
-import { WaitCheckInRoute } from "@/features/test-day/routes/WaitCheckInRoute";
-import { DevicesRoute } from "@/features/test-day/routes/DevicesRoute";
-import { StartExamRoute } from "@/features/test-day/routes/StartExamRoute";
-import { EndedRoute } from "@/features/test-day/routes/EndedRoute";
+import { ExamEntryRoute } from "./routes/ExamEntryRoute";
+import { DeviceCheckRoute } from "@/features/device-check";
+import { DesktopHomeDemoRoute } from "@/app/dev/demos/DesktopHomeDemoRoute";
+import { AssessmentPlayerDemoRoute } from "@/app/dev/demos/AssessmentPlayerDemoRoute";
+import { TestDayShellDemoRoute } from "@/app/dev/demos/TestDayShellDemoRoute";
+import { TEST_DAY_PATHS, TestDayGuard } from "@/features/exam-day";
+import { SignInRoute } from "@/features/exam-day";
+import { ConfirmExamRoute } from "@/features/exam-day";
+import { WaitCheckInRoute } from "@/features/exam-day";
+import { DevicesRoute } from "@/features/exam-day";
+import { StartExamRoute } from "@/features/exam-day";
+import { EndedRoute } from "@/features/exam-day";
 
 /**
  * Hash router — bản đóng gói chạy từ file://, BrowserRouter không hoạt động.
@@ -30,7 +30,7 @@ export const router = createHashRouter([
       { path: TEST_DAY_PATHS.devices, element: <DevicesRoute /> },
       { path: TEST_DAY_PATHS.start, element: <StartExamRoute /> },
       { path: TEST_DAY_PATHS.ended, element: <EndedRoute /> },
-      { path: "/thi/:sessionId", element: <ExamRoute /> },
+      { path: "/thi/:sessionId", element: <ExamEntryRoute /> },
     ],
   },
   { path: "/desktop-demos/home", element: <DesktopHomeDemoRoute /> },

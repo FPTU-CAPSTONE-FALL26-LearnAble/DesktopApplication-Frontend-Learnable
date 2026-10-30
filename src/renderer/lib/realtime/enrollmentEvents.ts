@@ -1,4 +1,4 @@
-import type { EnrollmentStatus } from "@/api/testDay";
+import type { EnrollmentStatus } from "@shared/domain/enrollment";
 
 /**
  * Sự kiện ngày thi đẩy tới máy sinh viên (TD-03 điểm danh, TD-05 mở đề…).

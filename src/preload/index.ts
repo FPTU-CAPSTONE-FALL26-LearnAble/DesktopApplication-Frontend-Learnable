@@ -1,3 +1,4 @@
+import { IPC, type LearnableApi } from "@shared/contracts/desktop-api";
 import { contextBridge, ipcRenderer } from "electron";
 
 /**
@@ -5,17 +6,20 @@ import { contextBridge, ipcRenderer } from "electron";
  * Kênh phải khớp src/main/ipc.ts.
  */
 const learnableApi = {
+  readToken: (): Promise<string | null> => ipcRenderer.invoke(IPC.tokenRead),
+  writeToken: (token: string): Promise<void> => ipcRenderer.invoke(IPC.tokenWrite, token),
+  clearToken: (): Promise<void> => ipcRenderer.invoke(IPC.tokenClear),
   examStarted(): void {
-    ipcRenderer.send("exam:started");
+    ipcRenderer.send(IPC.examStarted);
   },
   examSubmitted(): void {
-    ipcRenderer.send("exam:submitted");
+    ipcRenderer.send(IPC.examSubmitted);
   },
   reportCameraState(state: "on" | "off"): void {
-    ipcRenderer.send("camera:state", state);
+    ipcRenderer.send(IPC.cameraState, state);
   },
-} as const;
+} satisfies LearnableApi;
 
-export type LearnableApi = typeof learnableApi;
+
 
 contextBridge.exposeInMainWorld("learnable", learnableApi);

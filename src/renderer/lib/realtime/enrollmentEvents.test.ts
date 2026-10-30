@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { EnrollmentStatus } from "@/api/testDay";
+import type { EnrollmentStatus } from "@shared/domain/enrollment";
 import {
   applyEvent,
   createEnrollmentEvents,

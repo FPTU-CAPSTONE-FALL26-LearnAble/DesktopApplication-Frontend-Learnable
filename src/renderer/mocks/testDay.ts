@@ -1,5 +1,5 @@
 import { HttpResponse, delay, http, ws } from "msw";
-import type { Enrollment, EnrollmentStatus, EnrollmentStatusValue } from "@/api/testDay";
+import type { Enrollment, EnrollmentStatus, EnrollmentStatusValue } from "@shared/domain/enrollment";
 
 /**
  * MSW cho luồng ngày thi (plan §3). Một "kịch bản" quyết định dữ liệu và dòng

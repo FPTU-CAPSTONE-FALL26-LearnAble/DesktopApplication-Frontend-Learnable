@@ -5,10 +5,18 @@ import path from "node:path";
 
 export default defineConfig({
   main: {
+    resolve: { alias: { "@shared": path.resolve(__dirname, "src/shared") } },
     build: { outDir: "out/main" },
   },
   preload: {
-    build: { outDir: "out/preload" },
+    resolve: { alias: { "@shared": path.resolve(__dirname, "src/shared") } },
+    // Sandboxed Electron preloads must use CommonJS even though main is ESM.
+    build: {
+      outDir: "out/preload",
+      rollupOptions: {
+        output: { format: "cjs", entryFileNames: "index.cjs", inlineDynamicImports: true },
+      },
+    },
   },
   renderer: {
     root: "src/renderer",
@@ -17,6 +25,7 @@ export default defineConfig({
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "src/renderer"),
+        "@shared": path.resolve(__dirname, "src/shared"),
       },
     },
     build: {
