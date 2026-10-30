@@ -47,9 +47,12 @@ export function DeviceCheckRoute({
     >
       {/* Chỉ vùng nội dung cuộn; header/footer đứng yên. `m-auto` căn giữa khi
           vừa, và bắt đầu từ trên khi thẻ cao hơn vùng nhìn (không bị cắt đầu). */}
-      <main id="main" className="flex min-h-0 flex-1 overflow-y-auto px-6 py-10">
+      <main
+        id="main"
+        className="flex min-h-0 flex-1 overflow-y-auto px-6 py-10"
+      >
         <div className="m-auto w-full max-w-4xl">
-          <Card className="w-full gap-0 rounded-2xl py-0 text-base">
+          <Card className="w-full gap-0 rounded-xl py-0 text-base">
             <PhaseContent dc={dc} />
           </Card>
         </div>

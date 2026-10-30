@@ -71,7 +71,7 @@ export function ActionBar({
         aria-keyshortcuts={shortcut}
       >
         {label}
-        <Kbd size="exam" aria-hidden className="bg-background text-foreground">
+        <Kbd size="exam" aria-hidden>
           {keys}
         </Kbd>
       </Button>

@@ -191,12 +191,7 @@ export function StartExamRoute() {
         <ul className="m-0 flex list-none flex-wrap gap-x-[1.75em] gap-y-[0.75em] p-0 text-base">
           {t.keys.map((k) => (
             <li key={k.keys} className="flex items-center gap-[0.5em]">
-              <Kbd
-                size="exam"
-                className="bg-background text-foreground ring-1 ring-foreground/40"
-              >
-                {k.keys}
-              </Kbd>
+              <Kbd size="exam">{k.keys}</Kbd>
               {k.label}
             </li>
           ))}

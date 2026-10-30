@@ -233,8 +233,12 @@ function Field({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <Label htmlFor={htmlFor} className="w-[8.75em] text-base font-semibold">
+    <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
+      {/* Cao bằng ô nhập (2.5em) để nhãn vẫn thẳng hàng với ô khi có dòng lỗi bên dưới. */}
+      <Label
+        htmlFor={htmlFor}
+        className="min-h-[2.5em] w-[8.75em] text-base font-semibold"
+      >
         {label}
       </Label>
       <div className="flex min-w-[16em] flex-1 flex-col gap-1">{children}</div>

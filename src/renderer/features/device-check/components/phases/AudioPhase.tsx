@@ -50,11 +50,7 @@ export function AudioPhase({ dc }: { dc: DeviceCheckApi }) {
         <div className="flex flex-wrap justify-center gap-3">
           <Button size="xl" onClick={dc.heard} aria-keyshortcuts="Control+1">
             {t.ui.audio.yes}
-            <Kbd
-              size="exam"
-              aria-hidden
-              className="bg-background text-foreground"
-            >
+            <Kbd size="exam" aria-hidden>
               Ctrl + 1
             </Kbd>
           </Button>

@@ -9,11 +9,7 @@ import type {
   Ports,
 } from "@/features/device-check/machine/types";
 import { EmbeddedContext } from "@/features/device-check/components/CardParts";
-import { KeyHints } from "@/features/device-check/components/KeyHints";
-import {
-  PhaseContent,
-  hintsFor,
-} from "@/features/device-check/routes/DeviceCheckRoute";
+import { PhaseContent } from "@/features/device-check/routes/DeviceCheckRoute";
 import { TestDayShell } from "../components/TestDayShell";
 import { TestDayFooter } from "../components/TestDayFooter";
 import { StatusBanner } from "../components/StatusBanner";
@@ -127,7 +123,6 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
             <PhaseContent dc={dc} />
           </EmbeddedContext.Provider>
         </Card>
-        <KeyHints items={hintsFor(dc.phase)} />
       </div>
     </TestDayShell>
   );

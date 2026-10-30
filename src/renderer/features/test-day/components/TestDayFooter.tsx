@@ -61,6 +61,8 @@ export function TestDayFooter({
         type={action.form ? "submit" : "button"}
         form={action.form}
         size="xl"
+        // Kbd (2em) cao hơn dòng chữ: giữ nút cao 3.5em như khi chỉ có chữ.
+        className="max-h-[3.5em]"
         aria-disabled={action.disabled || undefined}
         aria-keyshortcuts="Control+Enter"
         onClick={(event) => {
@@ -74,11 +76,7 @@ export function TestDayFooter({
       >
         {action.disabled ? action.disabledIcon : null}
         {action.label}
-        {action.disabled ? null : (
-          <Kbd size="exam" className="bg-background text-foreground">
-            {t.footer.primaryKeys}
-          </Kbd>
-        )}
+        {action.disabled ? null : <Kbd size="exam">{t.footer.primaryKeys}</Kbd>}
       </Button>
       {secondary}
     </footer>
