@@ -1,5 +1,5 @@
 import { HttpResponse, delay, http } from "msw";
-import type { ExamQuestion } from "@/api/exam";
+import type { ExamQuestion } from "@shared/domain/exam";
 import { testDayHandlers } from "@/mocks/testDay";
 
 /**

@@ -1,16 +1,16 @@
 # Implementation plans
 
-Created 2026-10-30 using the improve skill. This is the user-requested package-diagram organization plan, based on commit `80c0d97` and existing working-tree edits. Implementation is isolated from the original checkout.
+Created 2026-10-30 using the improve skill. This is the user-requested package-diagram organization plan, based on commit `80c0d97` and existing working-tree edits. Implementation was reviewed in isolation and subsequently integrated into the original checkout at the user's request.
 
 | Plan | Priority | Effort | Status |
 |---|---|---|---|
 | [001 — Organize packages](001-package-organization.md) | P1 | L | IN PROGRESS — implementation reviewed; manual acceptance pending |
 
-Executor worktree: `D:/Study/2026_Fall/SEP490/.worktrees/learnable-packages` (detached at `80c0d97`). Existing modified tracked files were copied verbatim as the baseline. No merge, commit or push is authorized; the original checkout source remains untouched. The reviewer maintains this index and independently verifies executor changes.
+Executor worktree: `D:/Study/2026_Fall/SEP490/.worktrees/learnable-packages`, now on `refactor/package-organization`. Existing modified tracked files were copied verbatim as the baseline. The user subsequently authorized committing the original worktree before integrating this local worktree. Original UI/planning changes were checkpointed in `e81d50a`; the reorganization is committed in `59ef8ab` and integrated into `feat/test-day-flow`. Nothing was pushed.
 
 Implementation and review completed on 2026-10-30: all six phases' code is present. Final independent verification: 39 Vitest files / 243 tests, 9 Node boundary fixtures, boundary CLI (215 source files), TypeScript, production build, UI sync integrity and whitespace checks pass. Actual isolated Windows Electron probes pass for file-based renderer startup, the bridge, safeStorage ciphertext, restart persistence, clearing, active-exam close prevention and closing after submission. See [review evidence](001-review.md).
 
-Remaining acceptance: full interactive exam/device flow, real camera/audio behavior, NVDA/read-aloud verification and packaged-release behavior. These were not claimed complete, so the plan stays IN PROGRESS. Implementation has not been integrated into the original checkout.
+Remaining acceptance: full interactive exam/device flow, real camera/audio behavior, NVDA/read-aloud verification and packaged-release behavior. These were not claimed complete, so the plan stays IN PROGRESS. Integration checks in the original checkout pass: TypeScript, 243 tests, dependency CLI, 9 checker fixtures, UI integrity and production build.
 
 Runtime-discovered correction: preload output must be CommonJS `out/preload/index.cjs`, replacing the planned `.mjs` output. Sandbox and context isolation remain enabled; the original ESM preload failed the real Electron probe.
 

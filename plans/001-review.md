@@ -4,7 +4,7 @@ Reviewed 2026-10-30. Source implementation is ready for human review in:
 
 `D:/Study/2026_Fall/SEP490/.worktrees/learnable-packages`
 
-Git state: detached at `80c0d97`, uncommitted changes and new files. No merge, commit or push was performed. Original checkout source remains untouched. The 12 original dirty tracked files have exactly the same SHA-256 hashes as before execution.
+Git state at initial review: detached at `80c0d97`, uncommitted changes and new files. At that point no merge, commit or push had been performed, and the 12 original dirty tracked files retained exactly the same SHA-256 hashes as before execution. Subsequent user-authorized integration is recorded below.
 
 ## Result
 
@@ -64,6 +64,16 @@ All corrections are within the plan's source/configuration scope. No synced UI, 
 - Full interactive exam/check-in/device flow, real camera/audio and no-camera fallback in Electron.
 - NVDA announcements, read-aloud behavior and text scaling with a real screen reader.
 - Packaged-release/kiosk acceptance on the target environment.
-- User decision on integrating the reviewed worktree into the original checkout.
+- Integration was subsequently authorized and completed as described below.
 
 Dependencies reuse the original installed node_modules via a directory junction. No dependency versions or lockfile changed. Include untracked files when reviewing: `git diff` alone omits newly created implementation files. Use `git status --short --untracked-files=all` alongside the diff.
+
+## User-authorized local integration
+
+The user requested committing the main worktree before integrating changes and clarified that the source is the local learnable-packages worktree, not GitHub.
+
+- `e81d50a`: checkpoint original UI changes, VS Code settings and planning/review files on feat/test-day-flow.
+- `59ef8ab`: commit reviewed reorganization on refactor/package-organization. Six new files had trailing blank lines removed before commit; no behavior changed.
+- Merge the reorganization into feat/test-day-flow, preserving both histories. One conflict in the renamed DevicesRoute imports was resolved using the reviewed public device-check API. The resulting application source/configuration matches the reorganization branch.
+- Reverified in the original checkout: 39 files / 243 tests, TypeScript, build, UI integrity, dependency CLI (215 sources) and all 9 checker fixtures pass. Test log: `out/integration-tests.log`.
+- No fetch or push occurred. Manual hardware/NVDA/packaged-release acceptance remains pending.

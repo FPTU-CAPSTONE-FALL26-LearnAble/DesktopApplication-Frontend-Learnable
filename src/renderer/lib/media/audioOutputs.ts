@@ -1,4 +1,4 @@
-import type { Ports } from "@/features/device-check/machine/types";
+import type { Ports } from "@/types/device-ports";
 import { createDebugLogger } from "@/lib/debug";
 
 const log = createDebugLogger("audio");

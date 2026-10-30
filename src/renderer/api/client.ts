@@ -25,7 +25,7 @@ export async function request<T>(
   init?: RequestInit & { json?: unknown },
 ): Promise<T> {
   const { json, ...rest } = init ?? {};
-  const token = tokenStore.get();
+  const token = await tokenStore.get();
 
   let res: Response;
   try {

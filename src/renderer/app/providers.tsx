@@ -4,8 +4,8 @@ import { LiveRegion } from "@/shared/a11y/LiveRegion";
 import { Toaster, toast } from "@/shared/ui/primitives/sonner";
 import { vi } from "@/shared/strings/vi";
 import { ApiFailure } from "@/api/client";
-import { applyA11ySettings } from "@/lib/a11y/a11ySettings";
-import { startReadAloud } from "@/lib/a11y/readAloud";
+import { applyA11ySettings } from "@/features/a11y-profile";
+import { startReadAloud } from "@/features/a11y-profile";
 
 /**
  * Kênh nói duy nhất là aria-live (NVDA đọc). Theo cảnh báo §8.2: KHÔNG chồng

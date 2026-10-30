@@ -20,7 +20,7 @@ import type { DeviceCheckApi } from "../components/phases/types";
  * SCR-21 Device Check (FR-37) — dựng theo canvas "FR-37 Device Check – Desktop".
  * Một cột: thẻ (tiêu đề → nội dung → dải trạng thái → hành động chính); thanh
  * bước rồi gợi ý phím ở đáy. Mọi phím Ctrl đều có control thật (BR-09).
- * Bản đứng riêng (demo FR-37); trong luồng ngày thi, TD-04 (features/test-day)
+ * Bản đứng riêng (demo FR-37); trong luồng ngày thi, TD-04 (features/exam-day)
  * dùng lại PhaseContent + hintsFor trong khung test-day. `ports` inject để test.
  */
 export function DeviceCheckRoute({

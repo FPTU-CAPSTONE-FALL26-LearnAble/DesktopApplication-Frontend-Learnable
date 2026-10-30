@@ -9,9 +9,11 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src/renderer"),
+        "@shared": path.resolve(__dirname, "src/shared"),
     },
   },
   test: {
+    include: ["src/**/*.test.{ts,tsx}"],
     environment: "jsdom",
     setupFiles: ["src/renderer/test/setup.ts"],
     globals: true,

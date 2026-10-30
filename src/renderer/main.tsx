@@ -1,3 +1,4 @@
+import { initializeAuth } from "@/features/auth";
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router";
@@ -22,7 +23,7 @@ const DevFeedbackToolbar = agentationEnabled
 const devNavEnabled =
   import.meta.env.DEV && import.meta.env.VITE_DEV_NAV !== "false";
 const DevNavBar = devNavEnabled
-  ? lazy(() => import("@/app/DevNavBar").then((m) => ({ default: m.DevNavBar })))
+  ? lazy(() => import("@/app/dev/DevNavBar").then((m) => ({ default: m.DevNavBar })))
   : null;
 
 async function enableMocking() {
@@ -32,8 +33,12 @@ async function enableMocking() {
   await worker.start({ onUnhandledRequest: "bypass" });
 }
 
-enableMocking().then(() => {
-  createRoot(document.getElementById("root")!).render(
+const root = createRoot(document.getElementById("root")!);
+async function bootstrap(): Promise<void> {
+ try {
+  await initializeAuth();
+  await enableMocking();
+  root.render(
     <StrictMode>
       <Providers>
         <RouterProvider router={router} />
@@ -50,4 +55,8 @@ enableMocking().then(() => {
       ) : null}
     </StrictMode>,
   );
-});
+ } catch {
+  root.render(<main className="p-6"><h1>Unable to initialize secure sign-in</h1><p role="alert">Secure storage could not be opened. Please retry.</p><button onClick={() => void bootstrap()}>Retry</button></main>);
+ }
+}
+void bootstrap();

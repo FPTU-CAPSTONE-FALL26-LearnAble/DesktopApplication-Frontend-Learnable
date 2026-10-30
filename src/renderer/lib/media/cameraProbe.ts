@@ -1,8 +1,6 @@
+import type { CameraProbeResult } from "@shared/domain/devices";
 import { FilesetResolver, GestureRecognizer } from "@mediapipe/tasks-vision";
-import type {
-  CameraProbeResult,
-  Ports,
-} from "@/features/device-check/machine/types";
+import type { Ports } from "@/types/device-ports";
 import {
   mediapipePersonDetector,
   type PersonDetectorFactory,

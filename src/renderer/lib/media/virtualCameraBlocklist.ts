@@ -4,7 +4,7 @@
  * ⚠️ Chỉ là heuristic theo NHÃN thiết bị — giữ danh sách ở đây (config) để dễ bổ
  * sung khi gặp phần mềm mới. Ai bảo trì danh sách: spec §11 câu 3 (chưa chốt).
  */
-import type { DeviceInfo } from "@/features/device-check/machine/types";
+import type { DeviceInfo } from "@shared/domain/devices";
 
 /** Mẫu nhãn của camera ảo phổ biến (không phân biệt hoa thường). */
 export const VIRTUAL_CAMERA_PATTERNS: readonly RegExp[] = [

@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 
+if (typeof window !== "undefined") {
 // Polyfill các API trình duyệt mà Radix UI (Select…) cần nhưng jsdom thiếu, để
 // render được primitive shadcn trong test.
 class ResizeObserverStub {
@@ -32,3 +33,5 @@ Element.prototype.hasPointerCapture ??= function hasPointerCapture(): boolean {
 Element.prototype.setPointerCapture ??= function setPointerCapture(): void {};
 Element.prototype.releasePointerCapture ??=
   function releasePointerCapture(): void {};
+
+}
