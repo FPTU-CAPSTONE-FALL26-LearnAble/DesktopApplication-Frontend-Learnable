@@ -8,7 +8,7 @@ export const enrollmentSchema = z.object({
   examName: z.string(),
   subjectCode: z.string(),
   subjectName: z.string(),
-  /** ISO — mốc mở đề tự động (BR-11 mới). */
+  /** Scheduled shift start; lecturer authorization is the separate examOpen flag. */
   shiftStart: z.string(),
   shiftEnd: z.string(),
   /** ISO — từ lúc này ca thi mới chọn được ở TD-02. */

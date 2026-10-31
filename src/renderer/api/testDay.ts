@@ -28,7 +28,7 @@ export async function getEnrollmentStatus(
   clock: ServerClock = serverClock,
 ): Promise<EnrollmentStatus> {
   const sentAt = Date.now();
-  const status = await request(`/exam-enrollments/${enrollmentId}`, enrollmentStatusSchema);
+  const status = await request(`/exam-enrollments/${encodeURIComponent(enrollmentId)}`, enrollmentStatusSchema, { cache: "no-store" });
   clock.sync(status.serverTime, sentAt, Date.now());
   return status;
 }

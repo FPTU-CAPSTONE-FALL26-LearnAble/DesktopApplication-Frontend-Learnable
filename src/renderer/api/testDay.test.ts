@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { setupServer } from "msw/node";
-import { resetTestDayMock, testDayHandlers } from "@/mocks/testDay";
+import { openMockExam, resetTestDayMock, testDayHandlers } from "@/mocks/testDay";
 import { ApiFailure } from "@/api/client";
 import { createServerClock } from "@/lib/time/serverClock";
 
@@ -34,7 +34,7 @@ describe("test-day API against the mock", () => {
     expect(enrolments[0]).toMatchObject({ subjectCode: "PRO192", status: "notCheckedIn" });
   });
 
-  it("follows the timeline: check-in, then the exam opens", async () => {
+  it("advances check-in by time but opens only on the lecturer fixture action", async () => {
     freezeTime(T0);
     resetTestDayMock("one", T0);
     expect(await api.getEnrollmentStatus("enr-1")).toMatchObject({
@@ -44,6 +44,8 @@ describe("test-day API against the mock", () => {
     vi.setSystemTime(T0 + 9_000);
     expect((await api.getEnrollmentStatus("enr-1")).status).toBe("checkedIn");
     vi.setSystemTime(T0 + 41_000);
+    expect((await api.getEnrollmentStatus("enr-1")).examOpen).toBe(false);
+    openMockExam("enr-1");
     expect((await api.getEnrollmentStatus("enr-1")).examOpen).toBe(true);
   });
 
@@ -63,7 +65,8 @@ describe("test-day API against the mock", () => {
     const early = await api.startEnrollment("enr-1").catch((e: unknown) => e);
     expect(api.isNotStartable(early)).toBe(true);
 
-    vi.setSystemTime(T0 + 41_000); // open, checked in, but no device check yet
+    vi.setSystemTime(T0 + 41_000); // checked in; lecturer opens, but no device check yet
+    openMockExam("enr-1");
     const noDevices = await api.startEnrollment("enr-1").catch((e: unknown) => e);
     expect(api.isNotStartable(noDevices)).toBe(true);
 

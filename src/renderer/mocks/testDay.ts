@@ -1,4 +1,5 @@
 import { HttpResponse, delay, http, ws } from "msw";
+import { mockSubmissionStatus } from "./examSubmission";
 import type { Enrollment, EnrollmentStatus, EnrollmentStatusValue } from "@shared/domain/enrollment";
 
 /**
@@ -6,13 +7,13 @@ import type { Enrollment, EnrollmentStatus, EnrollmentStatusValue } from "@share
  * thời gian; đổi bằng `?scenario=` trên URL (trước dấu #) hoặc
  * localStorage["learnable.mock.scenario"], rồi tải lại trang.
  *
- *   one            1 ca: điểm danh sau 8 s, mở đề sau 40 s (mặc định)
+ *   one            1 ca: điểm danh sau 8 s; lecturer opening is explicit
  *   several        2 ca cùng lúc + 1 ca chiều (chưa chọn được)
  *   none           không có ca nào bây giờ, có ca kế tiếp
  *   late           đến muộn: đề đã mở, còn ít thời gian hơn thời lượng bài
  *   checkedIn      đã được điểm danh trước khi đăng nhập (bỏ qua TD-03)
  *   inProgress     đang làm dở (crash) → vào lại phiên (UC-18)
- *   startFails     bấm Start bị lỗi server 500
+ *   startFails     automatic admission returns server 500 after lecturer opening
  *
  * "Không có camera" là chuyện thiết bị, không phải API — giả lập ở port camera.
  */
@@ -50,6 +51,7 @@ interface MockEnrollment {
   /** Mốc điểm danh; null = chưa bao giờ (mặc định cho ca không phải của bây giờ). */
   checkInAt: number | null;
   devicesChecked: boolean;
+  examOpen: boolean;
   startedSessionId: string | null;
   /** ms epoch — hết giờ của phiên đã bắt đầu (min(start + thời lượng, hết ca)). */
   sessionEndsAt: number | null;
@@ -61,6 +63,7 @@ interface MockState {
 }
 
 let state: MockState | null = null;
+const openingListeners = new Map<string, Set<() => void>>();
 
 /** Dựng lại dữ liệu kịch bản; test gọi để bắt đầu sạch với mốc thời gian mới. */
 export function resetTestDayMock(scenario: MockScenario = readMockScenario(), now = Date.now()) {
@@ -80,6 +83,7 @@ function makeEnrollment(
     durationMinutes: number;
   },
   checkInAt: number | null,
+  examOpen = false,
 ): MockEnrollment {
   const shiftStart = over.shiftStart;
   const shiftEnd = shiftStart + over.durationMinutes * MINUTE;
@@ -98,6 +102,7 @@ function makeEnrollment(
     },
     checkInAt,
     devicesChecked: false,
+    examOpen,
     startedSessionId: null,
     sessionEndsAt: null,
   };
@@ -133,11 +138,11 @@ function buildEnrollments(scenario: MockScenario, now: number): MockEnrollment[]
       ];
     case "late":
       // Ca 90 phút đã mở được 75 phút → còn 15 phút.
-      return [makeEnrollment("enr-1", { shiftStart: now - 75 * MINUTE, durationMinutes: 90 }, now + 3_000)];
+      return [makeEnrollment("enr-1", { shiftStart: now - 75 * MINUTE, durationMinutes: 90 }, now + 3_000, true)];
     case "checkedIn":
       return [makeEnrollment("enr-1", { shiftStart: now + 40_000, durationMinutes: 90 }, now - MINUTE)];
     case "inProgress": {
-      const e = makeEnrollment("enr-1", { shiftStart: now - 20 * MINUTE, durationMinutes: 90 }, now - 30 * MINUTE);
+      const e = makeEnrollment("enr-1", { shiftStart: now - 20 * MINUTE, durationMinutes: 90 }, now - 30 * MINUTE, true);
       e.devicesChecked = true;
       e.startedSessionId = "phien-thi-demo";
       e.sessionEndsAt = Date.parse(e.data.shiftEnd);
@@ -155,7 +160,7 @@ function statusOf(e: MockEnrollment, now: number): EnrollmentStatusValue {
 function snapshot(e: MockEnrollment, now: number): EnrollmentStatus {
   return {
     status: statusOf(e, now),
-    examOpen: now >= Date.parse(e.data.shiftStart),
+    examOpen: e.examOpen,
     shiftEnded: now >= Date.parse(e.data.shiftEnd),
     serverTime: new Date(now).toISOString(),
     ...(e.startedSessionId ? { sessionId: e.startedSessionId } : {}),
@@ -169,6 +174,8 @@ function sessionOf(e: MockEnrollment, now: number) {
     examName: `${e.data.subjectCode} — ${e.data.examName}`,
     durationMinutes: Math.max(0, Math.round((endsAt - now) / MINUTE)),
     endsAt: new Date(endsAt).toISOString(),
+    serverTime: new Date(now).toISOString(),
+    submission: e.startedSessionId ? mockSubmissionStatus(e.startedSessionId) : { status: "in_progress" as const },
   };
 }
 
@@ -179,6 +186,19 @@ function find(id: unknown): MockEnrollment | undefined {
 /** Ca "bây giờ" = trong cửa sổ điểm danh và chưa hết ca. */
 function isAvailableNow(e: MockEnrollment, now: number): boolean {
   return now >= Date.parse(e.data.checkInOpensAt) && now < Date.parse(e.data.shiftEnd);
+}
+
+/** Development fixture only; production never imports this mock module. */
+export function openMockExam(enrollmentId: string): boolean {
+  const e = find(enrollmentId);
+  if (!e || !isAvailableNow(e, Date.now()) || e.examOpen) return false;
+  e.examOpen = true;
+  openingListeners.get(enrollmentId)?.forEach((notify) => notify());
+  return true;
+}
+
+export function openAvailableMockExams(): void {
+  current().enrollments.forEach((e) => openMockExam(e.data.enrollmentId));
 }
 
 const enrollmentSocket = ws.link(/\/ws\/enrollments\/[^/?]+/);
@@ -227,7 +247,7 @@ export const testDayHandlers = [
     if (!e.startedSessionId && snap.status !== "devicesChecked") {
       return HttpResponse.json({ message: "Not ready to start" }, { status: 409 });
     }
-    e.startedSessionId ??= "phien-thi-demo";
+    e.startedSessionId ??= e.data.enrollmentId === "enr-1" ? "phien-thi-demo" : `phien-thi-demo-${e.data.enrollmentId}`;
     e.sessionEndsAt ??= Math.min(now + e.data.durationMinutes * MINUTE, Date.parse(e.data.shiftEnd));
     return HttpResponse.json(sessionOf(e, now));
   }),
@@ -240,7 +260,7 @@ export const testDayHandlers = [
     return HttpResponse.json(sessionOf(e, Date.now()));
   }),
 
-  // Đẩy CHECKED_IN / EXAM_OPENED / SHIFT_ENDED đúng mốc của kịch bản.
+  // Opening is a fixture action; check-in and shift expiry retain their timers.
   enrollmentSocket.addEventListener("connection", ({ client }) => {
     const id = decodeURIComponent(client.url.pathname.split("/").pop() ?? "");
     const e = find(id);
@@ -256,8 +276,13 @@ export const testDayHandlers = [
       timers.push(setTimeout(() => client.send(JSON.stringify({ type })), wait));
     };
     at(e.checkInAt, "CHECKED_IN");
-    at(Date.parse(e.data.shiftStart), "EXAM_OPENED");
+    const notifyOpening = () => client.send(JSON.stringify({ type: "EXAM_OPENED" }));
+    const listeners = openingListeners.get(id) ?? new Set<() => void>();
+    listeners.add(notifyOpening); openingListeners.set(id, listeners);
     at(Date.parse(e.data.shiftEnd), "SHIFT_ENDED");
-    client.addEventListener("close", () => timers.forEach(clearTimeout));
+    client.addEventListener("close", () => {
+      timers.forEach(clearTimeout); listeners.delete(notifyOpening);
+      if (!listeners.size) openingListeners.delete(id);
+    });
   }),
 ];
