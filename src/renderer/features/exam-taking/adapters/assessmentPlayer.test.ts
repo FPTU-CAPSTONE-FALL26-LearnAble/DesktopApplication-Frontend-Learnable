@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import type { ExamQuestion } from "@shared/domain/exam";
+import { adaptExamAnswers, adaptExamQuestions, ExamPlayerDataError, examPlayerCapabilities, toExamAnswer } from "./assessmentPlayer";
+
+const question: ExamQuestion = {
+  id: "question/server-17", stem: "Choose a response", stemLang: "vi",
+  options: [{ id: "opaque-A", letter: "A", text: "Identical label" }, { id: "opaque-B", letter: "B", text: "Identical label" }],
+};
+
+describe("live exam player adapter", () => {
+  it("preserves question IDs, language, stems and option IDs without using option letters", () => {
+    expect(adaptExamQuestions([question])).toEqual([{
+      id: question.id, kind: "single", title: "Multiple choice", prompt: question.stem, stemLang: "vi",
+      options: [{ id: "opaque-A", text: "Identical label" }, { id: "opaque-B", text: "Identical label" }],
+    }]);
+  });
+
+  it("restores exact IDs and ignores answers from other question sets", () => {
+    expect(adaptExamAnswers([question], { [question.id]: "opaque-B", oldQuestion: ["invalid but unrelated"] })).toEqual({ [question.id]: "opaque-B" });
+    expect(adaptExamAnswers([question], {})).toEqual({});
+  });
+
+  it("maps a player selection to the existing saveAnswer body without altering IDs", () => {
+    expect(toExamAnswer([question], question.id, "opaque-B")).toEqual({ questionId: question.id, optionId: "opaque-B" });
+    const unusual = { ...question, id: " q ", options: [{ ...question.options[0], id: " id " }, question.options[1]] };
+    expect(adaptExamQuestions([unusual])[0].id).toBe(" q ");
+    expect(toExamAnswer([unusual], " q ", " id ").optionId).toBe(" id ");
+  });
+
+  it.each(["Identical label", "A", "", "unknown", ["opaque-A"], null, undefined].map((value) => ({ value })))("rejects an invalid restored current answer: $value", ({ value }) => {
+    expect(() => adaptExamAnswers([question], { [question.id]: value })).toThrow(ExamPlayerDataError);
+  });
+
+  it("refuses clearing and unknown question IDs rather than inventing a payload", () => {
+    expect(examPlayerCapabilities.canClearAnswer).toBe(false);
+    expect(() => toExamAnswer([question], question.id, undefined)).toThrow(/Clearing an answer/);
+    expect(() => toExamAnswer([question], "oldQuestion", "opaque-A")).toThrow(ExamPlayerDataError);
+    expect(() => toExamAnswer([question], question.id, "Identical label")).toThrow(ExamPlayerDataError);
+    expect(() => toExamAnswer([question], question.id, ["opaque-A"])).toThrow(ExamPlayerDataError);
+  });
+
+  it.each([
+    [], null,
+    [{ ...question, kind: "essay" }],
+    [{ ...question, id: " " }],
+    [{ ...question, stem: "" }],
+    [{ ...question, options: [] }],
+    [{ ...question, options: [question.options[0]] }],
+    [{ ...question, options: [question.options[0], question.options[0]] }],
+    [{ ...question, options: [{ ...question.options[0], id: "" }, question.options[1]] }],
+    [{ ...question, options: [{ ...question.options[0], text: " " }, question.options[1]] }],
+    [question, question],
+  ].map((input) => ({ input })))("rejects malformed or unsupported question data: $input", ({ input }) => {
+    expect(() => adaptExamQuestions(input)).toThrow(ExamPlayerDataError);
+  });
+});
