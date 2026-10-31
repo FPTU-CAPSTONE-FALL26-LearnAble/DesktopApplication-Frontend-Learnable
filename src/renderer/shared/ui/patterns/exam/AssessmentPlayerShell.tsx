@@ -40,7 +40,7 @@ export function AssessmentPlayerShell({
       )}
     >
       <header className="relative shrink-0 border-b border-border bg-background shadow-xs">
-        <div className="flex min-h-16 items-center sm:px-4">
+        <div className="flex min-h-16 flex-wrap items-center gap-3 px-4 py-2">
           <div className="min-w-0">
             <p className="text-sm font-medium text-muted-foreground">
               {vi.exam.player.candidate(candidate.id, candidate.name)}
