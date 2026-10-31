@@ -70,8 +70,8 @@ export function StepTabs({ current }: { current: TestDayStep }) {
               </span>
               <span
                 className={cn(
-                  "text-base whitespace-nowrap",
-                  isCurrent ? "font-bold" : "font-medium",
+                  "text-sm whitespace-nowrap",
+                  isCurrent ? "font-medium" : "font-normal",
                 )}
               >
                 {t.steps[step]}

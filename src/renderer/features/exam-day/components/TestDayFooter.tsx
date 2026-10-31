@@ -7,7 +7,7 @@ import { testDay as t } from "../strings";
 export interface TestDayAction {
   label: string;
   onPress: () => void;
-  /** Tắt nhưng vẫn focus được; lý do nằm trong lời đọc của màn. */
+  /** Disable until the step is available; the screen explains why. */
   disabled?: boolean;
   /** Icon trước nhãn khi tắt (đồng hồ, khóa…) — tín hiệu không phụ thuộc màu. */
   disabledIcon?: ReactNode;
@@ -27,6 +27,8 @@ export interface TestDayFooterProps {
    * để một lần bấm không chạy hai lần.
    */
   shortcut?: boolean;
+  /** Native disabled state while the current screen is doing async work. */
+  loading?: boolean;
 }
 
 /**
@@ -34,17 +36,17 @@ export interface TestDayFooterProps {
  * động của bước, luôn ở góc phải dưới, chỉ đổi nhãn. Ctrl+Enter (keymap
  * `primary`, BR-19) luôn bấm nút này; khi tắt thì không làm gì.
  *
- * Tắt bằng aria-disabled thay vì `disabled`: nút vẫn trong thứ tự Tab để screen
- * reader đọc được nhãn + trạng thái "unavailable", và không bị mờ 40% (mất tương
- * phản) như `disabled:opacity-40` của Button.
+ * Waiting and loading both use native disabled state and suppress shortcuts.
  */
 export function TestDayFooter({
   action,
   secondary,
   shortcut = true,
+  loading = false,
 }: TestDayFooterProps) {
+  const unavailable = Boolean(action.disabled || loading);
   const press = () => {
-    if (!action.disabled) action.onPress();
+    if (!unavailable) action.onPress();
   };
 
   useKeymap((keymapAction) => {
@@ -63,20 +65,22 @@ export function TestDayFooter({
         size="xl"
         // Kbd (2em) cao hơn dòng chữ: giữ nút cao 3.5em như khi chỉ có chữ.
         className="max-h-[3.5em]"
-        aria-disabled={action.disabled || undefined}
+        disabled={unavailable}
+        aria-disabled={unavailable || undefined}
+        aria-busy={loading || undefined}
         aria-keyshortcuts="Control+Enter"
         onClick={(event) => {
           // Submit của form do form.onSubmit lo; tắt thì chặn luôn submit.
           if (action.form) {
-            if (action.disabled) event.preventDefault();
+            if (unavailable) event.preventDefault();
             return;
           }
           press();
         }}
       >
-        {action.disabled ? action.disabledIcon : null}
+        {unavailable ? action.disabledIcon : null}
         {action.label}
-        {action.disabled ? null : <Kbd size="exam">{t.footer.primaryKeys}</Kbd>}
+        {unavailable ? null : <Kbd size="exam">{t.footer.primaryKeys}</Kbd>}
       </Button>
       {secondary}
     </footer>

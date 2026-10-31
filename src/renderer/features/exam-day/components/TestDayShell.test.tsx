@@ -106,6 +106,18 @@ describe("TestDayShell", () => {
 });
 
 describe("TestDayFooter", () => {
+  it("disables click and Ctrl+Enter during loading and reenables them afterwards", () => {
+    const onPress = vi.fn();
+    const { rerender } = render(<TestDayFooter loading action={{ label: "Continue", onPress }} />);
+    const button = screen.getByRole("button", { name: "Continue" });
+    expect(button).toBeDisabled(); expect(button).toHaveAttribute("aria-busy", "true");
+    fireEvent.click(button); ctrl("Enter");
+    expect(onPress).not.toHaveBeenCalled();
+    rerender(<TestDayFooter action={{ label: "Continue", onPress }} />);
+    expect(button).not.toBeDisabled(); expect(button).not.toHaveAttribute("aria-busy");
+    ctrl("Enter"); expect(onPress).toHaveBeenCalledOnce();
+  });
+
   it("Ctrl+Enter presses the primary action", () => {
     const { onPress } = renderShell();
     ctrl("Enter");
@@ -118,11 +130,13 @@ describe("TestDayFooter", () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
-  it("does nothing while disabled, but stays focusable with its label", () => {
+  it("natively disables waiting actions and suppresses their shortcuts", () => {
     const { onPress } = renderShell({ disabled: true });
     const button = screen.getByRole("button", { name: "Waiting for check-in" });
     expect(button).toHaveAttribute("aria-disabled", "true");
-    expect(button).not.toBeDisabled();
+    expect(button).toBeDisabled();
+    button.focus();
+    expect(button).not.toHaveFocus();
 
     ctrl("Enter");
     fireEvent.click(button);

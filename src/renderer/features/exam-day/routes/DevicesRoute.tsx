@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CircleAlert } from "lucide-react";
 import { announce } from "@/shared/a11y/announcer";
 import { Card } from "@/shared/ui/primitives";
@@ -47,7 +47,19 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
   const { context } = useTestDayState((s) => s);
   const identity = useTestDayIdentity();
   const lastResult = useRef<DeviceResult | null>(null);
+  const reportingRef = useRef(false);
+  const [reporting, setReporting] = useState(false);
   const reportFailed = context.error === "deviceReport";
+
+  const reportResult = (result: DeviceResult) => {
+    if (reportingRef.current) return;
+    reportingRef.current = true;
+    setReporting(true);
+    void testDayController.devicesDone(result).catch(() => {}).finally(() => {
+      reportingRef.current = false;
+      setReporting(false);
+    });
+  };
 
   const dc = useDeviceCheck({
     ports,
@@ -55,7 +67,7 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
     onDone: (result) => {
       const deviceResult = toDeviceResult(result);
       lastResult.current = deviceResult;
-      void testDayController.devicesDone(deviceResult);
+      reportResult(deviceResult);
     },
   });
 
@@ -78,7 +90,7 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
 
   const retryReport = () => {
     if (lastResult.current)
-      void testDayController.devicesDone(lastResult.current);
+      reportResult(lastResult.current);
   };
 
   const e = context.enrollment;
@@ -93,6 +105,7 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
       footer={
         <TestDayFooter
           shortcut={false}
+          loading={WAITING_PHASES.has(dc.phase) || reporting}
           action={
             reportFailed
               ? { label: testDay.common.retry, onPress: retryReport }
