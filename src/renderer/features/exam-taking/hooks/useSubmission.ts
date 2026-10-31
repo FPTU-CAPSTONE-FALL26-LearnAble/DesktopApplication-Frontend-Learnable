@@ -1,0 +1,46 @@
+import { useEffect, useRef, useState } from "react";
+import { getExamSession, submitExam } from "@/api/exam";
+import { ApiFailure } from "@/api/client";
+import { SubmissionController, type SubmissionState } from "../machine/submissionController";
+import { createAttemptStorage, emptyAttempt, type SubmissionReceipt } from "../persistence/attemptStorage";
+
+export function useSubmission(sessionId: string, candidateId: string, ready: boolean, saveAll: () => Promise<void>, onSubmitted: (receipt: SubmissionReceipt) => void) {
+  const latest = useRef({ saveAll, onSubmitted });
+  latest.current = { saveAll, onSubmitted };
+  const ref = useRef<SubmissionController | null>(null);
+  const [state, setState] = useState<SubmissionState>({ phase: "loading", record: emptyAttempt(), error: null });
+  const expired = useRef(false);
+  useEffect(() => {
+    if (!ready) return;
+    const controller = new SubmissionController({
+      storage: createAttemptStorage(candidateId, sessionId),
+      saveAll: () => latest.current.saveAll(),
+      getStatus: async () => {
+        try { return (await getExamSession(sessionId)).submission ?? { status: "unknown" }; }
+        catch (cause) {
+          // A recovered, unsent attempt can continue offline; pending POSTs still cannot.
+          if (cause instanceof ApiFailure && cause.detail.kind === "network") return { status: "unknown" };
+          throw cause;
+        }
+      },
+      submit: (intentId) => submitExam(sessionId, intentId),
+      onChange: setState,
+      onSubmitted: (receipt) => latest.current.onSubmitted(receipt),
+    });
+    ref.current = controller;
+    if (expired.current) void controller.requestSubmit(true);
+    void controller.init();
+    const online = () => { if (!controller.canEdit) void controller.retry(); };
+    window.addEventListener("online", online);
+    return () => { controller.dispose(); window.removeEventListener("online", online); if (ref.current === controller) ref.current = null; };
+  }, [sessionId, candidateId, ready]);
+  return {
+    ...state,
+    canEdit: () => !expired.current && (ref.current?.canEdit ?? false),
+    submit: () => ref.current?.requestSubmit(),
+    expire: () => { expired.current = true; return ref.current?.requestSubmit(true); },
+    retry: () => ref.current?.retry(),
+    navigate: (navigation: SubmissionState["record"]["navigation"]) => ref.current?.updatePosition(navigation),
+    toggleFlag: (id: string) => ref.current?.toggleFlag(id),
+  };
+}

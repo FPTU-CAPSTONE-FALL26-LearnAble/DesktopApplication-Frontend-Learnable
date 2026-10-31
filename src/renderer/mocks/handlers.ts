@@ -1,6 +1,7 @@
 import { HttpResponse, delay, http } from "msw";
 import type { ExamQuestion } from "@shared/domain/exam";
 import { testDayHandlers } from "@/mocks/testDay";
+import { mockSubmit } from "./examSubmission";
 
 /**
  * MSW cho các endpoint desktop (API-01, 04–08, 20) — hợp đồng bám SRS §9.
@@ -81,9 +82,9 @@ export const handlers = [
   }),
 
   // API-07 — nộp bài
-  http.post(`${BASE}/exam-sessions/:sessionId/submit`, async () => {
+  http.post(`${BASE}/exam-sessions/:sessionId/submit`, async ({ params }) => {
     await delay(600);
-    return HttpResponse.json({ submittedAt: new Date().toISOString() });
+    return HttpResponse.json(mockSubmit(String(params.sessionId)));
   }),
 
   // API-08 — log cử chỉ (§11 mục 1: log, không phải nhận diện)

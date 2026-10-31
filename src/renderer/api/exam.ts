@@ -12,6 +12,7 @@ import {
   submitResponseSchema,
 } from "@shared/contracts/exam";
 import type { ExamSession, ExamQuestion } from "@shared/domain/exam";
+import { serverClock } from "@/lib/time/serverClock";
 export function startExamSession(): Promise<ExamSession> {
   return request("/exam-sessions/start", examSessionSchema, { method: "POST" });
 }
@@ -20,8 +21,11 @@ export function startExamSession(): Promise<ExamSession> {
  * GET /exam-sessions/:id — phiên đang thi, để vào lại sau crash / tải lại (UC-18).
  * Mới, thuộc hợp đồng ngày thi (Test-Day Implementation Plan §3) — chưa chốt BE.
  */
-export function getExamSession(sessionId: string): Promise<ExamSession> {
-  return request(`/exam-sessions/${encodeURIComponent(sessionId)}`, examSessionSchema);
+export async function getExamSession(sessionId: string): Promise<ExamSession> {
+  const sentAt = Date.now();
+  const session = await request(`/exam-sessions/${encodeURIComponent(sessionId)}`, examSessionSchema, { cache: "no-store" });
+  if (session.serverTime) serverClock.sync(session.serverTime, sentAt, Date.now());
+  return session;
 }
 
 export function getSessionQuestions(sessionId: string): Promise<ExamQuestion[]> {
@@ -40,6 +44,9 @@ export function saveAnswer(
   });
 }
 
-export function submitExam(sessionId: string): Promise<{ submittedAt: string }> {
-  return request(`/exam-sessions/${sessionId}/submit`, submitResponseSchema, { method: "POST" });
+/** Backend must honor this key and expose authoritative submission status for safe recovery. */
+export function submitExam(sessionId: string, intentId?: string): Promise<{ submittedAt: string }> {
+  return request(`/exam-sessions/${encodeURIComponent(sessionId)}/submit`, submitResponseSchema, {
+    method: "POST", ...(intentId ? { headers: { "Idempotency-Key": intentId } } : {}),
+  });
 }
