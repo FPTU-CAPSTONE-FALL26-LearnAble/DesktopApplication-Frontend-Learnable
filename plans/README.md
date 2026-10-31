@@ -5,6 +5,8 @@ Created 2026-10-30 using the improve skill. This is the user-requested package-d
 | Plan | Priority | Effort | Status |
 |---|---|---|---|
 | [001 — Organize packages](001-package-organization.md) | P1 | L | IN PROGRESS — implementation reviewed; manual acceptance pending |
+| [002 — Rich live exam player](002-assessment-player-exam-flow.md) | P1 | L | Frontend implemented; full native/backend acceptance pending |
+| [003 — Auto-enter after lecturer opening](003-auto-enter-exam-after-lecturer-open.md) | P1 | M | Frontend + mock implemented; 367 tests and native happy path pass; backend/NVDA acceptance pending |
 
 Executor worktree: `D:/Study/2026_Fall/SEP490/.worktrees/learnable-packages`, now on `refactor/package-organization`. Existing modified tracked files were copied verbatim as the baseline. The user subsequently authorized committing the original worktree before integrating this local worktree. Original UI/planning changes were checkpointed in `e81d50a`; the reorganization is committed in `59ef8ab` and integrated into `feat/test-day-flow`. Nothing was pushed.
 

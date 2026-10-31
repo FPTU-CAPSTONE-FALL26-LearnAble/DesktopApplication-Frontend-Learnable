@@ -20,7 +20,7 @@ src/
     main.tsx                  # secure-auth initialization, mocks, React mount
     app/                      # router, providers, cross-feature handoff, dev demos
     features/
-      exam-day/               # sign-in → confirmation → check-in → device check → start
+      exam-day/               # sign-in → confirmation → check-in → device check → lecturer opening → exam
       exam-taking/            # questions, timing, answers, autosave, gesture input
       auth/                   # serialized authentication actions and user state
       device-check/           # reducer, controller, camera/audio UI
@@ -85,6 +85,12 @@ Electron main uses the pinned Electron version's `safeStorage` to encrypt `auth-
 Renderer startup waits for secure initialization before mounting authenticated screens. The legacy `learnable.auth.token` value is migrated only when the encrypted vault is empty; the legacy copy is removed only after successful persistence, or when the vault already contains the authoritative token. Migration failures remain retryable. Login awaits persistence before publishing user state; logout awaits clearing before resetting the exam-day workflow. Persisted user metadata alone does not authenticate a session.
 
 Browser-only demos require the explicit development flag `VITE_BROWSER_DEMO=true`; they use memory-only tokens and do not persist authentication. Vitest uses the same explicit memory adapter in test mode. Desktop builds fail visibly if secure storage is unavailable. Existing API/WS configuration is still required for packaged `file://` runs. The exam-day endpoints remain provisional backend contracts; see their comments in `src/renderer/api/testDay.ts`.
+
+## Automatic exam entry
+
+After device checks are successfully reported, the student waits for the lecturer to open the exam. A server `EXAM_OPENED` notification (or polling catch-up) triggers the existing `/exam-enrollments/:id/start` request automatically. There is no normal Start exam button; the route changes to the live player only after session acknowledgement. If opening happens during device checks, entry waits for their report to succeed. Failed/ambiguous starts reconcile server status before Retry connection can send another request.
+
+Development mocks now keep opening independent from the scheduled shift time. With MSW and the dev navigation bar enabled, use **Simulate lecturer opening** on the device-check or waiting screen. The control and mock module are excluded from production; `VITE_USE_MSW=false` also hides the control. The `late` and `inProgress` fixtures remain already-open scenarios. Backend lecturer authorization and per-enrollment idempotent session creation are still provisional integration dependencies; see [Plan 003](plans/003-auto-enter-exam-after-lecturer-open.md).
 
 ## Adding a feature
 
