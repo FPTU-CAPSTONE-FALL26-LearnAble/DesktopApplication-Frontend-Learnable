@@ -1,272 +1,210 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router";
-import { ExamShell } from "@/shared/ui/patterns/exam/ExamShell";
-import { QuestionCard } from "@/shared/ui/patterns/exam/QuestionCard";
-import { AnswerOptionList } from "@/shared/ui/patterns/exam/AnswerOptionList";
 import { Button } from "@/shared/ui/primitives/button";
-import { Card, CardTitle } from "@/shared/ui/primitives/card";
+import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogClose } from "@/shared/ui/primitives/dialog";
+import { SaveStatus } from "@/shared/ui/patterns/exam/SaveStatus";
+import type { PlayerNavigation } from "@/shared/ui/patterns/exam/assessment-player-types";
+import type { PlayerSetting } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
+import { useProctoring } from "@/features/proctoring";
 import type { ExamSession } from "@shared/domain/exam";
 import type { DeviceResult } from "@shared/domain/devices";
-import {
-  useExamSessionInfo,
-  useSessionQuestions,
-  useSubmitExam,
-} from "../api/useExamSession";
+import { useExamSessionInfo, useSessionQuestions } from "../api/useExamSession";
 import { useAutoSave } from "../hooks/useAutoSave";
 import { useExamTimer } from "../hooks/useExamTimer";
+import { useSubmission } from "../hooks/useSubmission";
 import { useGestureInput } from "../hooks/useGestureInput";
-import { useProctoring } from "@/features/proctoring";
+import type { SubmissionReceipt } from "../persistence/attemptStorage";
+import { ExamAssessmentPlayer } from "../components/ExamAssessmentPlayer";
+import { ExamPlayerSettings } from "../components/ExamPlayerSettings";
+import { ExamReceipt } from "../components/ExamReceipt";
 import { ExamTimer } from "../components/ExamTimer";
 import { GestureIndicator } from "../components/GestureIndicator";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogTrigger,
-} from "@/shared/ui/primitives";
+import { LegacyAnswersNeedOwnership } from "@/lib/autosave/answerStorage";
 
-/**
- * SCR-23 (SCR-03 cũ) — FR-03, FR-04, FR-05, FR-06, FR-30. Cùng ExamShell với web.
- *
- * Chỉ tới được qua luồng ngày thi (TestDayGuard). Phiên lấy từ máy test-day
- * (vừa bấm Start ở TD-05); nếu chỉ có id — vào lại phiên dở sau crash / tải lại
- * (UC-18) — thì nạp từ server, KHÔNG dựa vào `location.state`.
- */
-export function ExamRoute({ knownSession, deviceResult = null }: { knownSession?: ExamSession; deviceResult?: DeviceResult | null } = {}) {
+interface Props {
+  knownSession?: ExamSession;
+  deviceResult?: DeviceResult | null;
+  candidateId?: string;
+  candidateName?: string;
+  onExit?: () => Promise<void>;
+}
+
+/** Guarded live player. App composition supplies identity and the exam-day handoff. */
+export function ExamRoute({ knownSession, deviceResult = null, candidateId, candidateName, onExit }: Props = {}) {
   const { sessionId } = useParams<"sessionId">();
   const known = knownSession?.sessionId === sessionId ? knownSession : undefined;
   const sessionQuery = useExamSessionInfo(sessionId, known);
   const session = known ?? sessionQuery.data;
-
-  if (!sessionId || sessionQuery.isError) {
-    return (
-      <main id="main" className="flex flex-col items-start gap-4 p-6">
-        <p role="alert">{vi.errors.server}</p>
-        {sessionId ? (
-          <Button variant="secondary" onClick={() => void sessionQuery.refetch()}>
-            {vi.common.retry}
-          </Button>
-        ) : null}
-      </main>
-    );
+  if (!sessionId || !candidateId || sessionQuery.isError) {
+    return <main id="main" className="flex flex-col items-start gap-4 p-6">
+      <p role="alert">{vi.errors.server}</p>
+      {sessionId ? <Button variant="secondary" onClick={() => void sessionQuery.refetch()}>{vi.common.retry}</Button> : null}
+    </main>;
   }
-  if (!session) {
-    return (
-      <main id="main" className="p-6">
-        <p role="status">{vi.common.loading}</p>
-      </main>
-    );
-  }
-  return <ExamFlow sessionId={sessionId} session={session} deviceResult={deviceResult} />;
+  if (!session) return <main id="main" className="p-6"><p role="status">{vi.common.loading}</p></main>;
+  return <ExamFlow key={JSON.stringify([candidateId, sessionId])} sessionId={sessionId} session={session}
+    deviceResult={deviceResult} candidate={{ id: candidateId, name: candidateName ?? candidateId }} onExit={onExit} />;
 }
 
-type Step = "exam" | "submitted";
-
-/**
- * Không có bước đồng thuận giám sát ở đây: SV đã chấp nhận chính sách ghi hình
- * khi đăng ký thi (BR-06, SRS 4.2.4 — "no consent step on exam day").
- */
-function ExamFlow({
-  sessionId,
-  session,
-  deviceResult,
-}: {
-  sessionId: string;
-  session: ExamSession;
-  deviceResult: DeviceResult | null;
+function ExamFlow({ sessionId, session, deviceResult, candidate, onExit }: {
+  sessionId: string; session: ExamSession; deviceResult: DeviceResult | null;
+  candidate: { id: string; name: string }; onExit?: () => Promise<void>;
 }) {
-  const [step, setStep] = useState<Step>("exam");
-
+  const [receipt, setReceipt] = useState<SubmissionReceipt | null>(null);
   useRouteAnnouncer(vi.exam.pageTitle(session.examName), session.examName);
-
-  // Báo main process vào thi (khóa kiosk…) — một lần mỗi phiên.
-  useEffect(() => {
-    window.learnable?.examStarted();
-  }, [sessionId]);
-
-  if (step === "submitted") {
-    return (
-      <main
-        id="main"
-        className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center p-6"
-      >
-        <Card className="flex flex-col gap-4">
-          <CardTitle>
-            <h1 tabIndex={-1}>{vi.announce.examSubmitted}</h1>
-          </CardTitle>
-          <p>{session.examName}</p>
-        </Card>
-      </main>
-    );
-  }
-
-  return (
-    <ExamScreen
-      sessionId={sessionId}
-      session={session}
-      deviceResult={deviceResult}
-      onSubmitted={() => setStep("submitted")}
-    />
-  );
+  useEffect(() => { window.learnable?.examStarted(); }, [sessionId]);
+  if (receipt) return <ExamReceipt title={session.examName} receipt={receipt} onExit={onExit} />;
+  return <ExamScreen sessionId={sessionId} session={session} deviceResult={deviceResult} candidate={candidate} onSubmitted={setReceipt} />;
 }
 
-function ExamScreen({
-  sessionId,
-  session,
-  deviceResult,
-  onSubmitted,
-}: {
-  sessionId: string;
-  session: ExamSession;
-  /** Kết quả TD-04 của lần chạy này; null khi vào lại phiên dở (UC-18). */
-  deviceResult: DeviceResult | null;
-  onSubmitted: () => void;
+function ExamScreen({ sessionId, session, deviceResult, candidate, onSubmitted }: {
+  sessionId: string; session: ExamSession; deviceResult: DeviceResult | null;
+  candidate: { id: string; name: string }; onSubmitted: (receipt: SubmissionReceipt) => void;
 }) {
   const questionsQuery = useSessionQuestions(sessionId);
-  const { answers, setAnswer, saveState, rehydrated } = useAutoSave(sessionId);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [flags, setFlags] = useState<Record<string, boolean>>({});
-  const submitMutation = useSubmitExam(sessionId);
-
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [setting, setSetting] = useState<"contrast" | "textSize" | null>(null);
+  const [timerVisible, setTimerVisible] = useState(true);
+  const [recoveringLegacy, setRecoveringLegacy] = useState(false);
+  const network = useNetworkStatus();
+  const autosave = useAutoSave(sessionId, candidate.id);
+  const submission = useSubmission(sessionId, candidate.id, autosave.rehydrated, autosave.waitForSaved, (receipt) => {
+    announce(vi.announce.examSubmitted, { assertive: true });
+    window.learnable?.examSubmitted();
+    onSubmitted(receipt);
+  });
   useProctoring(sessionId, true);
-
-  const questions = useMemo(
-    () => questionsQuery.data ?? [],
-    [questionsQuery.data],
-  );
+  const questions = useMemo(() => questionsQuery.data ?? [], [questionsQuery.data]);
+  const navigation = submission.record.navigation;
+  const currentIndex = Math.max(0, questions.findIndex((q) => q.id === navigation.questionId));
   const question = questions[currentIndex];
 
-  const doSubmit = (): void => {
-    if (submitMutation.isPending) return;
-    submitMutation.mutate(undefined, {
-      onSuccess: () => {
-        announce(vi.announce.examSubmitted, { assertive: true });
-        window.learnable?.examSubmitted();
-        onSubmitted();
-      },
-    });
+  // Refs also block events arriving between a dialog action and React's next render.
+  const overlayBlocked = useRef(false);
+  overlayBlocked.current = confirmOpen || optionsOpen || setting !== null;
+  const closeOverlays = () => { overlayBlocked.current = true; setConfirmOpen(false); setOptionsOpen(false); setSetting(null); };
+  const { remainingMs } = useExamTimer(session.endsAt, () => { closeOverlays(); void submission.expire(); });
+  const expired = remainingMs <= 0;
+  const canEdit = () => !expired && submission.canEdit() && !autosave.error;
+  const navigate = (next: PlayerNavigation) => {
+    if (overlayBlocked.current) return;
+    submission.navigate(next);
+    if (next.view === "question") {
+      const index = questions.findIndex((q) => q.id === next.questionId);
+      if (index >= 0) announce(vi.announce.questionChanged(index + 1, questions.length));
+    }
   };
-
-  // Hết giờ → nộp tự động (FR-03). Đáp án đã nằm an toàn trong IndexedDB + server.
-  const { remainingMs } = useExamTimer(session.endsAt, doSubmit);
-
-  // TD-04 báo cử chỉ dùng được → bật sẵn trên đúng camera đã kiểm, khi màn thi
-  // đã dựng xong (cần thẻ <video>). Không camera → chỉ bàn phím (TD-04, MSG15).
-  const ready = !questionsQuery.isPending && rehydrated;
+  const goTo = (index: number) => {
+    if (questions[index]) navigate({ ...navigation, questionId: questions[index].id, view: "question" });
+  };
+  const ready = questionsQuery.isSuccess && autosave.rehydrated && !autosave.error && submission.phase !== "loading";
   const gesture = useGestureInput({
-    sessionId,
-    cameraDeviceId: deviceResult?.cameraDeviceId ?? null,
-    autoStart: ready && Boolean(deviceResult?.cameraOk && deviceResult.gestureAvailable),
+    sessionId, cameraDeviceId: deviceResult?.cameraDeviceId ?? null,
+    autoStart: ready && canEdit() && Boolean(deviceResult?.cameraOk && deviceResult.gestureAvailable),
     onAction: (action) => {
-      if (action === "next")
-        setCurrentIndex((i) => Math.min(i + 1, questions.length - 1));
-      if (action === "prev") setCurrentIndex((i) => Math.max(i - 1, 0));
-      if (action === "confirm" && question) {
-        // Thumb_Up xoay vòng phương án của câu hiện tại — 3 cử chỉ đủ làm trọn bài.
-        const ids = question.options.map((o) => o.id);
-        const current = answers[question.id];
-        const nextId = ids[(ids.indexOf(current ?? "") + 1) % ids.length];
-        const opt = question.options.find((o) => o.id === nextId)!;
-        announce(vi.announce.answerSelected(opt.letter));
-        setAnswer(question.id, nextId);
+      if (!canEdit() || overlayBlocked.current) return;
+      if (action === "next") {
+        if (navigation.view === "contents") goTo(0);
+        else if (navigation.view === "question" && currentIndex === questions.length - 1) navigate({ ...navigation, view: "review" });
+        else if (navigation.view === "question") goTo(currentIndex + 1);
+      }
+      if (action === "prev") {
+        if (navigation.view === "review") goTo(questions.length - 1);
+        else if (navigation.view === "question" && currentIndex === 0) navigate({ ...navigation, view: "contents" });
+        else if (navigation.view === "question") goTo(currentIndex - 1);
+      }
+      if (action === "confirm" && navigation.view === "question" && question) {
+        const ids = question.options.map((option) => option.id);
+        const nextId = ids[(ids.indexOf(autosave.answers[question.id] ?? "") + 1) % ids.length];
+        const option = question.options.find((item) => item.id === nextId);
+        if (option) { announce(vi.announce.answerSelected(option.letter)); autosave.setAnswer(question.id, nextId); }
       }
     },
   });
 
-  if (questionsQuery.isPending || !rehydrated) {
-    return (
-      <main id="main" className="p-6">
-        <p>{vi.common.loading}</p>
-      </main>
-    );
+  if (autosave.error) return <main id="main" className="flex flex-col items-start gap-4 p-6">
+    <div role="alert" className="space-y-2">
+      <p>Unable to save or recover answers on this device. Keep this exam open and retry saving. If recovery still fails, contact your examiner.</p>
+      <p>Reason: {autosave.error.message}</p>
+    </div>
+    <Button onClick={() => { void autosave.retry().catch(() => {}); }}>{vi.common.retry}</Button>
+    {import.meta.env.DEV && autosave.error instanceof LegacyAnswersNeedOwnership ? <div className="space-y-2">
+      <p>Development recovery: {autosave.error.count} earlier answer(s) exist for this exam. Use this only if they belong to {candidate.name}. Originals will be retained.</p>
+      <Button variant="secondary" disabled={!questionsQuery.isSuccess || recoveringLegacy} onClick={() => {
+        setRecoveringLegacy(true);
+        void autosave.recoverLegacy(questions.map((question) => ({ id: question.id, optionIds: question.options.map((option) => option.id) })))
+          .catch(() => {}).finally(() => setRecoveringLegacy(false));
+      }}>{recoveringLegacy ? "Recovering earlier answers…" : "Recover my earlier test answers"}</Button>
+    </div> : null}
+  </main>;
+  if (questionsQuery.isPending || !autosave.rehydrated || submission.phase === "loading") {
+    return <main id="main" className="p-6"><p role="status">{vi.common.loading}</p></main>;
   }
-  if (questionsQuery.isError || !question) {
-    return (
-      <main id="main" className="flex flex-col items-start gap-4 p-6">
-        <p role="alert">{vi.errors.server}</p>
-        <Button variant="secondary" onClick={() => questionsQuery.refetch()}>
-          {vi.common.retry}
-        </Button>
-      </main>
-    );
-  }
+  if (questionsQuery.isError || !questions.length) return <main id="main" className="flex flex-col items-start gap-4 p-6">
+    <p role="alert">{vi.errors.server}</p><Button onClick={() => void questionsQuery.refetch()}>{vi.common.retry}</Button>
+  </main>;
 
-  const answeredCount = Object.keys(answers).length;
-  const navState = questions.map((q) => ({
-    id: q.id,
-    answered: q.id in answers,
-    flagged: Boolean(flags[q.id]),
-  }));
+  const answered = questions.filter((q) => Boolean(autosave.answers[q.id])).length;
+  const requestConfirmation = () => {
+    if (!canEdit()) return;
+    overlayBlocked.current = true; setOptionsOpen(false); setConfirmOpen(true);
+  };
+  const selectSetting = (next: PlayerSetting) => {
+    setOptionsOpen(false);
+    if (next === "remainingTime") {
+      setTimerVisible((visible) => !visible);
+      announce(timerVisible ? "Remaining time hidden" : "Remaining time shown");
+    } else if (next === "contrast" || next === "textSize") {
+      overlayBlocked.current = true; setSetting(next);
+    }
+  };
+  return <>
+    <video ref={gesture.videoRef} muted playsInline aria-hidden className="sr-only" />
+    <ExamAssessmentPlayer
+      focusOnMount
+      title={session.examName} candidate={candidate} questions={questions} answers={autosave.answers}
+      flagged={submission.record.flags} navigation={navigation} onNavigationChange={navigate}
+      interactionLocked={!canEdit()} status={network ? "Network available" : "Connection lost"}
+      timer={timerVisible ? <ExamTimer remainingMs={remainingMs} /> : undefined}
+      saveStatus={<SaveStatus state={autosave.saveState} />}
+      inputModeIndicator={<GestureIndicator mode={gesture.mode} starting={gesture.starting} onToggle={gesture.toggle} />}
+      onAnswerChange={(id, value) => { if (canEdit() && !overlayBlocked.current) autosave.setAnswer(id, value); }}
+      onToggleFlag={(id) => { if (canEdit() && !overlayBlocked.current) submission.toggleFlag(id); }}
+      optionsOpen={optionsOpen} onOptionsOpenChange={(open) => { overlayBlocked.current = open; setOptionsOpen(open); }}
+      selectedSetting={setting ?? undefined} onSelectSetting={selectSetting} enabledSettings={["contrast", "textSize", "remainingTime"]}
+      onGoToSubmission={requestConfirmation}
+      feedback={submission.error ? <div role="alert" className="p-4">
+        <p>{submission.error}</p><Button onClick={() => { void submission.retry(); }}>{vi.common.retry}</Button>
+      </div> : !canEdit() ? <p role="status" className="p-4">Saving answers and confirming submission…</p> : null}
+    />
+    <ExamPlayerSettings setting={setting} onClose={() => setSetting(null)} />
+    <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+      <DialogContent onCloseAutoFocus={(event) => {
+        event.preventDefault(); document.querySelector<HTMLButtonElement>("[data-player-options]")?.focus();
+      }}>
+        <DialogTitle>{vi.exam.submitConfirmTitle}</DialogTitle>
+        <DialogDescription>{vi.exam.submitConfirmBody(answered, questions.length)}</DialogDescription>
+        <div className="flex flex-wrap gap-3">
+          <Button variant="destructive" size="xl" disabled={!canEdit()} onClick={() => {
+            closeOverlays(); void submission.submit();
+          }}>{vi.exam.submitConfirmYes}</Button>
+          <DialogClose asChild><Button variant="secondary" size="xl">{vi.exam.submitConfirmNo}</Button></DialogClose>
+        </div>
+      </DialogContent>
+    </Dialog>
+  </>;
+}
 
-  return (
-    <>
-      {/* Video cho MediaPipe — không phải nội dung, ẩn khỏi mọi giác quan trừ pipeline */}
-      <video
-        ref={gesture.videoRef}
-        muted
-        playsInline
-        aria-hidden
-        className="sr-only"
-      />
-      <ExamShell
-        title={session.examName}
-        questions={navState}
-        currentIndex={currentIndex}
-        onNavigate={setCurrentIndex}
-        timer={<ExamTimer remainingMs={remainingMs} />}
-        saveState={saveState}
-        inputModeIndicator={
-          <GestureIndicator
-            mode={gesture.mode}
-            starting={gesture.starting}
-            onToggle={gesture.toggle}
-          />
-        }
-        submitAction={
-          <Dialog>
-            <DialogTrigger asChild>
-              <Button variant="destructive">{vi.exam.submit}</Button>
-            </DialogTrigger>
-            <DialogContent title={vi.exam.submitConfirmTitle}>
-              <div className="flex flex-wrap gap-3">
-                <span>
-                  {vi.exam.submitConfirmBody(answeredCount, questions.length)}
-                </span>
-                <Button
-                  variant="destructive"
-                  onClick={doSubmit}
-                  disabled={submitMutation.isPending}
-                >
-                  {vi.exam.submitConfirmYes}
-                </Button>
-                <DialogClose asChild>
-                  <Button variant="secondary">{vi.exam.submitConfirmNo}</Button>
-                </DialogClose>
-              </div>
-            </DialogContent>
-          </Dialog>
-        }
-      >
-        <QuestionCard
-          index={currentIndex + 1}
-          total={questions.length}
-          stem={question.stem}
-          stemLang={question.stemLang}
-          flagged={Boolean(flags[question.id])}
-          onToggleFlag={() =>
-            setFlags((f) => ({ ...f, [question.id]: !f[question.id] }))
-          }
-        >
-          <AnswerOptionList
-            options={question.options}
-            value={answers[question.id] ?? null}
-            onChange={(optionId) => setAnswer(question.id, optionId)}
-          />
-        </QuestionCard>
-      </ExamShell>
-    </>
-  );
+function useNetworkStatus() {
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update); window.addEventListener("offline", update);
+    return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
+  }, []);
+  return online;
 }

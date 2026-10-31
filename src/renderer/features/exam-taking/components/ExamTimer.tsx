@@ -14,10 +14,10 @@ export function ExamTimer({ remainingMs }: { remainingMs: number }) {
 
   return (
     <p
-      aria-label={`${vi.exam.timerLabel}: ${minutes} phút ${seconds} giây`}
+      aria-label={`${vi.exam.timerLabel}: ${minutes} minutes ${seconds} seconds`}
       className={cn(
-        "flex items-center gap-2 rounded-[var(--radius)] px-3 py-1 font-bold tabular-nums text-[length:var(--text-lg)]",
-        critical && "bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]",
+        "flex items-center gap-2 rounded-md px-3 py-1 font-semibold tabular-nums text-lg",
+        critical && "bg-warning text-warning-foreground",
       )}
     >
       <Clock aria-hidden className="size-5" />

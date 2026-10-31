@@ -1,5 +1,5 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { getExamSession, getSessionQuestions, submitExam } from "@/api/exam";
+import { useQuery } from "@tanstack/react-query";
+import { getExamSession, getSessionQuestions } from "@/api/exam";
 import type { ExamSession } from "@shared/domain/exam";
 
 /**
@@ -24,8 +24,4 @@ export function useSessionQuestions(sessionId: string) {
     staleTime: Infinity,
     retry: 3,
   });
-}
-
-export function useSubmitExam(sessionId: string) {
-  return useMutation({ mutationFn: () => submitExam(sessionId) });
 }

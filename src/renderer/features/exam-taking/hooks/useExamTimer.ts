@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
+import { serverClock } from "@/lib/time/serverClock";
 
 /** Mốc phút còn lại được đọc to — sinh viên khiếm thị không nhìn thấy đồng hồ. */
 const ANNOUNCE_AT_MINUTES = [30, 15, 5, 1];
@@ -10,7 +11,7 @@ const ANNOUNCE_AT_MINUTES = [30, 15, 5, 1];
  * announce ở các mốc, gọi onExpire đúng một lần khi hết giờ.
  */
 export function useExamTimer(endsAt: string, onExpire: () => void) {
-  const [remainingMs, setRemainingMs] = useState(() => new Date(endsAt).getTime() - Date.now());
+  const [remainingMs, setRemainingMs] = useState(() => new Date(endsAt).getTime() - serverClock.now());
   const announcedRef = useRef(new Set<number>());
   const expiredRef = useRef(false);
   const onExpireRef = useRef(onExpire);
@@ -18,7 +19,7 @@ export function useExamTimer(endsAt: string, onExpire: () => void) {
 
   useEffect(() => {
     const tick = (): void => {
-      const ms = new Date(endsAt).getTime() - Date.now();
+      const ms = new Date(endsAt).getTime() - serverClock.now();
       setRemainingMs(ms);
 
       const minutes = Math.ceil(ms / 60_000);

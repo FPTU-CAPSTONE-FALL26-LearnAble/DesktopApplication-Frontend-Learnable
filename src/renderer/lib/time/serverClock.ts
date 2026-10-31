@@ -12,18 +12,20 @@ export interface ServerClock {
   sync(serverTimeIso: string, sentAt: number, receivedAt: number): void;
 }
 
-export function createServerClock(localNow: () => number = Date.now): ServerClock {
+export function createServerClock(localNow: () => number = Date.now, elapsedNow?: () => number): ServerClock {
   let offset = 0;
+  let anchor: { epoch: number; elapsed: number } | null = null;
   return {
-    now: () => localNow() + offset,
+    now: () => anchor && elapsedNow ? anchor.epoch + elapsedNow() - anchor.elapsed : localNow() + offset,
     offsetMs: () => offset,
     sync(serverTimeIso, sentAt, receivedAt) {
       const serverTime = Date.parse(serverTimeIso);
       if (Number.isNaN(serverTime)) return;
       offset = serverTime - (sentAt + receivedAt) / 2;
+      if (elapsedNow) anchor = { epoch: serverTime + Math.max(0, receivedAt - sentAt) / 2, elapsed: elapsedNow() };
     },
   };
 }
 
 /** Đồng hồ dùng chung của app. */
-export const serverClock = createServerClock();
+export const serverClock = createServerClock(Date.now, () => performance.now());

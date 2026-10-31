@@ -1,177 +1,152 @@
 import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
-
-/**
- * Auto-save FR-06 / RULE-03 / NFR-08, NFR-09 theo thiết kế §11 mục 2:
- * mỗi thay đổi đáp án ghi ĐỒNG BỘ vào IndexedDB trước, rồi hàng đợi nền
- * đẩy lên API-06 với retry + backoff. Mất mạng: tiếp tục ghi máy, UI báo rõ.
- * Kết nối lại: hàng đợi tự xả, phiên rehydrate từ trạng thái cục bộ.
- */
+import { openAnswerStorage, type AnswerStorage, type StoredAnswer, type LegacyRecoveryQuestion } from "./answerStorage";
 
 export type AutosaveStatus = "saved" | "saving" | "offline" | "error";
-
-interface StoredAnswer {
-  key: string; // `${sessionId}:${questionId}`
-  sessionId: string;
-  questionId: string;
-  optionId: string;
-  updatedAt: string;
-  synced: 0 | 1;
-}
-
-const DB_NAME = "learnable-exam";
-const STORE = "answers";
-
-function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(STORE)) {
-        const store = db.createObjectStore(STORE, { keyPath: "key" });
-        store.createIndex("bySession", "sessionId");
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-function idbPut(db: IDBDatabase, value: StoredAnswer): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).put(value);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
-
-function idbBySession(db: IDBDatabase, sessionId: string): Promise<StoredAnswer[]> {
-  return new Promise((resolve, reject) => {
-    const req = db
-      .transaction(STORE, "readonly")
-      .objectStore(STORE)
-      .index("bySession")
-      .getAll(sessionId);
-    req.onsuccess = () => resolve(req.result as StoredAnswer[]);
-    req.onerror = () => reject(req.error);
-  });
-}
-
 export interface AutosaveQueueOptions {
   sessionId: string;
-  /** Gọi API-06 — inject để queue test được và không dính vào api/ cụ thể */
+  candidateId: string;
   flush: (answer: { questionId: string; optionId: string; clientTimestamp: string }) => Promise<unknown>;
   onStatus: (status: AutosaveStatus) => void;
+  onStorageError?: (error: Error | null) => void;
+  openStorage?: () => Promise<AnswerStorage>;
 }
 
+/** Serialize local writes; acknowledge only the revision actually sent to the server. */
 export class AutosaveQueue {
-  private db: IDBDatabase | null = null;
-  private flushing = false;
-  private attempt = 0;
+  private storage: AnswerStorage | null = null;
+  private writes: Promise<void> = Promise.resolve();
+  private pendingLocal = new Map<string, StoredAnswer>();
+  private localError: Error | null = null;
+  private inFlight: Promise<void> | null = null;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private attempt = 0;
   private disposed = false;
-  private status: AutosaveStatus = "saved";
-  private wasOffline = false;
-
+  private status: AutosaveStatus = "saving";
   constructor(private readonly opts: AutosaveQueueOptions) {
     window.addEventListener("online", this.handleOnline);
     window.addEventListener("offline", this.handleOffline);
   }
-
-  /** Mở DB và trả về đáp án đã lưu cục bộ để rehydrate phiên (NFR-09). */
   async init(): Promise<Record<string, string>> {
-    this.db = await openDb();
-    const rows = await idbBySession(this.db, this.opts.sessionId);
-    const answers: Record<string, string> = {};
-    for (const row of rows) answers[row.questionId] = row.optionId;
-    if (rows.some((r) => !r.synced)) void this.drain();
-    return answers;
+    try {
+      const storage = await (this.opts.openStorage?.() ?? openAnswerStorage(this.opts.candidateId, this.opts.sessionId));
+      if (this.disposed) { storage.close(); throw new Error("Attempt closed."); }
+      this.storage = storage;
+      const rows = await storage.read();
+      if (this.disposed) throw new Error("Attempt closed.");
+      if (rows.some((row) => !row.synced)) this.backgroundDrain();
+      else this.setStatus("saved");
+      return Object.fromEntries(rows.map((row) => [row.questionId, row.optionId]));
+    } catch (cause) { this.storageFailed(cause); throw cause; }
   }
-
-  /**
-   * Ghi máy TRƯỚC (fire-and-forget về phía caller — UI không đợi),
-   * announce lạc quan ngay tại sự kiện (NFR-12), rồi xếp hàng đẩy server.
-   */
-  enqueue(questionId: string, optionId: string): void {
-    if (!this.db || this.disposed) return;
+  enqueue(questionId: string, optionId: string): Promise<void> {
+    if (!this.storage || this.disposed) return Promise.reject(new Error("Local answer storage is not ready."));
     const row: StoredAnswer = {
-      key: `${this.opts.sessionId}:${questionId}`,
-      sessionId: this.opts.sessionId,
-      questionId,
-      optionId,
-      updatedAt: new Date().toISOString(),
-      synced: 0,
+      key: JSON.stringify([this.opts.candidateId, this.opts.sessionId, questionId]),
+      candidateId: this.opts.candidateId, sessionId: this.opts.sessionId,
+      questionId, optionId, updatedAt: new Date().toISOString(), revision: crypto.randomUUID(), synced: 0,
     };
-    void idbPut(this.db, row).then(() => this.drain());
+    this.pendingLocal.set(questionId, row);
+    this.setStatus("saving");
+    const write = this.writes.then(() => this.persist(row));
+    this.writes = write.catch(() => {});
+    void write.then(() => this.backgroundDrain(), () => {});
+    return write;
   }
-
-  private setStatus(status: AutosaveStatus): void {
-    if (this.status === status || this.disposed) return;
+  async recoverLegacy(questions: readonly LegacyRecoveryQuestion[]): Promise<void> {
+    if (this.disposed || !this.storage?.recoverLegacy) throw new Error("Earlier answer recovery is unavailable.");
+    await this.storage.recoverLegacy(questions);
+  }
+  private async persist(row: StoredAnswer) {
+    try {
+      if (this.disposed || !this.storage) throw new Error("Attempt closed.");
+      await this.storage.put(row);
+      if (this.pendingLocal.get(row.questionId)?.revision === row.revision) this.pendingLocal.delete(row.questionId);
+      if (!this.pendingLocal.size) { this.localError = null; if (!this.disposed) this.opts.onStorageError?.(null); }
+    } catch (cause) { this.storageFailed(cause); throw cause; }
+  }
+  /** Wait for local commits as well as all acknowledged network revisions. */
+  async waitForSaved(): Promise<void> {
+    await this.writes;
+    if (this.localError) throw this.localError;
+    await this.drain();
+  }
+  async retry(): Promise<void> {
+    await this.writes;
+    const retry = this.writes.then(async () => {
+      for (const row of [...this.pendingLocal.values()]) await this.persist(row);
+      try {
+        if (this.disposed || !this.storage) throw new Error("Local answer storage is unavailable.");
+        await this.storage.read();
+        this.localError = null;
+        if (!this.disposed) this.opts.onStorageError?.(null);
+      } catch (cause) { this.storageFailed(cause); throw cause; }
+    });
+    this.writes = retry.catch(() => {});
+    await retry;
+    await this.waitForSaved();
+  }
+  private storageFailed(cause: unknown) {
+    this.localError = cause instanceof Error ? cause : new Error("Unable to save answers on this device.");
+    if (!this.disposed) this.opts.onStorageError?.(this.localError);
+    this.setStatus("error");
+  }
+  private setStatus(status: AutosaveStatus) {
+    if (this.disposed || this.status === status) return;
     this.status = status;
     this.opts.onStatus(status);
-    // Chuyển trạng thái là sự kiện đáng nghe — mất kết nối phải assertive.
     if (status === "offline") announce(vi.announce.offlineSaving, { assertive: true });
     if (status === "error") announce(vi.announce.saveFailed);
   }
-
-  private handleOnline = (): void => {
-    if (this.wasOffline) {
-      this.wasOffline = false;
-      announce(vi.announce.connectionRestored);
-    }
-    this.attempt = 0;
-    void this.drain();
-  };
-
-  private handleOffline = (): void => {
-    this.wasOffline = true;
-    this.setStatus("offline");
-  };
-
-  private async drain(): Promise<void> {
-    if (this.flushing || !this.db || this.disposed) return;
-    if (!navigator.onLine) {
-      this.wasOffline = true;
-      this.setStatus("offline");
-      return;
-    }
-    this.flushing = true;
-    this.setStatus("saving");
-
-    try {
-      let pending = (await idbBySession(this.db, this.opts.sessionId)).filter((r) => !r.synced);
-      while (pending.length > 0) {
-        for (const row of pending) {
-          await this.opts.flush({
-            questionId: row.questionId,
-            optionId: row.optionId,
-            clientTimestamp: row.updatedAt,
-          });
-          await idbPut(this.db, { ...row, synced: 1 });
+  private backgroundDrain() { void this.drain().catch(() => {}); }
+  private handleOnline = () => { this.attempt = 0; void this.retry().catch(() => {}); };
+  private handleOffline = () => { this.setStatus("offline"); };
+  private drain(): Promise<void> {
+    if (this.inFlight) return this.inFlight;
+    const run = this.performDrain().catch((cause) => {
+      if (!this.disposed) {
+        this.setStatus(this.localError || navigator.onLine ? "error" : "offline");
+        if (!this.localError) {
+          if (this.retryTimer) clearTimeout(this.retryTimer);
+          this.retryTimer = setTimeout(() => this.backgroundDrain(), Math.min(1000 * 2 ** this.attempt++, 15_000));
         }
-        // Trong lúc flush có thể có đáp án mới — lặp tới khi cạn.
-        pending = (await idbBySession(this.db, this.opts.sessionId)).filter((r) => !r.synced);
       }
-      this.attempt = 0;
-      this.setStatus("saved");
-      announce(vi.announce.saved);
-    } catch {
-      // Thất bại: backoff mũ, tối đa 15s — không bao giờ bỏ cuộc trong phiên thi.
-      this.attempt += 1;
-      this.setStatus(navigator.onLine ? "error" : "offline");
-      const delayMs = Math.min(1000 * 2 ** this.attempt, 15_000);
-      this.retryTimer = setTimeout(() => void this.drain(), delayMs);
-    } finally {
-      this.flushing = false;
+      throw cause;
+    });
+    this.inFlight = run;
+    void run.then(() => { this.inFlight = null; }, () => { this.inFlight = null; });
+    return run;
+  }
+  private async performDrain() {
+    this.setStatus("saving");
+    for (;;) {
+      await this.writes;
+      if (this.disposed || !this.storage) throw new Error("Local answer storage is unavailable.");
+      if (this.localError) throw this.localError;
+      if (!navigator.onLine) { this.setStatus("offline"); throw new Error("Answers are waiting for a connection."); }
+      let rows: StoredAnswer[];
+      try { rows = await this.storage.read(); } catch (cause) { this.storageFailed(cause); throw cause; }
+      const pending = rows.filter((row) => !row.synced);
+      if (!pending.length) {
+        if (this.pendingLocal.size) continue;
+        this.attempt = 0;
+        if (this.retryTimer) clearTimeout(this.retryTimer);
+        this.setStatus("saved");
+        return;
+      }
+      for (const row of pending) {
+        if (this.disposed) throw new Error("Attempt closed.");
+        await this.opts.flush({ questionId: row.questionId, optionId: row.optionId, clientTimestamp: row.updatedAt });
+        if (this.disposed) throw new Error("Attempt closed.");
+        try { await this.storage.acknowledge(row); } catch (cause) { this.storageFailed(cause); throw cause; }
+      }
     }
   }
-
-  dispose(): void {
+  dispose() {
     this.disposed = true;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     window.removeEventListener("online", this.handleOnline);
     window.removeEventListener("offline", this.handleOffline);
-    this.db?.close();
+    this.storage?.close();
   }
 }

@@ -9,8 +9,9 @@ const state = vi.hoisted(() => ({
   handoff: { session: null as ExamSession | null, deviceResult: null as DeviceResult | null },
   exam: vi.fn((_props: unknown) => null),
 }));
-vi.mock("@/features/exam-day", () => ({ useExamHandoff: () => state.handoff }));
+vi.mock("@/features/exam-day", () => ({ useExamHandoff: () => state.handoff, signOutAll: vi.fn(async () => {}) }));
 vi.mock("@/features/exam-taking", () => ({ ExamRoute: (props: unknown) => state.exam(props) }));
+vi.mock("@/features/auth", () => ({ useAuthStore: (select: (state: { user: { id: string; fullName: string } }) => unknown) => select({ user: { id: "candidate", fullName: "Actual student" } }) }));
 afterEach(() => { cleanup(); state.exam.mockClear(); });
 
 describe("ExamEntryRoute", () => {
@@ -22,16 +23,16 @@ describe("ExamEntryRoute", () => {
   it("hands matching session and selected devices to the exam", () => {
     state.handoff = { session, deviceResult };
     renderAt("current");
-    expect(state.exam).toHaveBeenCalledWith({ knownSession: session, deviceResult });
+    expect(state.exam).toHaveBeenCalledWith({ candidateId: "candidate", candidateName: "Actual student", onExit: expect.any(Function), knownSession: session, deviceResult });
   });
   it("discards both stale session and devices for a different URL", () => {
     state.handoff = { session, deviceResult };
     renderAt("other");
-    expect(state.exam).toHaveBeenCalledWith({ knownSession: undefined, deviceResult: null });
+    expect(state.exam).toHaveBeenCalledWith({ candidateId: "candidate", candidateName: "Actual student", onExit: expect.any(Function), knownSession: undefined, deviceResult: null });
   });
   it("allows the exam to fetch by id after crash/resume", () => {
     state.handoff = { session: null, deviceResult: null };
     renderAt("current");
-    expect(state.exam).toHaveBeenCalledWith({ knownSession: undefined, deviceResult: null });
+    expect(state.exam).toHaveBeenCalledWith({ candidateId: "candidate", candidateName: "Actual student", onExit: expect.any(Function), knownSession: undefined, deviceResult: null });
   });
 });

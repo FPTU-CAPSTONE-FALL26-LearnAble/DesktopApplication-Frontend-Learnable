@@ -23,4 +23,12 @@ describe("serverClock", () => {
     clock.sync("not a date", 0, 0);
     expect(clock.offsetMs()).toBe(0);
   });
+  it("keeps synchronized time advancing when the local wall clock moves backwards", () => {
+    let local = 10_200, elapsed = 100;
+    const clock = createServerClock(() => local, () => elapsed);
+    clock.sync(new Date(15_100).toISOString(), 10_000, 10_200);
+    expect(clock.now()).toBe(15_200);
+    local = -100_000; elapsed = 1100;
+    expect(clock.now()).toBe(16_200);
+  });
 });
