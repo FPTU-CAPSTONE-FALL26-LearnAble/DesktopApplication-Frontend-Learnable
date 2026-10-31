@@ -11,7 +11,7 @@ export const testDay = {
     confirmExam: "Confirm exam",
     checkIn: "Check-in",
     devices: "Check devices",
-    start: "Start",
+    start: "Exam entry",
   },
   stepsLabel: "Exam steps",
   stepDone: "done",
@@ -151,21 +151,20 @@ export const testDay = {
   },
 
   start: {
-    pageTitle: pageTitle("Start exam"),
-    titleWaiting: "Waiting for the exam to open",
-    titleReady: "Ready to start",
+    pageTitle: pageTitle("Waiting for your exam"),
+    titleWaiting: "Waiting for your lecturer to open the exam",
+    titleOpening: "Opening your exam…",
+    titleError: "Unable to confirm your exam session",
+    waiting: "Waiting for lecturer",
+    retry: "Retry connection",
+    scheduledStart: "Scheduled start",
+    scheduledEnd: "Scheduled end",
     lead: (exam: string) =>
-      `${exam}. The exam opens by itself when the shift starts. The timer starts only when you press Start exam.`,
-    leadReady: (exam: string) =>
-      `${exam}. The timer starts when you press Start exam.`,
-    msg29: (time: string) =>
-      `Your devices are ready. The exam opens at ${time}.`, // MSG29
-    msg30: "The exam is open. Press Start exam when you are ready.", // MSG30
-    msg31: (time: string, minutes: number) =>
-      `The exam is open. The shift ends at ${time}. You will have ${minutes} minutes.`, // MSG31
+      `${exam}. You will enter automatically when your lecturer opens the exam.`,
+    msg29: "Your devices are ready. Please wait for your lecturer to open the exam.",
+    msg30: "The exam is open. Opening your exam automatically…",
     msg13: (minutes: number) =>
       `The exam has started. You have ${minutes} minutes.`, // MSG13 (đổi)
-    opensIn: "Opens in",
     examOpen: "Exam",
     open: "Open",
     shiftEnds: (time: string) => `Shift ends ${time}`,
@@ -184,14 +183,9 @@ export const testDay = {
       { keys: "Ctrl + Enter", label: "Confirm answer" },
       { keys: "Ctrl + Shift + Enter", label: "Hand in" },
     ],
-    action: "Start exam",
-    starting: "Starting…",
-    minutesLeft: (minutes: number) =>
-      minutes === 1
-        ? "The exam opens in 1 minute."
-        : `The exam opens in ${minutes} minutes.`,
+    starting: "Opening your exam…",
     errStart:
-      "The exam could not start. It has not started yet: press Start exam to try again.",
+      "We could not confirm your exam session. Check your connection and retry. An existing session will be recovered before another start is requested.",
     errNotStartable: "The exam is not open yet. Please wait.",
   },
 

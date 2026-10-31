@@ -18,7 +18,7 @@ const controller = vi.hoisted(() => ({
   confirmExam: vi.fn(async () => {}),
   chooseAnother: vi.fn(),
   devicesDone: vi.fn(async () => {}),
-  start: vi.fn(async () => {}),
+  retryStart: vi.fn(async () => {}),
   signOut: vi.fn(),
   dispose: vi.fn(),
 }));
@@ -161,6 +161,7 @@ describe("TD-03 Wait for check-in", () => {
     const { container } = renderScreen(<WaitCheckInRoute />);
     expect(screen.getByText(testDay.checkIn.msg11)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: testDay.checkIn.action })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: testDay.checkIn.action })).toBeDisabled();
     expect(screen.queryByRole("button", { name: testDay.checkIn.chooseAnother })).toBeNull();
     await expectNoAxeViolations(container);
   });
@@ -198,6 +199,42 @@ describe("TD-04 Check devices", () => {
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByRole("button", { name: /Start check/ })).toBeInTheDocument();
     await expectNoAxeViolations(container);
+  });
+
+  it("disables the footer while camera detection is pending", async () => {
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => { finish = resolve; });
+    const ports = fakeDevicePorts(true);
+    const list = vi.fn(async () => { await gate; return [{ deviceId: "cam-1", label: "Cam" }]; });
+    ports.camera.list = list;
+    renderScreen(<DevicesRoute ports={ports} />);
+    fireEvent.click(screen.getByRole("button", { name: /Start check/ }));
+    const checking = screen.getByRole("button", { name: testDay.devices.actions.camera });
+    expect(checking).toBeDisabled(); expect(checking).toHaveAttribute("aria-busy", "true");
+    fireEvent.click(checking); ctrl("Enter"); expect(list).toHaveBeenCalledOnce();
+    await act(async () => { finish(); });
+    expect(await screen.findByRole("button", { name: /^Continue/ })).not.toBeDisabled();
+  });
+
+  it("disables Continue while reporting results and prevents duplicate keyboard submissions", async () => {
+    let finish!: () => void;
+    controller.devicesDone.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
+    renderScreen(<DevicesRoute ports={fakeDevicePorts(true)} />);
+    ctrl("Enter"); await screen.findByRole("button", { name: /^Continue/ });
+    ctrl("Enter"); await screen.findByRole("button", { name: /Answer with/ });
+    ctrl("1"); const next = await screen.findByRole("button", { name: /^Continue/ });
+    fireEvent.click(next);
+    expect(next).toBeDisabled(); expect(next).toHaveAttribute("aria-busy", "true");
+    fireEvent.click(next); ctrl("Enter");
+    expect(controller.devicesDone).toHaveBeenCalledOnce();
+    await act(async () => {
+      finish();
+      seed("devices", { enrollment: one, status: status({ status: "checkedIn" }), error: "deviceReport" });
+    });
+    const retry = screen.getByRole("button", { name: new RegExp(testDay.common.retry) });
+    expect(retry).not.toBeDisabled();
+    fireEvent.click(retry);
+    expect(controller.devicesDone).toHaveBeenCalledTimes(2);
   });
 
   it("reports the result when the check is done", async () => {
@@ -245,63 +282,36 @@ describe("TD-04 Check devices", () => {
   });
 });
 
-describe("TD-05 Start exam", () => {
-  const MIN = 60_000;
-
-  it("waiting: MSG29 and a countdown, Start is disabled", async () => {
+describe("TD-05 Automatic exam entry", () => {
+  it("waits for the lecturer without a countdown or a Start action", async () => {
     seed("waitOpen", { enrollment: one, deviceResult: devicesOk, status: status({ status: "devicesChecked" }) });
     const { container } = renderScreen(<StartExamRoute />);
-    expect(screen.getByRole("heading", { level: 1, name: testDay.start.titleWaiting })).toBeInTheDocument();
-    expect(screen.getByText(/The exam opens at/)).toBeInTheDocument();
-    expect(screen.getByText("10:00")).toBeInTheDocument(); // opens 10 min after NOW
-    const start = screen.getByRole("button", { name: testDay.start.action });
-    expect(start).toHaveAttribute("aria-disabled", "true");
-    ctrl("Enter");
-    expect(controller.start).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: testDay.start.titleWaiting })).toBeInTheDocument();
+    expect(screen.getByText(testDay.start.msg29)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: testDay.start.waiting })).toBeDisabled();
+    expect(screen.queryByText("Opens in")).not.toBeInTheDocument();
+    ctrl("Enter"); expect(controller.retryStart).not.toHaveBeenCalled();
     await expectNoAxeViolations(container);
   });
 
-  it("ready: MSG30, Ctrl+Enter starts", async () => {
-    seed("ready", {
-      enrollment: enrollment("enr-1", {
-        shiftStart: new Date(NOW - MIN).toISOString(),
-        shiftEnd: new Date(NOW + 89.5 * MIN).toISOString(),
-      }),
-      deviceResult: devicesOk,
-      status: status({ status: "devicesChecked", examOpen: true }),
-    });
+  it.each(["ready", "starting"] as const)("%s shows automatic opening and cannot be activated", async (step) => {
+    seed(step, { enrollment: one, deviceResult: devicesOk, status: status({ status: "devicesChecked", examOpen: true }) });
     const { container } = renderScreen(<StartExamRoute />);
-    expect(screen.getByText(testDay.start.msg30)).toBeInTheDocument();
-    ctrl("Enter");
-    expect(controller.start).toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: testDay.start.titleOpening })).toBeInTheDocument();
+    const button = screen.getByRole("button", { name: testDay.start.starting });
+    expect(button).toBeDisabled(); ctrl("Enter"); fireEvent.click(button);
+    expect(controller.retryStart).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /Start exam/ })).not.toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
 
-  it("late: MSG31 with the minutes left in the shift", () => {
-    seed("ready", {
-      enrollment: enrollment("enr-1", {
-        shiftStart: new Date(NOW - 75 * MIN).toISOString(),
-        shiftEnd: new Date(NOW + 15 * MIN).toISOString(),
-      }),
-      deviceResult: { ...devicesOk, cameraOk: false, gestureAvailable: false },
-      status: status({ status: "devicesChecked", examOpen: true }),
-    });
+  it("only offers Retry connection after admission could not be confirmed", () => {
+    seed("startError", { enrollment: one, deviceResult: devicesOk,
+      status: status({ status: "devicesChecked", examOpen: true }), error: "start" });
     renderScreen(<StartExamRoute />);
-    expect(screen.getAllByText(/You will have 15 minutes/).length).toBeGreaterThan(0);
-    expect(screen.getByText(testDay.start.inputKeyboard)).toBeInTheDocument();
-    expect(screen.getByText(testDay.identity.noCamera)).toBeInTheDocument();
-  });
-
-  it("start error: says the exam has not started and keeps Start available", () => {
-    seed("ready", {
-      enrollment: enrollment("enr-1", { shiftStart: new Date(NOW - MIN).toISOString() }),
-      deviceResult: devicesOk,
-      status: status({ status: "devicesChecked", examOpen: true }),
-      error: "start",
-    });
-    renderScreen(<StartExamRoute />);
-    expect(screen.getByText(new RegExp(testDay.start.errStart))).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Start exam/ })).not.toHaveAttribute("aria-disabled");
+    expect(screen.getByText(testDay.start.errStart)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: new RegExp(testDay.start.retry) })).not.toBeDisabled();
+    ctrl("Enter"); expect(controller.retryStart).toHaveBeenCalledOnce();
   });
 });
 
