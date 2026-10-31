@@ -43,8 +43,8 @@ testDayStore.subscribe(({ state }, { state: prev }) => {
   const enrollmentId = state.context.enrollment?.enrollmentId;
   if (state.step === "inExam" && sessionId && enrollmentId) {
     resumeStore.getState().remember(enrollmentId, sessionId);
-    // MSG13 đúng lúc bấm Start thành công (không phải lúc vào lại phiên dở).
-    if (prev.step === "starting" && state.context.session) {
+    // Announce an acknowledged new session, not recovery of an existing one.
+    if (prev.step === "starting" && prev.context.sessionId === null && state.context.session) {
       announce(testDay.start.msg13(state.context.session.durationMinutes), { assertive: true });
     }
   } else if (state.step === "signIn" && prev.step !== "signIn") {

@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
+import { waitFor } from "@testing-library/react";
 import { ApiFailure } from "@/api/client";
 import type { Enrollment, EnrollmentStatus } from "@shared/domain/enrollment";
-import { createMockEnrollmentEvents } from "@/lib/realtime/enrollmentEvents";
+import { applyEvent, createMockEnrollmentEvents, type EnrollmentEvent } from "@/lib/realtime/enrollmentEvents";
 import { createTestDayStore } from "../store/testDayStore";
 import { createTestDayController } from "./controller";
-import type { TestDayPorts } from "./types";
 import { NOW, devicesOk, enrollment, session, status } from "./fixtures";
+
+function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>((done) => { resolve = done; }); return { promise, resolve }; }
 
 function setup(opts: { list?: Enrollment[]; status?: EnrollmentStatus } = {}) {
   let currentStatus = opts.status ?? status();
@@ -13,153 +15,184 @@ function setup(opts: { list?: Enrollment[]; status?: EnrollmentStatus } = {}) {
   const api = {
     listTodayEnrollments: vi.fn(async () => opts.list ?? [enrollment("enr-1")]),
     getEnrollmentStatus: vi.fn(async () => currentStatus),
-    reportDeviceCheck: vi.fn(async (_id: string, body: { cameraOk: boolean }) => ({
-      flagged: !body.cameraOk,
-    })),
+    reportDeviceCheck: vi.fn(async (_id: string, body: { cameraOk: boolean }) => {
+      currentStatus = { ...currentStatus, status: "devicesChecked" };
+      return { flagged: !body.cameraOk };
+    }),
     startEnrollment: vi.fn(async () => session),
-    isNotStartable: (e: unknown) =>
-      e instanceof ApiFailure && e.detail.kind === "server" && e.detail.status === 409,
+    isNotStartable: (e: unknown) => e instanceof ApiFailure && e.detail.kind === "server" && e.detail.status === 409,
   };
-  const ports: TestDayPorts = { api, events, clock: { now: () => NOW } };
   const store = createTestDayStore();
-  const controller = createTestDayController({
-    ports,
-    dispatch: (e) => store.getState().dispatch(e),
-    getState: () => store.getState().state,
-  });
-  return {
-    api,
-    events,
-    controller,
+  const controller = createTestDayController({ ports: { api, events, clock: { now: () => NOW } },
+    dispatch: (event) => store.getState().dispatch(event), getState: () => store.getState().state });
+  return { api, events, controller,
     step: () => store.getState().state.step,
     context: () => store.getState().state.context,
-    setStatus: (s: Partial<EnrollmentStatus>) => {
-      currentStatus = { ...currentStatus, ...s };
-    },
+    emit: (event: EnrollmentEvent) => { currentStatus = applyEvent(currentStatus, event); events.emit(event); },
+    setStatus: (s: Partial<EnrollmentStatus>) => { currentStatus = { ...currentStatus, ...s }; },
   };
 }
+async function enterDevices(t: ReturnType<typeof setup>) {
+  await t.controller.signedIn(); await t.controller.confirmExam("enr-1");
+  if (t.step() === "waitCheckIn") t.emit({ type: "CHECKED_IN" });
+  expect(t.step()).toBe("devices");
+}
 
-describe("test-day controller", () => {
-  it("runs the whole flow on realtime events", async () => {
-    const t = setup();
-    await t.controller.signedIn();
-    expect(t.step()).toBe("confirmExam");
-
-    await t.controller.confirmExam("enr-1");
-    expect(t.step()).toBe("waitCheckIn");
-    expect(t.events.subscriberCount()).toBe(1);
-
-    t.events.emit({ type: "CHECKED_IN" });
-    expect(t.step()).toBe("devices");
-
+describe("automatic exam admission", () => {
+  it("waits for lecturer opening, then enters without a Start action", async () => {
+    const t = setup(); await enterDevices(t);
     await t.controller.devicesDone(devicesOk);
-    expect(t.api.reportDeviceCheck).toHaveBeenCalledWith("enr-1", {
-      cameraOk: true,
-      gestureAvailable: true,
-      audioOk: true,
-    });
-    expect(t.step()).toBe("waitOpen");
-
-    t.events.emit({ type: "EXAM_OPENED" });
-    expect(t.step()).toBe("ready");
-
-    await t.controller.start();
-    expect(t.step()).toBe("inExam");
-    expect(t.context().session).toEqual(session);
+    expect(t.step()).toBe("waitOpen"); expect(t.api.startEnrollment).not.toHaveBeenCalled();
+    t.emit({ type: "EXAM_OPENED" });
+    await waitFor(() => expect(t.step()).toBe("inExam"));
+    expect(t.context().session).toEqual(session); expect(t.api.startEnrollment).toHaveBeenCalledOnce();
     expect(t.events.subscriberCount()).toBe(0);
   });
 
-  it("resumes a running exam without listening for events (UC-18)", async () => {
-    const t = setup({
-      list: [enrollment("enr-1", { status: "inProgress" })],
-      status: status({ status: "inProgress", sessionId: "sess-9" }),
-    });
-    await t.controller.signedIn();
-    expect(t.step()).toBe("inExam");
-    expect(t.context().sessionId).toBe("sess-9");
-    expect(t.events.subscriberCount()).toBe(0);
-  });
-
-  it("goes straight to the device check when already checked in", async () => {
-    const t = setup({ status: status({ status: "checkedIn" }) });
-    await t.controller.signedIn();
-    await t.controller.confirmExam("enr-1");
-    expect(t.step()).toBe("devices");
-  });
-
-  it("retries after a load failure", async () => {
-    const t = setup();
-    t.api.listTodayEnrollments.mockRejectedValueOnce(new ApiFailure({ kind: "network" }));
-    await t.controller.signedIn();
-    expect(t.context().error).toBe("load");
-    await t.controller.retryLoad();
-    expect(t.step()).toBe("confirmExam");
-  });
-
-  it("stays on the device check when the report fails", async () => {
-    const t = setup({ status: status({ status: "checkedIn" }) });
-    await t.controller.signedIn();
-    await t.controller.confirmExam("enr-1");
-    t.api.reportDeviceCheck.mockRejectedValueOnce(new ApiFailure({ kind: "network" }));
-    await t.controller.devicesDone(devicesOk);
-    expect(t.step()).toBe("devices");
-    expect(t.context().error).toBe("deviceReport");
-    await t.controller.devicesDone(devicesOk);
-    expect(t.step()).toBe("waitOpen");
-  });
-
-  it("on 409 reloads the status and follows it", async () => {
+  it("enters immediately after reporting checks when the lecturer already opened", async () => {
     const t = setup({ status: status({ status: "checkedIn", examOpen: true }) });
-    await t.controller.signedIn();
-    await t.controller.confirmExam("enr-1");
+    await enterDevices(t); expect(t.api.startEnrollment).not.toHaveBeenCalled();
     await t.controller.devicesDone(devicesOk);
-    expect(t.step()).toBe("ready");
-
-    t.api.startEnrollment.mockRejectedValueOnce(new ApiFailure({ kind: "server", status: 409 }));
-    t.setStatus({ status: "devicesChecked", shiftEnded: true });
-    await t.controller.start();
-    expect(t.step()).toBe("ended");
-    expect(t.context().endedReason).toBe("shiftEnded");
-    expect(t.events.subscriberCount()).toBe(0);
+    expect(t.step()).toBe("inExam"); expect(t.context().deviceResult).toEqual(devicesOk);
   });
 
-  it("on a server error stays ready so the student can try again", async () => {
-    const t = setup({ status: status({ status: "checkedIn", examOpen: true }) });
-    await t.controller.signedIn();
-    await t.controller.confirmExam("enr-1");
-    await t.controller.devicesDone(devicesOk);
-    t.api.startEnrollment.mockRejectedValueOnce(new ApiFailure({ kind: "server", status: 500 }));
-    await t.controller.start();
-    expect(t.step()).toBe("ready");
-    expect(t.context().error).toBe("start");
-    await t.controller.start();
-    expect(t.step()).toBe("inExam");
-  });
-
-  it("choosing another exam stops listening to the first one", async () => {
-    const t = setup({ list: [enrollment("enr-1"), enrollment("enr-2")] });
-    await t.controller.signedIn();
-    await t.controller.confirmExam("enr-1");
-    expect(t.events.subscriberCount()).toBe(1);
-    t.controller.chooseAnother();
-    expect(t.step()).toBe("confirmExam");
-    expect(t.events.subscriberCount()).toBe(0);
-  });
-
-  it("signing out stops listening and resets", async () => {
-    const t = setup();
-    await t.controller.signedIn();
-    await t.controller.confirmExam("enr-1");
-    t.controller.signOut();
-    expect(t.step()).toBe("signIn");
-    expect(t.events.subscriberCount()).toBe(0);
-  });
-
-  it("does not call /start before the exam is ready", async () => {
-    const t = setup();
-    await t.controller.signedIn();
-    await t.controller.confirmExam("enr-1");
-    await t.controller.start();
+  it("remembers opening during a pending device report and waits for its acknowledgement", async () => {
+    const t = setup(); await enterDevices(t);
+    const gate = deferred<{ flagged: boolean }>(); t.api.reportDeviceCheck.mockReturnValueOnce(gate.promise);
+    const reporting = t.controller.devicesDone(devicesOk);
+    t.emit({ type: "EXAM_OPENED" }); await Promise.resolve();
     expect(t.api.startEnrollment).not.toHaveBeenCalled();
+    gate.resolve({ flagged: false }); await reporting;
+    expect(t.step()).toBe("inExam");
+  });
+
+  it("does not start after a failed device report", async () => {
+    const t = setup({ status: status({ status: "checkedIn", examOpen: true }) }); await enterDevices(t);
+    t.api.reportDeviceCheck.mockRejectedValueOnce(new Error("offline"));
+    await t.controller.devicesDone(devicesOk);
+    expect(t.context().error).toBe("deviceReport"); expect(t.api.startEnrollment).not.toHaveBeenCalled();
+    await t.controller.devicesDone(devicesOk); expect(t.step()).toBe("inExam");
+  });
+
+  it("deduplicates device callbacks, repeated events and recovery while admission is in flight", async () => {
+    const t = setup(); await enterDevices(t);
+    const first = t.controller.devicesDone(devicesOk), second = t.controller.devicesDone(devicesOk);
+    await Promise.all([first, second]); expect(t.api.reportDeviceCheck).toHaveBeenCalledOnce();
+    const gate = deferred<typeof session>(); t.api.startEnrollment.mockReturnValueOnce(gate.promise);
+    t.emit({ type: "EXAM_OPENED" }); t.emit({ type: "EXAM_OPENED" });
+    await waitFor(() => expect(t.api.startEnrollment).toHaveBeenCalledOnce());
+    t.emit({ type: "EXAM_OPENED" }); const retry = t.controller.retryStart();
+    gate.resolve(session); await retry;
+    expect(t.step()).toBe("inExam"); expect(t.api.startEnrollment).toHaveBeenCalledOnce();
+  });
+
+  it.each(["CANCELLED", "SHIFT_ENDED"] as const)("lets %s win over opening in the same event batch", async (type) => {
+    const t = setup(); await enterDevices(t); await t.controller.devicesDone(devicesOk);
+    t.emit({ type: "EXAM_OPENED" }); t.emit({ type });
+    await Promise.resolve(); await Promise.resolve();
+    expect(t.step()).toBe("ended"); expect(t.api.startEnrollment).not.toHaveBeenCalled();
+  });
+
+  it.each(["CANCELLED", "SHIFT_ENDED"] as const)("ignores an admission response after %s", async (type) => {
+    const t = setup(); await enterDevices(t); await t.controller.devicesDone(devicesOk);
+    const gate = deferred<typeof session>(); t.api.startEnrollment.mockReturnValueOnce(gate.promise);
+    t.emit({ type: "EXAM_OPENED" }); await waitFor(() => expect(t.step()).toBe("starting"));
+    t.emit({ type }); gate.resolve(session); await Promise.resolve(); await Promise.resolve();
+    expect(t.step()).toBe("ended"); expect(t.context().session).toBeNull();
+  });
+
+  it("ignores old admission after sign-out and re-entry to the same enrollment", async () => {
+    const t = setup(); await enterDevices(t); await t.controller.devicesDone(devicesOk);
+    const gate = deferred<typeof session>(); t.api.startEnrollment.mockReturnValueOnce(gate.promise);
+    t.emit({ type: "EXAM_OPENED" }); await waitFor(() => expect(t.step()).toBe("starting"));
+    t.controller.signOut(); await enterDevices(t);
+    gate.resolve(session); await Promise.resolve(); await Promise.resolve();
+    expect(t.step()).toBe("devices"); expect(t.context().session).toBeNull();
+  });
+
+  it("ignores a device report completed after sign-out", async () => {
+    const t = setup(); await enterDevices(t);
+    const gate = deferred<{ flagged: boolean }>(); t.api.reportDeviceCheck.mockReturnValueOnce(gate.promise);
+    const pending = t.controller.devicesDone(devicesOk); t.controller.signOut(); gate.resolve({ flagged: true }); await pending;
+    expect(t.step()).toBe("signIn"); expect(t.context().deviceResult).toBeNull();
+    expect(t.api.startEnrollment).not.toHaveBeenCalled();
+  });
+
+  it("recovers a successful start whose response was lost without reposting", async () => {
+    const t = setup({ status: status({ status: "checkedIn", examOpen: true }) }); await enterDevices(t);
+    t.api.startEnrollment.mockImplementationOnce(async () => {
+      t.setStatus({ status: "inProgress", sessionId: "existing-session" });
+      throw new ApiFailure({ kind: "network" });
+    });
+    await t.controller.devicesDone(devicesOk);
+    expect(t.step()).toBe("inExam"); expect(t.context().sessionId).toBe("existing-session");
+    expect(t.context().session).toBeNull(); expect(t.api.startEnrollment).toHaveBeenCalledOnce();
+  });
+
+  it("keeps an error stable until explicit recovery reconciles and retries", async () => {
+    const t = setup({ status: status({ status: "checkedIn", examOpen: true }) }); await enterDevices(t);
+    t.api.startEnrollment.mockRejectedValueOnce(new ApiFailure({ kind: "server", status: 500 }));
+    await t.controller.devicesDone(devicesOk);
+    expect(t.step()).toBe("startError"); expect(t.context().error).toBe("start");
+    t.emit({ type: "EXAM_OPENED" }); await Promise.resolve();
+    expect(t.api.startEnrollment).toHaveBeenCalledOnce();
+    await t.controller.retryStart();
+    expect(t.step()).toBe("inExam"); expect(t.api.startEnrollment).toHaveBeenCalledTimes(2);
+    expect(t.api.getEnrollmentStatus).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([false, true])("reconciles 409 to waiting or ended (ended=%s)", async (ended) => {
+    const t = setup({ status: status({ status: "checkedIn", examOpen: true }) }); await enterDevices(t);
+    t.api.startEnrollment.mockImplementationOnce(async () => {
+      t.setStatus({ examOpen: false, shiftEnded: ended });
+      throw new ApiFailure({ kind: "server", status: 409 });
+    });
+    await t.controller.devicesDone(devicesOk);
+    expect(t.step()).toBe(ended ? "ended" : "waitOpen");
+    expect(t.api.startEnrollment).toHaveBeenCalledOnce();
+    if (!ended) { t.emit({ type: "EXAM_OPENED" }); await waitFor(() => expect(t.step()).toBe("inExam")); }
+  });
+
+  it("does not POST again when status reconciliation is unavailable", async () => {
+    const t = setup({ status: status({ status: "checkedIn", examOpen: true }) }); await enterDevices(t);
+    t.api.startEnrollment.mockRejectedValueOnce(new Error("dropped"));
+    t.api.getEnrollmentStatus.mockRejectedValue(new Error("offline"));
+    await t.controller.devicesDone(devicesOk); expect(t.step()).toBe("startError");
+    await t.controller.retryStart(); expect(t.step()).toBe("startError");
+    expect(t.api.startEnrollment).toHaveBeenCalledOnce();
+  });
+
+  it("resumes a running session without another start or device check", async () => {
+    const t = setup({ list: [enrollment("enr-1", { status: "inProgress" })],
+      status: status({ status: "inProgress", sessionId: "sess-9" }) });
+    await t.controller.signedIn();
+    expect(t.step()).toBe("inExam"); expect(t.context().sessionId).toBe("sess-9");
+    expect(t.api.startEnrollment).not.toHaveBeenCalled(); expect(t.events.subscriberCount()).toBe(0);
+  });
+
+  it("rejects an in-progress status without a usable session identity", async () => {
+    const t = setup({ list: [enrollment("enr-1", { status: "inProgress" })],
+      status: status({ status: "inProgress", sessionId: "" }) });
+    await t.controller.signedIn(); expect(t.step()).toBe("startError");
+    await t.controller.retryStart(); expect(t.step()).toBe("startError");
+    expect(t.api.startEnrollment).not.toHaveBeenCalled();
+  });
+
+  it("retries loading and detaches realtime on changing the selected exam", async () => {
+    const t = setup({ list: [enrollment("enr-1"), enrollment("enr-2")] });
+    t.api.listTodayEnrollments.mockRejectedValueOnce(new Error("offline"));
+    await t.controller.signedIn(); expect(t.context().error).toBe("load");
+    await t.controller.retryLoad(); await t.controller.confirmExam("enr-1");
+    expect(t.events.subscriberCount()).toBe(1); t.controller.chooseAnother();
+    expect(t.step()).toBe("confirmExam"); expect(t.events.subscriberCount()).toBe(0);
+    await t.controller.retryStart(); expect(t.api.startEnrollment).not.toHaveBeenCalled();
+  });
+
+  it("disposal ignores a late admission reply", async () => {
+    const t = setup(); await enterDevices(t); await t.controller.devicesDone(devicesOk);
+    const gate = deferred<typeof session>(); t.api.startEnrollment.mockReturnValueOnce(gate.promise);
+    t.emit({ type: "EXAM_OPENED" }); await waitFor(() => expect(t.step()).toBe("starting"));
+    t.controller.dispose(); gate.resolve(session); await Promise.resolve(); await Promise.resolve();
+    expect(t.context().session).toBeNull(); expect(t.events.subscriberCount()).toBe(0);
   });
 });

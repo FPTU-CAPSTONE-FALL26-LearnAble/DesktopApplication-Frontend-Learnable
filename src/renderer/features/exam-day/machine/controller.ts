@@ -1,30 +1,20 @@
-/**
- * Test-day — controller BẤT ĐỒNG BỘ quanh reducer thuần.
- *
- * Gọi API + realtime qua port rồi dispatch kết quả. KHÔNG giữ trạng thái luồng:
- * đọc bản mới nhất qua `getState`. Chỉ giữ một thứ: đăng ký realtime của ca đang
- * xác nhận (để hủy khi đổi ca / đăng xuất / xong).
- */
 import type { DeviceResult, Event, MachineState, TestDayPorts } from "./types";
+import type { EnrollmentStatus } from "@shared/domain/enrollment";
+import { examSessionSchema } from "@shared/contracts/exam";
 
 export interface TestDayController {
-  /** TD-01 xong (sau khi API đăng nhập thành công): tải ca thi hôm nay. */
   signedIn(): Promise<void>;
-  /** Thử lại khi `error = "load"`. */
   retryLoad(): Promise<void>;
-  /** TD-02: xác nhận ca → tải trạng thái → bước tiếp theo. */
   confirmExam(enrollmentId: string): Promise<void>;
-  /** TD-03 (nhiều ca): quay lại chọn ca khác. */
   chooseAnother(): void;
-  /** TD-04 xong: gửi kết quả lên server rồi sang TD-05. Lỗi → thử lại được. */
   devicesDone(result: DeviceResult): Promise<void>;
-  /** TD-05: bấm Start exam. */
-  start(): Promise<void>;
+  /** Recovery only: reconcile an existing attempt before retrying admission. */
+  retryStart(): Promise<void>;
   signOut(): void;
-  /** Hủy realtime (unmount app / test). */
   dispose(): void;
 }
 
+/** Owns admission side effects; views never trigger a normal Start request. */
 export function createTestDayController(opts: {
   ports: TestDayPorts;
   dispatch: (event: Event) => void;
@@ -33,119 +23,167 @@ export function createTestDayController(opts: {
   const { ports, dispatch, getState } = opts;
   let unsubscribe: (() => void) | null = null;
   let subscribedId: string | null = null;
+  let generation = 0;
+  let disposed = false;
+  type Scope = { generation: number; id: string };
+  let admission: { scope: Scope; promise: Promise<void> } | null = null;
+  let report: { scope: Scope; promise: Promise<void> } | null = null;
+  let scheduled: Promise<void> | null = null;
 
-  const stopEvents = () => {
-    unsubscribe?.();
-    unsubscribe = null;
-    subscribedId = null;
+  const stopEvents = () => { unsubscribe?.(); unsubscribe = null; subscribedId = null; };
+  const invalidate = () => { generation++; stopEvents(); admission = null; report = null; scheduled = null; };
+  const scope = (): Scope | null => {
+    const id = getState().context.enrollment?.enrollmentId;
+    return id ? { generation, id } : null;
+  };
+  const active = (s: Scope) => !disposed && s.generation === generation
+    && getState().context.enrollment?.enrollmentId === s.id
+    && !["signIn", "ended", "inExam"].includes(getState().step);
+  const eligible = () => {
+    const { context } = getState();
+    return Boolean(context.enrollment && context.deviceResult && context.status?.examOpen
+      && context.status.status === "devicesChecked" && !context.status.shiftEnded);
   };
 
+  function send(event: Event) {
+    dispatch(event);
+    if (getState().step === "ended") invalidate();
+    else if (getState().step === "inExam") stopEvents();
+  }
+
+  function scheduleAdmission(): Promise<void> {
+    if (disposed || getState().step !== "ready" || !eligible()) return Promise.resolve();
+    if (scheduled) return scheduled;
+    const epoch = generation;
+    // Coalesce opening and terminal events emitted by the same polling batch.
+    const pending = Promise.resolve().then(async () => {
+      if (epoch === generation && getState().step === "ready" && eligible()) await admit(false);
+    });
+    scheduled = pending;
+    void pending.then(() => { if (scheduled === pending) scheduled = null; });
+    return pending;
+  }
+
+  function applyStatus(status: EnrollmentStatus) {
+    send({ type: "STATUS_LOADED", status });
+  }
+
+  async function reconcile(s: Scope): Promise<boolean> {
+    const status = await ports.api.getEnrollmentStatus(s.id);
+    if (!active(s) || getState().step !== "starting") return false;
+    if (status.status === "inProgress" && !status.sessionId?.trim()) throw new Error("Missing exam session identity");
+    applyStatus(status);
+    const pending = active(s) && getState().step === "starting";
+    if (pending && !eligible()) throw new Error("Admission prerequisites are unconfirmed");
+    return pending;
+  }
+
+  function admit(recoverFirst: boolean): Promise<void> {
+    const s = scope();
+    if (!s || !active(s)) return Promise.resolve();
+    if (admission?.scope.generation === s.generation && admission.scope.id === s.id) return admission.promise;
+    if (recoverFirst ? getState().step !== "startError" : getState().step !== "ready" || !eligible()) return Promise.resolve();
+    send({ type: "START_REQUESTED" });
+    const pending = (async () => {
+      try {
+        if (recoverFirst && !await reconcile(s)) return;
+        if (!active(s) || getState().step !== "starting") return;
+        try {
+          const response = await ports.api.startEnrollment(s.id);
+          if (!active(s) || getState().step !== "starting") return;
+          const session = examSessionSchema.parse(response);
+          if (!session.sessionId.trim()) throw new Error("Missing exam session identity");
+          send({ type: "START_OK", session });
+        } catch (error) {
+          if (!active(s) || getState().step !== "starting") return;
+          // A dropped response may have created a session. Never blindly POST again.
+          const notStartable = ports.api.isNotStartable(error);
+          try { await reconcile(s); } catch { /* Keep admission in visible recovery. */ }
+          if (active(s) && getState().step === "starting") send({ type: "START_FAILED", notStartable });
+        }
+      } catch {
+        if (active(s) && getState().step === "starting") send({ type: "START_FAILED", notStartable: false });
+      }
+    })();
+    admission = { scope: s, promise: pending };
+    void pending.then(() => { if (admission?.promise === pending) admission = null; });
+    return pending;
+  }
+
+  async function loadStatus(): Promise<void> {
+    const s = scope();
+    if (!s) return;
+    try {
+      const status = await ports.api.getEnrollmentStatus(s.id);
+      if (!active(s)) return;
+      applyStatus(status);
+      if (!active(s)) return;
+      if (subscribedId !== s.id) {
+        stopEvents(); subscribedId = s.id;
+        const stop = ports.events.subscribe(s.id, status, (event) => {
+          if (!active(s)) return;
+          send(event);
+          void scheduleAdmission();
+        });
+        if (active(s) && subscribedId === s.id) unsubscribe = stop;
+        else stop();
+      }
+      await scheduleAdmission();
+    } catch {
+      if (active(s)) send({ type: "LOAD_FAILED" });
+    }
+  }
+
   async function loadEnrollments(): Promise<void> {
+    const epoch = generation;
     try {
       const enrollments = await ports.api.listTodayEnrollments();
-      dispatch({ type: "ENROLLMENTS_LOADED", enrollments, now: ports.clock.now() });
+      if (disposed || generation !== epoch || getState().step !== "loading") return;
+      send({ type: "ENROLLMENTS_LOADED", enrollments, now: ports.clock.now() });
     } catch {
-      dispatch({ type: "LOAD_FAILED" });
+      if (!disposed && epoch === generation) send({ type: "LOAD_FAILED" });
       return;
     }
-    // Phiên đang dở được chọn sẵn → tải trạng thái luôn (UC-18).
     if (getState().step === "loading" && getState().context.enrollment) await loadStatus();
   }
 
-  /** GET trạng thái ca đã xác nhận, rồi nghe realtime từ mốc đó. */
-  async function loadStatus(): Promise<void> {
-    const enrollment = getState().context.enrollment;
-    if (!enrollment) return;
-    const id = enrollment.enrollmentId;
-    let status;
-    try {
-      status = await ports.api.getEnrollmentStatus(id);
-    } catch {
-      dispatch({ type: "LOAD_FAILED" });
-      return;
-    }
-    // Người dùng đã đổi ca / đăng xuất trong lúc chờ → bỏ kết quả cũ.
-    if (getState().context.enrollment?.enrollmentId !== id) return;
-    dispatch({ type: "STATUS_LOADED", status });
-
-    const step = getState().step;
-    if (step === "ended" || step === "inExam") {
-      stopEvents();
-      return;
-    }
-    if (subscribedId !== id) {
-      stopEvents();
-      subscribedId = id;
-      unsubscribe = ports.events.subscribe(id, status, (event) => {
-        dispatch(event);
-        const after = getState().step;
-        if (after === "ended" || after === "inExam") stopEvents();
-      });
-    }
-  }
-
   return {
-    async signedIn() {
-      dispatch({ type: "SIGNED_IN" });
-      await loadEnrollments();
-    },
-
+    async signedIn() { invalidate(); disposed = false; send({ type: "SIGNED_IN" }); await loadEnrollments(); },
     async retryLoad() {
-      const { step, context } = getState();
-      if (step !== "loading" || context.error !== "load") return;
-      if (context.enrollment) await loadStatus();
-      else await loadEnrollments();
+      if (getState().step !== "loading" || getState().context.error !== "load") return;
+      if (getState().context.enrollment) await loadStatus(); else await loadEnrollments();
     },
-
     async confirmExam(enrollmentId) {
-      dispatch({ type: "EXAM_CONFIRMED", enrollmentId });
-      if (getState().step !== "loading") return; // ca không hợp lệ → reducer bỏ qua
-      await loadStatus();
+      if (getState().step !== "confirmExam") return;
+      invalidate(); send({ type: "EXAM_CONFIRMED", enrollmentId });
+      if (getState().step === "loading") await loadStatus();
     },
-
     chooseAnother() {
       const before = getState().step;
-      dispatch({ type: "CHOOSE_ANOTHER" });
-      if (before !== getState().step) stopEvents();
+      send({ type: "CHOOSE_ANOTHER" });
+      if (before !== getState().step) invalidate();
     },
-
-    async devicesDone(result) {
-      const enrollment = getState().context.enrollment;
-      if (getState().step !== "devices" || !enrollment) return;
-      const { cameraOk, gestureAvailable, audioOk } = result;
-      try {
-        const { flagged } = await ports.api.reportDeviceCheck(enrollment.enrollmentId, {
-          cameraOk,
-          gestureAvailable,
-          audioOk,
-        });
-        dispatch({ type: "DEVICES_DONE", result, flagged });
-      } catch {
-        dispatch({ type: "DEVICE_REPORT_FAILED" });
-      }
+    devicesDone(result) {
+      const s = scope();
+      if (!s || !active(s) || getState().step !== "devices") return Promise.resolve();
+      if (report?.scope.generation === s.generation && report.scope.id === s.id) return report.promise;
+      const pending = (async () => {
+        try {
+          const { cameraOk, gestureAvailable, audioOk } = result;
+          const { flagged } = await ports.api.reportDeviceCheck(s.id, { cameraOk, gestureAvailable, audioOk });
+          if (!active(s) || getState().step !== "devices") return;
+          send({ type: "DEVICES_DONE", result, flagged });
+          await scheduleAdmission();
+        } catch {
+          if (active(s) && getState().step === "devices") send({ type: "DEVICE_REPORT_FAILED" });
+        }
+      })();
+      report = { scope: s, promise: pending };
+      void pending.then(() => { if (report?.promise === pending) report = null; });
+      return pending;
     },
-
-    async start() {
-      const enrollment = getState().context.enrollment;
-      if (getState().step !== "ready" || !enrollment) return;
-      dispatch({ type: "START_PRESSED" });
-      try {
-        const session = await ports.api.startEnrollment(enrollment.enrollmentId);
-        dispatch({ type: "START_OK", session });
-        stopEvents();
-      } catch (error) {
-        const notStartable = ports.api.isNotStartable(error);
-        dispatch({ type: "START_FAILED", notStartable });
-        // 409: đề chưa mở / đã hết ca → đọc lại trạng thái để màn đúng.
-        if (notStartable) await loadStatus();
-      }
-    },
-
-    signOut() {
-      stopEvents();
-      dispatch({ type: "SIGNED_OUT" });
-    },
-
-    dispose: stopEvents,
+    retryStart: () => admit(true),
+    signOut() { invalidate(); send({ type: "SIGNED_OUT" }); },
+    dispose() { disposed = true; invalidate(); },
   };
 }

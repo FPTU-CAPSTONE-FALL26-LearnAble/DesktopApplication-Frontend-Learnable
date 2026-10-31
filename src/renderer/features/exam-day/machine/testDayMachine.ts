@@ -33,7 +33,7 @@ export function stepForStatus(
   status: EnrollmentStatus,
   context: Pick<Context, "deviceResult">,
 ): { step: Step; endedReason: Context["endedReason"] } {
-  if (status.status === "inProgress") return { step: "inExam", endedReason: null };
+  if (status.status === "inProgress") return { step: status.sessionId?.trim() ? "inExam" : "startError", endedReason: null };
   if (status.status === "cancelled") return { step: "ended", endedReason: "cancelled" };
   if (status.status === "submitted" || status.status === "checkedOut") {
     return { step: "ended", endedReason: "submitted" };
@@ -169,9 +169,20 @@ export function reduce(state: MachineState, event: Event): MachineState {
       return keep();
 
     case "ready":
-      if (event.type === "START_PRESSED") return at("starting", { ...context, error: null });
+      if (event.type === "START_REQUESTED" && context.deviceResult && context.status?.examOpen)
+        return at("starting", { ...context, error: null });
       if (event.type === "STATUS_LOADED") return fromStatus(context, event.status);
       return at("ready", context);
+
+    case "startError":
+      if (event.type === "START_REQUESTED") return at("starting", { ...context, error: null });
+      if (event.type === "EXAM_OPENED" && state.context.status?.examOpen === false)
+        return at("ready", { ...context, error: null });
+      if (event.type === "STATUS_LOADED") {
+        const next = fromStatus(context, event.status);
+        return next.step === "ready" ? at("startError", next.context) : next;
+      }
+      return keep();
 
     case "starting":
       if (event.type === "START_OK") {
@@ -183,7 +194,11 @@ export function reduce(state: MachineState, event: Event): MachineState {
         });
       }
       if (event.type === "START_FAILED") {
-        return at("ready", { ...context, error: event.notStartable ? "notStartable" : "start" });
+        return at("startError", { ...context, error: event.notStartable ? "notStartable" : "start" });
+      }
+      if (event.type === "STATUS_LOADED") {
+        const next = fromStatus(context, event.status);
+        return next.step === "ready" ? at("starting", next.context) : next;
       }
       return at("starting", context);
 

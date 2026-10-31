@@ -25,6 +25,7 @@ const PATH_FOR_STEP: Record<Exclude<Step, "loading" | "inExam">, string> = {
   waitOpen: TEST_DAY_PATHS.start,
   ready: TEST_DAY_PATHS.start,
   starting: TEST_DAY_PATHS.start,
+  startError: TEST_DAY_PATHS.start,
   ended: TEST_DAY_PATHS.ended,
 };
 

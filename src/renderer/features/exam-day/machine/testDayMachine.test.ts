@@ -99,7 +99,7 @@ describe("happy path", () => {
     expect(state.context.status?.status).toBe("devicesChecked");
     state = reduce(state, { type: "EXAM_OPENED" });
     expect(state.step).toBe("ready");
-    state = reduce(state, { type: "START_PRESSED" });
+    state = reduce(state, { type: "START_REQUESTED" });
     expect(state.step).toBe("starting");
     state = reduce(state, { type: "START_OK", session });
     expect(state).toMatchObject({ step: "inExam", context: { session, sessionId: "sess-1" } });
@@ -136,7 +136,7 @@ describe("no skipping (BR-11)", () => {
       [
         { type: "CHECKED_IN" },
         { type: "DEVICES_DONE", result: devicesOk, flagged: false },
-        { type: "START_PRESSED" },
+        { type: "START_REQUESTED" },
       ],
       confirmed(),
     );
@@ -151,7 +151,7 @@ describe("no skipping (BR-11)", () => {
 
   it("an event that changes nothing returns the same state", () => {
     const state = confirmed();
-    expect(reduce(state, { type: "START_PRESSED" })).toBe(state);
+    expect(reduce(state, { type: "START_REQUESTED" })).toBe(state);
   });
 });
 
@@ -162,14 +162,14 @@ describe("starting", () => {
         { type: "CHECKED_IN" },
         { type: "EXAM_OPENED" },
         { type: "DEVICES_DONE", result: devicesOk, flagged: false },
-        { type: "START_PRESSED" },
+        { type: "START_REQUESTED" },
       ],
       confirmed(),
     );
 
   it("a 409 goes back to ready with notStartable, then follows the reloaded status", () => {
     let state = reduce(ready(), { type: "START_FAILED", notStartable: true });
-    expect(state).toMatchObject({ step: "ready", context: { error: "notStartable" } });
+    expect(state).toMatchObject({ step: "startError", context: { error: "notStartable" } });
     state = reduce(state, {
       type: "STATUS_LOADED",
       status: status({ status: "devicesChecked", examOpen: true, shiftEnded: true }),
@@ -179,7 +179,7 @@ describe("starting", () => {
 
   it("a server error goes back to ready with a start error", () => {
     const state = reduce(ready(), { type: "START_FAILED", notStartable: false });
-    expect(state).toMatchObject({ step: "ready", context: { error: "start" } });
+    expect(state).toMatchObject({ step: "startError", context: { error: "start" } });
   });
 });
 

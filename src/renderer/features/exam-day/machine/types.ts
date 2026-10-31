@@ -22,8 +22,9 @@ export type Step =
   | "waitCheckIn" // TD-03
   | "devices" // TD-04
   | "waitOpen" // TD-05 — chờ mở đề
-  | "ready" // TD-05 — đề đã mở, chờ bấm Start
+  | "ready" // Transient eligibility; the controller opens the session automatically.
   | "starting" // TD-05 — đang gọi /start
+  | "startError" // Admission could not be confirmed; retry reconciles server status.
   | "inExam" // SCR-23
   | "ended"; // hết ca / bị hủy / đã nộp
 
@@ -70,7 +71,7 @@ export type Event =
   | { type: "STATUS_LOADED"; status: EnrollmentStatus }
   | { type: "DEVICES_DONE"; result: DeviceResult; flagged: boolean }
   | { type: "DEVICE_REPORT_FAILED" }
-  | { type: "START_PRESSED" }
+  | { type: "START_REQUESTED" }
   | { type: "START_OK"; session: ExamSession }
   | { type: "START_FAILED"; notStartable: boolean }
   // Đẩy từ lib/realtime (đã khử trùng lặp ở port).
