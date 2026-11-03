@@ -1,0 +1,6 @@
+# Preserve the generated snapshot's raw-byte integrity hash across checkouts.
+/src/renderer/shared/**/*.ts text eol=lf
+/src/renderer/shared/**/*.tsx text eol=lf
+/src/renderer/shared/**/*.css text eol=lf
+/.ui-sync.json text eol=lf
+/scripts/sync-ui.mjs text eol=lf
