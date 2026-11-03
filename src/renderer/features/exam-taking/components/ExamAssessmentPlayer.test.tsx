@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, renderHook, screen } from "@testing-library/react";
+import { startReadAloud, useA11ySettings } from "@/features/a11y-profile";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import type { ExamQuestion } from "@shared/domain/exam";
 import { ExamAssessmentPlayer } from "./ExamAssessmentPlayer";
 
@@ -16,6 +18,65 @@ function renderPlayer(questions = [question], answers: Record<string, string> = 
 }
 
 describe("ExamAssessmentPlayer", () => {
+  it.each([" ", "click"])("speaks a focused option's changed selection once for %s and once after arrow navigation", async (action) => {
+    function Attempt() {
+      const [answers, setAnswers] = useState<Record<string, string>>({});
+      return <ExamAssessmentPlayer title="Exam" candidate={{ id: "1", name: "Student" }} questions={[question]} answers={answers} flagged={[]}
+        onAnswerChange={(id, value) => setAnswers(current => ({ ...current, [id]: value }))} onToggleFlag={() => {}} />;
+    }
+    const speak = vi.fn();
+    vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn() });
+    vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; constructor(public text: string) {} });
+    const { result: settings } = renderHook(() => useA11ySettings(s => s));
+    act(() => settings.current.set({ readAloud: true }));
+    const stop = startReadAloud();
+    try {
+      render(<Attempt />);
+      const user = userEvent.setup();
+      await user.click(screen.getByRole("button", { name: "Next" }));
+      const options = screen.getAllByRole("radio", { name: "Same label" });
+      act(() => options[0].focus());
+      speak.mockClear();
+      if (action === "click") await user.click(options[0]);
+      else await user.keyboard(action);
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(options[0]).toBeChecked();
+      expect(speak).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: "Same label. Selected" }));
+      speak.mockClear();
+      await user.keyboard("{ArrowDown}");
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(options[1]).toHaveFocus();
+      expect(options[1]).toBeChecked();
+      expect(speak).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: "Same label. Selected" }));
+    } finally {
+      stop();
+      act(() => settings.current.set({ readAloud: false }));
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("reads the actual labeled Radix option only after Read aloud opt-in", async () => {
+    const speak = vi.fn();
+    vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn() });
+    vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; constructor(public text: string) {} });
+    const { result: settings } = renderHook(() => useA11ySettings(s => s));
+    const stop = startReadAloud();
+    try {
+      const { user } = renderPlayer();
+      await user.click(screen.getByRole("button", { name: "Next" }));
+      const options = screen.getAllByRole("radio", { name: "Same label" });
+      act(() => options[0].focus());
+      expect(speak).not.toHaveBeenCalled();
+      act(() => settings.current.set({ readAloud: true }));
+      act(() => options[1].focus());
+      expect(speak).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: "Same label. Not selected", lang: "vi" }));
+    } finally {
+      stop();
+      act(() => settings.current.set({ readAloud: false }));
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("restores by server ID and returns the other ID when duplicate labels are selected", async () => {
     const { user, onAnswerChange } = renderPlayer([question], { [question.id]: "server-option-1" });
     await user.click(screen.getByRole("button", { name: "Next" }));

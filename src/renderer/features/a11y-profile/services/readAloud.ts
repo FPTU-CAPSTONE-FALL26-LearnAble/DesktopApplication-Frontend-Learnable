@@ -10,23 +10,44 @@ export function startReadAloud(): () => void {
   const referencedText = (element: Element, attribute: string) =>
     (element.getAttribute(attribute) ?? "").split(/\s+/).filter(Boolean)
       .map((id) => document.getElementById(id)?.textContent?.trim()).filter(Boolean).join(". ");
+  let lastFocus: { target: HTMLElement; text: string } | undefined;
+  let stateTimer: ReturnType<typeof setTimeout> | undefined;
   const speakFocus = (event: { target: EventTarget | null }) => {
     if (!a11ySettingsStore.getState().readAloud || !(event.target instanceof HTMLElement)) return;
     const target = event.target;
+    const labelText = [...document.querySelectorAll("label")]
+      .filter((label) => label.control === target)
+      .map((label) => label.textContent?.trim()).filter(Boolean).join(". ");
     const name = referencedText(target, "aria-labelledby") || target.getAttribute("aria-label") ||
-      (target instanceof HTMLInputElement ? [...(target.labels ?? [])].map((label) => label.textContent?.trim()).join(". ") : target.textContent?.trim());
+      labelText || target.textContent?.trim();
     const description = referencedText(target, "aria-describedby");
     const role = target.getAttribute("role");
     const checked = target.getAttribute("aria-checked") ?? (target instanceof HTMLInputElement && target.type === "radio" ? String(target.checked) : null);
     const state = role === "radio" || checked !== null ? (checked === "true" ? "Selected" : "Not selected") : "";
     const text = [name, description, state].filter(Boolean).join(". ");
     if (!text) return;
+    if (lastFocus?.target === target && lastFocus.text === text) return;
+    lastFocus = { target, text };
     synth.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = target.closest("[lang]")?.getAttribute("lang") || document.documentElement.lang || "en";
     synth.speak(utterance);
   };
-  document.addEventListener("focusin", speakFocus);
+  const onFocus = (event: FocusEvent) => {
+    lastFocus = undefined;
+    speakFocus(event);
+  };
+  // Allow roving radio focus to settle before speaking selection mutations.
+  // The newly focused option already speaks its final state through onFocus.
+  const onControlChange = () => {
+    const target = document.activeElement;
+    clearTimeout(stateTimer);
+    stateTimer = setTimeout(() => {
+      if (target === document.activeElement) speakFocus({ target });
+    }, 0);
+  };
+  document.addEventListener("focusin", onFocus);
+  document.addEventListener("change", onControlChange);
   if (document.activeElement !== document.body && document.activeElement !== document.documentElement) {
     speakFocus({ target: document.activeElement });
   }
@@ -36,6 +57,10 @@ export function startReadAloud(): () => void {
     if (!a11ySettingsStore.getState().readAloud) return;
     const regions = new Set<Element>();
     for (const record of records) {
+      if (record.type === "attributes") {
+        if (record.target === document.activeElement) onControlChange();
+        continue;
+      }
       const region = (record.target instanceof Element
         ? record.target
         : record.target.parentElement
@@ -59,15 +84,22 @@ export function startReadAloud(): () => void {
     }
   });
 
-  observer.observe(document.body, { childList: true, characterData: true, subtree: true });
+  observer.observe(document.body, { childList: true, characterData: true, subtree: true,
+    attributes: true, attributeFilter: ["aria-checked"] });
 
   const stopWhenOff = a11ySettingsStore.subscribe((s, prev) => {
-    if (prev.readAloud && !s.readAloud) synth.cancel();
+    if (prev.readAloud && !s.readAloud) {
+      clearTimeout(stateTimer);
+      lastFocus = undefined;
+      synth.cancel();
+    }
   });
 
   return () => {
     observer.disconnect();
-    document.removeEventListener("focusin", speakFocus);
+    clearTimeout(stateTimer);
+    document.removeEventListener("focusin", onFocus);
+    document.removeEventListener("change", onControlChange);
     stopWhenOff();
     synth.cancel();
   };

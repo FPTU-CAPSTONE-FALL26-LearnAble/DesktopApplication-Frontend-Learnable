@@ -1,7 +1,7 @@
 # Resolve spoken-content review findings
 
 Status: ready-for-agent
-Lifecycle: open
+Lifecycle: resolved
 Blocked by: 01, 02, 03, 04
 Spec: ../spec.md
 
@@ -15,3 +15,5 @@ Update acceptance evidence and review record after validation. Do not edit synch
 
 - Standards review: zero hard violations; one possible Duplicated Code smell in hidden heading-description handling.
 - Spec review: verified missing opt-in labels on rendered Radix radios; final review was interrupted by usage limit and is being completed after the student's continue instruction.
+- 2026-11-03: Implemented on `fix/spoken-review-fixes`, based on and merged through integration `5d45391`. TDD at the approved rendered exam/browser-speech seam reproduced missing Radix option labels (actual “Not selected”) before generic associated/wrapping-label resolution fixed it. The next red-green slice reproduced zero changed-state speech for Space and click on the focused option; state observation now reports selection once and arrow navigation reports only the new focused option once. Pending speech timers clear on Off and teardown. No synchronized shared source changes were required.
+- 2026-11-03: Consolidated heading description/focus lifecycle and repeated title stripping in renderer `useHeadingContext`; pre-existing description references survive setup and cleanup. Existing rendered device-check/test-day tests preserve focus and context behavior. Four focused files / 48 tests passed; typecheck, boundaries (239 source files), and diff checks passed. [Acceptance evidence and review record](../../../docs/SPOKEN_CONTENT_ACCEPTANCE.md) retain pending real NVDA listening; final integrated full-suite validation follows the merge.

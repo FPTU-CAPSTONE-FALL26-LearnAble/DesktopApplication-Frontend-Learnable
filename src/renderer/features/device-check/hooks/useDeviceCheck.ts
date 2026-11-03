@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useHeadingContext } from "@/lib/accessibility/useHeadingContext";
 import { announce } from "@/shared/a11y/announcer";
 import { createCameraPort } from "@/lib/media/cameraProbe";
 import { createAudioPort } from "@/lib/media/audioOutputs";
@@ -50,22 +51,7 @@ export function useDeviceCheck(opts: {
 
   const onDoneRef = useRef(opts.onDone);
   onDoneRef.current = opts.onDone;
-  const introPrefixRef = useRef(opts.introPrefix);
-  const introId = useId();
-
-  useEffect(() => {
-    const heading = document.querySelector<HTMLElement>("main h1");
-    if (!heading) return;
-    const description = document.createElement("span");
-    description.hidden = true;
-    description.id = introId;
-    description.textContent = [introPrefixRef.current, deviceCheck.intro].filter(Boolean).join(" ");
-    heading.after(description);
-    heading.setAttribute("aria-describedby", introId);
-    heading.setAttribute("tabindex", "-1");
-    heading.focus();
-    return () => { description.remove(); heading.removeAttribute("aria-describedby"); };
-  }, [introId]);
+  useHeadingContext([opts.introPrefix, deviceCheck.intro].filter(Boolean).join(" "));
 
   const ports = useMemo(() => opts.ports ?? createRealPorts(), [opts.ports]);
 
