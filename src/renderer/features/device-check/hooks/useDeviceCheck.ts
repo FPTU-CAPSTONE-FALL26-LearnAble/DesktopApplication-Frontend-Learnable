@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { announce } from "@/shared/a11y/announcer";
 import { createCameraPort } from "@/lib/media/cameraProbe";
 import { createAudioPort } from "@/lib/media/audioOutputs";
@@ -51,6 +51,21 @@ export function useDeviceCheck(opts: {
   const onDoneRef = useRef(opts.onDone);
   onDoneRef.current = opts.onDone;
   const introPrefixRef = useRef(opts.introPrefix);
+  const introId = useId();
+
+  useEffect(() => {
+    const heading = document.querySelector<HTMLElement>("main h1");
+    if (!heading) return;
+    const description = document.createElement("span");
+    description.hidden = true;
+    description.id = introId;
+    description.textContent = [introPrefixRef.current, deviceCheck.intro].filter(Boolean).join(" ");
+    heading.after(description);
+    heading.setAttribute("aria-describedby", introId);
+    heading.setAttribute("tabindex", "-1");
+    heading.focus();
+    return () => { description.remove(); heading.removeAttribute("aria-describedby"); };
+  }, [introId]);
 
   const ports = useMemo(() => opts.ports ?? createRealPorts(), [opts.ports]);
 
@@ -83,18 +98,10 @@ export function useDeviceCheck(opts: {
     const { phase, context } = stateRef.current;
     switch (phase) {
       case "intro":
-        // Tiền tố chỉ đọc lần đầu vào màn; Ctrl+5 đọc lại lời dẫn thường.
-        announce(
-          introPrefixRef.current
-            ? `${introPrefixRef.current} ${deviceCheck.intro}`
-            : deviceCheck.intro,
-        );
-        introPrefixRef.current = undefined;
+        // Entry context is described by the focused heading above.
         break;
       case "cameraOk":
-        announce(deviceCheck.cameraOk);
-        if (!context.result.gestureAvailable)
-          announce(deviceCheck.handNotDetected);
+        announce(context.result.gestureAvailable ? deviceCheck.cameraOk : `${deviceCheck.cameraOk} ${deviceCheck.handNotDetected}`);
         break;
       case "cameraError":
         if (context.errorReason)
@@ -198,7 +205,7 @@ export function useDeviceCheck(opts: {
         announce(deviceCheck.intro);
         break;
       case "cameraOk":
-        announce(deviceCheck.cameraOk);
+        announce(context.result.gestureAvailable ? deviceCheck.cameraOk : `${deviceCheck.cameraOk} ${deviceCheck.handNotDetected}`);
         break;
       case "cameraError":
         if (context.errorReason)

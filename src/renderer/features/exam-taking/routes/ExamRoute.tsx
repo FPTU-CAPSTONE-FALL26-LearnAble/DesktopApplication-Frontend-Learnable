@@ -5,7 +5,6 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogClose } fr
 import { SaveStatus } from "@/shared/ui/patterns/exam/SaveStatus";
 import type { PlayerNavigation } from "@/shared/ui/patterns/exam/assessment-player-types";
 import type { PlayerSetting } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
-import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
 import { useProctoring } from "@/features/proctoring";
@@ -54,7 +53,7 @@ function ExamFlow({ sessionId, session, deviceResult, candidate, onExit }: {
   candidate: { id: string; name: string }; onExit?: () => Promise<void>;
 }) {
   const [receipt, setReceipt] = useState<SubmissionReceipt | null>(null);
-  useRouteAnnouncer(vi.exam.pageTitle(session.examName), session.examName);
+  useEffect(() => { document.title = vi.exam.pageTitle(session.examName); }, [session.examName]);
   useEffect(() => { window.learnable?.examStarted(); }, [sessionId]);
   if (receipt) return <ExamReceipt title={session.examName} receipt={receipt} onExit={onExit} />;
   return <ExamScreen sessionId={sessionId} session={session} deviceResult={deviceResult} candidate={candidate} onSubmitted={setReceipt} />;
@@ -73,7 +72,6 @@ function ExamScreen({ sessionId, session, deviceResult, candidate, onSubmitted }
   const network = useNetworkStatus();
   const autosave = useAutoSave(sessionId, candidate.id);
   const submission = useSubmission(sessionId, candidate.id, autosave.rehydrated, autosave.waitForSaved, (receipt) => {
-    announce(vi.announce.examSubmitted, { assertive: true });
     window.learnable?.examSubmitted();
     onSubmitted(receipt);
   });
@@ -93,10 +91,6 @@ function ExamScreen({ sessionId, session, deviceResult, candidate, onSubmitted }
   const navigate = (next: PlayerNavigation) => {
     if (overlayBlocked.current) return;
     submission.navigate(next);
-    if (next.view === "question") {
-      const index = questions.findIndex((q) => q.id === next.questionId);
-      if (index >= 0) announce(vi.announce.questionChanged(index + 1, questions.length));
-    }
   };
   const goTo = (index: number) => {
     if (questions[index]) navigate({ ...navigation, questionId: questions[index].id, view: "question" });
@@ -166,6 +160,7 @@ function ExamScreen({ sessionId, session, deviceResult, candidate, onSubmitted }
     <video ref={gesture.videoRef} muted playsInline aria-hidden className="sr-only" />
     <ExamAssessmentPlayer
       focusOnMount
+      entryDescription={`Exam duration: ${session.durationMinutes} minutes.`}
       title={session.examName} candidate={candidate} questions={questions} answers={autosave.answers}
       flagged={submission.record.flags} navigation={navigation} onNavigationChange={navigate}
       interactionLocked={!canEdit()} status={network ? "Network available" : "Connection lost"}

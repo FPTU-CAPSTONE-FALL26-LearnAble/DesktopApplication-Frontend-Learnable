@@ -22,6 +22,6 @@ describe("exam-day logout orchestration", () => {
     await signOutAll();
     expect(mocks.signOut).not.toHaveBeenCalled();
     expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining("Please try signing out again"));
-    expect(mocks.announce).toHaveBeenCalledWith(expect.any(String), { assertive: true });
+    expect(mocks.announce).not.toHaveBeenCalled();
   });
 });

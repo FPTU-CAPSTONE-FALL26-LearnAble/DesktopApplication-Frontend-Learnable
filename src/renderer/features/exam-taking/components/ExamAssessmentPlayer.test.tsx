@@ -19,7 +19,7 @@ describe("ExamAssessmentPlayer", () => {
   it("restores by server ID and returns the other ID when duplicate labels are selected", async () => {
     const { user, onAnswerChange } = renderPlayer([question], { [question.id]: "server-option-1" });
     await user.click(screen.getByRole("button", { name: "Next" }));
-    expect(screen.getByRole("heading", { name: question.stem })).toHaveAttribute("lang", "vi");
+    expect(screen.getByRole("heading", { name: `Question 1 of 1. ${question.stem}` })).toHaveAttribute("lang", "vi");
     const options = screen.getAllByRole("radio", { name: "Same label" });
     expect(options[0]).toBeChecked();
     await user.click(options[1]);

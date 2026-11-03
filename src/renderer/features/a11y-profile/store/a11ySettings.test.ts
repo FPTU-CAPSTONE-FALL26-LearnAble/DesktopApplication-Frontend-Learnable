@@ -7,6 +7,17 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
+describe("persisted Read aloud consent", () => {
+  it("resets legacy speech opt-in once while preserving preferences and later opt-in", async () => {
+    localStorage.setItem("learnable.a11y", JSON.stringify({ state: { textScale: 150, dark: true, readAloud: true }, version: 0 }));
+    await a11ySettingsStore.persist.rehydrate();
+    expect(a11ySettingsStore.getState()).toMatchObject({ textScale: 150, dark: true, readAloud: false });
+    a11ySettingsStore.getState().set({ readAloud: true });
+    await a11ySettingsStore.persist.rehydrate();
+    expect(a11ySettingsStore.getState().readAloud).toBe(true);
+  });
+});
+
 describe("applyA11ySettings", () => {
   it("scales only the type scale and toggles the dark theme", () => {
     const root = document.documentElement;
@@ -24,6 +35,68 @@ describe("applyA11ySettings", () => {
 });
 
 describe("startReadAloud", () => {
+  it("reads already focused entry context when restored opt-in starts after screen effects", () => {
+    const speak = vi.fn();
+    vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn() });
+    vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; constructor(public text: string) {} });
+    document.body.innerHTML = '<h1 tabindex="-1">Sign in</h1>';
+    document.querySelector("h1")!.focus();
+    a11ySettingsStore.getState().set({ readAloud: true });
+    const stop = startReadAloud();
+    expect(speak).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: "Sign in" }));
+    stop();
+    vi.unstubAllGlobals();
+  });
+
+  it("reads a newly rendered urgent error without requiring an existing live region", async () => {
+    const speak = vi.fn();
+    vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn() });
+    vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; constructor(public text: string) {} });
+    a11ySettingsStore.getState().set({ readAloud: true });
+    const stop = startReadAloud();
+    document.body.innerHTML = '<p role="alert">Unable to save answers. Retry saving.</p>';
+    await Promise.resolve();
+    expect(speak).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: "Unable to save answers. Retry saving.", lang: "en" }));
+    stop();
+    vi.unstubAllGlobals();
+  });
+
+  it("reads focused context only after opt-in, respecting the content language", () => {
+    const speak = vi.fn();
+    vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn() });
+    vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; constructor(public text: string) {} });
+    document.body.innerHTML = '<h2 tabindex="-1" lang="vi" aria-describedby="position">Câu hỏi gốc</h2><span id="position">Question 1 of 2</span><button>Next</button>';
+    const stop = startReadAloud();
+    document.querySelector("button")!.focus();
+    expect(speak).not.toHaveBeenCalled();
+    a11ySettingsStore.getState().set({ readAloud: true });
+    document.querySelector("h2")!.focus();
+    expect(speak).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: "Câu hỏi gốc. Question 1 of 2", lang: "vi" }));
+    stop();
+    vi.unstubAllGlobals();
+  });
+
+  it("speaks the latest live message once per mutation batch and discards queued speech", async () => {
+    const speak = vi.fn();
+    const cancel = vi.fn();
+    vi.stubGlobal("speechSynthesis", { speak, cancel });
+    vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; constructor(public text: string) {} });
+    const region = document.createElement("div");
+    region.setAttribute("aria-live", "polite");
+    document.body.append(region);
+    a11ySettingsStore.getState().set({ readAloud: true });
+    const stop = startReadAloud();
+    region.textContent = "Checking camera";
+    region.textContent = "Camera ready";
+    await Promise.resolve();
+    expect(speak).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: "Camera ready" }));
+    region.textContent = "Continue to audio";
+    await Promise.resolve();
+    expect(cancel).toHaveBeenCalledTimes(2);
+    stop();
+    vi.unstubAllGlobals();
+  });
+
   it("speaks live-region messages only while Read aloud is on", async () => {
     const speak = vi.fn();
     vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn() });

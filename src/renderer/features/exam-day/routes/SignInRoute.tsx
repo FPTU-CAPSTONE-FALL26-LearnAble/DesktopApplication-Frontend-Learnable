@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
@@ -6,7 +6,6 @@ import { z } from "zod";
 import { CircleAlert, X } from "lucide-react";
 import { ApiFailure } from "@/api/client";
 import { signIn } from "@/features/auth";
-import { announce } from "@/shared/a11y/announcer";
 import { Input } from "@/shared/ui/primitives/input";
 import {
   InputGroup,
@@ -43,38 +42,35 @@ function messageFor(error: unknown): string {
 /**
  * TD-01 Sign in (SCR-02, UC-01). Chỉ đăng nhập — KHÔNG bắt đầu phiên thi (BR-01:
  * đề chỉ về máy ở TD-05). Xong → controller tải ca thi hôm nay, guard đưa sang
- * TD-02. Lỗi: giữ email, xóa mật khẩu, focus ô mật khẩu (spec TD-01).
+ * TD-02. Errors keep email, clear password and focus the error summary once.
  */
 export function SignInRoute() {
   const flow = useTestDayState((s) => s);
   const loadFailed = flow.step === "loading" && flow.context.error === "load";
   const [showPassword, setShowPassword] = useState(false);
+  const errorSummary = useRef<HTMLSpanElement>(null);
 
   const {
     register,
     handleSubmit,
     setValue,
-    setFocus,
     formState: { errors },
   } = useForm<SignInForm>({ resolver: zodResolver(schema) });
 
   const mutation = useMutation({
     mutationFn: (values: SignInForm) => signIn(values),
     onSuccess: () => void testDayController.signedIn(),
-    onError: (error) => {
+    onError: () => {
       setValue("password", "");
-      setFocus("password");
-      announce(
-        `${testDay.common.errorPrefix} ${messageFor(error)} ${t.passwordAgain}`,
-        {
-          assertive: true,
-        },
-      );
     },
   });
 
   const busy = mutation.isPending || flow.step === "loading";
   const serverError = mutation.isError ? messageFor(mutation.error) : null;
+  useEffect(() => {
+    // Wait until the error description is rendered before focusing it.
+    if (serverError) errorSummary.current?.focus();
+  }, [serverError, mutation.error]);
   const status = loadFailed
     ? testDay.common.loadError
     : busy
@@ -93,14 +89,7 @@ export function SignInRoute() {
     urgent: loadFailed,
   });
 
-  const submit = handleSubmit(
-    (values) => mutation.mutate(values),
-    (invalid) => {
-      const first = invalid.email?.message ?? invalid.password?.message;
-      if (first)
-        announce(`${testDay.common.errorPrefix} ${first}`, { assertive: true });
-    },
-  );
+  const submit = handleSubmit((values) => mutation.mutate(values));
 
   return (
     <TestDayShell
@@ -142,7 +131,7 @@ export function SignInRoute() {
           tone="danger"
           icon={<CircleAlert className="text-destructive" />}
         >
-          {testDay.common.errorPrefix} {serverError}
+          <span id="signin-server-error" ref={errorSummary} tabIndex={-1} aria-describedby="password-again">{testDay.common.errorPrefix} {serverError}</span>
         </StatusBanner>
       ) : null}
 
@@ -183,7 +172,7 @@ export function SignInRoute() {
                 errors.password
                   ? "password-error"
                   : serverError
-                    ? "password-again"
+                    ? "signin-server-error password-again"
                     : undefined
               }
               className="text-base md:text-base"
@@ -204,7 +193,7 @@ export function SignInRoute() {
               {errors.password.message}
             </FieldError>
           ) : serverError ? (
-            <FieldError id="password-again">{t.passwordAgain}</FieldError>
+            <p id="password-again" className="m-0 text-base">{t.passwordAgain}</p>
           ) : null}
         </Field>
       </form>

@@ -42,8 +42,26 @@ function renderRoute(ports: Ports) {
 }
 
 const ctrl = (key: string) => fireEvent.keyDown(window, { key, ctrlKey: true });
+const announcements = vi.hoisted(() => vi.fn());
+vi.mock("@/shared/a11y/announcer", () => ({ announce: announcements }));
 
 describe("DeviceCheckRoute", () => {
+  it("focuses device entry instructions without a competing live announcement", () => {
+    announcements.mockClear();
+    renderRoute(fakePorts());
+    expect(screen.getByRole("heading", { name: t.ui.intro.title })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: t.ui.intro.title })).toHaveAccessibleDescription(t.intro);
+    expect(announcements).not.toHaveBeenCalled();
+  });
+
+  it("combines camera success and unavailable hand input into one message", async () => {
+    renderRoute(fakePorts({ probe: () => ({ ok: true, gestureAvailable: false }) }));
+    announcements.mockClear();
+    ctrl("Enter");
+    await screen.findByRole("button", { name: t.ui.camera.continue });
+    expect(announcements).toHaveBeenCalledExactlyOnceWith(`${t.cameraOk} ${t.handNotDetected}`);
+  });
+
   it("không có vi phạm axe ở màn intro", async () => {
     const { container } = renderRoute(fakePorts());
     expect(

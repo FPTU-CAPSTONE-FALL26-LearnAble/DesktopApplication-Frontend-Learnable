@@ -71,14 +71,9 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
     },
   });
 
-  // Vào màn: tiêu đề tab + focus <h1>; lời dẫn do device check đọc (kèm MSG12).
+  // Device check owns entry focus and its checked-in context.
   useEffect(() => {
     document.title = t.pageTitle;
-    const h1 = document.querySelector("main h1");
-    if (h1 instanceof HTMLElement) {
-      h1.setAttribute("tabindex", "-1");
-      h1.focus();
-    }
   }, []);
 
   useEffect(() => {

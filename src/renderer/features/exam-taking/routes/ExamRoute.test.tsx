@@ -42,6 +42,10 @@ const startGestureRecognition = vi.hoisted(() => vi.fn(async (_options: unknown)
 vi.mock("@/lib/gesture/recognizer", () => ({ startGestureRecognition }));
 
 const { ExamRoute } = await import("./ExamRoute");
+const announcements = vi.hoisted(() => vi.fn());
+vi.mock("@/shared/a11y/announcer", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/shared/a11y/announcer")>()), announce: announcements,
+}));
 
 const session: ExamSession = {
   sessionId: "sess-1",
@@ -122,6 +126,22 @@ afterEach(() => {
 });
 
 describe("ExamRoute (SCR-23)", () => {
+  it("lets focused question and receipt context speak once while retaining gesture confirmation", async () => {
+    renderAt("sess-1", session, devices);
+    await waitFor(() => expect(startGestureRecognition).toHaveBeenCalledOnce());
+    announcements.mockClear();
+    await openFirstQuestion();
+    expect(screen.getByRole("heading", { name: `Question 1 of 1. ${questions[0].stem}` })).toHaveFocus();
+    expect(announcements).not.toHaveBeenCalled();
+    act(() => (startGestureRecognition.mock.calls[0][0] as { onAction: (action: string, gesture: string) => void }).onAction("confirm", "test"));
+    expect(announcements).toHaveBeenCalledExactlyOnceWith(copy.announce.answerSelected("A"));
+    announcements.mockClear();
+    await openSubmission();
+    await userEvent.click(screen.getByRole("button", { name: copy.exam.submitConfirmYes }));
+    expect(await screen.findByRole("heading", { name: copy.announce.examSubmitted })).toHaveFocus();
+    expect(announcements).not.toHaveBeenCalled();
+  });
+
   it("offers explicit development recovery for earlier answers and restores the selection", async () => {
     queue.init.mockRejectedValueOnce(new LegacyAnswersNeedOwnership(1)).mockResolvedValueOnce({ q1: "b" });
     renderAt("sess-1", session);
@@ -143,7 +163,7 @@ describe("ExamRoute (SCR-23)", () => {
     await waitFor(() => expect(contents).toHaveFocus());
     act(() => screen.getByRole("button", { name: "Next" }).focus());
     await user.keyboard("{Enter}");
-    expect(screen.getByRole("heading", { name: questions[0].stem })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: `Question 1 of 1. ${questions[0].stem}` })).toHaveFocus();
     act(() => screen.getByRole("radio", { name: "HashSet" }).focus());
     await user.keyboard("{ArrowRight}");
     await waitFor(() => expect(screen.getByRole("radio", { name: "ArrayList" })).toBeChecked());
@@ -179,7 +199,7 @@ describe("ExamRoute (SCR-23)", () => {
     renderAt("sess-1", session);
     await user.click(await screen.findByRole("tab", { name: "Flagged (1)" }));
     await user.click(screen.getByRole("button", { name: "1 Answered Multiple choice Flagged" }));
-    expect(screen.getByRole("heading", { name: questions[0].stem })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: `Question 1 of 1. ${questions[0].stem}` })).toHaveFocus();
     await user.click(screen.getByRole("button", { name: "Navigate to table of contents" }));
     expect(screen.getByRole("heading", { name: session.examName, level: 2 })).toHaveFocus();
     expect(screen.getByRole("tab", { name: "Flagged (1)" })).toHaveAttribute("aria-selected", "true");
@@ -191,7 +211,7 @@ describe("ExamRoute (SCR-23)", () => {
     createAttemptStorage("candidate", "sess-1").write({ ...emptyAttempt(), flags: ["q1"], navigation: { questionId: "q1", view: "question", filter: "flagged" } });
     renderAt("sess-1", session);
     expect(await screen.findByRole("radio", { name: "ArrayList" })).toBeChecked();
-    expect(screen.getByRole("heading", { name: questions[0].stem })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: `Question 1 of 1. ${questions[0].stem}` })).toHaveFocus();
     expect(screen.getByRole("button", { name: copy.exam.unflagQuestion })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Reset answer" })).toBeDisabled();
   });
@@ -242,7 +262,7 @@ describe("ExamRoute (SCR-23)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Open options" }));
     emit("next"); emit("confirm"); expect(queue.enqueue).not.toHaveBeenCalled();
     await userEvent.keyboard("{Escape}");
-    emit("next"); expect(screen.getByRole("heading", { name: questions[0].stem })).toBeInTheDocument();
+    emit("next"); expect(screen.getByRole("heading", { name: `Question 1 of 1. ${questions[0].stem}` })).toBeInTheDocument();
     emit("confirm"); expect(queue.enqueue).toHaveBeenCalledWith("q1", "a");
     emit("next"); expect(screen.getByText("You have 0 unattempted questions.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: copy.exam.player.goToSubmission }));
@@ -352,6 +372,7 @@ describe("ExamRoute (SCR-23)", () => {
     expect(screen.queryByText(copy.exam.proctoring.consentTitle)).toBeNull();
     expect(api.getExamSession).toHaveBeenCalledWith("sess-1");
     expect(examStarted).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("heading", { name: session.examName, level: 2 })).toHaveAccessibleDescription("Exam duration: 90 minutes.");
   });
 
   it("reloads the session from the server when only its id is known (UC-18)", async () => {

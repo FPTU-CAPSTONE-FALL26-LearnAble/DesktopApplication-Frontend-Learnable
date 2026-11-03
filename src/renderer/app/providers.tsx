@@ -1,9 +1,7 @@
 import { type ReactNode, useEffect } from "react";
-import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { LiveRegion } from "@/shared/a11y/LiveRegion";
-import { Toaster, toast } from "@/shared/ui/primitives/sonner";
-import { vi } from "@/shared/strings/vi";
-import { ApiFailure } from "@/api/client";
+import { Toaster } from "@/shared/ui/primitives/sonner";
 import { applyA11ySettings } from "@/features/a11y-profile";
 import { startReadAloud } from "@/features/a11y-profile";
 
@@ -14,30 +12,7 @@ import { startReadAloud } from "@/features/a11y-profile";
  * Kênh riêng đó là "Read aloud" trong nút Accessibility (lib/a11y): mặc định tắt,
  * SV tự bật khi không chạy screen reader.
  */
-export function describeError(error: unknown): string {
-  if (error instanceof ApiFailure) {
-    switch (error.detail.kind) {
-      case "network":
-        return vi.errors.network;
-      case "unauthorized":
-        return vi.errors.unauthorized;
-      case "not_found":
-        return vi.errors.notFound;
-      case "server":
-        return vi.errors.server;
-      case "parse":
-        return vi.errors.unknown;
-    }
-  }
-  return vi.errors.unknown;
-}
-
 const queryClient = new QueryClient({
-  queryCache: new QueryCache({
-    onError: (error) => {
-      toast.error(vi.common.error, { description: describeError(error) });
-    },
-  }),
   defaultOptions: {
     queries: {
       retry: 1,

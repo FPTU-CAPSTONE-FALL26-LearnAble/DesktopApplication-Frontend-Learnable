@@ -30,6 +30,7 @@ const questions: ExamQuestion[] = Array.from({ length: 60 }, (_, i) => {
   return {
     id: `q${i + 1}`,
     stem: `Câu ${i + 1}: Khi một lớp triển khai nhiều interface có phương thức trùng chữ ký, trình biên dịch xử lý thế nào để giữ được tính nhất quán?`,
+    stemLang: "vi",
     options: [
       { id: "a", letter: "A", text: "Lớp chỉ cần một triển khai duy nhất cho chữ ký đó" },
       { id: "b", letter: "B", text: "Trình biên dịch báo lỗi xung đột ngay lập tức" },
