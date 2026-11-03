@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { announce } from "@/shared/a11y/announcer";
 import { useKeymap } from "@/lib/keymap/useKeymap";
 import { useAuthStore } from "@/features/auth";
@@ -9,10 +9,8 @@ import { useTestDayState } from "../store/testDayStore";
 /**
  * Lời đọc của một màn test-day (spec S-1, S-2, S-3).
  *
- * announce() chỉ có MỘT kênh và lời sau ghi đè lời trước trong cùng frame, nên
- * khi vào màn đọc MỘT câu gộp (`entry`: tiêu đề + hướng dẫn + trạng thái), sau đó
- * chỉ đọc `status` khi nó đổi. Ctrl+5 đọc lại `repeat ?? status`. Focus vào <h1>
- * (không vào nút chính — Enter lạc tay không nhảy bước).
+ * Focus owns entry speech: the heading describes its additional entry context.
+ * Only urgent changed statuses interrupt; Ctrl+5 explicitly repeats context.
  *
  * `entry = null`: màn tự lo lời vào (TD-04 để device check đọc).
  */
@@ -26,17 +24,38 @@ export function useTestDayScreen(opts: {
 }) {
   const { pageTitle, entry, status, repeat, urgent } = opts;
   const entryRef = useRef(entry);
+  entryRef.current = entry;
   const lastStatus = useRef<string | null>(null);
+  const descriptionId = useId();
 
   useEffect(() => {
     document.title = pageTitle;
     const h1 = document.querySelector("main h1");
+    let description: HTMLElement | undefined;
     if (h1 instanceof HTMLElement) {
+      const entry = entryRef.current;
+      const title = h1.textContent?.trim() ?? "";
+      const context = entry?.startsWith(title) ? entry.slice(title.length).replace(/^[.\s]+/, "") : entry;
+      if (context) {
+        description = document.createElement("span");
+        description.id = descriptionId;
+        description.hidden = true;
+        description.textContent = context;
+        h1.after(description);
+        h1.setAttribute("aria-describedby", descriptionId);
+      }
       if (!h1.hasAttribute("tabindex")) h1.setAttribute("tabindex", "-1");
       h1.focus({ preventScroll: false });
     }
-    if (entryRef.current) announce(entryRef.current);
-  }, [pageTitle]);
+    return () => { description?.remove(); h1?.removeAttribute("aria-describedby"); };
+  }, [pageTitle, descriptionId]);
+
+  useEffect(() => {
+    const description = document.getElementById(descriptionId);
+    const title = document.querySelector("main h1")?.textContent?.trim() ?? "";
+    if (description) description.textContent = entry?.startsWith(title)
+      ? entry.slice(title.length).replace(/^[.\s]+/, "") : entry ?? "";
+  }, [entry, descriptionId]);
 
   useEffect(() => {
     if (lastStatus.current === null) {
@@ -45,7 +64,7 @@ export function useTestDayScreen(opts: {
     }
     if (lastStatus.current === status) return;
     lastStatus.current = status;
-    announce(status, { assertive: urgent });
+    if (urgent) announce(status, { assertive: true });
   }, [status, urgent]);
 
   useKeymap((action) => {

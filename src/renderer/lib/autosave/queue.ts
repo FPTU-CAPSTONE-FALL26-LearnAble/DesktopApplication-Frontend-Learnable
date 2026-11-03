@@ -23,6 +23,7 @@ export class AutosaveQueue {
   private attempt = 0;
   private disposed = false;
   private status: AutosaveStatus = "saving";
+  private lastProblem: "offline" | "error" | null = null;
   constructor(private readonly opts: AutosaveQueueOptions) {
     window.addEventListener("online", this.handleOnline);
     window.addEventListener("offline", this.handleOffline);
@@ -95,11 +96,24 @@ export class AutosaveQueue {
     if (this.disposed || this.status === status) return;
     this.status = status;
     this.opts.onStatus(status);
-    if (status === "offline") announce(vi.announce.offlineSaving, { assertive: true });
-    if (status === "error") announce(vi.announce.saveFailed);
+    if (status === "offline" || status === "error") {
+      if (this.lastProblem !== status) {
+        // Local storage failures already render an urgent recovery alert.
+        if (!(status === "error" && this.localError && this.opts.onStorageError)) {
+          announce(status === "offline" ? vi.announce.offlineSaving : vi.announce.saveFailed, { assertive: true });
+        }
+        this.lastProblem = status;
+      }
+    } else if (status === "saved") this.lastProblem = null;
   }
   private backgroundDrain() { void this.drain().catch(() => {}); }
-  private handleOnline = () => { this.attempt = 0; void this.retry().catch(() => {}); };
+  private handleOnline = () => {
+    if (this.lastProblem === "offline") {
+      announce(vi.announce.connectionRestored);
+      this.lastProblem = null;
+    }
+    this.attempt = 0; void this.retry().catch(() => {});
+  };
   private handleOffline = () => { this.setStatus("offline"); };
   private drain(): Promise<void> {
     if (this.inFlight) return this.inFlight;

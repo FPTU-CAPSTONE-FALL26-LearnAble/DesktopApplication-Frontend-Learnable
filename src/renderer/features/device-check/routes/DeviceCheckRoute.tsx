@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router";
+import { useEffect } from "react";
 import { Card } from "@/shared/ui/primitives";
-import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { AssessmentPlayerShell } from "@/shared/ui/patterns/exam/AssessmentPlayerShell";
 import type { Phase, Ports } from "../machine/types";
 import { useDeviceCheck } from "../hooks/useDeviceCheck";
@@ -28,7 +28,7 @@ export function DeviceCheckRoute({
   doneTo = "/desktop-demos/home",
 }: { ports?: Ports; doneTo?: string } = {}) {
   const navigate = useNavigate();
-  useRouteAnnouncer(t.pageTitle, t.ui.intro.title);
+  useEffect(() => { document.title = t.pageTitle; }, []);
   const dc = useDeviceCheck({
     ports,
     onDone: () => navigate(doneTo, { replace: true }),

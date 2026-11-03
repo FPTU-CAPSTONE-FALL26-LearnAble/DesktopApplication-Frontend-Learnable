@@ -3,8 +3,6 @@ import { getEnrollmentStatus, isNotStartable, listTodayEnrollments, reportDevice
 import { createEnrollmentEvents, createBrowserSocketConnector } from "@/lib/realtime";
 const enrollmentEvents = createEnrollmentEvents({ socket: createBrowserSocketConnector(), fetchStatus: getEnrollmentStatus });
 import { useAuthStore } from "@/features/auth";
-import { announce } from "@/shared/a11y/announcer";
-import { testDay } from "./strings";
 import { serverClock } from "@/lib/time/serverClock";
 import { createTestDayController } from "./machine/controller";
 import type { TestDayPorts } from "./machine/types";
@@ -32,7 +30,6 @@ export async function signOutAll(): Promise<void> {
   } catch {
     const message = "Unable to clear secure sign-in storage. Please try signing out again.";
     toast.error(message);
-    announce(message, { assertive: true });
   }
 }
 
@@ -43,10 +40,6 @@ testDayStore.subscribe(({ state }, { state: prev }) => {
   const enrollmentId = state.context.enrollment?.enrollmentId;
   if (state.step === "inExam" && sessionId && enrollmentId) {
     resumeStore.getState().remember(enrollmentId, sessionId);
-    // Announce an acknowledged new session, not recovery of an existing one.
-    if (prev.step === "starting" && prev.context.sessionId === null && state.context.session) {
-      announce(testDay.start.msg13(state.context.session.durationMinutes), { assertive: true });
-    }
   } else if (state.step === "signIn" && prev.step !== "signIn") {
     resumeStore.getState().clear();
   }

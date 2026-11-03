@@ -27,6 +27,8 @@ vi.mock("../runtime", () => ({ testDayController: controller, signOutAll }));
 
 const login = vi.hoisted(() => vi.fn());
 vi.mock("@/api/auth", () => ({ login }));
+const announcements = vi.hoisted(() => vi.fn());
+vi.mock("@/shared/a11y/announcer", () => ({ announce: announcements }));
 
 // Đồng hồ server cố định để chữ giờ / đếm ngược tất định.
 vi.mock("@/lib/time/serverClock", () => {
@@ -72,6 +74,16 @@ afterEach(() => {
 });
 
 describe("TD-01 Sign in", () => {
+  it("focuses entry context once and only repeats it on request", () => {
+    renderScreen(<SignInRoute />);
+    const heading = screen.getByRole("heading", { name: testDay.signIn.title });
+    expect(heading).toHaveFocus();
+    expect(heading).toHaveAccessibleDescription(testDay.signIn.lead);
+    expect(announcements).not.toHaveBeenCalled();
+    ctrl("5");
+    expect(announcements).toHaveBeenCalledOnce();
+  });
+
   it("has no axe violations and no identity strip", async () => {
     const { container } = renderScreen(<SignInRoute />);
     expect(screen.getByRole("heading", { level: 1, name: testDay.signIn.title })).toBeInTheDocument();
@@ -84,6 +96,8 @@ describe("TD-01 Sign in", () => {
     ctrl("Enter");
     expect(await screen.findByText(testDay.signIn.errRequired("Email"))).toBeInTheDocument();
     expect(login).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(testDay.signIn.email)).toHaveFocus();
+    expect(announcements).not.toHaveBeenCalled();
   });
 
   it("wrong password: shows MSG03, keeps the email, clears the password", async () => {
@@ -91,11 +105,15 @@ describe("TD-01 Sign in", () => {
     renderScreen(<SignInRoute />);
     fireEvent.change(screen.getByLabelText(testDay.signIn.email), { target: { value: "s@fpt.edu.vn" } });
     fireEvent.change(screen.getByLabelText(testDay.signIn.password), { target: { value: "wrong" } });
+    screen.getByLabelText(testDay.signIn.password).focus();
     fireEvent.submit(document.getElementById("signin")!);
     expect(await screen.findByText(new RegExp(testDay.signIn.errInvalid))).toBeInTheDocument();
     expect(screen.getByLabelText(testDay.signIn.email)).toHaveValue("s@fpt.edu.vn");
     expect(screen.getByLabelText(testDay.signIn.password)).toHaveValue("");
     expect(controller.signedIn).not.toHaveBeenCalled();
+    expect(document.getElementById("signin-server-error")).toHaveFocus();
+    expect(screen.getByLabelText(testDay.signIn.password)).toHaveAccessibleDescription(`${testDay.common.errorPrefix} ${testDay.signIn.errInvalid} ${testDay.signIn.passwordAgain}`);
+    expect(announcements).not.toHaveBeenCalled();
   });
 
   it("signs in and hands over to the flow (no exam session is started here)", async () => {
@@ -148,7 +166,7 @@ describe("TD-02 Confirm exam", () => {
     seed("noExam", { enrollments: [later], availableIds: [] });
     const { container } = renderScreen(<ConfirmExamRoute />);
     expect(screen.getByRole("heading", { level: 1, name: testDay.noExam.title })).toBeInTheDocument();
-    expect(screen.getByText(/Your next exam: PRO192 Final exam/)).toBeInTheDocument();
+    expect(screen.getByText(/Your next exam: PRO192 Final exam/, { selector: ':not([hidden])' })).toBeInTheDocument();
     ctrl("Enter");
     expect(signOutAll).toHaveBeenCalled();
     await expectNoAxeViolations(container);
@@ -159,7 +177,7 @@ describe("TD-03 Wait for check-in", () => {
   it("shows MSG11, the action is disabled, no 'choose another' with one exam", async () => {
     seed("waitCheckIn", { enrollments: [one], availableIds: ["enr-1"], enrollment: one, status: status() });
     const { container } = renderScreen(<WaitCheckInRoute />);
-    expect(screen.getByText(testDay.checkIn.msg11)).toBeInTheDocument();
+    expect(screen.getByText(testDay.checkIn.msg11, { selector: ':not([hidden])' })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: testDay.checkIn.action })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("button", { name: testDay.checkIn.action })).toBeDisabled();
     expect(screen.queryByRole("button", { name: testDay.checkIn.chooseAnother })).toBeNull();
@@ -283,11 +301,21 @@ describe("TD-04 Check devices", () => {
 });
 
 describe("TD-05 Automatic exam entry", () => {
+  it("keeps admission context current and announces an urgent connection failure once", () => {
+    seed("starting", { enrollment: one, status: status({ status: "devicesChecked", examOpen: true }) });
+    renderScreen(<StartExamRoute />);
+    announcements.mockClear();
+    act(() => seed("startError", { enrollment: one, status: status({ status: "devicesChecked", examOpen: true }), error: "start" }));
+    const heading = screen.getByRole("heading", { name: testDay.start.titleError });
+    expect(heading).toHaveAccessibleDescription(testDay.start.errStart);
+    expect(announcements).toHaveBeenCalledExactlyOnceWith(testDay.start.errStart, { assertive: true });
+  });
+
   it("waits for the lecturer without a countdown or a Start action", async () => {
     seed("waitOpen", { enrollment: one, deviceResult: devicesOk, status: status({ status: "devicesChecked" }) });
     const { container } = renderScreen(<StartExamRoute />);
     expect(screen.getByRole("heading", { name: testDay.start.titleWaiting })).toBeInTheDocument();
-    expect(screen.getByText(testDay.start.msg29)).toBeInTheDocument();
+    expect(screen.getByText(testDay.start.msg29, { selector: ':not([hidden])' })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: testDay.start.waiting })).toBeDisabled();
     expect(screen.queryByText("Opens in")).not.toBeInTheDocument();
     ctrl("Enter"); expect(controller.retryStart).not.toHaveBeenCalled();
@@ -309,7 +337,7 @@ describe("TD-05 Automatic exam entry", () => {
     seed("startError", { enrollment: one, deviceResult: devicesOk,
       status: status({ status: "devicesChecked", examOpen: true }), error: "start" });
     renderScreen(<StartExamRoute />);
-    expect(screen.getByText(testDay.start.errStart)).toBeInTheDocument();
+    expect(screen.getByText(testDay.start.errStart, { selector: ':not([hidden])' })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: new RegExp(testDay.start.retry) })).not.toBeDisabled();
     ctrl("Enter"); expect(controller.retryStart).toHaveBeenCalledOnce();
   });

@@ -17,6 +17,8 @@ const api = vi.hoisted(() => ({ getExamSession: vi.fn(), getSessionQuestions: vi
 vi.mock("@/api/exam", () => api);
 vi.mock("@/api/proctoring", () => ({ logProctoringEvent: vi.fn(async () => ({ logged: true })) }));
 vi.mock("@/lib/gesture/recognizer", () => ({ startGestureRecognition: vi.fn() }));
+const announcements = vi.hoisted(() => vi.fn());
+vi.mock("@/shared/a11y/announcer", () => ({ announce: announcements }));
 const session: ExamSession = { sessionId: "integrated", examName: "Integration exam", durationMinutes: 60, endsAt: new Date(Date.now() + 60 * 60_000).toISOString() };
 const questions: ExamQuestion[] = [{ id: "q1", stem: "Choose a collection", options: [
   { id: "server-set", letter: "A", text: "HashSet" }, { id: "server-list", letter: "B", text: "ArrayList" },
@@ -55,6 +57,28 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); delete window.learnable; });
 
 describe("live player with durable attempt services", () => {
+  it("presents local recovery failure once through the urgent screen alert", async () => {
+    vi.spyOn(indexedDB, "open").mockImplementation(() => { throw new Error("Storage unavailable"); });
+    mountAttempt();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unable to save or recover answers on this device");
+    expect(announcements.mock.calls.some(([message]) => message === copy.announce.saveFailed)).toBe(false);
+  });
+
+  it("announces connection changes once while keeping repeated offline edits and successful saves quiet", async () => {
+    mountAttempt(); await openQuestion();
+    announcements.mockClear();
+    act(() => { online = false; window.dispatchEvent(new Event("offline")); });
+    await userEvent.click(screen.getByRole("radio", { name: "HashSet" }));
+    await waitFor(async () => expect(await readAnswers()).toMatchObject([{ optionId: "server-set", synced: 0 }]));
+    await userEvent.click(screen.getByRole("radio", { name: "ArrayList" }));
+    await waitFor(async () => expect(await readAnswers()).toMatchObject([{ optionId: "server-list", synced: 0 }]));
+    expect(announcements.mock.calls.filter(([message]) => message === copy.announce.offlineSaving)).toHaveLength(1);
+    act(() => { online = true; window.dispatchEvent(new Event("online")); });
+    await waitFor(async () => expect(await readAnswers()).toMatchObject([{ optionId: "server-list", synced: 1 }]));
+    expect(announcements.mock.calls.filter(([message]) => message === copy.announce.connectionRestored)).toHaveLength(1);
+    expect(announcements.mock.calls.some(([message]) => message === copy.announce.saved || message === copy.announce.saving)).toBe(false);
+  });
+
   it("submits the final revision after an older in-flight save and recovers the receipt on remount", async () => {
     let acknowledge!: (value: { saved: true }) => void;
     api.saveAnswer.mockImplementationOnce(() => new Promise((resolve) => { acknowledge = resolve; }));
@@ -83,7 +107,7 @@ describe("live player with durable attempt services", () => {
     expect(api.saveAnswer).not.toHaveBeenCalled();
     view.unmount(); view = mountAttempt();
     expect(await screen.findByRole("radio", { name: "ArrayList" })).toBeChecked();
-    expect(screen.getByRole("heading", { name: questions[0].stem })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: `Question 1 of 1. ${questions[0].stem}` })).toHaveFocus();
     await submit(); expect(await screen.findByRole("alert")).toHaveTextContent("Submission is pending");
     expect(api.submitExam).not.toHaveBeenCalled();
     view.unmount(); view = mountAttempt();

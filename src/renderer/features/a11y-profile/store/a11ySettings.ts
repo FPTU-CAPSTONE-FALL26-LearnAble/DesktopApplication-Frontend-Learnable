@@ -24,6 +24,10 @@ export const a11ySettingsStore = createStore<A11ySettingsStore>()(
     }),
     {
       name: "learnable.a11y",
+      version: 1,
+      // Existing students start with external screen-reader speech. A later
+      // explicit opt-in is retained by this version of the persisted settings.
+      migrate: (saved) => ({ ...(saved as A11ySettings), readAloud: false }),
       storage: createJSONStorage(() => localStorage),
       partialize: ({ textScale, readAloud, dark }) => ({ textScale, readAloud, dark }),
     },
