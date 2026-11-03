@@ -1,17 +1,17 @@
 # Student spoken-content acceptance
 
-Implemented on desktop integration `c081cef`, 2026-11-03. Automated acceptance passed; real NVDA listening remains unverified. No NVDA/Narrator process or installed NVDA was found in this environment. This report does not certify audible output or resolve the student's original two-voice report by listening.
+Implemented and reviewed on desktop integration `29a36a2`, 2026-11-03. Automated acceptance passed; real NVDA listening remains unverified. No NVDA/Narrator process or installed NVDA was found in this environment. This report does not certify audible output or resolve the student's original two-voice report by listening.
 
 ## Verified evidence
 
-Validation ran against the identical merged application source in the main desktop worktree, which has dependencies installed. The acceptance worktree contains documentation changes only.
+Final validation ran against the merged application source, including review corrections, in the main desktop worktree. Temporary implementation worktrees have been removed; their committed branches remain available.
 
 | Check | Result |
 | --- | --- |
-| Full desktop Vitest, with filesystem permissions for the secure token vault | 52 files, 388 tests passed; zero failures/skips. JSON: `D:/Study/2026_Fall/SEP490/artifacts/spoken-final-tests.json`. |
+| Full desktop Vitest, with filesystem permissions for the secure token vault | 52 files, 391 tests passed; zero failures/skips. JSON: `D:/Study/2026_Fall/SEP490/artifacts/spoken-final-tests.json`. |
 | `npm run typecheck` | Passed. |
 | `npm run build` | Passed; Electron main/preload and renderer production bundles built. |
-| `npm run check:boundaries` | Passed, 238 source files. |
+| `npm run check:boundaries` | Passed, 239 source files. |
 | `node --test scripts/check-boundaries.test.mjs` | 9 fixtures passed. |
 | `npm run sync:check` | Passed. Manifest source `a35bc31920cc67bcd862ad23eed702c8d52b767a`, tree hash `3070d00321657d5a000274c68e907a82d7450f3cc8be6ccf227cedf4382335e9`. |
 | `git diff --check` | Passed. |
@@ -19,15 +19,25 @@ Validation ran against the identical merged application source in the main deskt
 
 Canonical web full lint still has 672 errors and one warning; touched existing files have the same diagnostics as their reconciled baseline. Existing web literal-color/style checks also fail on the baseline. These are recorded in ticket 01; repository-wide web checks are not all green. Automated DOM/speech-API checks cannot establish visual contrast or external screen-reader speech.
 
-Existing approved rendered-screen/action and persisted-settings/browser-speech tests cover question focus and radio selection, keyboard versus gesture feedback, sign-in failures, combined device notices, admission context/errors, review/submission focus, offline/save transitions, quiet timer ticks and one-time warnings, legacy speech consent and later opt-in, mutation deduplication/cancellation, and English-only voice choices. Existing integration tests include the real answer queue and submission/recovery flow with mocked HTTP. No additional integration regression was needed; adding assertions that merely repeated these checks would not establish audible behavior.
+Approved rendered-screen/action and persisted-settings/browser-speech tests cover question focus and radio selection, keyboard versus gesture feedback, sign-in failures, combined device notices, admission context/errors, review/submission focus, offline/save transitions, quiet timer ticks and one-time warnings, legacy speech consent and later opt-in, mutation deduplication/cancellation, and English-only voice choices. Existing integration tests include the real answer queue and submission/recovery flow with mocked HTTP. Review added rendered-control regressions for opt-in radio labels and focused selection feedback; these verify application behavior without claiming audible-output certification.
 
 ## Review fixes verified on 2026-11-03
 
 The post-implementation spec review found two application Read aloud gaps: actual Radix radio buttons were spoken without their sibling label, and selecting an already focused unchecked option left its last spoken state unchanged. Both were reproduced through the rendered `ExamAssessmentPlayer` and its real shared `MultipleChoiceQuestion` controls, with the browser speech API as the observable boundary. The label regression first failed with “Not selected” instead of “Same label. Not selected”, then passed. The next vertical slice first failed with zero selected-state utterances for both Space and click, then passed; ArrowDown also produces exactly one utterance for the newly focused selected option, without the old option's deselection. Read aloud Off still produces no application speech. Labels resolve through their associated HTML control, including wrapping labels. State observation coalesces with roving focus; pending work is cleared when Read aloud is disabled or stopped.
 
-Two-axis review outcome: **Spec P1** (missing Radix labels) and **Spec P2** (stale selection state) are fixed by the rendered regressions above. **Standards** reported zero hard violations and one nonblocking duplicated heading-description lifecycle, now resolved. The extracted renderer `useHeadingContext` keeps existing description IDs, adds its own context, and removes only its own reference during cleanup. Device-check and test-day route tests retain their existing focus/context expectations; synchronized shared sources were unchanged.
+The extracted renderer `useHeadingContext` keeps existing description IDs, adds its own context, and removes only its own reference during cleanup. Device-check and test-day route tests retain their existing focus/context expectations; synchronized shared sources were unchanged.
 
-Review-fix validation in `fix/spoken-review-fixes`: the four focused test files passed **48 tests** (Read aloud settings/browser speech, rendered desktop exam player, device-check routes, and test-day routes). `npm run typecheck`, `npm run check:boundaries` (239 source files), and `git diff --check` passed. Existing jsdom canvas diagnostics from axe were emitted; these automated checks do not verify visual contrast. The final integrated full-suite rerun is recorded separately after merge. Real NVDA listening remains pending, and neither review fixes nor DOM/speech-API tests establish that the original audible repetition is resolved.
+Review-fix validation in `fix/spoken-review-fixes`: the four focused test files passed **48 tests** (Read aloud settings/browser speech, rendered desktop exam player, device-check routes, and test-day routes). The final merged full suite passed **391 tests**, with typecheck, build, all boundary checks, sync integrity, and whitespace checks passing. Existing jsdom canvas diagnostics from axe were emitted; these automated checks do not verify visual contrast. Real NVDA listening remains pending, and neither review fixes nor DOM/speech-API tests establish that the original audible repetition is resolved.
+
+## Standards
+
+No hard documented-standard violations were found. One nonblocking possible Duplicated Code smell identified repeated hidden heading-description handling in device-check and exam-day hooks. It was resolved with the small renderer `useHeadingContext` helper, preserving existing descriptions and cleanup behavior. Shared ownership and canonical synchronization remain intact.
+
+## Spec
+
+Two findings were resolved: P1, opt-in Read aloud omitted labels on actual Radix radio buttons; P2, selecting an already-focused option left its spoken state unchanged. Rendered-player red/green regressions now verify labels, Space/click confirmation, and single feedback during arrow navigation. No additional material scope creep was identified in the English-only voice controls.
+
+Review totals: Standards zero hard violations and one resolved nonblocking duplication; Spec two resolved findings, with missing radio labels the highest-priority issue. No review findings remain open; actual NVDA listening is still pending.
 
 ## Manual NVDA listening procedure — pending
 
