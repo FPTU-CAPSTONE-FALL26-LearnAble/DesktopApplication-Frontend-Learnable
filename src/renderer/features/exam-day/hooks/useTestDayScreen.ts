@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useRef } from "react";
+import { useHeadingContext } from "@/lib/accessibility/useHeadingContext";
 import { announce } from "@/shared/a11y/announcer";
 import { useKeymap } from "@/lib/keymap/useKeymap";
 import { useAuthStore } from "@/features/auth";
@@ -23,39 +24,12 @@ export function useTestDayScreen(opts: {
   urgent?: boolean;
 }) {
   const { pageTitle, entry, status, repeat, urgent } = opts;
-  const entryRef = useRef(entry);
-  entryRef.current = entry;
   const lastStatus = useRef<string | null>(null);
-  const descriptionId = useId();
 
   useEffect(() => {
     document.title = pageTitle;
-    const h1 = document.querySelector("main h1");
-    let description: HTMLElement | undefined;
-    if (h1 instanceof HTMLElement) {
-      const entry = entryRef.current;
-      const title = h1.textContent?.trim() ?? "";
-      const context = entry?.startsWith(title) ? entry.slice(title.length).replace(/^[.\s]+/, "") : entry;
-      if (context) {
-        description = document.createElement("span");
-        description.id = descriptionId;
-        description.hidden = true;
-        description.textContent = context;
-        h1.after(description);
-        h1.setAttribute("aria-describedby", descriptionId);
-      }
-      if (!h1.hasAttribute("tabindex")) h1.setAttribute("tabindex", "-1");
-      h1.focus({ preventScroll: false });
-    }
-    return () => { description?.remove(); h1?.removeAttribute("aria-describedby"); };
-  }, [pageTitle, descriptionId]);
-
-  useEffect(() => {
-    const description = document.getElementById(descriptionId);
-    const title = document.querySelector("main h1")?.textContent?.trim() ?? "";
-    if (description) description.textContent = entry?.startsWith(title)
-      ? entry.slice(title.length).replace(/^[.\s]+/, "") : entry ?? "";
-  }, [entry, descriptionId]);
+  }, [pageTitle]);
+  useHeadingContext(entry, pageTitle);
 
   useEffect(() => {
     if (lastStatus.current === null) {
