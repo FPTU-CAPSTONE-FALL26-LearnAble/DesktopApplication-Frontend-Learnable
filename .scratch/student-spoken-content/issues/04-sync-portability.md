@@ -1,7 +1,7 @@
 # Preserve shared snapshot integrity across Windows checkouts
 
 Status: ready-for-agent
-Lifecycle: open
+Lifecycle: resolved
 Blocked by: 01
 Spec: ../spec.md
 
@@ -12,3 +12,11 @@ Use existing failing sync:check command as regression reproducer, then verify a 
 ## Comments
 
 - 2026-11-03: Added for integration-discovered checkout portability failure; prerequisite for final acceptance.
+- 2026-11-03: Resolved with scoped LF checkout attributes and deterministic LF header/source normalization in the sync script. Regenerated from canonical `spoken-web` commit `a35bc31920cc67bcd862ad23eed702c8d52b767a`; no canonical source changes. The generated shared tree is unchanged in Git (its blobs already used LF), while the manifest now records the deterministic LF bytes.
+
+## Validation
+
+- Red: existing `npm run sync:check` failed on integration `9d2c840` with `core.autocrlf=true`: manifest `621fc52c...`, checkout `6a992ce1...`.
+- Green: explicit `npm run sync:ui -- D:\Study\2026_Fall\SEP490\.worktrees\spoken-web`, then `npm run sync:check` passed; canonical tree hash `3070d00321657d5a000274c68e907a82d7450f3cc8be6ccf227cedf4382335e9`.
+- Fresh detached checkout of implementation `c58e8d2` created using `git -c core.autocrlf=true worktree add --detach ...` passed `npm run sync:check` with effective `core.autocrlf=true`. All 70 generated files contained LF bytes and matched canonical source after removing the generated header and normalizing source line endings.
+- A disposable manual edit in that checkout made the unchanged raw-byte check fail with exit 1; restoring original bytes made it pass again. Disposable checkout was clean afterward. No new test seam or dependency was introduced; application source content is unchanged.
