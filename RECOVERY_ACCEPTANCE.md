@@ -38,12 +38,14 @@ Windows 11 build 26200 (`10.0.26200`), Electron 36.3.1, x64 .NET Framework watch
 
 ## Manual gate before restrictions
 
-**Not accepted for real restrictions yet.** The following checks require an interactive Windows 11 session; automated process tests do not certify them:
+**Passed — user-reported manual acceptance, 2026-11-04.** The user confirmed in this chat that all checks below passed in the application. These results are attributed to the user's interactive testing, not to agent automation.
 
-- Launch the packaged client, read the warnings, start the demo and use the visible emergency control while offline. Confirm there is no submission receipt.
-- Reserve Ctrl+Alt+Shift+F12 in another application; confirm demo activation fails. Release the conflict and restart; confirm the shortcut releases a demo.
-- Open Windows security with Ctrl+Alt+Del during a disposable session. Confirm Task Manager remains usable.
-- With both main and watchdog deliberately unavailable in an owned disposable test session, use Task Manager to end only that client's processes. Confirm unrelated applications and Windows remain usable.
-- Confirm NVDA announces recovery status and all controls remain keyboard accessible. Record Windows build, packaged executable version, actual results and operator here.
+- [x] Packaged client warnings and visible emergency control while offline; no submission receipt.
+- [x] Ctrl+Alt+Shift+F12 conflict prevents activation; after releasing the conflict and restarting, the shortcut releases the demo.
+- [x] Ctrl+Alt+Del opens Windows security and Task Manager remains usable.
+- [x] With main and watchdog unavailable, Task Manager ends only the owned client's processes; unrelated applications and Windows remain usable.
+- [x] NVDA announces recovery status and controls remain keyboard accessible.
 
-Do not enable hooks, kiosk or other restrictions until these manual checks and packaged acceptance are recorded as passed. This is an acceptance gate, not a claim of completed OS-fallback validation.
+Operator: user. Evidence: "ive tested app these tests manually. all passed" in this chat on 2026-11-04. The manual test's Windows build and packaged executable version were not separately supplied; the automated baseline above remains Windows 11 build 26200 / Electron 36.3.1.
+
+The recovery acceptance gate for ticket 01 is satisfied by the recorded automated results and this manual acceptance. This does not enable or certify future restrictions: kiosk, legacy close blocking and native hooks remain disabled until implemented and validated in their own tickets.
