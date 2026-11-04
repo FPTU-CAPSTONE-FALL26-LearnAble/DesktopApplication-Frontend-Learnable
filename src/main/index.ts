@@ -8,9 +8,18 @@ import { startDesktopShell } from "./desktop-shell/lifecycle";
 import { getMainWindow, getRendererUrl } from "./desktop-shell/window";
 import { createTokenVault } from "./secure-storage/tokenVault";
 import { registerTokenHandlers } from "./secure-storage/ipc";
+import { createPreflight } from "./preflight/coordinator";
+import { registerPreflightHandlers } from "./preflight/ipc";
+declare const __POLICY_KEYS__: Record<string, string>;
 startDesktopShell(() => {
   const vault = createTokenVault({ filePath: path.join(app.getPath("userData"), "auth-token.enc") });
   registerTokenHandlers(vault, getMainWindow, getRendererUrl());
+  const policyClock = Date.now() - uptime() * 1000;
+  registerPreflightHandlers(createPreflight({
+    keys: app.isPackaged ? {} : __POLICY_KEYS__,
+    now: () => Math.floor(policyClock + uptime() * 1000),
+    observe: async () => ({}),
+  }), getMainWindow, getRendererUrl());
   const shortcut = "Control+Alt+Shift+F12";
   const demo = createDemoRecovery({
     now: () => Math.floor(uptime() * 1000),

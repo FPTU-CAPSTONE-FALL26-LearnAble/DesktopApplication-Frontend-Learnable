@@ -1,12 +1,17 @@
 import { IPC, type LearnableApi } from "@shared/contracts/desktop-api";
 import { contextBridge, ipcRenderer } from "electron";
 import { DEMO_IPC } from "@shared/contracts/demo-recovery";
+import { PREFLIGHT_IPC, type PolicyScope, type SignedPolicy } from "@shared/contracts/preflight";
 
 /**
  * MỘT bề mặt API có tên, có kiểu — không bao giờ lộ ipcRenderer (§4).
  * Kênh phải khớp src/main/ipc.ts.
  */
 const learnableApi = {
+  preflight: {
+    prepare: (scope: PolicyScope, document: SignedPolicy) => ipcRenderer.invoke(PREFLIGHT_IPC.prepare, scope, document),
+    requestEntry: (id: string) => ipcRenderer.invoke(PREFLIGHT_IPC.entry, id),
+  },
   demo: {
     start: () => ipcRenderer.invoke(DEMO_IPC.start),
     getState: () => ipcRenderer.invoke(DEMO_IPC.state),
