@@ -19,6 +19,7 @@ export type Policy = z.infer<typeof policySchema>;
 export type PolicyScope = z.infer<typeof scopeSchema>;
 export type SignedPolicy = z.infer<typeof envelopeSchema>;
 export type Capability = typeof capabilities[number];
+/** `forbidden` confirms a prohibited condition; operational failure alone is not that evidence. */
 export interface Observation { status: "pass" | "fail" | "unknown"; detail: string; forbidden?: boolean }
 export interface PreflightResult {
   preflightId: string; policy: Policy; checks: (Observation & { id: Capability; required: boolean })[];

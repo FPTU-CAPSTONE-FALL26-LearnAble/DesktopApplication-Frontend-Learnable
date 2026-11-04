@@ -34,18 +34,18 @@ export function PreflightPanel({ scope, api = window.learnable?.preflight, retri
     finally { setBusy(false); }
   }
   return <section aria-label="Signed policy and readiness" className="mx-auto max-w-4xl space-y-4 p-6 text-lg">
-    <h1 className="text-3xl font-semibold">Exam policy and readiness</h1>
-    <p>Review runs outside lockdown. Exam: {scope.examId}. Candidate: {scope.candidateId}.</p>
-    <p>This preview applies no restrictions. Existing camera, speaker and gesture checks remain separate and keep their existing meaning.</p>
-    <p>Before activation, the current clipboard may be cleared as specified below. Windows clipboard history and global settings remain unchanged. Copy and paste accommodations follow staff policy.</p>
-    <p>Demo recovery: visible Emergency exit demo control, Ctrl+Alt+Shift+F12 after registration is verified, and Windows security / Task Manager. The fixed maximum is five minutes. Forced recovery may lose unsaved edits and does not submit an exam.</p>
-    <button type="button" className="min-h-10 rounded border px-4" disabled={busy || !api} onClick={() => void prepare()}>Retrieve signed policy and check readiness</button>
+    <h1 className="text-3xl/snug font-medium">Exam policy and readiness</h1>
+    <p className="max-w-prose">Review runs outside lockdown. Exam: {scope.examId}. Candidate: {scope.candidateId}.</p>
+    <p className="max-w-prose">This preview applies no restrictions. Existing camera, speaker and gesture checks remain separate and keep their existing meaning.</p>
+    <p className="max-w-prose">Before activation, the current clipboard may be cleared as specified below. Windows clipboard history and global settings remain unchanged. Copy and paste accommodations follow staff policy.</p>
+    <p className="max-w-prose">Demo recovery: visible Emergency exit demo control, Ctrl+Alt+Shift+F12 after registration is verified, and Windows security / Task Manager. The fixed maximum is five minutes. Forced recovery may lose unsaved edits and does not submit an exam.</p>
+    <button type="button" className="min-h-10 rounded border px-4 font-medium" disabled={busy || !api} onClick={() => void prepare()}>Retrieve signed policy and check readiness</button>
     <p role="status" aria-live="polite">{busy ? "Checking…" : message}</p>
     {result && <>
-      <h2 className="text-2xl font-semibold">Verified policy {result.policy.policyId}, version {result.policy.version}</h2>
+      <h2 className="text-2xl font-medium">Verified policy {result.policy.policyId}, version {result.policy.version}</h2>
       <p>Profile: {result.policy.profile}. {result.ready ? "Readiness checks allow a recheck." : "Entry blocked."} {now >= result.expiresAt ? "Policy expired. Retrieve a fresh policy." : "Policy expires at " + new Date(result.expiresAt).toLocaleTimeString() + "."}</p>
       <ul className="list-disc space-y-2 pl-6">{result.checks.map(check => <li key={check.id}><strong>{check.id}: {check.status}</strong> ({check.required ? "required" : "optional"}) — {check.detail}{check.forbidden ? " Confirmed forbidden condition: entry blocked." : ""}</li>)}</ul>
-      {result.warnings.length > 0 && <div><h2 className="text-2xl font-semibold">Reduced-protection warnings</h2><ul className="list-disc pl-6">{result.warnings.map(w => <li key={w}>{w}</li>)}</ul></div>}
+      {result.warnings.length > 0 && <div><h2 className="text-2xl font-medium">Reduced-protection warnings</h2><ul className="list-disc pl-6">{result.warnings.map(w => <li key={w}>{w}</li>)}</ul></div>}
       <dl className="space-y-2">
         <dt className="font-semibold">Clipboard</dt><dd>Clear current clipboard on activation: {result.policy.clipboard.clearOnEntry ? "yes" : "no"}. Copy: {result.policy.clipboard.allowCopy ? "allowed" : "blocked"}. Paste: {result.policy.clipboard.allowPaste ? "allowed" : "blocked"}. {result.policy.clipboard.accommodation}</dd>
         <dt className="font-semibold">Forbidden applications</dt><dd>{result.policy.forbiddenApplications.join(", ") || "None listed"}. Close forbidden applications yourself; the client will not terminate unrelated programs.</dd>
@@ -54,7 +54,7 @@ export function PreflightPanel({ scope, api = window.learnable?.preflight, retri
         {Object.entries(result.policy.navigation).map(([kind, rules]) => <div key={kind}><dt className="font-semibold">{kind} navigation/resources</dt><dd>{rules.join(", ") || "No approved rules listed"}</dd></div>)}
       </dl>
       <label className="flex min-h-10 items-center gap-3"><input type="checkbox" checked={acknowledged} onChange={e => setAcknowledged(e.target.checked)} />I understand the clipboard rules, reduced protection and recovery options.</label>
-      <button type="button" className="min-h-10 rounded border px-4 disabled:opacity-60" disabled={busy || consumed || !result.ready || !acknowledged || now >= result.expiresAt} onClick={() => void recheck()}>Recheck before entry (preview only)</button>
+      <button type="button" className="min-h-10 rounded border px-4 font-medium disabled:opacity-60" disabled={busy || consumed || !result.ready || !acknowledged || now >= result.expiresAt} onClick={() => void recheck()}>Recheck before entry (preview only)</button>
     </>}
   </section>;
 }

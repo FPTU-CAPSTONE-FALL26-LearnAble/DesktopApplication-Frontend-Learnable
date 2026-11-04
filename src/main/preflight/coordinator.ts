@@ -31,7 +31,7 @@ export function createPreflight(ports: {
     const observations = await ports.observe();
     const checks = policy.capabilities.map(c => {
       const observation = observations[c.id] ?? { status: "unknown" as const, detail: "Unavailable: not implemented. Coverage has not been verified." };
-      const forbidden = observation.forbidden || (observation.status === "fail" && ["single-display", "vm-detection", "forbidden-applications"].includes(c.id));
+      const forbidden = observation.forbidden === true;
       return { ...c, ...observation, forbidden };
     });
     return { preflightId, policy, checks, ready: checks.every(c => !c.forbidden && (!c.required || c.status === "pass")), warnings: checks.filter(c => !c.required && c.status !== "pass").map(c => `${c.id}: ${c.status} — reduced protection`), expiresAt: policy.expiresAt };
