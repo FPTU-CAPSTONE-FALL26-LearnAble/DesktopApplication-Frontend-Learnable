@@ -1,6 +1,6 @@
 # English demo questions
 
-Status: implemented — final review pending
+Status: implemented — reviewed and validated
 
 ## Purpose
 
@@ -70,3 +70,4 @@ Scope, content category, question count, format, persistence isolation, and unch
 
 - 2026-11-04: Owner invoked implement to proceed. Confirmed test seams: actual MSW HTTP responses/admission paths and public autosave/attempt-recovery interfaces. Confirmed review baseline `42132ff190c718e5d3cee499d0897f5120094d73`.
 - 2026-11-04: Implemented the ten questions and shared versioned mock-session identity. Focused tests cover response contract, all admission identities, old answer/receipt isolation, new answer recovery, and pending/submitted attempt isolation. Full suite: 55 files / 396 tests passed outside the sandbox; the sandbox run hit three known secure-storage temporary-file failures. Typecheck, boundaries, and shared UI sync integrity passed. Final two-axis review pending. Manual NVDA listening remains unverified.
+- 2026-11-04: Production build and whitespace checks passed. Independent Standards and Spec reviews found zero actionable findings in `42132ff1...9507aa8`. See [validation and review](validation.md). Implementation is complete; manual NVDA listening remains unverified.
