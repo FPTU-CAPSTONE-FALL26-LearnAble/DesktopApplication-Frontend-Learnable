@@ -1,5 +1,6 @@
 import { HttpResponse, delay, http, ws } from "msw";
 import { mockSubmissionStatus } from "./examSubmission";
+import { demoSessionId } from "./examSession";
 import type { Enrollment, EnrollmentStatus, EnrollmentStatusValue } from "@shared/domain/enrollment";
 
 /**
@@ -144,7 +145,7 @@ function buildEnrollments(scenario: MockScenario, now: number): MockEnrollment[]
     case "inProgress": {
       const e = makeEnrollment("enr-1", { shiftStart: now - 20 * MINUTE, durationMinutes: 90 }, now - 30 * MINUTE, true);
       e.devicesChecked = true;
-      e.startedSessionId = "phien-thi-demo";
+      e.startedSessionId = demoSessionId(e.data.enrollmentId);
       e.sessionEndsAt = Date.parse(e.data.shiftEnd);
       return [e];
     }
@@ -247,7 +248,7 @@ export const testDayHandlers = [
     if (!e.startedSessionId && snap.status !== "devicesChecked") {
       return HttpResponse.json({ message: "Not ready to start" }, { status: 409 });
     }
-    e.startedSessionId ??= e.data.enrollmentId === "enr-1" ? "phien-thi-demo" : `phien-thi-demo-${e.data.enrollmentId}`;
+    e.startedSessionId ??= demoSessionId(e.data.enrollmentId);
     e.sessionEndsAt ??= Math.min(now + e.data.durationMinutes * MINUTE, Date.parse(e.data.shiftEnd));
     return HttpResponse.json(sessionOf(e, now));
   }),

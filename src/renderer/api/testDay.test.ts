@@ -100,7 +100,7 @@ describe("test-day API against the mock", () => {
     freezeTime(T0);
     resetTestDayMock("inProgress", T0);
     const status = await api.getEnrollmentStatus("enr-1");
-    expect(status).toMatchObject({ status: "inProgress", sessionId: "phien-thi-demo" });
+    expect(status).toMatchObject({ status: "inProgress", sessionId: "phien-thi-demo-en-v1" });
   });
 
   it("reports a server error on start as not a 409", async () => {
