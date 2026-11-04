@@ -1,0 +1,53 @@
+// @vitest-environment node
+import { expect, it, vi } from "vitest";
+import { createDemoRecovery } from "./coordinator";
+
+it("starts once with a fixed deadline and exits without producing a receipt", async () => {
+  let now = 1000;
+  const demo = createDemoRecovery({
+    now: () => now,
+    registerEscape: () => true,
+    unregisterEscape: vi.fn(),
+    launch: async () => ({ release: vi.fn() }),
+  });
+  const started = await demo.start();
+  expect(started).toMatchObject({ phase: "active", deadline: 301000, restrictionFree: true });
+  now = 9000;
+  expect(await demo.start()).toEqual(started);
+  expect(demo.exit(started.sessionId)).toMatchObject({ phase: "released", reason: "emergency-exit" });
+  expect(demo.exit(started.sessionId)).toEqual(demo.state());
+  expect(demo.state()).not.toHaveProperty("receipt");
+});
+
+it("refuses activation when the emergency shortcut is unavailable", async () => {
+  const demo = createDemoRecovery({ now: () => 0, registerEscape: () => false, unregisterEscape: vi.fn(), launch: async () => { throw new Error("Must not launch"); } });
+  expect(await demo.start()).toMatchObject({ phase: "released", reason: "arming-failed" });
+});
+
+it("releases on watchdog loss and cannot rearm or renew the lease", async () => {
+  let failed = () => {};
+  const demo = createDemoRecovery({ now: () => 0, registerEscape: () => true, unregisterEscape: vi.fn(), launch: async onFailure => { failed = onFailure; return { release: vi.fn() }; } });
+  await demo.start();
+  failed();
+  expect(demo.state()).toMatchObject({ phase: "released", reason: "watchdog-failed" });
+  expect(await demo.start()).toEqual(demo.state());
+  expect(demo.observations().map(event => event.type)).toEqual(["arming", "active", "released"]);
+});
+
+it("emergency exit during arming cannot be undone by a late watchdog", async () => {
+  let ready!: (watchdog: { release(): void }) => void;
+  const demo = createDemoRecovery({ now: () => 0, registerEscape: () => true, unregisterEscape: vi.fn(), launch: () => new Promise(resolve => { ready = resolve; }) });
+  const pending = demo.start();
+  demo.exit(demo.state().sessionId);
+  ready({ release: vi.fn() });
+  expect(await pending).toMatchObject({ phase: "released", reason: "emergency-exit" });
+});
+
+it("fixed expiry releases independently of any save, credentials or submission", async () => {
+  let expire = () => {};
+  const demo = createDemoRecovery({ now: () => 5000, registerEscape: () => true, unregisterEscape: vi.fn(), launch: async (_failed, expired) => { expire = expired; return { release: vi.fn() }; } });
+  await demo.start();
+  expire();
+  expect(demo.state()).toMatchObject({ phase: "released", deadline: 305000, reason: "demo-limit" });
+  expect(demo.observations().at(-1)).toMatchObject({ type: "released", reason: "demo-limit", source: "main" });
+});

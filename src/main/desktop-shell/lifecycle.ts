@@ -2,10 +2,10 @@ import { BrowserWindow, Menu, app } from "electron";
 import { createWindow, getMainWindow } from "./window";
 import { configurePermissions } from "./permissions";
 import { registerIpcHandlers } from "./ipc";
-/** Packaged exams always use kiosk; development can opt in with --kiosk. */
+/** Recovery must be accepted on Windows before any real kiosk restrictions return. */
 export function startDesktopShell(onReady: () => void = () => {}): void {
   if (!app.requestSingleInstanceLock()) { app.quit(); return; }
-  const kiosk = app.isPackaged || process.argv.includes("--kiosk");
+  const kiosk = false;
   app.on("second-instance", () => {
     const window = getMainWindow();
     if (window) { if (window.isMinimized()) window.restore(); window.focus(); }

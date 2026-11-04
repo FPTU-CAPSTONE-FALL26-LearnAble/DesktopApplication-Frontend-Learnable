@@ -72,7 +72,12 @@ node --test scripts/check-boundaries.test.mjs
 npm run sync:check
 npm run build
 npm run dist
+npm run test:recovery
 ```
+
+The Windows build compiles the independent x64 .NET Framework watchdog from `native/demo-watchdog/Watchdog.cs` and packages it outside ASAR under `resources/watchdog`. Windows 11's .NET Framework 4.x compiler is required on the build machine. `npm run test:recovery` launches disposable Electron sessions and takes about six minutes, including a real five-minute lease test. It never applies kiosk restrictions or input hooks.
+
+Automatic kiosk startup (including `--kiosk`) and legacy renderer-driven close blocking are disabled until recovery acceptance is complete. The global recovery panel offers one restriction-free demo per application launch, a verified Ctrl+Alt+Shift+F12 shortcut, and an independent watchdog. See [RECOVERY_ACCEPTANCE.md](RECOVERY_ACCEPTANCE.md) for measured results and the outstanding manual Windows acceptance gate.
 
 The boundary checker parses imports, exports, type imports, dynamic imports and require calls; it rejects forbidden dependencies, deep sibling feature imports, unresolved local imports, package cycles and renderer access to Node/Electron. Tests may consume renderer mocks; they still obey process isolation. The scripts' own negative fixtures run through Node's test runner separately from Vitest. There is no lint script.
 

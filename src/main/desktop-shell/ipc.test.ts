@@ -1,29 +1,12 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { EventEmitter } from "node:events";
+import { beforeEach, expect, it, vi } from "vitest";
 import { IPC } from "@shared/contracts/desktop-api";
-
-const electron = vi.hoisted(() => ({ on: vi.fn(), fromWebContents: vi.fn() }));
-vi.mock("electron", () => ({ ipcMain: { on: electron.on }, BrowserWindow: { fromWebContents: electron.fromWebContents } }));
+const electron = vi.hoisted(() => ({ on: vi.fn() }));
+vi.mock("electron", () => ({ ipcMain: { on: electron.on } }));
 beforeEach(() => { vi.resetModules(); vi.clearAllMocks(); });
-
-describe("desktop exam IPC", () => {
-  it("registers channels once, blocks active exam close, then releases it", async () => {
-    const window = new EventEmitter();
-    electron.fromWebContents.mockReturnValue(window);
-    const { registerIpcHandlers } = await import("./ipc");
-    registerIpcHandlers(); registerIpcHandlers();
-    expect(electron.on.mock.calls.map(([channel]) => channel)).toEqual([IPC.examStarted, IPC.examSubmitted, IPC.cameraState]);
-    const handler = (channel: string) => electron.on.mock.calls.find(([name]) => name === channel)![1];
-    handler(IPC.examStarted)({ sender: {} });
-    handler(IPC.examStarted)({ sender: {} });
-    expect(window.listenerCount("close")).toBe(1);
-    const preventDefault = vi.fn();
-    window.emit("close", { preventDefault });
-    expect(preventDefault).toHaveBeenCalledOnce();
-    handler(IPC.examSubmitted)({ sender: {} });
-    expect(window.listenerCount("close")).toBe(0);
-    window.emit("close", { preventDefault });
-    expect(preventDefault).toHaveBeenCalledOnce();
-  });
+it("keeps legacy renderer notifications inert during restriction-free recovery development", async () => {
+  const { registerIpcHandlers } = await import("./ipc");
+  registerIpcHandlers(); registerIpcHandlers();
+  expect(electron.on.mock.calls.map(([channel]) => channel)).toEqual([IPC.examStarted, IPC.examSubmitted, IPC.cameraState]);
+  for (const [, handler] of electron.on.mock.calls) expect(() => handler({ sender: {} })).not.toThrow();
 });

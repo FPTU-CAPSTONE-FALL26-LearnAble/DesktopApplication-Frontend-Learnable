@@ -1,3 +1,4 @@
+import type { DemoApi } from "./demo-recovery";
 export const IPC = {
   examStarted: "exam:started",
   examSubmitted: "exam:submitted",
@@ -10,6 +11,7 @@ export const IPC = {
 export const MAX_TOKEN_LENGTH = 16_384;
 
 export interface LearnableApi {
+  demo: DemoApi;
   readToken(): Promise<string | null>;
   writeToken(token: string): Promise<void>;
   clearToken(): Promise<void>;

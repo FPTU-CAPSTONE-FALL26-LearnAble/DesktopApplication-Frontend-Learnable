@@ -4,6 +4,7 @@ import { LiveRegion } from "@/shared/a11y/LiveRegion";
 import { Toaster } from "@/shared/ui/primitives/sonner";
 import { applyA11ySettings } from "@/features/a11y-profile";
 import { startReadAloud } from "@/features/a11y-profile";
+import { DemoRecoveryPanel } from "./DemoRecoveryPanel";
 
 /**
  * Kênh nói duy nhất là aria-live (NVDA đọc). Theo cảnh báo §8.2: KHÔNG chồng
@@ -35,6 +36,7 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <LiveRegion />
+      <DemoRecoveryPanel />
       {children}
       <Toaster />
     </QueryClientProvider>

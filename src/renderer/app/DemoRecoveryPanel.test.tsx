@@ -1,0 +1,23 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { DemoRecoveryPanel } from "./DemoRecoveryPanel";
+import type { LearnableApi } from "@shared/contracts/desktop-api";
+import type { DemoState } from "@shared/contracts/demo-recovery";
+
+afterEach(() => { cleanup(); delete window.learnable; });
+it("explains recovery before entry and leaves immediately through the visible control", async () => {
+  let state: DemoState = { phase: "idle", sequence: 0, restrictionFree: true, sessionId: null, deadline: null, reason: null };
+  const demo = {
+    getState: async () => state,
+    start: async () => (state = { ...state, phase: "active", sessionId: "owned", sequence: 2, deadline: 300000 }),
+    emergencyExit: vi.fn(async () => (state = { ...state, phase: "released", reason: "emergency-exit", sequence: 3 })),
+  };
+  window.learnable = { demo, readToken: async () => null, writeToken: async () => {}, clearToken: async () => {}, examStarted() {}, examSubmitted() {}, reportCameraState() {} } satisfies LearnableApi;
+  render(<DemoRecoveryPanel />);
+  expect(screen.getByText(/Forced recovery may lose unsaved edits/)).toBeVisible();
+  fireEvent.click(await screen.findByRole("button", { name: "Start safe demo" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Emergency exit demo" }));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("released"));
+  expect(demo.emergencyExit).toHaveBeenCalledWith("owned");
+  expect(screen.getByText(/Exiting does not submit/)).toBeVisible();
+});

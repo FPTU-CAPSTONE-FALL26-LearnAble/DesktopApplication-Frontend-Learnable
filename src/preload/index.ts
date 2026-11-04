@@ -1,11 +1,17 @@
 import { IPC, type LearnableApi } from "@shared/contracts/desktop-api";
 import { contextBridge, ipcRenderer } from "electron";
+import { DEMO_IPC } from "@shared/contracts/demo-recovery";
 
 /**
  * MỘT bề mặt API có tên, có kiểu — không bao giờ lộ ipcRenderer (§4).
  * Kênh phải khớp src/main/ipc.ts.
  */
 const learnableApi = {
+  demo: {
+    start: () => ipcRenderer.invoke(DEMO_IPC.start),
+    getState: () => ipcRenderer.invoke(DEMO_IPC.state),
+    emergencyExit: (sessionId: string) => ipcRenderer.invoke(DEMO_IPC.exit, sessionId),
+  },
   readToken: (): Promise<string | null> => ipcRenderer.invoke(IPC.tokenRead),
   writeToken: (token: string): Promise<void> => ipcRenderer.invoke(IPC.tokenWrite, token),
   clearToken: (): Promise<void> => ipcRenderer.invoke(IPC.tokenClear),

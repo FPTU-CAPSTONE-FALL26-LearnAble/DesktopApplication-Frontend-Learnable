@@ -7,12 +7,14 @@
   "description": "LearnAble — ứng dụng thi dành cho sinh viên (Windows + NVDA)",
   "author": "LearnAble Capstone Team",
   "scripts": {
-    "dev": "electron-vite dev",
+    "dev": "npm run build:watchdog && electron-vite dev",
+    "build:watchdog": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-watchdog.ps1",
+    "test:recovery": "npm run build:watchdog && node scripts/verify-recovery.mjs",
     "dev:kiosk": "electron-vite dev -- --kiosk",
-    "build": "electron-vite build",
+    "build": "npm run build:watchdog && electron-vite build",
     "typecheck": "tsc -b",
     "test": "vitest run",
-    "dist": "electron-vite build && electron-builder",
+    "dist": "npm run build && electron-builder",
     "sync:ui": "node scripts/sync-ui.mjs",
     "sync:check": "node scripts/sync-ui.mjs --check",
     "check:boundaries": "node scripts/check-boundaries.mjs"

@@ -1,0 +1,60 @@
+import { randomUUID } from "node:crypto";
+import type { DemoObservation, DemoReason, DemoState } from "@shared/contracts/demo-recovery";
+
+export interface Watchdog { release(): void }
+interface RecoveryPorts {
+  now(): number;
+  registerEscape(exit: () => void): boolean;
+  unregisterEscape(): void;
+  launch(failed: () => void, expired: () => void, deadline: number): Promise<Watchdog>;
+}
+
+/** Restriction-free recovery only. No attempt, admission, answer or receipt authority. */
+export function createDemoRecovery(ports: RecoveryPorts) {
+  let current: DemoState = { phase: "idle", sequence: 0, restrictionFree: true, sessionId: null, deadline: null, reason: null };
+  let watchdog: Watchdog | undefined;
+  let pending: Promise<DemoState> | undefined;
+  let began = 0;
+  const observations: DemoObservation[] = [];
+  const state = (): DemoState => ({ ...current });
+  function publish(phase: DemoState["phase"], reason: DemoReason | null = null) {
+    current = { ...current, phase, reason, sequence: current.sequence + 1 };
+    observations.push({ sequence: current.sequence, sessionId: current.sessionId, utc: new Date().toISOString(), elapsedMs: Math.max(0, ports.now() - began), source: "main", type: phase, reason });
+    if (observations.length > 128) observations.shift();
+  }
+  function release(reason: DemoReason) {
+    if (current.phase !== "active" && current.phase !== "arming") return state();
+    // Publish synchronously; escape never awaits saving, logging or remote work.
+    publish("released", reason);
+    try { ports.unregisterEscape(); } finally { watchdog?.release(); watchdog = undefined; }
+    return state();
+  }
+  async function arm() {
+    began = ports.now();
+    current = { ...current, sessionId: randomUUID(), deadline: began + 300_000 };
+    publish("arming");
+    try {
+      if (!ports.registerEscape(() => release("emergency-exit"))) throw new Error("Escape unavailable");
+      const owned = await ports.launch(() => release("watchdog-failed"), () => release("demo-limit"), current.deadline!);
+      if (current.phase !== "arming") { owned.release(); return state(); }
+      watchdog = owned;
+      publish("active");
+    } catch { release("arming-failed"); }
+    return state();
+  }
+  return {
+    state,
+    start(): Promise<DemoState> {
+      if (pending) return pending;
+      // One immutable demo lease per application launch, including retries after release.
+      if (current.phase !== "idle") return Promise.resolve(state());
+      pending = arm().finally(() => { pending = undefined; });
+      return pending;
+    },
+    exit(sessionId: string | null) {
+      if (sessionId !== current.sessionId) return state();
+      return release("emergency-exit");
+    },
+    observations(): readonly DemoObservation[] { return observations.map(event => ({ ...event })); },
+  };
+}

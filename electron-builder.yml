@@ -6,6 +6,9 @@ directories:
 files:
   - out/**
   - package.json
+extraResources:
+  - from: out/watchdog
+    to: watchdog
 win:
   target:
     - nsis
