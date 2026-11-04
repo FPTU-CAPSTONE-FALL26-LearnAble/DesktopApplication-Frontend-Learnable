@@ -24,6 +24,8 @@ import { GestureIndicator } from "../components/GestureIndicator";
 import { LegacyAnswersNeedOwnership } from "@/lib/autosave/answerStorage";
 
 interface Props {
+  answeringAllowed?: boolean;
+  authoritativeDeadline?: number;
   knownSession?: ExamSession;
   deviceResult?: DeviceResult | null;
   candidateId?: string;
@@ -32,7 +34,7 @@ interface Props {
 }
 
 /** Guarded live player. App composition supplies identity and the exam-day handoff. */
-export function ExamRoute({ knownSession, deviceResult = null, candidateId, candidateName, onExit }: Props = {}) {
+export function ExamRoute({ knownSession, deviceResult = null, candidateId, candidateName, onExit, answeringAllowed = true, authoritativeDeadline }: Props = {}) {
   const { sessionId } = useParams<"sessionId">();
   const known = knownSession?.sessionId === sessionId ? knownSession : undefined;
   const sessionQuery = useExamSessionInfo(sessionId, known);
@@ -44,11 +46,12 @@ export function ExamRoute({ knownSession, deviceResult = null, candidateId, cand
     </main>;
   }
   if (!session) return <main id="main" className="p-6"><p role="status">{vi.common.loading}</p></main>;
-  return <ExamFlow key={JSON.stringify([candidateId, sessionId])} sessionId={sessionId} session={session}
+  return <ExamFlow key={JSON.stringify([candidateId, sessionId])} sessionId={sessionId} session={authoritativeDeadline === undefined ? session : { ...session, endsAt: new Date(authoritativeDeadline).toISOString() }} answeringAllowed={answeringAllowed}
     deviceResult={deviceResult} candidate={{ id: candidateId, name: candidateName ?? candidateId }} onExit={onExit} />;
 }
 
-function ExamFlow({ sessionId, session, deviceResult, candidate, onExit }: {
+function ExamFlow({ sessionId, session, deviceResult, candidate, onExit, answeringAllowed }: {
+  answeringAllowed: boolean;
   sessionId: string; session: ExamSession; deviceResult: DeviceResult | null;
   candidate: { id: string; name: string }; onExit?: () => Promise<void>;
 }) {
@@ -56,10 +59,11 @@ function ExamFlow({ sessionId, session, deviceResult, candidate, onExit }: {
   useEffect(() => { document.title = vi.exam.pageTitle(session.examName); }, [session.examName]);
   useEffect(() => { window.learnable?.examStarted(); }, [sessionId]);
   if (receipt) return <ExamReceipt title={session.examName} receipt={receipt} onExit={onExit} />;
-  return <ExamScreen sessionId={sessionId} session={session} deviceResult={deviceResult} candidate={candidate} onSubmitted={setReceipt} />;
+  return <ExamScreen sessionId={sessionId} session={session} deviceResult={deviceResult} candidate={candidate} onSubmitted={setReceipt} answeringAllowed={answeringAllowed} />;
 }
 
-function ExamScreen({ sessionId, session, deviceResult, candidate, onSubmitted }: {
+function ExamScreen({ sessionId, session, deviceResult, candidate, onSubmitted, answeringAllowed }: {
+  answeringAllowed: boolean;
   sessionId: string; session: ExamSession; deviceResult: DeviceResult | null;
   candidate: { id: string; name: string }; onSubmitted: (receipt: SubmissionReceipt) => void;
 }) {
@@ -87,7 +91,7 @@ function ExamScreen({ sessionId, session, deviceResult, candidate, onSubmitted }
   const closeOverlays = () => { overlayBlocked.current = true; setConfirmOpen(false); setOptionsOpen(false); setSetting(null); };
   const { remainingMs } = useExamTimer(session.endsAt, () => { closeOverlays(); void submission.expire(); });
   const expired = remainingMs <= 0;
-  const canEdit = () => !expired && submission.canEdit() && !autosave.error;
+  const canEdit = () => answeringAllowed && !expired && submission.canEdit() && !autosave.error;
   const navigate = (next: PlayerNavigation) => {
     if (overlayBlocked.current) return;
     submission.navigate(next);
@@ -174,7 +178,7 @@ function ExamScreen({ sessionId, session, deviceResult, candidate, onSubmitted }
       onGoToSubmission={requestConfirmation}
       feedback={submission.error ? <div role="alert" className="p-4">
         <p>{submission.error}</p><Button onClick={() => { void submission.retry(); }}>{vi.common.retry}</Button>
-      </div> : !canEdit() ? <p role="status" className="p-4">Saving answers and confirming submission…</p> : null}
+      </div> : !answeringAllowed ? <p role="status" className="p-4">Answering suspended. Saved work and the original exam deadline are retained.</p> : !canEdit() ? <p role="status" className="p-4">Saving answers and confirming submission…</p> : null}
     />
     <ExamPlayerSettings setting={setting} onClose={() => setSetting(null)} />
     <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>

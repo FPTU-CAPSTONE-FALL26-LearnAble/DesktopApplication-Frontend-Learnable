@@ -2,7 +2,7 @@
 
 Sign-in, device checks and policy review remain outside kiosk. Open **Review signed exam policy and readiness** in the recovery banner after sign-in, select an exam ID, retrieve the policy, review the read-only rules and acknowledge the explanation before rechecking. Candidate identity comes from the signed-in account. The issuer must independently authenticate the bearer token and authorize the requested exam/candidate; client-provided scope is never proof of eligibility.
 
-This ticket supplies a restriction-free preview. `requestEntry` consumes readiness and rechecks observations; it returns `restrictionsEnabled: false` and `admissionAvailable: false` in every case. `eligible` describes readiness only. It neither arms controls nor creates an exam session. Existing exam-day admission remains the existing unrestricted flow until the lifecycle/admission integration tickets replace it. This preview must not be represented as a secured exam client.
+This ticket supplies a restriction-free preview. Its `preflight.requestEntry` consumes readiness and rechecks observations; it returns `restrictionsEnabled: false` and `admissionAvailable: false` in every case. `eligible` describes readiness only. It neither arms controls nor creates an exam session. Ticket 03 now integrates the separate `lockdown.requestEntry` operation into exam-day entry; see [PROTECTED_ADMISSION_CONTRACT.md](PROTECTED_ADMISSION_CONTRACT.md). This preview must not be represented as a secured exam client.
 
 ## Retrieval and signing
 

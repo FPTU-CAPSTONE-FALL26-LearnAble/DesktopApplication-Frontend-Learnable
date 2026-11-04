@@ -10,7 +10,7 @@ import { SignInRoute } from "@/features/exam-day";
 import { ConfirmExamRoute } from "@/features/exam-day";
 import { WaitCheckInRoute } from "@/features/exam-day";
 import { DevicesRoute } from "@/features/exam-day";
-import { StartExamRoute } from "@/features/exam-day";
+import { ProtectedStartRoute } from "./routes/ProtectedStartRoute";
 import { EndedRoute } from "@/features/exam-day";
 
 /**
@@ -30,7 +30,7 @@ export const router = createHashRouter([
       { path: TEST_DAY_PATHS.confirmExam, element: <ConfirmExamRoute /> },
       { path: TEST_DAY_PATHS.waitCheckIn, element: <WaitCheckInRoute /> },
       { path: TEST_DAY_PATHS.devices, element: <DevicesRoute /> },
-      { path: TEST_DAY_PATHS.start, element: <StartExamRoute /> },
+      { path: TEST_DAY_PATHS.start, element: <ProtectedStartRoute /> },
       { path: TEST_DAY_PATHS.ended, element: <EndedRoute /> },
       { path: "/thi/:sessionId", element: <ExamEntryRoute /> },
     ],

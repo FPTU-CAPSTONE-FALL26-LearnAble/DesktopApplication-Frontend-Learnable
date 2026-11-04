@@ -12,7 +12,7 @@ it("explains recovery before entry and leaves immediately through the visible co
     start: async () => (state = { ...state, phase: "active", sessionId: "owned", sequence: 2, deadline: 300000 }),
     emergencyExit: vi.fn(async () => (state = { ...state, phase: "released", reason: "emergency-exit", sequence: 3 })),
   };
-  window.learnable = { preflight: { prepare: vi.fn(), requestEntry: vi.fn() }, demo, readToken: async () => null, writeToken: async () => {}, clearToken: async () => {}, examStarted() {}, examSubmitted() {}, reportCameraState() {} } satisfies LearnableApi;
+  window.learnable = { lockdown: { getState: vi.fn(), requestEntry: vi.fn(), presentAdmission: vi.fn(), admissionFailed: vi.fn(), emergencyExit: vi.fn(), onState: () => () => {} }, preflight: { prepare: vi.fn(), requestEntry: vi.fn() }, demo, readToken: async () => null, writeToken: async () => {}, clearToken: async () => {}, examStarted() {}, examSubmitted() {}, reportCameraState() {} } satisfies LearnableApi;
   render(<DemoRecoveryPanel />);
   expect(screen.getByText(/Forced recovery may lose unsaved edits/)).toBeVisible();
   fireEvent.click(await screen.findByRole("button", { name: "Start safe demo" }));

@@ -1,6 +1,6 @@
 export { TEST_DAY_PATHS, TestDayGuard } from "./guard";
 export { useExamHandoff } from "./hooks/useExamHandoff";
-export { signOutAll } from "./runtime";
+export { signOutAll, retryProtectedEntry } from "./runtime";
 export { SignInRoute } from "./routes/SignInRoute";
 export { ConfirmExamRoute } from "./routes/ConfirmExamRoute";
 export { WaitCheckInRoute } from "./routes/WaitCheckInRoute";

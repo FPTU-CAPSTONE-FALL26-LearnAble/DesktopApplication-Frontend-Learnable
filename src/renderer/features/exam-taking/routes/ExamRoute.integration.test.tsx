@@ -27,10 +27,11 @@ const receipt = { submittedAt: "2026-10-31T03:00:00.000Z" };
 let online: boolean;
 function mountAttempt() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  const view = render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/thi/integrated"]}>
-    <Routes><Route path="/thi/:sessionId" element={<ExamRoute candidateId="student" candidateName="Integration student" knownSession={session} />} /></Routes>
-  </MemoryRouter></QueryClientProvider>);
-  return { unmount() { view.unmount(); client.clear(); } };
+  const tree = (answeringAllowed: boolean) => <QueryClientProvider client={client}><MemoryRouter initialEntries={["/thi/integrated"]}>
+    <Routes><Route path="/thi/:sessionId" element={<ExamRoute candidateId="student" candidateName="Integration student" knownSession={session} answeringAllowed={answeringAllowed} />} /></Routes>
+  </MemoryRouter></QueryClientProvider>;
+  const view = render(tree(true));
+  return { setAllowed(allowed: boolean) { view.rerender(tree(allowed)); }, unmount() { view.unmount(); client.clear(); } };
 }
 async function openQuestion() {
   await screen.findByRole("heading", { name: session.examName, level: 2 });
@@ -57,6 +58,19 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); delete window.learnable; });
 
 describe("live player with durable attempt services", () => {
+  it("suspension disables edits while keeping the real autosave queue and recovered selection", async () => {
+    const view = mountAttempt(); await openQuestion();
+    await userEvent.click(screen.getByRole("radio", { name: "ArrayList" }));
+    await waitFor(async () => expect(await readAnswers()).toMatchObject([{ optionId: "server-list", synced: 1 }]));
+    view.setAllowed(false);
+    expect(screen.getByRole("radio", { name: "ArrayList" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "HashSet" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("radio", { name: "HashSet" }));
+    expect(await readAnswers()).toMatchObject([{ optionId: "server-list", synced: 1 }]);
+    expect(api.submitExam).not.toHaveBeenCalled();
+    view.unmount(); mountAttempt();
+    expect(await screen.findByRole("radio", { name: "ArrayList" })).toBeChecked();
+  });
   it("presents local recovery failure once through the urgent screen alert", async () => {
     vi.spyOn(indexedDB, "open").mockImplementation(() => { throw new Error("Storage unavailable"); });
     mountAttempt();

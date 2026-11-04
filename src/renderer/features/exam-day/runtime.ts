@@ -7,9 +7,18 @@ import { serverClock } from "@/lib/time/serverClock";
 import { createTestDayController } from "./machine/controller";
 import type { TestDayPorts } from "./machine/types";
 import { resumeStore, testDayStore } from "./store/testDayStore";
+import { admitProtected } from "@/api/admission";
 
 /** Port thật: API ngày thi + realtime (socket → polling) + đồng hồ server. */
 export const realTestDayPorts: TestDayPorts = {
+  async protectedAdmission(id, preflightId) {
+    const user = useAuthStore.getState().user;
+    if (!user) throw new Error("Sign in required");
+    if (!preflightId) throw new Error("Review and acknowledge signed policy before entry");
+    const admission = await admitProtected(preflightId);
+    if (admission.examId !== id || admission.candidateId !== user.id) throw new Error("Admission scope mismatch");
+    return { sessionId: admission.sessionId, examName: testDayStore.getState().state.context.enrollment?.examName ?? id, durationMinutes: Math.ceil((admission.deadline - admission.serverTime) / 60000), endsAt: new Date(admission.deadline).toISOString(), serverTime: new Date(admission.serverTime).toISOString() };
+  },
   api: { listTodayEnrollments, getEnrollmentStatus, reportDeviceCheck, startEnrollment, isNotStartable },
   events: enrollmentEvents,
   clock: serverClock,
@@ -21,6 +30,7 @@ export const testDayController = createTestDayController({
   dispatch: (event) => testDayStore.getState().dispatch(event),
   getState: () => testDayStore.getState().state,
 });
+export const retryProtectedEntry = (preflightId: string) => testDayController.retryStart(preflightId);
 
 /** Đăng xuất hẳn: xóa token + người dùng, đưa luồng về TD-01. */
 export async function signOutAll(): Promise<void> {

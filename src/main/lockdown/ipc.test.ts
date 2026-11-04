@@ -1,0 +1,143 @@
+// @vitest-environment node
+import { readFileSync } from "node:fs";
+import { randomUUID, sign } from "node:crypto";
+import { expect, it, vi } from "vitest";
+import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
+import { capabilities, PREFLIGHT_IPC } from "@shared/contracts/preflight";
+import { LOCKDOWN_IPC, type LockdownResult, type LockdownState } from "@shared/contracts/lockdown";
+import { createPreflight } from "../preflight/coordinator";
+import { registerPreflightHandlers } from "../preflight/ipc";
+import { createDemoRecovery } from "../demo-recovery/coordinator";
+import { createLockdown } from "./coordinator";
+import { registerLockdownHandlers } from "./ipc";
+
+const handlers = vi.hoisted(() => new Map<string, (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown>());
+const subscriptions = vi.hoisted(() => new Map<string, (e: IpcMainInvokeEvent) => unknown>());
+vi.mock("electron", () => ({ ipcMain: { handle: (n: string, h: (e: IpcMainInvokeEvent, ...a: unknown[]) => unknown) => handlers.set(n, h), on: (n: string, h: (e: IpcMainInvokeEvent) => unknown) => subscriptions.set(n, h) } }));
+const keys = { test: readFileSync("fixtures/policy-service/public.pem", "utf8") };
+const privateKey = readFileSync("fixtures/policy-service/private.pem", "utf8");
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+  if (value && typeof value === "object") return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${canonical((value as Record<string, unknown>)[k])}`).join(",")}}`;
+  return JSON.stringify(value);
+}
+function signed(value: unknown, purpose: string) {
+  const payload = canonical(value);
+  return { keyId: "test", payload, signature: sign(null, Buffer.from(`LearnAble/${purpose}/v1\ntest\n${payload}`), privateKey).toString("base64") };
+}
+async function bridge(options: { acquireFails?: boolean; recoveryFails?: boolean } = {}) {
+  const scope = { examId: "exam-1", candidateId: "student-1" };
+  const policy = { ...scope, schemaVersion: 1, purpose: "exam-policy", policyId: "policy-1", version: 1, issuedAt: 1000, expiresAt: 61000, challenge: "a".repeat(64), profile: "demo", navigation: { app: [], resources: [], api: [], media: [], authentication: [] }, capabilities: capabilities.map(id => ({ id, required: false })), forbiddenApplications: [], approvedAssistiveTools: ["nvda.exe"], clipboard: { clearOnEntry: false, allowCopy: true, allowPaste: true, accommodation: "" }, exit: { staffAuthorizationRequired: true, emergencyDemoExit: true, maxDemoSeconds: 300 } };
+  let now = 1000, restricted = false;
+  const demo = createDemoRecovery({ now: () => now, registerEscape: () => !options.recoveryFails, unregisterEscape() {}, launch: async () => ({ release() {} }) });
+  const preflight = createPreflight({ keys, now: () => now, observe: async () => ({}) });
+  const signals = { fail: () => {}, focus: (_focused: boolean) => {} };
+  const lockdown = createLockdown({ preflight, demo, keys, now: () => now, monotonicNow: () => now, acquire: async (failed, focused) => { if (options.acquireFails) throw new Error("Window acquisition failed"); signals.fail = failed; signals.focus = focused; restricted = true; return () => { restricted = false; }; } });
+  const frame = { url: "file:///app/index.html#/exam", send: vi.fn() };
+  const contents = { mainFrame: frame, send: vi.fn(), isDestroyed: () => false };
+  const event = { sender: contents, senderFrame: frame } as unknown as IpcMainInvokeEvent;
+  const window = { isDestroyed: () => false, webContents: contents } as unknown as BrowserWindow;
+  registerPreflightHandlers(preflight, () => window, "file:///app/index.html", () => lockdown.state().phase === "Idle");
+  registerLockdownHandlers(lockdown, () => window, "file:///app/index.html");
+  const invoke = async (channel: string, ...args: unknown[]) => handlers.get(channel)!(event, ...args);
+  const prepared = await invoke(PREFLIGHT_IPC.prepare, scope, signed(policy, "exam-policy")) as { preflightId: string };
+  const request = { requestId: randomUUID(), preflightId: prepared.preflightId };
+  const enter = () => invoke(LOCKDOWN_IPC.entry, request) as Promise<LockdownResult>;
+  const state = () => invoke(LOCKDOWN_IPC.state) as Promise<LockdownState>;
+  const evidence = (s: LockdownState, override: Record<string, unknown> = {}) => signed({ ...scope, schemaVersion: 1, purpose: "exam-admission", sessionId: "session-1", attemptId: "attempt-1", lockdownId: s.lockdownId, deviceChallenge: s.deviceChallenge, policyChallenge: s.policyChallenge, policyId: "policy-1", policyVersion: 1, issuedAt: 1000, expiresAt: 61000, serverTime: 1000, deadline: 1801000, ...override }, "exam-admission");
+  return { invoke, enter, state, evidence, event, frame, lockdown, demo, request, signals, restricted: () => restricted, setNow: (n: number) => { now = n; } };
+}
+it("arms before admission, accepts only signed authority, and releases without asserting submission", async () => {
+  const b = await bridge();
+  expect(await b.state()).toMatchObject({ phase: "Idle", canAnswer: false });
+  await b.enter();
+  const s = await b.state();
+  expect(s).toMatchObject({ phase: "Admitting", canAnswer: false });
+  expect(b.restricted()).toBe(true);
+  await expect(b.invoke(PREFLIGHT_IPC.prepare, { examId: "other", candidateId: "other" }, {})).rejects.toThrow("Existing restriction session");
+  expect(await b.invoke(LOCKDOWN_IPC.admission, { requestId: randomUUID(), lockdownId: s.lockdownId, document: b.evidence(s) })).toMatchObject({ ok: true, state: { phase: "Active", canAnswer: true, admission: { attemptId: "attempt-1" } } });
+  await b.invoke(LOCKDOWN_IPC.exit, { requestId: randomUUID(), lockdownId: s.lockdownId });
+  expect(await b.state()).toMatchObject({ phase: "Released", canAnswer: false, admission: { attemptId: "attempt-1" } });
+  expect(b.restricted()).toBe(false);
+});
+it("coalesces entry retries and cannot reset a released demo lease", async () => {
+  const b = await bridge();
+  await Promise.all([b.enter(), b.enter()]);
+  const s = await b.state();
+  b.demo.exit(b.demo.state().sessionId);
+  expect(await b.enter()).toMatchObject({ ok: true, state: { phase: "Released", lockdownId: s.lockdownId, demoDeadline: s.demoDeadline } });
+  expect(b.restricted()).toBe(false);
+  expect(await b.invoke(LOCKDOWN_IPC.entry, { ...b.request, preflightId: randomUUID() })).toMatchObject({ ok: false });
+});
+it.each([{ examId: "other" }, { candidateId: "other" }, { policyVersion: 2 }, { policyId: "other" }, { lockdownId: randomUUID() }, { deviceChallenge: "b".repeat(64) }, { policyChallenge: "b".repeat(64) }, { purpose: "submission" }, { schemaVersion: 2 }, { deadline: 999 }, { expiresAt: 999 }, { issuedAt: 1001 }, { serverTime: 999 }])("rejects signed admission with invalid binding/time: %j", async attack => {
+  const b = await bridge(); await b.enter(); const s = await b.state();
+  expect(await b.invoke(LOCKDOWN_IPC.admission, { requestId: randomUUID(), lockdownId: s.lockdownId, document: b.evidence(s, attack) })).toMatchObject({ ok: false });
+  expect(await b.state()).toMatchObject({ phase: "Released", canAnswer: false, admission: null });
+  expect(b.restricted()).toBe(false);
+});
+it("rejects tampering and malformed bridge messages and cannot authorize an old document", async () => {
+  const b = await bridge();
+  const handler = handlers.get(LOCKDOWN_IPC.entry)!;
+  for (const event of [{ ...b.event, sender: {} }, { ...b.event, senderFrame: { url: b.frame.url } }]) {
+    expect(await handler(event as IpcMainInvokeEvent, b.request)).toMatchObject({ ok: false, error: "DENIED" });
+  }
+  b.frame.url = "file:///other/index.html";
+  expect(await b.enter()).toMatchObject({ ok: false });
+  b.frame.url = "file:///app/index.html";
+  for (const payload of [{ ...b.request, extra: true }, { ...b.request, requestId: "x".repeat(100000) }, true]) expect(await b.invoke(LOCKDOWN_IPC.entry, payload)).toMatchObject({ ok: false });
+  await b.enter(); const s = await b.state();
+  const document = b.evidence(s);
+  document.payload = document.payload.replace("attempt-1", "forged");
+  expect(await b.invoke(LOCKDOWN_IPC.admission, { requestId: randomUUID(), lockdownId: s.lockdownId, document })).toMatchObject({ ok: false });
+  expect(b.restricted()).toBe(false);
+});
+it("ambiguous admission releases controls, retains reconciliation identity and refuses a new attempt", async () => {
+  const b = await bridge(); await b.enter(); const s = await b.state();
+  await b.invoke(LOCKDOWN_IPC.failed, { requestId: randomUUID(), lockdownId: s.lockdownId });
+  expect(await b.state()).toMatchObject({ phase: "Released", lockdownId: s.lockdownId, reason: "admission-unconfirmed-reconcile-required", canAnswer: false });
+  expect(await b.invoke(LOCKDOWN_IPC.entry, { requestId: randomUUID(), preflightId: randomUUID() })).toMatchObject({ ok: false });
+  expect(b.restricted()).toBe(false);
+});
+it.each([{ acquireFails: true }, { recoveryFails: true }])("unavailable required window/recovery controls prevent admission: %j", async options => {
+  const b = await bridge(options); await b.enter();
+  expect(await b.state()).toMatchObject({ phase: "Released", canAnswer: false, admission: null });
+  expect(b.restricted()).toBe(false);
+});
+it("focus loss remains an observation, but required-control failure suspends the same attempt", async () => {
+  const b = await bridge(); await b.enter(); const s = await b.state();
+  await b.invoke(LOCKDOWN_IPC.admission, { requestId: randomUUID(), lockdownId: s.lockdownId, document: b.evidence(s) });
+  b.signals.focus(false);
+  expect(await b.state()).toMatchObject({ phase: "Active", canAnswer: true, reason: null });
+  expect(b.lockdown.observations().at(-1)).toMatchObject({ type: "focus-lost-observation" });
+  b.setNow(1100);
+  b.signals.focus(true); b.signals.fail();
+  expect(b.lockdown.observations().at(-1)).toMatchObject({ type: "required-window-control-failed", elapsedMs: 100, source: "main" });
+  expect(await b.state()).toMatchObject({ phase: "Suspended", canAnswer: false, admission: { attemptId: "attempt-1", deadline: 1801000 } });
+  b.signals.focus(true);
+  expect(await b.state()).toMatchObject({ phase: "Suspended", reason: "required-window-control-failed" });
+  expect(await b.invoke(LOCKDOWN_IPC.admission, { requestId: randomUUID(), lockdownId: s.lockdownId, document: b.evidence(s) })).toMatchObject({ ok: false });
+  b.demo.exit(b.demo.state().sessionId);
+  expect(b.restricted()).toBe(false);
+});
+it("state subscriptions target the authorized main frame and stop delivering after removal", async () => {
+  const b = await bridge(); await b.enter(); const s = await b.state();
+  subscriptions.get(LOCKDOWN_IPC.subscribe)!({ ...b.event, sender: {} } as IpcMainInvokeEvent);
+  b.signals.focus(false);
+  expect(b.frame.send).not.toHaveBeenCalled();
+  subscriptions.get(LOCKDOWN_IPC.subscribe)!(b.event);
+  await b.invoke(LOCKDOWN_IPC.admission, { requestId: randomUUID(), lockdownId: s.lockdownId, document: b.evidence(s) });
+  expect(b.frame.send).toHaveBeenLastCalledWith(LOCKDOWN_IPC.changed, expect.objectContaining({ phase: "Active", canAnswer: true }));
+  subscriptions.get(LOCKDOWN_IPC.unsubscribe)!(b.event);
+  const delivered = b.frame.send.mock.calls.length;
+  b.signals.focus(false); b.signals.fail();
+  expect(b.frame.send).toHaveBeenCalledTimes(delivered);
+});
+it("bounded admission timeout releases when a renderer never supplies evidence", async () => {
+  vi.useFakeTimers();
+  try {
+    const b = await bridge(); await b.enter();
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(await b.state()).toMatchObject({ phase: "Released", canAnswer: false, reason: "admission-timeout" });
+    expect(b.restricted()).toBe(false);
+  } finally { vi.useRealTimers(); }
+});

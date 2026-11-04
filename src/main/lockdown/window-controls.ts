@@ -1,0 +1,53 @@
+import { Menu, type BrowserWindow } from "electron";
+
+/** Fullscreen supplies a frameless presentation; leaving it restores the ordinary frame.
+ * Every mutation registers its inverse first, including partially failing acquisitions. */
+export async function acquireWindowControls(win: BrowserWindow, failed: () => void, focus: (focused: boolean) => void, signal?: AbortSignal): Promise<() => void> {
+  const rollback: (() => void)[] = [];
+  let released = false, entering = true;
+  const undo = () => {
+    if (released) return;
+    released = true;
+    const errors: unknown[] = [];
+    for (const restore of rollback.reverse()) { try { restore(); } catch (error) { errors.push(error); } }
+    // A lost window has no remaining controls; a live window that cannot restore
+    // must terminate its owned renderer/window rather than silently stay restricted.
+    if (errors.length && !win.isDestroyed()) win.destroy();
+  };
+  function change(apply: () => void, restore: () => void) { rollback.push(restore); apply(); }
+  function listen(name: string, listener: (...args: any[]) => void) {
+    win.on(name as "close", listener);
+    rollback.push(() => win.removeListener(name as "close", listener));
+  }
+  try {
+    if (signal?.aborted) throw new Error("Entry cancelled");
+    signal?.addEventListener("abort", undo, { once: true });
+    rollback.push(() => signal?.removeEventListener("abort", undo));
+    if (win.isDestroyed()) throw new Error("No exam window");
+    const resizable = win.isResizable(), minimizable = win.isMinimizable(), maximizable = win.isMaximizable(), closable = win.isClosable(), menuVisible = win.isMenuBarVisible(), fullscreen = win.isFullScreen(), bounds = win.getBounds();
+    const menu = Menu.getApplicationMenu();
+    listen("close", (event: { preventDefault(): void }) => event.preventDefault());
+    listen("minimize", () => { if (!released) { win.restore(); failed(); } });
+    listen("resize", () => { if (!entering && !released && (!win.isFullScreen() || win.isResizable())) failed(); });
+    listen("leave-full-screen", () => { if (!entering && !released) failed(); });
+    listen("blur", () => focus(false));
+    listen("focus", () => focus(true));
+    change(() => win.setMenu(null), () => { win.setMenu(menu); win.setMenuBarVisibility(menuVisible); });
+    change(() => win.setClosable(false), () => win.setClosable(closable));
+    change(() => win.setMinimizable(false), () => win.setMinimizable(minimizable));
+    change(() => win.setMaximizable(false), () => win.setMaximizable(maximizable));
+    change(() => win.setResizable(false), () => win.setResizable(resizable));
+    rollback.push(() => { win.setFullScreen(fullscreen); if (!fullscreen) win.setBounds(bounds); });
+    await new Promise<void>((resolve, reject) => {
+      const done = () => { clearTimeout(timeout); win.removeListener("enter-full-screen", done); resolve(); };
+      const timeout = setTimeout(() => { win.removeListener("enter-full-screen", done); reject(new Error("Fullscreen unavailable")); }, 2000);
+      rollback.push(() => { clearTimeout(timeout); win.removeListener("enter-full-screen", done); reject(new Error("Entry cancelled")); });
+      win.once("enter-full-screen", done);
+      try { win.setFullScreen(true); if (win.isFullScreen()) done(); }
+      catch (error) { clearTimeout(timeout); win.removeListener("enter-full-screen", done); reject(error); }
+    });
+    if (released || win.isDestroyed() || !win.isFullScreen() || win.isResizable() || win.isMinimizable() || win.isMaximizable() || win.isClosable()) throw new Error("Window controls unavailable");
+    entering = false;
+    return undo;
+  } catch (error) { undo(); throw error; }
+}

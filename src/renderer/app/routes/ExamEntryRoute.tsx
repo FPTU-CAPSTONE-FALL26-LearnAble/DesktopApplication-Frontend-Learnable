@@ -2,11 +2,20 @@ import { useParams } from "react-router";
 import { useExamHandoff, signOutAll } from "@/features/exam-day";
 import { ExamRoute } from "@/features/exam-taking";
 import { useAuthStore } from "@/features/auth";
+import { useLockdown } from "../useLockdown";
+import { ProtectedEntryPanel } from "../ProtectedEntryPanel";
+import { admitProtected } from "@/api/admission";
 /** App composition owns the handoff between independent features. */
 export function ExamEntryRoute() {
   const { sessionId } = useParams<"sessionId">();
-  const { session, deviceResult } = useExamHandoff();
+  const { session, deviceResult, enrollment } = useExamHandoff();
   const user = useAuthStore((state) => state.user);
+  const restriction = useLockdown();
+  if (!restriction?.admission || restriction.admission.sessionId !== sessionId || restriction.candidateId !== user?.id) {
+    return <main className="p-6"><p role="status">Answering is blocked until protected admission is verified. Existing attempt recovery keeps the original deadline.</p>
+      {enrollment && user && restriction?.phase === "Idle" ? <ProtectedEntryPanel examId={enrollment.enrollmentId} onEntry={async result => { await admitProtected(result.preflightId); }} /> : <p>Use emergency recovery if needed. A released demo requires an app restart and service reconciliation.</p>}
+    </main>;
+  }
   const matches = session?.sessionId === sessionId;
-  return <ExamRoute candidateId={user?.id} candidateName={user?.fullName} onExit={signOutAll} knownSession={matches ? session ?? undefined : undefined} deviceResult={matches ? deviceResult : null} />;
+  return <ExamRoute candidateId={user?.id} candidateName={user?.fullName} onExit={signOutAll} knownSession={matches ? session ?? undefined : undefined} deviceResult={matches ? deviceResult : null} answeringAllowed={restriction.canAnswer} authoritativeDeadline={restriction.admission.deadline} />;
 }

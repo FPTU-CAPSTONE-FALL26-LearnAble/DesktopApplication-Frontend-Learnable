@@ -1,38 +1,43 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import type { ExamSession } from "@shared/domain/exam";
 import type { DeviceResult } from "@shared/domain/devices";
+import type { LockdownState } from "@shared/contracts/lockdown";
 import { ExamEntryRoute } from "./ExamEntryRoute";
 
-const state = vi.hoisted(() => ({
-  handoff: { session: null as ExamSession | null, deviceResult: null as DeviceResult | null },
-  exam: vi.fn((_props: unknown) => null),
-}));
+const state = vi.hoisted(() => ({ handoff: { session: null as ExamSession | null, deviceResult: null as DeviceResult | null }, exam: vi.fn((_props: unknown) => null) }));
 vi.mock("@/features/exam-day", () => ({ useExamHandoff: () => state.handoff, signOutAll: vi.fn(async () => {}) }));
 vi.mock("@/features/exam-taking", () => ({ ExamRoute: (props: unknown) => state.exam(props) }));
 vi.mock("@/features/auth", () => ({ useAuthStore: (select: (state: { user: { id: string; fullName: string } }) => unknown) => select({ user: { id: "candidate", fullName: "Actual student" } }) }));
-afterEach(() => { cleanup(); state.exam.mockClear(); });
-
-describe("ExamEntryRoute", () => {
+afterEach(() => { cleanup(); state.exam.mockClear(); delete window.learnable; });
+function renderAt(id: string) { return render(<MemoryRouter initialEntries={[`/thi/${id}`]}><Routes><Route path="/thi/:sessionId" element={<ExamEntryRoute />} /></Routes></MemoryRouter>); }
+function desktop(sessionId = "current", candidateId = "candidate") {
+  const value: LockdownState = { phase: "Active", sequence: 5, lockdownId: "owned", deviceChallenge: "challenge", policyChallenge: "policy-challenge", examId: "exam", candidateId, policyId: "policy", policyVersion: 1, demoDeadline: 300000, admission: { schemaVersion: 1, purpose: "exam-admission", sessionId, candidateId, examId: "exam", attemptId: "attempt", lockdownId: "owned", deviceChallenge: "challenge", policyChallenge: "policy-challenge", policyId: "policy", policyVersion: 1, issuedAt: 0, expiresAt: 60000, serverTime: 0, deadline: 1800000 }, canAnswer: true, reason: null };
+  let listener: (value: LockdownState) => void = () => {};
+  const unsubscribe = vi.fn();
+  window.learnable = { lockdown: { getState: async () => value, onState: (fn: typeof listener) => { listener = fn; return unsubscribe; } } } as unknown as NonNullable<Window["learnable"]>;
+  return { update: (change: Partial<LockdownState>) => { act(() => listener({ ...value, ...change })); }, unsubscribe };
+}
+it("keeps the player unavailable without verified desktop admission", () => {
+  renderAt("current");
+  expect(screen.getByRole("status")).toHaveTextContent("Answering is blocked");
+  expect(state.exam).not.toHaveBeenCalled();
+});
+it.each([["other", "candidate"], ["current", "other"]])("rejects admission for a different session/candidate", async (session, candidate) => {
+  desktop(session, candidate); renderAt("current");
+  await screen.findByText(/A released demo requires/);
+  expect(state.exam).not.toHaveBeenCalled();
+});
+it("hands matching devices to the admitted player and locks editing on suspension without discarding its session", async () => {
   const session: ExamSession = { sessionId: "current", examName: "Exam", durationMinutes: 90, endsAt: "end" };
   const deviceResult: DeviceResult = { cameraOk: true, audioOk: true, gestureAvailable: true, cameraDeviceId: "selected", audioOutputDeviceId: "speaker" };
-  function renderAt(id: string) {
-    render(<MemoryRouter initialEntries={[`/thi/${id}`]}><Routes><Route path="/thi/:sessionId" element={<ExamEntryRoute />} /></Routes></MemoryRouter>);
-  }
-  it("hands matching session and selected devices to the exam", () => {
-    state.handoff = { session, deviceResult };
-    renderAt("current");
-    expect(state.exam).toHaveBeenCalledWith({ candidateId: "candidate", candidateName: "Actual student", onExit: expect.any(Function), knownSession: session, deviceResult });
-  });
-  it("discards both stale session and devices for a different URL", () => {
-    state.handoff = { session, deviceResult };
-    renderAt("other");
-    expect(state.exam).toHaveBeenCalledWith({ candidateId: "candidate", candidateName: "Actual student", onExit: expect.any(Function), knownSession: undefined, deviceResult: null });
-  });
-  it("allows the exam to fetch by id after crash/resume", () => {
-    state.handoff = { session: null, deviceResult: null };
-    renderAt("current");
-    expect(state.exam).toHaveBeenCalledWith({ candidateId: "candidate", candidateName: "Actual student", onExit: expect.any(Function), knownSession: undefined, deviceResult: null });
-  });
+  state.handoff = { session, deviceResult };
+  const b = desktop(); const view = renderAt("current");
+  await waitFor(() => expect(state.exam).toHaveBeenLastCalledWith(expect.objectContaining({ knownSession: session, deviceResult, answeringAllowed: true, authoritativeDeadline: 1800000 })));
+  b.update({ phase: "Suspended", sequence: 6, canAnswer: false });
+  expect(state.exam).toHaveBeenLastCalledWith(expect.objectContaining({ knownSession: session, answeringAllowed: false }));
+  b.update({ phase: "Active", sequence: 4, canAnswer: true });
+  expect(state.exam).toHaveBeenLastCalledWith(expect.objectContaining({ answeringAllowed: false }));
+  view.unmount(); expect(b.unsubscribe).toHaveBeenCalledOnce();
 });

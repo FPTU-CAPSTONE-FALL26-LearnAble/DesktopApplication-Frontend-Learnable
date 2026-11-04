@@ -16,11 +16,13 @@ export function createDemoRecovery(ports: RecoveryPorts) {
   let pending: Promise<DemoState> | undefined;
   let began = 0;
   const observations: DemoObservation[] = [];
+  const listeners = new Set<(value: DemoState) => void>();
   const state = (): DemoState => ({ ...current });
   function publish(phase: DemoState["phase"], reason: DemoReason | null = null) {
     current = { ...current, phase, reason, sequence: current.sequence + 1 };
     observations.push({ sequence: current.sequence, sessionId: current.sessionId, utc: new Date().toISOString(), elapsedMs: Math.max(0, ports.now() - began), source: "main", type: phase, reason });
     if (observations.length > 128) observations.shift();
+    for (const listener of listeners) { try { listener(state()); } catch { /* Recovery cannot be blocked by observers. */ } }
   }
   function release(reason: DemoReason) {
     if (current.phase !== "active" && current.phase !== "arming") return state();
@@ -44,6 +46,7 @@ export function createDemoRecovery(ports: RecoveryPorts) {
   }
   return {
     state,
+    onState(listener: (value: DemoState) => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     start(): Promise<DemoState> {
       if (pending) return pending;
       // One immutable demo lease per application launch, including retries after release.

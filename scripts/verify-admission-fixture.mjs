@@ -1,0 +1,32 @@
+import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { randomBytes, randomUUID, verify } from 'node:crypto';
+import assert from 'node:assert/strict';
+const fixture = spawn(process.execPath, ['fixtures/policy-service/server.mjs'], { env: { ...process.env, POLICY_FIXTURE_PORT: '0' }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+try {
+  const endpoint = await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Fixture did not start')), 5000);
+    fixture.once('error', reject);
+    fixture.stdout.on('data', data => { const match = String(data).match(/http:\/\/127\.0\.0\.1:\d+/); if (match) { clearTimeout(timeout); resolve(match[0]); } });
+  });
+  const scope = { examId: 'exam-acceptance', candidateId: 'candidate-acceptance' };
+  const policyResponse = await fetch(`${endpoint}/policy?${new URLSearchParams(scope)}`);
+  assert.equal(policyResponse.status, 200);
+  const policy = JSON.parse((await policyResponse.json()).payload);
+  const binding = { ...scope, lockdownId: randomUUID(), deviceChallenge: randomBytes(32).toString('hex'), policyChallenge: policy.challenge, policyId: policy.policyId, policyVersion: policy.version };
+  const post = (path, value = binding) => fetch(`${endpoint}/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
+  assert.equal((await post('exam-admission-status')).status, 404);
+  const envelope = await (await post('exam-admission')).json();
+  const publicKey = readFileSync('fixtures/policy-service/public.pem');
+  assert(verify(null, Buffer.from(`LearnAble/exam-admission/v1\n${envelope.keyId}\n${envelope.payload}`), publicKey, Buffer.from(envelope.signature, 'base64')));
+  const first = JSON.parse(envelope.payload);
+  const reconciled = JSON.parse((await (await post('exam-admission-status')).json()).payload);
+  assert.equal((await post('exam-admission', { ...binding, lockdownId: randomUUID() })).status, 409);
+  const freshPolicy = JSON.parse((await (await fetch(`${endpoint}/policy?${new URLSearchParams(scope)}`)).json()).payload);
+  const recovered = JSON.parse((await (await post('exam-admission', { ...binding, policyChallenge: freshPolicy.challenge, lockdownId: randomUUID(), deviceChallenge: randomBytes(32).toString('hex') })).json()).payload);
+  for (const response of [reconciled, recovered]) {
+    assert.equal(response.attemptId, first.attemptId); assert.equal(response.sessionId, first.sessionId); assert.equal(response.deadline, first.deadline);
+  }
+  assert.equal((await post('exam-admission', { ...binding, candidateId: 'other' })).status, 409);
+  console.log('Development admission HTTP/signature/reconciliation smoke passed; same attempt and deadline preserved.');
+} finally { fixture.kill(); }

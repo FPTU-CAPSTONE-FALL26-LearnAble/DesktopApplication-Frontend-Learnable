@@ -2,12 +2,34 @@ import { IPC, type LearnableApi } from "@shared/contracts/desktop-api";
 import { contextBridge, ipcRenderer } from "electron";
 import { DEMO_IPC } from "@shared/contracts/demo-recovery";
 import { PREFLIGHT_IPC, type PolicyScope, type SignedPolicy } from "@shared/contracts/preflight";
+import { LOCKDOWN_IPC, type LockdownApi, type LockdownState } from "@shared/contracts/lockdown";
+
+const stateListeners = new Set<(state: LockdownState) => void>();
+const deliverState = (_event: unknown, state: LockdownState) => {
+  for (const listener of stateListeners) { try { listener(state); } catch { /* Isolate UI subscribers. */ } }
+};
+const lockdown: LockdownApi = {
+  getState: () => ipcRenderer.invoke(LOCKDOWN_IPC.state),
+  requestEntry: request => ipcRenderer.invoke(LOCKDOWN_IPC.entry, request),
+  presentAdmission: request => ipcRenderer.invoke(LOCKDOWN_IPC.admission, request),
+  admissionFailed: request => ipcRenderer.invoke(LOCKDOWN_IPC.failed, request),
+  emergencyExit: request => ipcRenderer.invoke(LOCKDOWN_IPC.exit, request),
+  onState(listener) {
+    if (!stateListeners.size) { ipcRenderer.on(LOCKDOWN_IPC.changed, deliverState); ipcRenderer.send(LOCKDOWN_IPC.subscribe); }
+    stateListeners.add(listener);
+    return () => {
+      stateListeners.delete(listener);
+      if (!stateListeners.size) { ipcRenderer.removeListener(LOCKDOWN_IPC.changed, deliverState); ipcRenderer.send(LOCKDOWN_IPC.unsubscribe); }
+    };
+  },
+};
 
 /**
  * MỘT bề mặt API có tên, có kiểu — không bao giờ lộ ipcRenderer (§4).
  * Kênh phải khớp src/main/ipc.ts.
  */
 const learnableApi = {
+  lockdown,
   preflight: {
     prepare: (scope: PolicyScope, document: SignedPolicy) => ipcRenderer.invoke(PREFLIGHT_IPC.prepare, scope, document),
     requestEntry: (id: string) => ipcRenderer.invoke(PREFLIGHT_IPC.entry, id),

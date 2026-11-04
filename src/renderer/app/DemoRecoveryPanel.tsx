@@ -30,7 +30,7 @@ export function DemoRecoveryPanel() {
     catch { setError("Use Ctrl+Alt+Shift+F12 or Windows Task Manager to exit."); }
   }
   return <aside aria-label="Demo recovery" className="border-b border-amber-500 bg-amber-50 px-4 py-3 text-xl text-slate-950">
-    <strong>Restriction-free recovery demo</strong>
+    <strong>Safe demo recovery</strong>
     <p><a className="underline" href="#/preflight">Review signed exam policy and readiness</a></p>
     <p className="max-w-prose">Maximum five minutes. Emergency exit: Ctrl+Alt+Shift+F12 or the button below. Windows security and Task Manager remain available. Forced recovery may lose unsaved edits. Exiting does not submit an exam.</p>
     <p role="status">Recovery: {state?.phase ?? "checking"}{state?.reason ? ` (${state.reason})` : ""}. {state?.phase === "released" ? "Restart the app for a new demo." : ""}</p>

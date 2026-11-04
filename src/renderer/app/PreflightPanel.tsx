@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import type { PolicyScope, PreflightApi, PreflightResult, SignedPolicy } from "@shared/contracts/preflight";
 import { retrievePolicy } from "@/api/policy";
 
-export function PreflightPanel({ scope, api = window.learnable?.preflight, retrieve = retrievePolicy }: {
+export function PreflightPanel({ scope, api = window.learnable?.preflight, retrieve = retrievePolicy, onEntry }: {
   scope: PolicyScope; api?: PreflightApi; retrieve?: (scope: PolicyScope) => Promise<SignedPolicy>;
+  onEntry?: (preflight: PreflightResult) => Promise<void>;
 }) {
   const [result, setResult] = useState<PreflightResult>();
   const [message, setMessage] = useState("");
@@ -27,6 +28,7 @@ export function PreflightPanel({ scope, api = window.learnable?.preflight, retri
     if (!api || !result) return;
     setBusy(true); setConsumed(true);
     try {
+      if (onEntry) { await onEntry(result); return; }
       const entry = await api.requestEntry(result.preflightId);
       setResult(entry.preflight);
       setMessage(entry.eligible ? "Readiness rechecked. Restrictions and exam admission are not implemented in this preview. No exam was started." : "Entry blocked by fresh readiness checks. Retrieve a fresh policy to retry.");
@@ -36,7 +38,7 @@ export function PreflightPanel({ scope, api = window.learnable?.preflight, retri
   return <section aria-label="Signed policy and readiness" className="mx-auto max-w-4xl space-y-4 p-6 text-lg">
     <h1 className="text-3xl/snug font-medium">Exam policy and readiness</h1>
     <p className="max-w-prose">Review runs outside lockdown. Exam: {scope.examId}. Candidate: {scope.candidateId}.</p>
-    <p className="max-w-prose">This preview applies no restrictions. Existing camera, speaker and gesture checks remain separate and keep their existing meaning.</p>
+    <p className="max-w-prose">{onEntry ? "Entry applies reversible fullscreen window controls before requesting signed admission. Answering remains blocked until main verifies admission." : "This preview applies no restrictions."} Existing camera, speaker and gesture checks remain separate and keep their existing meaning.</p>
     <p className="max-w-prose">Before activation, the current clipboard may be cleared as specified below. Windows clipboard history and global settings remain unchanged. Copy and paste accommodations follow staff policy.</p>
     <p className="max-w-prose">Demo recovery: visible Emergency exit demo control, Ctrl+Alt+Shift+F12 after registration is verified, and Windows security / Task Manager. The fixed maximum is five minutes. Forced recovery may lose unsaved edits and does not submit an exam.</p>
     <button type="button" className="min-h-10 rounded border px-4 font-medium" disabled={busy || !api} onClick={() => void prepare()}>Retrieve signed policy and check readiness</button>
@@ -54,7 +56,7 @@ export function PreflightPanel({ scope, api = window.learnable?.preflight, retri
         {Object.entries(result.policy.navigation).map(([kind, rules]) => <div key={kind}><dt className="font-semibold">{kind} navigation/resources</dt><dd>{rules.join(", ") || "No approved rules listed"}</dd></div>)}
       </dl>
       <label className="flex min-h-10 items-center gap-3"><input type="checkbox" checked={acknowledged} onChange={e => setAcknowledged(e.target.checked)} />I understand the clipboard rules, reduced protection and recovery options.</label>
-      <button type="button" className="min-h-10 rounded border px-4 font-medium disabled:opacity-60" disabled={busy || consumed || !result.ready || !acknowledged || now >= result.expiresAt} onClick={() => void recheck()}>Recheck before entry (preview only)</button>
+      <button type="button" className="min-h-10 rounded border px-4 font-medium disabled:opacity-60" disabled={busy || consumed || !result.ready || !acknowledged || now >= result.expiresAt} onClick={() => void recheck()}>{onEntry ? "Enter protected exam" : "Recheck before entry (preview only)"}</button>
     </>}
   </section>;
 }

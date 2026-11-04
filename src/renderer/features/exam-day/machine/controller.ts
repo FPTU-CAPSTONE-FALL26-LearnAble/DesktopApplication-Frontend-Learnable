@@ -9,7 +9,7 @@ export interface TestDayController {
   chooseAnother(): void;
   devicesDone(result: DeviceResult): Promise<void>;
   /** Recovery only: reconcile an existing attempt before retrying admission. */
-  retryStart(): Promise<void>;
+  retryStart(preflightId?: string): Promise<void>;
   signOut(): void;
   dispose(): void;
 }
@@ -78,7 +78,7 @@ export function createTestDayController(opts: {
     return pending;
   }
 
-  function admit(recoverFirst: boolean): Promise<void> {
+  function admit(recoverFirst: boolean, preflightId?: string): Promise<void> {
     const s = scope();
     if (!s || !active(s)) return Promise.resolve();
     if (admission?.scope.generation === s.generation && admission.scope.id === s.id) return admission.promise;
@@ -86,6 +86,11 @@ export function createTestDayController(opts: {
     send({ type: "START_REQUESTED" });
     const pending = (async () => {
       try {
+        if (ports.protectedAdmission) {
+          const session = examSessionSchema.parse(await ports.protectedAdmission(s.id, preflightId));
+          if (active(s) && getState().step === "starting") send({ type: "START_OK", session });
+          return;
+        }
         if (recoverFirst && !await reconcile(s)) return;
         if (!active(s) || getState().step !== "starting") return;
         try {
@@ -182,7 +187,7 @@ export function createTestDayController(opts: {
       void pending.then(() => { if (report?.promise === pending) report = null; });
       return pending;
     },
-    retryStart: () => admit(true),
+    retryStart: preflightId => admit(true, preflightId),
     signOut() { invalidate(); send({ type: "SIGNED_OUT" }); },
     dispose() { disposed = true; invalidate(); },
   };

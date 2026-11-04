@@ -5,21 +5,25 @@ import { launchWatchdog } from "./demo-recovery/watchdog";
 import path from "node:path";
 import { uptime } from "node:os";
 import { startDesktopShell } from "./desktop-shell/lifecycle";
-import { getMainWindow, getRendererUrl } from "./desktop-shell/window";
+import { getMainWindow, getRendererUrl, setRestrictionGuard } from "./desktop-shell/window";
 import { createTokenVault } from "./secure-storage/tokenVault";
 import { registerTokenHandlers } from "./secure-storage/ipc";
 import { createPreflight } from "./preflight/coordinator";
 import { registerPreflightHandlers } from "./preflight/ipc";
+import { createLockdown } from "./lockdown/coordinator";
+import { registerLockdownHandlers } from "./lockdown/ipc";
+import { acquireWindowControls } from "./lockdown/window-controls";
 declare const __POLICY_KEYS__: Record<string, string>;
 startDesktopShell(() => {
   const vault = createTokenVault({ filePath: path.join(app.getPath("userData"), "auth-token.enc") });
   registerTokenHandlers(vault, getMainWindow, getRendererUrl());
   const policyClock = Date.now() - uptime() * 1000;
-  registerPreflightHandlers(createPreflight({
+  const preflight = createPreflight({
     keys: app.isPackaged ? {} : __POLICY_KEYS__,
     now: () => Math.floor(policyClock + uptime() * 1000),
     observe: async () => ({}),
-  }), getMainWindow, getRendererUrl());
+  });
+  registerPreflightHandlers(preflight, getMainWindow, getRendererUrl(), () => lockdown.state().phase === "Idle");
   const shortcut = "Control+Alt+Shift+F12";
   const demo = createDemoRecovery({
     now: () => Math.floor(uptime() * 1000),
@@ -35,5 +39,20 @@ startDesktopShell(() => {
     },
   });
   registerDemoHandlers(demo, getMainWindow, getRendererUrl());
+  const lockdown = createLockdown({
+    preflight, demo, keys: app.isPackaged ? {} : __POLICY_KEYS__,
+    monotonicNow: () => Math.floor(uptime() * 1000),
+    now: () => Math.floor(policyClock + uptime() * 1000),
+    acquire: async (failed, focused, signal) => {
+      const window = getMainWindow();
+      if (!window) throw new Error("Exam window unavailable");
+      return acquireWindowControls(window, failed, focused, signal);
+    },
+  });
+  registerLockdownHandlers(lockdown, getMainWindow, getRendererUrl());
+  setRestrictionGuard({
+    active: () => !["Idle", "Pre-flight", "Released"].includes(lockdown.state().phase),
+    documentLost: () => { const id = lockdown.state().lockdownId; if (id) lockdown.emergencyExit(id); },
+  });
   app.on("before-quit", () => demo.exit(demo.state().sessionId));
 });

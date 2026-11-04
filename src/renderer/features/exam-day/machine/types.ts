@@ -82,6 +82,8 @@ export type Event =
 
 /** Các port controller phụ thuộc — bản thật ở runtime.ts, bản test là fake. */
 export interface TestDayPorts {
+  /** When configured, signed admission replaces legacy start and unsigned recovery. */
+  protectedAdmission?: (enrollmentId: string, preflightId?: string) => Promise<ExamSession>;
   api: {
     listTodayEnrollments(): Promise<Enrollment[]>;
     getEnrollmentStatus(enrollmentId: string): Promise<EnrollmentStatus>;
