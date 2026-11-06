@@ -1,5 +1,5 @@
 import { toast } from "@/shared/ui/primitives/sonner";
-import { getEnrollmentStatus, isNotStartable, listTodayEnrollments, reportDeviceCheck, startEnrollment } from "@/api/testDay";
+import { getEnrollmentStatus, isNotStartable, listTodaySchedules, reportDeviceCheck, startEnrollment } from "@/api/testDay";
 import { createEnrollmentEvents, createBrowserSocketConnector } from "@/lib/realtime";
 const enrollmentEvents = createEnrollmentEvents({ socket: createBrowserSocketConnector(), fetchStatus: getEnrollmentStatus });
 import { useAuthStore } from "@/features/auth";
@@ -19,7 +19,7 @@ export const realTestDayPorts: TestDayPorts = {
     if (admission.examId !== id || admission.candidateId !== user.id) throw new Error("Admission scope mismatch");
     return { sessionId: admission.sessionId, examName: testDayStore.getState().state.context.enrollment?.examName ?? id, durationMinutes: Math.ceil((admission.deadline - admission.serverTime) / 60000), endsAt: new Date(admission.deadline).toISOString(), serverTime: new Date(admission.serverTime).toISOString() };
   },
-  api: { listTodayEnrollments, getEnrollmentStatus, reportDeviceCheck, startEnrollment, isNotStartable },
+  api: { listTodaySchedules, getEnrollmentStatus, reportDeviceCheck, startEnrollment, isNotStartable },
   events: enrollmentEvents,
   clock: serverClock,
 };

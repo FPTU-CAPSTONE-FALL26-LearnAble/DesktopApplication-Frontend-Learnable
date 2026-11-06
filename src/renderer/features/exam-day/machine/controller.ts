@@ -1,11 +1,12 @@
 import type { DeviceResult, Event, MachineState, TestDayPorts } from "./types";
-import type { EnrollmentStatus } from "@shared/domain/enrollment";
+import { examChoiceId, type EnrollmentStatus } from "@shared/domain/enrollment";
 import { examSessionSchema } from "@shared/contracts/exam";
 
 export interface TestDayController {
   signedIn(): Promise<void>;
   retryLoad(): Promise<void>;
-  confirmExam(enrollmentId: string): Promise<void>;
+  refreshSchedules(): Promise<void>;
+  confirmExam(choiceId: string): Promise<void>;
   chooseAnother(): void;
   devicesDone(result: DeviceResult): Promise<void>;
   /** Recovery only: reconcile an existing attempt before retrying admission. */
@@ -33,11 +34,12 @@ export function createTestDayController(opts: {
   const stopEvents = () => { unsubscribe?.(); unsubscribe = null; subscribedId = null; };
   const invalidate = () => { generation++; stopEvents(); admission = null; report = null; scheduled = null; };
   const scope = (): Scope | null => {
-    const id = getState().context.enrollment?.enrollmentId;
+    const selected = getState().context.enrollment;
+    const id = selected ? examChoiceId(selected) : null;
     return id ? { generation, id } : null;
   };
   const active = (s: Scope) => !disposed && s.generation === generation
-    && getState().context.enrollment?.enrollmentId === s.id
+    && Boolean(getState().context.enrollment && examChoiceId(getState().context.enrollment!) === s.id)
     && !["signIn", "ended", "inExam"].includes(getState().step);
   const eligible = () => {
     const { context } = getState();
@@ -69,7 +71,7 @@ export function createTestDayController(opts: {
   }
 
   async function reconcile(s: Scope): Promise<boolean> {
-    const status = await ports.api.getEnrollmentStatus(s.id);
+    const status = await readStatus(s.id);
     if (!active(s) || getState().step !== "starting") return false;
     if (status.status === "inProgress" && !status.sessionId?.trim()) throw new Error("Missing exam session identity");
     applyStatus(status);
@@ -115,11 +117,24 @@ export function createTestDayController(opts: {
     return pending;
   }
 
+  function readStatus(id: string): Promise<EnrollmentStatus> {
+    if (getState().context.enrollment?.scheduleId) {
+      // Ticket 03 supplies the authoritative entry adapter. Never route a schedule as an enrollment.
+      if (!ports.api.getScheduleStatus) return Promise.reject(new Error("Schedule entry status is unavailable"));
+      return ports.api.getScheduleStatus(id);
+    }
+    return ports.api.getEnrollmentStatus(id);
+  }
+
   async function loadStatus(): Promise<void> {
     const s = scope();
     if (!s) return;
+    if (getState().context.enrollment?.scheduleId && !ports.api.getScheduleStatus) {
+      send({ type: "ENTRY_UNAVAILABLE" });
+      return;
+    }
     try {
-      const status = await ports.api.getEnrollmentStatus(s.id);
+      const status = await readStatus(s.id);
       if (!active(s)) return;
       applyStatus(status);
       if (!active(s)) return;
@@ -142,7 +157,7 @@ export function createTestDayController(opts: {
   async function loadEnrollments(): Promise<void> {
     const epoch = generation;
     try {
-      const enrollments = await ports.api.listTodayEnrollments();
+      const enrollments = await ports.api.listTodaySchedules();
       if (disposed || generation !== epoch || getState().step !== "loading") return;
       send({ type: "ENROLLMENTS_LOADED", enrollments, now: ports.clock.now() });
     } catch {
@@ -154,13 +169,21 @@ export function createTestDayController(opts: {
 
   return {
     async signedIn() { invalidate(); disposed = false; send({ type: "SIGNED_IN" }); await loadEnrollments(); },
+    async refreshSchedules() {
+      if (!["confirmExam", "noExam"].includes(getState().step)) return;
+      invalidate(); send({ type: "SCHEDULES_REQUESTED" }); await loadEnrollments();
+    },
     async retryLoad() {
       if (getState().step !== "loading" || getState().context.error !== "load") return;
+      send({ type: "LOAD_RETRIED" });
       if (getState().context.enrollment) await loadStatus(); else await loadEnrollments();
     },
-    async confirmExam(enrollmentId) {
+    async confirmExam(id) {
       if (getState().step !== "confirmExam") return;
-      invalidate(); send({ type: "EXAM_CONFIRMED", enrollmentId });
+      const selected = getState().context.enrollments.find(exam => examChoiceId(exam) === id);
+      if (!selected) return;
+      invalidate();
+      send(selected.enrollmentId === null ? { type: "SCHEDULE_CONFIRMED", scheduleId: selected.scheduleId } : { type: "EXAM_CONFIRMED", enrollmentId: selected.enrollmentId });
       if (getState().step === "loading") await loadStatus();
     },
     chooseAnother() {

@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 export default defineConfig({
   plugins: [react()],
   define: {
+    __SCHEDULE_PROVIDER_CASES__: readFileSync(process.env.LEARNABLE_SCHEDULE_CONTRACT_CASES ?? path.resolve(__dirname, "src/renderer/test/contracts/schedules.provider.json"), "utf8"),
     __AUTH_PROVIDER_CASES__: readFileSync(process.env.LEARNABLE_AUTH_CONTRACT_CASES ?? path.resolve(__dirname, "src/renderer/test/contracts/auth.provider.json"), "utf8"),
   },
   resolve: {

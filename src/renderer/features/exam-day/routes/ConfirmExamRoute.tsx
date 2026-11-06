@@ -1,7 +1,7 @@
 import { Button } from "@/shared/ui/primitives/button";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CalendarDays, CircleAlert, Clock, Info } from "lucide-react";
-import type { Enrollment } from "@shared/domain/enrollment";
+import { examChoiceId, type ExamChoice } from "@shared/domain/enrollment";
 import { serverClock } from "@/lib/time/serverClock";
 import { cn } from "@/shared/ui/cn";
 import { TestDayShell } from "../components/TestDayShell";
@@ -20,7 +20,7 @@ import { testDay } from "../strings";
 const t = testDay.confirm;
 const c = testDay.common;
 
-function detailsOf(e: Enrollment) {
+function detailsOf(e: ExamChoice) {
   return {
     code: e.subjectCode,
     title: t.examTitle(e.examName, e.subjectName),
@@ -28,16 +28,19 @@ function detailsOf(e: Enrollment) {
       c.today(formatDate(e.shiftStart)),
       formatTime(e.shiftStart),
       formatTime(e.shiftEnd),
-      e.durationMinutes,
+      e.durationMinutes ?? "Unknown",
     ),
     items: [
+      { label: "Subject code", value: e.subjectCode },
+      { label: "Subject name", value: e.subjectName },
+      { label: c.duration, value: e.durationMinutes === null ? "Unknown" : c.minutes(e.durationMinutes) },
       { label: c.room, value: e.room, mono: true },
       { label: c.seat, value: e.seat, mono: true },
     ],
   };
 }
 
-function speakOne(e: Enrollment) {
+function speakOne(e: ExamChoice) {
   return t.speakOne(
     e.subjectCode,
     e.examName,
@@ -61,7 +64,7 @@ export function ConfirmExamRoute() {
     return <NoExamView identity={identity} enrollments={context.enrollments} />;
 
   const available = context.enrollments.filter((e) =>
-    context.availableIds.includes(e.enrollmentId),
+    context.availableIds.includes(examChoiceId(e)),
   );
   return (
     <ChooseView
@@ -70,6 +73,7 @@ export function ConfirmExamRoute() {
       available={available}
       confirming={step === "loading"}
       loadFailed={step === "loading" && context.error === "load"}
+      entryUnavailable={context.error === "entryUnavailable"}
     />
   );
 }
@@ -80,21 +84,27 @@ function ChooseView({
   available,
   confirming,
   loadFailed,
+  entryUnavailable,
 }: {
   identity: ReturnType<typeof useTestDayIdentity>;
-  enrollments: Enrollment[];
-  available: Enrollment[];
+  enrollments: ExamChoice[];
+  available: ExamChoice[];
   confirming: boolean;
   loadFailed: boolean;
+  entryUnavailable: boolean;
 }) {
   const several = available.length > 1;
   const [selectedId, setSelectedId] = useState(
-    available[0]?.enrollmentId ?? "",
+    available[0] ? examChoiceId(available[0]) : "",
   );
   const selected =
-    available.find((e) => e.enrollmentId === selectedId) ?? available[0];
+    available.find((e) => examChoiceId(e) === selectedId) ?? available[0];
+  // Results can arrive after mount. Pin the displayed default before a later refetch.
+  useEffect(() => {
+    if (selected && examChoiceId(selected) !== selectedId) setSelectedId(examChoiceId(selected));
+  }, [selected, selectedId]);
 
-  const status = loadFailed
+  const status = entryUnavailable ? c.entryUnavailable : loadFailed
     ? c.loadError
     : confirming
       ? c.loading
@@ -111,7 +121,7 @@ function ChooseView({
   });
 
   const confirm = () => {
-    if (selected) void testDayController.confirmExam(selected.enrollmentId);
+    if (selected) void testDayController.confirmExam(examChoiceId(selected));
   };
 
   return (
@@ -120,7 +130,7 @@ function ChooseView({
       identity={identity}
       footer={
         <TestDayFooter
-          secondary={<LogOutButton />}
+          secondary={<><Button variant="ghost" size="xl" disabled={confirming} onClick={() => void testDayController.refreshSchedules()}>Refresh schedules</Button><LogOutButton /></>}
           action={
             loadFailed
               ? {
@@ -142,6 +152,9 @@ function ChooseView({
       <p className="m-0 max-w-225 text-base">
         {several ? t.leadSeveral : t.leadOne}
       </p>
+
+      {confirming && !loadFailed ? <StatusBanner tone="info">{c.loading}</StatusBanner> : null}
+      {entryUnavailable ? <StatusBanner tone="danger" icon={<CircleAlert />}>{c.entryUnavailable}</StatusBanner> : null}
 
       {loadFailed ? (
         <StatusBanner
@@ -165,10 +178,10 @@ function ChooseView({
             <div className="flex flex-col gap-[0.25em] p-[0.5em]">
               {enrollments.map((e) => {
                 const isAvailable = available.includes(e);
-                const checked = selected?.enrollmentId === e.enrollmentId;
+                const checked = selected && examChoiceId(selected) === examChoiceId(e);
                 return (
                   <label
-                    key={e.enrollmentId}
+                    key={examChoiceId(e)}
                     className={cn(
                       "flex items-start gap-[0.875em] rounded-md px-[0.875em] py-[0.75em] text-base",
                       isAvailable ? "cursor-pointer" : "text-muted-foreground",
@@ -179,10 +192,10 @@ function ChooseView({
                     <input
                       type="radio"
                       name="exam"
-                      value={e.enrollmentId}
+                      value={examChoiceId(e)}
                       checked={checked}
                       disabled={!isAvailable || confirming}
-                      onChange={() => setSelectedId(e.enrollmentId)}
+                      onChange={() => setSelectedId(examChoiceId(e))}
                       aria-label={t.option(
                         e.subjectCode,
                         e.examName,
@@ -200,7 +213,7 @@ function ChooseView({
                       <span className="text-base">
                         <span className="font-mono">{e.subjectCode}</span> ·{" "}
                         {isAvailable ? (
-                          t.availableNow
+                          e.scheduleId ? t.scheduled : t.availableNow
                         ) : (
                           <span className="inline-flex items-center gap-[0.375em]">
                             <Clock aria-hidden className="size-[1em]" />
@@ -239,7 +252,7 @@ function NoExamView({
   enrollments,
 }: {
   identity: ReturnType<typeof useTestDayIdentity>;
-  enrollments: Enrollment[];
+  enrollments: ExamChoice[];
 }) {
   const now = serverClock.now();
   const next = enrollments
@@ -265,7 +278,7 @@ function NoExamView({
       step="confirmExam"
       identity={identity}
       footer={
-        <TestDayFooter action={{ label: c.logOut, onPress: signOutAll }} />
+        <TestDayFooter secondary={<Button variant="ghost" size="xl" onClick={() => void testDayController.refreshSchedules()}>Refresh schedules</Button>} action={{ label: c.logOut, onPress: signOutAll }} />
       }
     >
       <h1 className="m-0 text-3xl/snug font-semibold outline-none">

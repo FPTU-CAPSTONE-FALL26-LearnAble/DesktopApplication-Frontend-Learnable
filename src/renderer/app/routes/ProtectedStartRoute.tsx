@@ -3,5 +3,5 @@ import { ProtectedEntryPanel } from "../ProtectedEntryPanel";
 
 export function ProtectedStartRoute() {
   const { enrollment, step } = useExamHandoff();
-  return <><StartExamRoute />{enrollment && step === "startError" && <ProtectedEntryPanel examId={enrollment.enrollmentId} onEntry={result => retryProtectedEntry(result.preflightId)} />}</>;
+  return <><StartExamRoute />{enrollment?.enrollmentId && step === "startError" && <ProtectedEntryPanel examId={enrollment.enrollmentId} onEntry={result => retryProtectedEntry(result.preflightId)} />}</>;
 }

@@ -8,7 +8,7 @@
  *   thẳng màn thi (spec §5).
  */
 import { applyEvent } from "@/lib/realtime/enrollmentEvents";
-import type { Enrollment, EnrollmentStatus } from "@shared/domain/enrollment";
+import { examChoiceId, type ExamChoice, type EnrollmentStatus } from "@shared/domain/enrollment";
 import {
   initialState,
   type Context,
@@ -20,7 +20,9 @@ import {
 const DONE_STATUSES = new Set<EnrollmentStatus["status"]>(["submitted", "checkedOut", "cancelled"]);
 
 /** Ca chọn được ngay bây giờ: trong cửa sổ điểm danh, chưa hết ca, chưa xong. */
-export function isAvailableNow(enrollment: Enrollment, now: number): boolean {
+export function isAvailableNow(enrollment: ExamChoice, now: number): boolean {
+  // Any authorized schedule can be selected. Only entry status can grant entry.
+  if (enrollment.enrollmentId === null) return true;
   return (
     !DONE_STATUSES.has(enrollment.status) &&
     now >= Date.parse(enrollment.checkInOpensAt) &&
@@ -96,10 +98,14 @@ export function reduce(state: MachineState, event: Event): MachineState {
 
     case "loading":
       switch (event.type) {
+        case "LOAD_RETRIED":
+          return at("loading", { ...context, error: null });
+        case "ENTRY_UNAVAILABLE":
+          return at("confirmExam", { ...context, error: "entryUnavailable" });
         case "ENROLLMENTS_LOADED": {
           const availableIds = event.enrollments
             .filter((e) => isAvailableNow(e, event.now))
-            .map((e) => e.enrollmentId);
+            .map(examChoiceId);
           const base = { ...context, enrollments: event.enrollments, availableIds, error: null };
           // Phiên đang dở (crash) → chọn sẵn, controller tải trạng thái rồi vào thi.
           const resuming = event.enrollments.find((e) => e.status === "inProgress");
@@ -124,15 +130,18 @@ export function reduce(state: MachineState, event: Event): MachineState {
       }
 
     case "confirmExam":
-      if (event.type === "EXAM_CONFIRMED") {
-        if (!context.availableIds.includes(event.enrollmentId)) return keep();
-        const enrollment = context.enrollments.find((e) => e.enrollmentId === event.enrollmentId);
+      if (event.type === "SCHEDULES_REQUESTED") return at("loading", { ...context, enrollment: null, error: null });
+      if (event.type === "EXAM_CONFIRMED" || event.type === "SCHEDULE_CONFIRMED") {
+        const id = event.type === "SCHEDULE_CONFIRMED" ? event.scheduleId : event.enrollmentId;
+        if (!context.availableIds.includes(id)) return keep();
+        const enrollment = context.enrollments.find((e) => examChoiceId(e) === id);
         if (!enrollment) return keep();
         return at("loading", { ...context, enrollment, status: null, error: null });
       }
       return keep();
 
     case "noExam":
+      if (event.type === "SCHEDULES_REQUESTED") return at("loading", { ...context, enrollment: null, error: null });
       return keep();
 
     case "waitCheckIn":

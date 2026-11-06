@@ -13,7 +13,7 @@ function setup(opts: { list?: Enrollment[]; status?: EnrollmentStatus } = {}) {
   let currentStatus = opts.status ?? status();
   const events = createMockEnrollmentEvents();
   const api = {
-    listTodayEnrollments: vi.fn(async () => opts.list ?? [enrollment("enr-1")]),
+    listTodaySchedules: vi.fn(async () => opts.list ?? [enrollment("enr-1")]),
     getEnrollmentStatus: vi.fn(async () => currentStatus),
     reportDeviceCheck: vi.fn(async (_id: string, body: { cameraOk: boolean }) => {
       currentStatus = { ...currentStatus, status: "devicesChecked" };
@@ -180,7 +180,7 @@ describe("automatic exam admission", () => {
 
   it("retries loading and detaches realtime on changing the selected exam", async () => {
     const t = setup({ list: [enrollment("enr-1"), enrollment("enr-2")] });
-    t.api.listTodayEnrollments.mockRejectedValueOnce(new Error("offline"));
+    t.api.listTodaySchedules.mockRejectedValueOnce(new Error("offline"));
     await t.controller.signedIn(); expect(t.context().error).toBe("load");
     await t.controller.retryLoad(); await t.controller.confirmExam("enr-1");
     expect(t.events.subscriberCount()).toBe(1); t.controller.chooseAnother();

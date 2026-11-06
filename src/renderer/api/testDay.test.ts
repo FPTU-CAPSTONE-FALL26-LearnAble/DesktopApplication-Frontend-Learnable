@@ -29,9 +29,9 @@ describe("test-day API against the mock", () => {
   it("lists today's enrolments and parses them", async () => {
     freezeTime(T0);
     resetTestDayMock("several", T0);
-    const enrolments = await api.listTodayEnrollments();
-    expect(enrolments.map((e) => e.enrollmentId)).toEqual(["enr-1", "enr-2", "enr-3"]);
-    expect(enrolments[0]).toMatchObject({ subjectCode: "PRO192", status: "notCheckedIn" });
+    const enrolments = await api.listTodaySchedules();
+    expect(enrolments.map((e) => e.scheduleId)).toEqual(["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000003"]);
+    expect(enrolments[0]).toMatchObject({ subjectCode: "Unknown", status: null, enrollmentId: null, durationMinutes: null });
   });
 
   it("advances check-in by time but opens only on the lecturer fixture action", async () => {

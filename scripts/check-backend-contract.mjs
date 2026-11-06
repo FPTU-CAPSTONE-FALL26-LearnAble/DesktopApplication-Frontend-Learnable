@@ -1,0 +1,33 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const backend = path.resolve(process.env.LEARNABLE_BACKEND_ROOT ?? path.join(desktop, "../Backend-LearnAble"));
+const localSdk = path.resolve(desktop, "../.tools/dotnet/dotnet.exe");
+const dotnet = process.env.DOTNET_EXE ?? (existsSync(localSdk) ? localSdk : "dotnet");
+const contract = process.argv[2] ?? "auth";
+const definitions = {
+  auth: { provider: "DesktopAuthContractTests", output: "LEARNABLE_AUTH_CONTRACT_OUTPUT", input: "LEARNABLE_AUTH_CONTRACT_CASES", tests: ["src/renderer/api/auth.test.ts", "src/renderer/features/exam-day/routes/SignInRoute.integration.test.tsx"] },
+  schedules: { provider: "DesktopScheduleContractTests", output: "LEARNABLE_SCHEDULE_CONTRACT_OUTPUT", input: "LEARNABLE_SCHEDULE_CONTRACT_CASES", tests: ["src/renderer/api/schedules.test.ts", "src/renderer/features/exam-day/routes/Schedules.integration.test.tsx"] },
+};
+const definition = definitions[contract];
+if (!definition) throw new Error("Expected auth or schedules contract");
+const temporary = mkdtempSync(path.join(tmpdir(), `learnable-${contract}-contract-`));
+const cases = path.join(temporary, `${contract}.provider.json`);
+
+function run(command, args, cwd, env) {
+  const result = spawnSync(command, args, { cwd, env: { ...process.env, ...env }, stdio: "inherit" });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`${path.basename(command)} exited ${result.status}`);
+}
+
+try {
+  run(dotnet, ["test", "tests/LearnAble.Tests/LearnAble.Tests.csproj", "--filter", `FullyQualifiedName~${definition.provider}`, "--verbosity", "quiet"], backend, { [definition.output]: cases });
+  if (!existsSync(cases)) throw new Error("Backend did not produce contract cases; refusing to use cached fixtures.");
+  run(process.execPath, ["node_modules/vitest/vitest.mjs", "run", ...definition.tests], desktop, { [definition.input]: cases });
+} finally {
+  rmSync(temporary, { recursive: true, force: true });
+}

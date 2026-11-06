@@ -205,14 +205,25 @@ export function openAvailableMockExams(): void {
 const enrollmentSocket = ws.link(/\/ws\/enrollments\/[^/?]+/);
 
 export const testDayHandlers = [
-  http.get(`${BASE}/me/exam-enrollments`, async () => {
+  http.get(`${BASE}/me/exam-schedules`, async ({ request }) => {
     await delay(300);
-    const now = Date.now();
+    const query = new URL(request.url).searchParams;
+    const pageNumber = Number(query.get("page") ?? 1);
+    const pageSize = Number(query.get("pageSize") ?? 20);
+    const from = Date.parse(query.get("from") ?? "");
+    const to = Date.parse(query.get("to") ?? "");
+    const all = current().enrollments.filter(e => Date.parse(e.data.shiftEnd) > from && Date.parse(e.data.shiftStart) < to);
+    const totalPages = Math.ceil(all.length / pageSize);
     return HttpResponse.json({
-      enrollments: current().enrollments.map((e) => ({
-        ...e.data,
-        status: statusOf(e, now),
-      })),
+      success: true, message: "Success", errors: null,
+      data: {
+        items: all.slice((pageNumber - 1) * pageSize, pageNumber * pageSize).map((e, index) => ({
+          schedule: { examScheduleId: `00000000-0000-4000-8000-${String((pageNumber - 1) * pageSize + index + 1).padStart(12, "0")}`, examName: e.data.examName, roomName: e.data.room,
+            startsAt: e.data.shiftStart, endsAt: e.data.shiftEnd, entryOpensAt: e.data.checkInOpensAt, entryClosesAt: e.data.shiftEnd, status: "Published" },
+          seatCode: e.data.seat, invigilatorRole: null,
+        })),
+        pageNumber, pageSize, totalCount: all.length, totalPages, hasPreviousPage: pageNumber > 1, hasNextPage: pageNumber < totalPages,
+      },
     });
   }),
 

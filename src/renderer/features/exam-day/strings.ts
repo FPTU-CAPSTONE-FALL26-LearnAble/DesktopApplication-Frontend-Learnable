@@ -32,6 +32,7 @@ export const testDay = {
   common: {
     errorPrefix: "Error:",
     loading: "Loading your exams…",
+    entryUnavailable: "Your exam is selected. Exam entry is currently unavailable.",
     loadError:
       "Your exams could not be loaded. Check the connection and try again.",
     retry: "Try again",
@@ -88,12 +89,13 @@ export const testDay = {
     notYours:
       "Not your exam, room or seat? Tell the lecturer before you continue.",
     availableNow: "Available now",
+    scheduled: "Scheduled",
     opensAt: (time: string) => `Opens for check-in at ${time}`,
     finished: "Finished",
     examTitle: (examName: string, subjectName: string) =>
       `${examName} · ${subjectName}`,
-    when: (date: string, start: string, end: string, minutes: number) =>
-      `${date} · ${start} » ${end} · ${minutes} minutes`,
+    when: (date: string, start: string, end: string, minutes: number | "Unknown") =>
+      `${date} · ${start} » ${end} · ${minutes === "Unknown" ? "Unknown" : `${minutes} minutes`}`,
     speakOne: (
       subject: string,
       exam: string,

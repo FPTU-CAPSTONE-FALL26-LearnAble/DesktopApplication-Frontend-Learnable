@@ -69,7 +69,7 @@ describe("TestDayGuard", () => {
       getState: () => testDayStore.getState().state,
       dispatch: (event) => testDayStore.getState().dispatch(event),
       ports: { events, clock: { now: () => NOW }, api: {
-        listTodayEnrollments: async () => [enrollment("enr-1")],
+        listTodaySchedules: async () => [enrollment("enr-1")],
         getEnrollmentStatus: async () => status({ status: "checkedIn" }),
         reportDeviceCheck: async () => ({ flagged: false }), startEnrollment: start, isNotStartable: () => false,
       } },

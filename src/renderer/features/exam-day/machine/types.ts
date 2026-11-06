@@ -10,7 +10,7 @@ export type { DeviceResult } from "@shared/domain/devices";
  */
 import type { ExamSession } from "@shared/domain/exam";
 import type { DeviceCheckReport } from "@shared/domain/devices";
-import type { Enrollment, EnrollmentStatus } from "@shared/domain/enrollment";
+import type { ExamChoice, EnrollmentStatus } from "@shared/domain/enrollment";
 import type { EnrollmentEvents } from "@/lib/realtime/enrollmentEvents";
 import type { ServerClock } from "@/lib/time/serverClock";
 
@@ -32,6 +32,7 @@ export type EndedReason = "shiftEnded" | "cancelled" | "submitted";
 
 export type TestDayError =
   | "load" // không tải được ca thi / trạng thái
+  | "entryUnavailable"
   | "deviceReport" // không gửi được kết quả kiểm thiết bị
   | "start" // /start lỗi server hoặc mạng
   | "notStartable"; // /start trả 409 — đọc lại trạng thái
@@ -39,11 +40,11 @@ export type TestDayError =
 /** Kết quả TD-04 mà luồng giữ lại (gửi server + đưa sang màn thi). */
 export interface Context {
   /** Mọi ca thi hôm nay (TD-02 cần cả ca chưa chọn được để đọc lý do). */
-  enrollments: Enrollment[];
+  enrollments: ExamChoice[];
   /** id các ca chọn được ngay bây giờ (tính theo giờ server lúc tải). */
   availableIds: string[];
   /** Ca đã xác nhận ở TD-02. */
-  enrollment: Enrollment | null;
+  enrollment: ExamChoice | null;
   /** Bản chụp trạng thái mới nhất của ca đã xác nhận. */
   status: EnrollmentStatus | null;
   deviceResult: DeviceResult | null;
@@ -64,9 +65,13 @@ export interface MachineState {
 export type Event =
   | { type: "SIGNED_IN" }
   | { type: "SIGNED_OUT" }
-  | { type: "ENROLLMENTS_LOADED"; enrollments: Enrollment[]; now: number }
+  | { type: "ENROLLMENTS_LOADED"; enrollments: ExamChoice[]; now: number }
   | { type: "LOAD_FAILED" }
+  | { type: "LOAD_RETRIED" }
   | { type: "EXAM_CONFIRMED"; enrollmentId: string }
+  | { type: "SCHEDULE_CONFIRMED"; scheduleId: string }
+  | { type: "ENTRY_UNAVAILABLE" }
+  | { type: "SCHEDULES_REQUESTED" }
   | { type: "CHOOSE_ANOTHER" }
   | { type: "STATUS_LOADED"; status: EnrollmentStatus }
   | { type: "DEVICES_DONE"; result: DeviceResult; flagged: boolean }
@@ -85,7 +90,8 @@ export interface TestDayPorts {
   /** When configured, signed admission replaces legacy start and unsigned recovery. */
   protectedAdmission?: (enrollmentId: string, preflightId?: string) => Promise<ExamSession>;
   api: {
-    listTodayEnrollments(): Promise<Enrollment[]>;
+    listTodaySchedules(): Promise<ExamChoice[]>;
+    getScheduleStatus?(scheduleId: string): Promise<EnrollmentStatus>;
     getEnrollmentStatus(enrollmentId: string): Promise<EnrollmentStatus>;
     reportDeviceCheck(enrollmentId: string, body: DeviceCheckReport): Promise<{ flagged: boolean }>;
     startEnrollment(enrollmentId: string): Promise<ExamSession>;

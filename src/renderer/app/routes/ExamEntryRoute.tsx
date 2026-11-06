@@ -13,7 +13,7 @@ export function ExamEntryRoute() {
   const restriction = useLockdown();
   if (!restriction?.admission || restriction.admission.sessionId !== sessionId || restriction.candidateId !== user?.id) {
     return <main className="p-6"><p role="status">Answering is blocked until protected admission is verified. Existing attempt recovery keeps the original deadline.</p>
-      {enrollment && user && restriction?.phase === "Idle" ? <ProtectedEntryPanel examId={enrollment.enrollmentId} onEntry={async result => { await admitProtected(result.preflightId); }} /> : <p>Use emergency recovery if needed. A released demo requires an app restart and service reconciliation.</p>}
+      {enrollment?.enrollmentId && user && restriction?.phase === "Idle" ? <ProtectedEntryPanel examId={enrollment.enrollmentId} onEntry={async result => { await admitProtected(result.preflightId); }} /> : <p>Use emergency recovery if needed. A released demo requires an app restart and service reconciliation.</p>}
     </main>;
   }
   const matches = session?.sessionId === sessionId;
