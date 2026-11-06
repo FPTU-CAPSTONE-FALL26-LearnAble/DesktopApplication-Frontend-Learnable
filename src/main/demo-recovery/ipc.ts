@@ -1,15 +1,10 @@
-import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from "electron";
+import { createRendererAuthorizer } from "../security/authorize-renderer";
+import { ipcMain, type BrowserWindow } from "electron";
 import { DEMO_IPC } from "@shared/contracts/demo-recovery";
 import type { createDemoRecovery } from "./coordinator";
 
 export function registerDemoHandlers(demo: ReturnType<typeof createDemoRecovery>, getWindow: () => BrowserWindow | null, rendererUrl: string) {
-  const expected = new URL(rendererUrl);
-  function authorize(event: IpcMainInvokeEvent) {
-    const win = getWindow();
-    if (!win || win.isDestroyed() || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) throw new Error("Untrusted demo request");
-    const actual = new URL(event.senderFrame.url);
-    if (actual.protocol !== expected.protocol || actual.host !== expected.host || actual.pathname !== expected.pathname || actual.search !== expected.search) throw new Error("Untrusted demo request");
-  }
+  const authorize = createRendererAuthorizer(getWindow, rendererUrl);
   ipcMain.handle(DEMO_IPC.state, (event, ...args: unknown[]) => {
     authorize(event);
     if (args.length) throw new Error("Invalid demo request");

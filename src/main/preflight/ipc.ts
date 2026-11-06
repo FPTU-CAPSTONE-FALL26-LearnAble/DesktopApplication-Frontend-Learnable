@@ -1,15 +1,10 @@
-import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from "electron";
+import { createRendererAuthorizer } from "../security/authorize-renderer";
+import { ipcMain, type BrowserWindow } from "electron";
 import { PREFLIGHT_IPC } from "@shared/contracts/preflight";
 import type { createPreflight } from "./coordinator";
 
 export function registerPreflightHandlers(preflight: ReturnType<typeof createPreflight>, getWindow: () => BrowserWindow | null, rendererUrl: string, canPrepare: () => boolean = () => true) {
-  const expected = new URL(rendererUrl);
-  function authorize(event: IpcMainInvokeEvent) {
-    const window = getWindow();
-    if (!window || window.isDestroyed() || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) throw new Error("Untrusted pre-flight request");
-    const actual = new URL(event.senderFrame.url);
-    if (actual.protocol !== expected.protocol || actual.host !== expected.host || actual.pathname !== expected.pathname || actual.search !== expected.search) throw new Error("Untrusted pre-flight document");
-  }
+  const authorize = createRendererAuthorizer(getWindow, rendererUrl);
   ipcMain.handle(PREFLIGHT_IPC.prepare, (event, ...args: unknown[]) => {
     authorize(event);
     if (!canPrepare()) throw new Error("Existing restriction session must be recovered");

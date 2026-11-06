@@ -22,15 +22,28 @@ function document(overrides: Record<string, unknown> = {}) {
   const payload = canonical(policy);
   return { keyId: "test", payload, signature: sign(null, Buffer.from(`LearnAble/exam-policy/v1\ntest\n${payload}`), privateKey).toString("base64") };
 }
-function bridge(observe: () => Promise<Partial<Record<typeof capabilities[number], Observation>>> = async () => ({}), keys: Record<string, string> = { test: publicKey }) {
+function bridge(observe: () => Promise<Partial<Record<typeof capabilities[number], Observation>>> = async () => ({}), keys: Record<string, string> = { test: publicKey }, rendererUrl = "file:///app/index.html") {
   let now = 1000;
   const frame = { url: "file:///app/index.html#/preflight" };
   const contents = { mainFrame: frame };
   const event = { sender: contents, senderFrame: frame } as unknown as IpcMainInvokeEvent;
   const window = { isDestroyed: () => false, webContents: contents } as unknown as BrowserWindow;
-  registerPreflightHandlers(createPreflight({ keys, now: () => now, observe }), () => window, "file:///app/index.html");
+  registerPreflightHandlers(createPreflight({ keys, now: () => now, observe }), () => window, rendererUrl);
   return { invoke: (channel: string, ...args: unknown[]) => handlers.get(channel)!(event, ...args), event, frame, setNow: (value: number) => { now = value; } };
 }
+it.each(["http://student@localhost:5173/index.html", "http://student:secret@localhost:5173/index.html", "http://localhost:5173/index.html?changed=true", "invalid-url"])("denies an untrusted preflight document: %s", url => {
+  const b = bridge(undefined, undefined, "http://localhost:5173/index.html");
+  b.frame.url = url;
+  expect(() => b.invoke(PREFLIGHT_IPC.prepare, scope, document())).toThrow("Untrusted");
+});
+it.each(["wrong-purpose", "noncanonical", "oversized-utf8"])("rejects correctly signed policy envelopes with %s encoding", async attack => {
+  const envelope = document();
+  if (attack === "noncanonical") envelope.payload = JSON.stringify(JSON.parse(envelope.payload), null, 2);
+  if (attack === "oversized-utf8") envelope.payload = canonical({ ...JSON.parse(envelope.payload), forbiddenApplications: Array(64).fill("ữ".repeat(128)) });
+  const purpose = attack === "wrong-purpose" ? "exam-admission" : "exam-policy";
+  envelope.signature = sign(null, Buffer.from(`LearnAble/${purpose}/v1\ntest\n${envelope.payload}`), privateKey).toString("base64");
+  await expect(bridge().invoke(PREFLIGHT_IPC.prepare, scope, envelope)).rejects.toThrow();
+});
 it("verifies policy through the bridge and keeps unavailable optional checks as warnings", async () => {
   const b = bridge();
   const result = await b.invoke(PREFLIGHT_IPC.prepare, scope, document()) as { ready: boolean; checks: Observation[]; preflightId: string; policy: Policy };

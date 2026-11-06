@@ -1,14 +1,8 @@
-import { createPublicKey, randomBytes, randomUUID, verify } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { admissionSchema, type LockdownState } from "@shared/contracts/lockdown";
-import { envelopeSchema } from "@shared/contracts/preflight";
+import { canonical, verifySignedDocument } from "../security/signed-document";
 import type { createPreflight } from "../preflight/coordinator";
 import type { createDemoRecovery } from "../demo-recovery/coordinator";
-
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  if (value && typeof value === "object") return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${canonical((value as Record<string, unknown>)[k])}`).join(",")}}`;
-  return JSON.stringify(value);
-}
 
 /** Owns controls and signed admission, never answers, submission intent or receipts. */
 export function createLockdown(ports: {
@@ -92,16 +86,11 @@ export function createLockdown(ports: {
     presentAdmission(lockdownId: string, input: unknown) {
       if (lockdownId !== current.lockdownId || !["Admitting", "Active"].includes(current.phase)) throw new Error("Invalid admission transition");
       try {
-        const envelope = envelopeSchema.parse(input);
-        const key = Object.hasOwn(ports.keys, envelope.keyId) ? ports.keys[envelope.keyId] : undefined;
-        if (!key || Buffer.byteLength(envelope.payload, "utf8") > 24000) throw new Error("Untrusted evidence");
-        const publicKey = createPublicKey(key);
-        if (publicKey.asymmetricKeyType !== "ed25519" || !verify(null, Buffer.from(`LearnAble/exam-admission/v1\n${envelope.keyId}\n${envelope.payload}`), publicKey, Buffer.from(envelope.signature, "base64"))) throw new Error("Invalid signature");
-        const evidence = admissionSchema.parse(JSON.parse(envelope.payload));
+        const evidence = verifySignedDocument(input, ports.keys, "exam-admission", admissionSchema);
         const now = ports.now();
         if (evidence.policyChallenge !== current.policyChallenge) throw new Error("Wrong service policy challenge");
         if (current.phase === "Admitting" && now >= policyExpiresAt) throw new Error("Policy expired before admission");
-        if (canonical(evidence) !== envelope.payload || evidence.examId !== current.examId || evidence.candidateId !== current.candidateId || evidence.policyId !== current.policyId || evidence.policyVersion !== current.policyVersion || evidence.lockdownId !== lockdownId || evidence.deviceChallenge !== current.deviceChallenge || evidence.issuedAt > now || evidence.expiresAt <= now || evidence.expiresAt <= evidence.issuedAt || evidence.expiresAt - evidence.issuedAt > 120000 || evidence.serverTime < evidence.issuedAt || evidence.serverTime > evidence.expiresAt || evidence.deadline <= evidence.serverTime || evidence.deadline <= now) throw new Error("Invalid evidence binding or time");
+        if (evidence.examId !== current.examId || evidence.candidateId !== current.candidateId || evidence.policyId !== current.policyId || evidence.policyVersion !== current.policyVersion || evidence.lockdownId !== lockdownId || evidence.deviceChallenge !== current.deviceChallenge || evidence.issuedAt > now || evidence.expiresAt <= now || evidence.expiresAt <= evidence.issuedAt || evidence.expiresAt - evidence.issuedAt > 120000 || evidence.serverTime < evidence.issuedAt || evidence.serverTime > evidence.expiresAt || evidence.deadline <= evidence.serverTime || evidence.deadline <= now) throw new Error("Invalid evidence binding or time");
         if (current.admission && canonical(current.admission) !== canonical(evidence)) throw new Error("Attempt cannot be replaced");
         current.admission = evidence;
         clearTimeout(timer);

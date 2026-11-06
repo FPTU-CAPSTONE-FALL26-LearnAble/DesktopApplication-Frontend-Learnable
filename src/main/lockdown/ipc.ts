@@ -1,15 +1,10 @@
-import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from "electron";
+import { createRendererAuthorizer } from "../security/authorize-renderer";
+import { ipcMain, type BrowserWindow } from "electron";
 import { admissionRequestSchema, entrySchema, LOCKDOWN_IPC, sessionRequestSchema, type LockdownResult } from "@shared/contracts/lockdown";
 import type { createLockdown } from "./coordinator";
 
 export function registerLockdownHandlers(lockdown: ReturnType<typeof createLockdown>, getWindow: () => BrowserWindow | null, rendererUrl: string) {
-  const expected = new URL(rendererUrl);
-  function authorize(event: IpcMainInvokeEvent) {
-    const win = getWindow();
-    if (!win || win.isDestroyed() || event.sender !== win.webContents || event.senderFrame !== win.webContents.mainFrame) throw new Error("Denied");
-    const actual = new URL(event.senderFrame.url);
-    if (actual.protocol !== expected.protocol || actual.host !== expected.host || actual.pathname !== expected.pathname || actual.search !== expected.search || actual.username || actual.password) throw new Error("Denied");
-  }
+  const authorize = createRendererAuthorizer(getWindow, rendererUrl);
   // Bounded per-launch cache: request identities cannot be recycled with changed payloads.
   const requests = new Map<string, { fingerprint: string; result: Promise<LockdownResult> }>();
   function register<T extends { requestId: string }>(channel: string, parse: (value: unknown) => T, action: (value: T) => unknown) {

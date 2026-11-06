@@ -25,7 +25,7 @@ function signed(value: unknown, purpose: string) {
   const payload = canonical(value);
   return { keyId: "test", payload, signature: sign(null, Buffer.from(`LearnAble/${purpose}/v1\ntest\n${payload}`), privateKey).toString("base64") };
 }
-async function bridge(options: { acquireFails?: boolean; recoveryFails?: boolean } = {}) {
+async function bridge(options: { acquireFails?: boolean; recoveryFails?: boolean; rendererUrl?: string } = {}) {
   const scope = { examId: "exam-1", candidateId: "student-1" };
   const policy = { ...scope, schemaVersion: 1, purpose: "exam-policy", policyId: "policy-1", version: 1, issuedAt: 1000, expiresAt: 61000, challenge: "a".repeat(64), profile: "demo", navigation: { app: [], resources: [], api: [], media: [], authentication: [] }, capabilities: capabilities.map(id => ({ id, required: false })), forbiddenApplications: [], approvedAssistiveTools: ["nvda.exe"], clipboard: { clearOnEntry: false, allowCopy: true, allowPaste: true, accommodation: "" }, exit: { staffAuthorizationRequired: true, emergencyDemoExit: true, maxDemoSeconds: 300 } };
   let now = 1000, restricted = false;
@@ -33,12 +33,13 @@ async function bridge(options: { acquireFails?: boolean; recoveryFails?: boolean
   const preflight = createPreflight({ keys, now: () => now, observe: async () => ({}) });
   const signals = { fail: () => {}, focus: (_focused: boolean) => {} };
   const lockdown = createLockdown({ preflight, demo, keys, now: () => now, monotonicNow: () => now, acquire: async (failed, focused) => { if (options.acquireFails) throw new Error("Window acquisition failed"); signals.fail = failed; signals.focus = focused; restricted = true; return () => { restricted = false; }; } });
-  const frame = { url: "file:///app/index.html#/exam", send: vi.fn() };
+  const rendererUrl = options.rendererUrl ?? "file:///app/index.html";
+  const frame = { url: `${rendererUrl}#/exam`, send: vi.fn() };
   const contents = { mainFrame: frame, send: vi.fn(), isDestroyed: () => false };
   const event = { sender: contents, senderFrame: frame } as unknown as IpcMainInvokeEvent;
   const window = { isDestroyed: () => false, webContents: contents } as unknown as BrowserWindow;
-  registerPreflightHandlers(preflight, () => window, "file:///app/index.html", () => lockdown.state().phase === "Idle");
-  registerLockdownHandlers(lockdown, () => window, "file:///app/index.html");
+  registerPreflightHandlers(preflight, () => window, rendererUrl, () => lockdown.state().phase === "Idle");
+  registerLockdownHandlers(lockdown, () => window, rendererUrl);
   const invoke = async (channel: string, ...args: unknown[]) => handlers.get(channel)!(event, ...args);
   const prepared = await invoke(PREFLIGHT_IPC.prepare, scope, signed(policy, "exam-policy")) as { preflightId: string };
   const request = { requestId: randomUUID(), preflightId: prepared.preflightId };
@@ -47,6 +48,21 @@ async function bridge(options: { acquireFails?: boolean; recoveryFails?: boolean
   const evidence = (s: LockdownState, override: Record<string, unknown> = {}) => signed({ ...scope, schemaVersion: 1, purpose: "exam-admission", sessionId: "session-1", attemptId: "attempt-1", lockdownId: s.lockdownId, deviceChallenge: s.deviceChallenge, policyChallenge: s.policyChallenge, policyId: "policy-1", policyVersion: 1, issuedAt: 1000, expiresAt: 61000, serverTime: 1000, deadline: 1801000, ...override }, "exam-admission");
   return { invoke, enter, state, evidence, event, frame, lockdown, demo, request, signals, restricted: () => restricted, setNow: (n: number) => { now = n; } };
 }
+it.each(["http://student@localhost:5173/index.html", "http://student:secret@localhost:5173/index.html", "http://localhost:5173/index.html?changed=true", "invalid-url"])("denies an untrusted lockdown document: %s", async url => {
+  const b = await bridge({ rendererUrl: "http://localhost:5173/index.html" });
+  b.frame.url = url;
+  expect(await b.enter()).toMatchObject({ ok: false, error: "DENIED" });
+});
+it.each(["wrong-purpose", "noncanonical"])("rejects correctly signed admission envelopes with %s encoding", async attack => {
+  const b = await bridge(); await b.enter(); const s = await b.state();
+  const document = b.evidence(s);
+  if (attack === "noncanonical") document.payload = JSON.stringify(JSON.parse(document.payload), null, 2);
+  const purpose = attack === "wrong-purpose" ? "exam-policy" : "exam-admission";
+  document.signature = sign(null, Buffer.from(`LearnAble/${purpose}/v1\ntest\n${document.payload}`), privateKey).toString("base64");
+  expect(await b.invoke(LOCKDOWN_IPC.admission, { requestId: randomUUID(), lockdownId: s.lockdownId, document })).toMatchObject({ ok: false });
+  expect(await b.state()).toMatchObject({ phase: "Released", canAnswer: false, admission: null });
+  expect(b.restricted()).toBe(false);
+});
 it("arms before admission, accepts only signed authority, and releases without asserting submission", async () => {
   const b = await bridge();
   expect(await b.state()).toMatchObject({ phase: "Idle", canAnswer: false });

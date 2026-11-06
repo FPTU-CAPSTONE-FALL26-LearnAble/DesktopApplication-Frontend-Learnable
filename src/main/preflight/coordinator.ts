@@ -1,11 +1,8 @@
-import { createPublicKey, randomUUID, verify } from "node:crypto";
-import { capabilities, envelopeSchema, policySchema, scopeSchema, type Capability, type Observation, type Policy, type PreflightResult } from "@shared/contracts/preflight";
+import { randomUUID } from "node:crypto";
+import { capabilities, policySchema, scopeSchema, type Capability, type Observation, type Policy, type PreflightResult } from "@shared/contracts/preflight";
 
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  if (value && typeof value === "object") return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${canonical((value as Record<string, unknown>)[k])}`).join(",")}}`;
-  return JSON.stringify(value);
-}
+import { verifySignedDocument } from "../security/signed-document";
+
 export function createPreflight(ports: {
   keys: Readonly<Record<string, string>>; now(): number;
   observe(): Promise<Partial<Record<Capability, Observation>>>;
@@ -15,14 +12,9 @@ export function createPreflight(ports: {
   const usedChallenges = new Map<string, number>();
   function verifyPolicy(scope: unknown, input: unknown): Policy {
     const requested = scopeSchema.parse(scope);
-    const envelope = envelopeSchema.parse(input);
-    const key = Object.hasOwn(ports.keys, envelope.keyId) ? ports.keys[envelope.keyId] : undefined;
-    if (!key || Buffer.byteLength(envelope.payload, "utf8") > 24000) throw new Error("Untrusted policy");
-    const publicKey = createPublicKey(key);
-    if (publicKey.asymmetricKeyType !== "ed25519" || !verify(null, Buffer.from(`LearnAble/exam-policy/v1\n${envelope.keyId}\n${envelope.payload}`), publicKey, Buffer.from(envelope.signature, "base64"))) throw new Error("Invalid policy signature");
-    const policy = policySchema.parse(JSON.parse(envelope.payload));
+    const policy = verifySignedDocument(input, ports.keys, "exam-policy", policySchema);
     const now = ports.now();
-    if (canonical(policy) !== envelope.payload || policy.examId !== requested.examId || policy.candidateId !== requested.candidateId || policy.issuedAt > now || policy.expiresAt <= now || policy.expiresAt <= policy.issuedAt || policy.expiresAt - policy.issuedAt > 300000) throw new Error("Invalid policy scope, encoding or validity");
+    if (policy.examId !== requested.examId || policy.candidateId !== requested.candidateId || policy.issuedAt > now || policy.expiresAt <= now || policy.expiresAt <= policy.issuedAt || policy.expiresAt - policy.issuedAt > 300000) throw new Error("Invalid policy scope, encoding or validity");
     if (policy.capabilities.length !== capabilities.length || new Set(policy.capabilities.map(c => c.id)).size !== capabilities.length) throw new Error("Missing or duplicate capabilities");
     if (policy.profile === "demo" && !policy.exit.emergencyDemoExit) throw new Error("Demo recovery required");
     return policy;
