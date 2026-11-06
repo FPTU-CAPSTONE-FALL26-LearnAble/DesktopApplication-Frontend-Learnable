@@ -25,7 +25,7 @@ import { testDay } from "../strings";
 const t = testDay.signIn;
 
 const schema = z.object({
-  email: z.string().trim().min(1, t.errRequired("Email")),
+  email: z.string().trim().min(1, t.errRequired(t.email)),
   password: z.string().min(1, t.errRequired("Password")),
 });
 type SignInForm = z.infer<typeof schema>;
@@ -33,8 +33,11 @@ type SignInForm = z.infer<typeof schema>;
 function messageFor(error: unknown): string {
   if (error instanceof ApiFailure) {
     if (error.detail.kind === "unauthorized") return t.errInvalid;
-    if (error.detail.kind === "server" && error.detail.status === 403)
-      return t.errDeactivated;
+    if (error.detail.kind === "forbidden") return t.errStudent;
+    if (error.detail.kind === "storage") return t.errStorage;
+    if (error.detail.kind === "parse") return t.errResponse;
+    if (error.detail.kind === "validation") return t.errValidation;
+    if (error.detail.kind === "server") return t.errServer;
   }
   return t.errNetwork;
 }
@@ -149,7 +152,7 @@ export function SignInRoute() {
         <Field label={t.email} htmlFor="email">
           <Input
             id="email"
-            type="email"
+            type="text"
             autoComplete="username"
             aria-invalid={Boolean(errors.email)}
             aria-describedby={errors.email ? "email-error" : undefined}

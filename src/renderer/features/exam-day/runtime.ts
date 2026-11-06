@@ -32,6 +32,10 @@ export const testDayController = createTestDayController({
 });
 export const retryProtectedEntry = (preflightId: string) => testDayController.retryStart(preflightId);
 
+useAuthStore.subscribe((state, previous) => {
+  if (previous.user !== null && state.user === null) testDayController.signOut();
+});
+
 /** Đăng xuất hẳn: xóa token + người dùng, đưa luồng về TD-01. */
 export async function signOutAll(): Promise<void> {
   try {

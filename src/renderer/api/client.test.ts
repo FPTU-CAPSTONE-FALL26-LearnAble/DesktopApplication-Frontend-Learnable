@@ -21,7 +21,7 @@ describe("HTTP secure token lookup", () => {
   it("does not send a request if secure storage fails", async () => {
     get.mockRejectedValueOnce(new Error("vault failed"));
     const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
-    await expect(request("/test", z.unknown())).rejects.toThrow("vault failed");
+    await expect(request("/test", z.unknown())).rejects.toMatchObject({ detail: { kind: "storage" } });
     expect(fetch).not.toHaveBeenCalled();
   });
 });

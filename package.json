@@ -14,6 +14,7 @@
     "build": "npm run build:watchdog && electron-vite build",
     "typecheck": "tsc -b",
     "test": "vitest run",
+    "test:contract:auth": "node scripts/check-auth-contract.mjs",
     "dist": "npm run build && electron-builder",
     "sync:ui": "node scripts/sync-ui.mjs",
     "sync:check": "node scripts/sync-ui.mjs --check",

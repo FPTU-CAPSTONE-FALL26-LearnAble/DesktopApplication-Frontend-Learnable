@@ -36,8 +36,8 @@ async function enableMocking() {
 const root = createRoot(document.getElementById("root")!);
 async function bootstrap(): Promise<void> {
  try {
-  await initializeAuth();
   await enableMocking();
+  await initializeAuth();
   root.render(
     <StrictMode>
       <Providers>

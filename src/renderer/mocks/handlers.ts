@@ -17,19 +17,20 @@ export const handlers = [
   // API-01 — đăng nhập
   http.post(`${BASE}/auth/login`, async ({ request }) => {
     await delay(400);
-    const body = (await request.json()) as { email?: string; password?: string };
+    const body = (await request.json()) as { identifier?: string; password?: string };
+    if (!body.identifier || !body.password) return HttpResponse.json({ success: false, message: "Validation failed", data: null, errors: ["Identifier and password are required"] }, { status: 400 });
     if (body.password === "sai-mat-khau") {
-      return HttpResponse.json({ message: "Invalid credentials" }, { status: 401 });
+      return HttpResponse.json({ success: false, message: "Invalid email or password", data: null, errors: null }, { status: 401 });
     }
     return HttpResponse.json({
-      token: "mock-jwt-token",
-      user: {
-        id: "sv-001",
-        fullName: "Nguyễn Hữu Phước",
-        email: body.email ?? "sv@fpt.edu.vn",
-        role: "student",
-      },
+      success: true, message: "Login successful", errors: null,
+      data: { accessToken: "mock-jwt-token", refreshToken: "unused-demo-refresh-token", accessTokenExpiresAt: new Date(Date.now() + 60 * 60_000).toISOString(), universityId: "00000000-0000-4000-8000-000000000001", role: "Student" },
     });
+  }),
+  http.get(`${BASE}/auth/me`, ({ request }) => {
+    if (request.headers.get("Authorization") !== "Bearer mock-jwt-token") return new HttpResponse(null, { status: 401 });
+    return HttpResponse.json({ success: true, message: "Request processed successfully", errors: null,
+      data: { userId: "00000000-0000-4000-8000-000000000002", universityId: "00000000-0000-4000-8000-000000000001", fullName: "Nguyễn Hữu Phước", email: "sv@fpt.edu.vn", role: "Student" } });
   }),
 
   // API-04 — bắt đầu phiên thi được xếp lịch cho sinh viên này

@@ -1,16 +1,38 @@
 import { runAuthOperation } from "./sessionQueue";
-import { login } from "@/api/auth";
+import { currentUser, login } from "@/api/auth";
+import { ApiFailure, onAuthenticationRejected } from "@/api/client";
 import { tokenStore } from "@/lib/auth/tokenStore";
 import { useAuthStore } from "./store/authStore";
 export function signIn(values: { email: string; password: string }): Promise<void> {
  return runAuthOperation(async () => {
-  const { token, user } = await login(values);
-  await tokenStore.set(token);
+  useAuthStore.setState({ user: null });
+  const result = await login({ identifier: values.email, password: values.password });
+  const user = await currentUser(result.accessToken, result.universityId);
+  try { await tokenStore.set(result.accessToken); }
+  catch { throw new ApiFailure({ kind: "storage" }); }
   useAuthStore.getState().setUser(user);
  });
 }
 
-export async function initializeAuth(): Promise<void> {
-  await tokenStore.initialize();
-  if (await tokenStore.get() === null) useAuthStore.setState({ user: null });
+export function initializeAuth(): Promise<void> {
+  return runAuthOperation(async () => {
+    useAuthStore.setState({ user: null });
+    await tokenStore.initialize();
+    const token = await tokenStore.get();
+    if (token === null) return;
+    try { useAuthStore.getState().setUser(await currentUser(token)); }
+    catch (error) {
+      if (!(error instanceof ApiFailure)) throw error;
+      if (error.detail.kind === "unauthorized" || error.detail.kind === "forbidden" || error.detail.kind === "parse") await tokenStore.clear();
+    }
+  });
 }
+
+onAuthenticationRejected((rejectedToken) => {
+  // An old in-flight request must not invalidate a subsequent successful sign-in.
+  void runAuthOperation(async () => {
+    try {
+      if (await tokenStore.get() === rejectedToken) useAuthStore.setState({ user: null });
+    } catch { useAuthStore.setState({ user: null }); }
+  });
+});

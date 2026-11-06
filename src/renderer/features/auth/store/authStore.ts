@@ -1,6 +1,5 @@
 import { runAuthOperation } from "../sessionQueue";
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
 import type { User } from "@shared/domain/auth";
 import { tokenStore } from "@/lib/auth/tokenStore";
 
@@ -11,7 +10,6 @@ interface AuthState {
 }
 
 export const useAuthStore = create<AuthState>()(
-  persist(
     (set) => ({
       user: null,
       setUser: (user) => set({ user }),
@@ -20,10 +18,8 @@ export const useAuthStore = create<AuthState>()(
         set({ user: null });
       }),
     }),
-    { name: "learnable.auth.user" },
-  ),
 );
 
 export async function isAuthenticated(): Promise<boolean> {
-  return (await tokenStore.get()) !== null;
+  return useAuthStore.getState().user !== null && (await tokenStore.get()) !== null;
 }

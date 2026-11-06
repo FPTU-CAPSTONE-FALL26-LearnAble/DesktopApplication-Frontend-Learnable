@@ -8,7 +8,17 @@ export const userSchema = z.object({
 }) satisfies z.ZodType<User>;
 
 export const loginResponseSchema = z.object({
-  token: z.string(),
-  user: userSchema,
+  accessToken: z.string().min(1),
+  accessTokenExpiresAt: z.string().datetime({ offset: true }),
+  universityId: z.string().uuid().refine((id) => id !== "00000000-0000-0000-0000-000000000000"),
+  role: z.string().min(1),
 });
 export type LoginResponse = z.infer<typeof loginResponseSchema>;
+
+export const currentUserSchema = z.object({
+  userId: z.string().uuid().refine((id) => id !== "00000000-0000-0000-0000-000000000000"),
+  universityId: z.string().uuid().refine((id) => id !== "00000000-0000-0000-0000-000000000000"),
+  fullName: z.string().trim().min(1),
+  email: z.string().email(),
+  role: z.string().min(1),
+});

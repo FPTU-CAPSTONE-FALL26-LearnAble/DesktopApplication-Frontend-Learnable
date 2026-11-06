@@ -48,19 +48,24 @@ export const testDay = {
   signIn: {
     pageTitle: pageTitle("Sign in"),
     title: "Sign in",
-    lead: "To start your exam, enter your university email and password, then press Sign in.",
+    lead: "To start your exam, enter your university email or student code and password, then press Sign in.",
     next: "Next you will confirm your exam, get checked in by the lecturer, check your camera and speakers, and start.",
-    email: "Email",
+    email: "Email or student code",
     password: "Password",
     showPassword: "Show password",
     hidePassword: "Hide password",
     action: "Sign in",
     signingIn: "Signing in…",
-    status: "Enter your email and password to continue.",
+    status: "Enter your email or student code and password to continue.",
     statusAfterError: "Type your password again to continue.",
-    passwordAgain: "Type your password again. Your email was kept.",
+    passwordAgain: "Type your password again. Your email or student code was kept.",
     errRequired: (field: string) => `The ${field} field is required.`, // MSG01
-    errInvalid: "Incorrect email or password. Please try again.", // MSG03
+    errInvalid: "Incorrect email, student code or password. Please try again.", // MSG03
+    errStudent: "This desktop exam flow requires a student account.",
+    errStorage: "Your sign-in could not be saved securely. Please try again.",
+    errResponse: "The server returned an invalid sign-in response. Please try again or contact support.",
+    errValidation: "Check your email or student code and password, then try again.",
+    errServer: "Sign-in is temporarily unavailable. Please try again.",
     errDeactivated:
       "Your account has been deactivated. Please contact the administrator.", // MSG04
     errNetwork:

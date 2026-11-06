@@ -4,14 +4,21 @@ import { useAuthStore } from "./store/authStore";
 
 const mocked = vi.hoisted(() => ({
   login: vi.fn(),
+  currentUser: vi.fn(),
   tokens: { initialize: vi.fn(async () => {}), get: vi.fn(async (): Promise<string | null> => null), set: vi.fn(async (_token: string) => {}), clear: vi.fn(async () => {}) },
 }));
-vi.mock("@/api/auth", () => ({ login: mocked.login }));
+vi.mock("@/api/auth", () => ({ login: mocked.login, currentUser: mocked.currentUser }));
 vi.mock("@/lib/auth/tokenStore", () => ({ tokenStore: mocked.tokens }));
 const user = { id: "student", fullName: "Student", email: "s@example.com", role: "student" as const };
-beforeEach(() => { vi.clearAllMocks(); useAuthStore.setState({ user: null }); mocked.login.mockResolvedValue({ user, token: "test-token" }); });
+beforeEach(() => { vi.clearAllMocks(); useAuthStore.setState({ user: null }); mocked.login.mockResolvedValue({ accessToken: "test-token" }); mocked.currentUser.mockResolvedValue(user); });
 
 describe("authentication persistence ordering", () => {
+  it("validates current identity before writing a token or publishing a user", async () => {
+    mocked.currentUser.mockRejectedValueOnce(new Error("identity rejected"));
+    await expect(signIn({ email: user.email, password: "test" })).rejects.toThrow("identity rejected");
+    expect(mocked.tokens.set).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().user).toBeNull();
+  });
   it("publishes the user only after the secure write resolves", async () => {
     let finish!: () => void;
     mocked.tokens.set.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
@@ -23,7 +30,7 @@ describe("authentication persistence ordering", () => {
   });
   it("does not authenticate if secure persistence fails", async () => {
     mocked.tokens.set.mockRejectedValueOnce(new Error("write failed"));
-    await expect(signIn({ email: user.email, password: "test" })).rejects.toThrow("write failed");
+    await expect(signIn({ email: user.email, password: "test" })).rejects.toMatchObject({ detail: { kind: "storage" } });
     expect(useAuthStore.getState().user).toBeNull();
   });
   it("waits for clear before completing logout and keeps user state on failure", async () => {
@@ -41,13 +48,13 @@ describe("authentication persistence ordering", () => {
     expect(useAuthStore.getState().user).toEqual(user);
   });
   it("queues logout behind an in-flight login so its token cannot resurrect", async () => {
-    let finish!: (value: { user: typeof user; token: string }) => void;
+    let finish!: (value: { accessToken: string }) => void;
     mocked.login.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     const login = signIn({ email: user.email, password: "test" });
     const logout = useAuthStore.getState().logout();
     await vi.waitFor(() => expect(mocked.login).toHaveBeenCalled());
     expect(mocked.tokens.clear).not.toHaveBeenCalled();
-    finish({ user, token: "test-token" });
+    finish({ accessToken: "test-token" });
     await Promise.all([login, logout]);
     expect(mocked.tokens.set.mock.invocationCallOrder[0]).toBeLessThan(mocked.tokens.clear.mock.invocationCallOrder[0]);
     expect(useAuthStore.getState().user).toBeNull();
@@ -58,6 +65,7 @@ describe("authentication persistence ordering", () => {
     mocked.tokens.initialize.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
     const pending = initializeAuth();
     expect(mocked.tokens.get).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(mocked.tokens.initialize).toHaveBeenCalled());
     finish(); await pending;
     expect(useAuthStore.getState().user).toBeNull();
   });

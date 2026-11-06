@@ -26,7 +26,8 @@ const signOutAll = vi.hoisted(() => vi.fn());
 vi.mock("../runtime", () => ({ testDayController: controller, signOutAll }));
 
 const login = vi.hoisted(() => vi.fn());
-vi.mock("@/api/auth", () => ({ login }));
+const currentUser = vi.hoisted(() => vi.fn());
+vi.mock("@/api/auth", () => ({ login, currentUser }));
 const announcements = vi.hoisted(() => vi.fn());
 vi.mock("@/shared/a11y/announcer", () => ({ announce: announcements }));
 
@@ -94,7 +95,7 @@ describe("TD-01 Sign in", () => {
   it("shows MSG01 for empty fields and does not call the API", async () => {
     renderScreen(<SignInRoute />);
     ctrl("Enter");
-    expect(await screen.findByText(testDay.signIn.errRequired("Email"))).toBeInTheDocument();
+    expect(await screen.findByText(testDay.signIn.errRequired(testDay.signIn.email))).toBeInTheDocument();
     expect(login).not.toHaveBeenCalled();
     expect(screen.getByLabelText(testDay.signIn.email)).toHaveFocus();
     expect(announcements).not.toHaveBeenCalled();
@@ -118,9 +119,10 @@ describe("TD-01 Sign in", () => {
 
   it("signs in and hands over to the flow (no exam session is started here)", async () => {
     login.mockResolvedValueOnce({
-      token: "t",
+      accessToken: "t",
       user: { id: "SE180291", fullName: "Student Name", email: "s@fpt.edu.vn", role: "student" },
     });
+    currentUser.mockResolvedValueOnce({ id: "SE180291", fullName: "Student Name", email: "s@fpt.edu.vn", role: "student" });
     renderScreen(<SignInRoute />);
     fireEvent.change(screen.getByLabelText(testDay.signIn.email), { target: { value: "s@fpt.edu.vn" } });
     fireEvent.change(screen.getByLabelText(testDay.signIn.password), { target: { value: "ok" } });
