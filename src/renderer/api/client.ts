@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { tokenStore } from "@/lib/auth/tokenStore";
+import { apiResponseEnvelopeSchema } from "@shared/contracts/http";
 
 /** Client HTTP của riêng desktop (§10 — mỗi repo tự sở hữu data layer). */
 
@@ -12,12 +13,6 @@ export type ApiError = (
   | { kind: "forbidden" }
   | { kind: "validation" }
   | { kind: "storage" }) & { status?: number; code?: string; errors?: string[] };
-
-const envelopeSchema = z.object({
-  success: z.boolean(), message: z.string(), data: z.unknown(),
-  errors: z.array(z.string()).nullable(),
-  code: z.string().optional(),
-});
 
 let authenticationRejected: ((token: string) => void) | undefined;
 export function onAuthenticationRejected(handler: (token: string) => void): void {
@@ -63,7 +58,7 @@ export async function request<T>(
   if (!res.ok) {
     let metadata: { code?: string; errors?: string[] } = {};
     try {
-      const failure = envelopeSchema.safeParse(await res.json());
+      const failure = apiResponseEnvelopeSchema.safeParse(await res.json());
       if (failure.success) metadata = { code: failure.data.code ?? failure.data.errors?.find((value) => /^[A-Z][A-Z0-9_]+$/.test(value)), errors: failure.data.errors ?? undefined };
     } catch { /* JWT challenges may have no response body. Preserve the HTTP status. */ }
     const kind = res.status === 401 ? "unauthorized" : res.status === 403 ? "forbidden"
@@ -85,7 +80,7 @@ export async function request<T>(
   }
 
   if (envelope) {
-    const decoded = envelopeSchema.safeParse(data);
+    const decoded = apiResponseEnvelopeSchema.safeParse(data);
     if (!decoded.success || !decoded.data.success || !("data" in decoded.data)) throw new ApiFailure({ kind: "parse", status: res.status });
     data = decoded.data.data;
   }
