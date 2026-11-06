@@ -28,12 +28,13 @@ export function WaitCheckInRoute() {
   const identity = useTestDayIdentity();
   const e = context.enrollment;
   const canChooseAnother = context.availableIds.length > 1;
+  const message = context.entryStatus?.announcementText ?? t.msg11;
 
   useTestDayScreen({
     pageTitle: t.pageTitle,
-    entry: `${t.title}. ${t.msg11}`,
-    status: t.msg11,
-    repeat: `${t.msg11} ${t.lead}`,
+    entry: `${t.title}. ${message}`,
+    status: message,
+    repeat: `${message} ${t.lead}`,
   });
 
   return (
@@ -73,7 +74,7 @@ export function WaitCheckInRoute() {
         tone="info"
         icon={<LoaderCircle className="motion-safe:animate-spin" />}
       >
-        {t.msg11}
+        {message}
       </StatusBanner>
       {e ? (
         <ExamDetails

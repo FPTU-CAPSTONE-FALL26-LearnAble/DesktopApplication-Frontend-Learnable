@@ -41,7 +41,7 @@ function toDeviceResult(result: DeviceCheckResult): DeviceResult {
  * pha của device check (máy trạng thái + port thiết bị đã test), chỉ chuyển nút
  * chính xuống footer (S-4). Phím do hook device check giữ (Ctrl+Enter, Ctrl+1/2,
  * Ctrl+←/→, Ctrl+5), nên footer tắt shortcut riêng để không bấm hai lần.
- * Xong → gửi kết quả (POST …/device-check) → máy sang TD-05.
+ * Completion records readiness locally; authoritative entry status controls TD-05.
  */
 export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
   const { context } = useTestDayState((s) => s);
@@ -89,7 +89,7 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
   };
 
   const e = context.enrollment;
-  const lead = context.status?.examOpen
+  const lead = (context.entryStatus?.canStartExam || context.status?.examOpen)
     ? t.leadLate
     : t.lead(e ? formatTime(e.shiftStart) : "");
 

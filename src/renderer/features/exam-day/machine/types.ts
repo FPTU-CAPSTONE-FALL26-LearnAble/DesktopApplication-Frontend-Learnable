@@ -9,6 +9,7 @@ export type { DeviceResult } from "@shared/domain/devices";
  * theo nó, guard đẩy mọi deep link về đúng bước (BR-11, UC-18).
  */
 import type { ExamSession } from "@shared/domain/exam";
+import type { EntryStatus } from "@shared/domain/entry-status";
 import type { DeviceCheckReport } from "@shared/domain/devices";
 import type { ExamChoice, EnrollmentStatus } from "@shared/domain/enrollment";
 import type { EnrollmentEvents } from "@/lib/realtime/enrollmentEvents";
@@ -28,7 +29,7 @@ export type Step =
   | "inExam" // SCR-23
   | "ended"; // hết ca / bị hủy / đã nộp
 
-export type EndedReason = "shiftEnded" | "cancelled" | "submitted";
+export type EndedReason = "shiftEnded" | "cancelled" | "submitted" | "checkedOut" | "unavailable";
 
 export type TestDayError =
   | "load" // không tải được ca thi / trạng thái
@@ -47,6 +48,7 @@ export interface Context {
   enrollment: ExamChoice | null;
   /** Bản chụp trạng thái mới nhất của ca đã xác nhận. */
   status: EnrollmentStatus | null;
+  entryStatus: EntryStatus | null;
   deviceResult: DeviceResult | null;
   /** Server báo phiên bị gắn cờ (không có camera). */
   flagged: boolean;
@@ -71,6 +73,9 @@ export type Event =
   | { type: "EXAM_CONFIRMED"; enrollmentId: string }
   | { type: "SCHEDULE_CONFIRMED"; scheduleId: string }
   | { type: "ENTRY_UNAVAILABLE" }
+  | { type: "ENTRY_STATUS_LOADED"; status: EntryStatus }
+  | { type: "ENTRY_STATUS_FAILED" }
+  | { type: "LOCAL_DEVICES_DONE"; result: DeviceResult }
   | { type: "SCHEDULES_REQUESTED" }
   | { type: "CHOOSE_ANOTHER" }
   | { type: "STATUS_LOADED"; status: EnrollmentStatus }
@@ -91,7 +96,7 @@ export interface TestDayPorts {
   protectedAdmission?: (enrollmentId: string, preflightId?: string) => Promise<ExamSession>;
   api: {
     listTodaySchedules(): Promise<ExamChoice[]>;
-    getScheduleStatus?(scheduleId: string): Promise<EnrollmentStatus>;
+    getScheduleStatus?(scheduleId: string, clock?: Pick<ServerClock, "sync">, signal?: AbortSignal): Promise<EntryStatus>;
     getEnrollmentStatus(enrollmentId: string): Promise<EnrollmentStatus>;
     reportDeviceCheck(enrollmentId: string, body: DeviceCheckReport): Promise<{ flagged: boolean }>;
     startEnrollment(enrollmentId: string): Promise<ExamSession>;
@@ -106,6 +111,7 @@ export const initialContext: Context = {
   availableIds: [],
   enrollment: null,
   status: null,
+  entryStatus: null,
   deviceResult: null,
   flagged: false,
   session: null,

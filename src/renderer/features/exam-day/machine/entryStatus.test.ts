@@ -1,0 +1,103 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { getScheduleStatus } from "@/api/testDay";
+import { createTestDayController } from "./controller";
+import { reduce } from "./testDayMachine";
+import { initialState, type MachineState, type TestDayPorts } from "./types";
+import type { ExamSchedule } from "@shared/domain/enrollment";
+
+declare const __ENTRY_PROVIDER_CASES__: { cases: { name: string; status: number; response: string }[] };
+const cases = __ENTRY_PROVIDER_CASES__.cases;
+const result = { cameraOk: true, audioOk: true, gestureAvailable: true, cameraDeviceId: "camera", audioOutputDeviceId: "audio" };
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+function setup(name: string, secondId?: string) {
+  vi.useFakeTimers();
+  const wire = cases.find(c => c.name === name)!;
+  const id = JSON.parse(cases[0].response).data.examScheduleId;
+  const schedule: ExamSchedule = { scheduleId: id, enrollmentId: null, examName: "Exam", subjectCode: "Unknown", subjectName: "Unknown", room: "Room", seat: "Unknown", durationMinutes: null, status: null, scheduleStatus: "Open", shiftStart: "2000-01-01T00:00:00Z", shiftEnd: "2000-01-01T01:00:00Z", checkInOpensAt: "2000-01-01T00:00:00Z" };
+  const fetcher = vi.fn().mockImplementation(async () => new Response(wire.response, { status: wire.status }));
+  vi.stubGlobal("fetch", fetcher);
+  let state: MachineState = initialState;
+  const ports: TestDayPorts = { api: { listTodaySchedules: async () => secondId ? [schedule, { ...schedule, scheduleId: secondId }] : [schedule], getScheduleStatus, getEnrollmentStatus: vi.fn(), reportDeviceCheck: vi.fn(), startEnrollment: vi.fn(), isNotStartable: () => false }, protectedAdmission: vi.fn().mockRejectedValue(new Error("Signed admission required")), events: { subscribe: vi.fn() }, clock: { now: () => Date.now() } };
+  const controller = createTestDayController({ ports, getState: () => state, dispatch: e => { state = reduce(state, e); } });
+  return { controller, ports, fetcher, id, state: () => state };
+}
+
+it.each([
+  ["not-checked-in", "waitCheckIn"], ["waiting-for-open", "devices"], ["ready", "devices"],
+  ["in-progress", "devices"], ["submitted", "ended"], ["checked-out", "ended"],
+  ["cancelled", "ended"], ["closed", "ended"], ["draft", "ended"], ["anonymous", "loading"],
+])("maps provider %s into screen %s without granting unsigned entry", async (name, step) => {
+  const t = setup(name);
+  await t.controller.signedIn(); await t.controller.confirmExam(t.id);
+  expect(t.state().step).toBe(step);
+  expect(t.ports.api.startEnrollment).not.toHaveBeenCalled();
+  expect(t.ports.events.subscribe).not.toHaveBeenCalled();
+  t.controller.dispose();
+});
+
+it("keeps an authoritative retry alive when it crosses the polling deadline", async () => {
+  const t = setup("ready");
+  await t.controller.signedIn(); await t.controller.confirmExam(t.id); await t.controller.devicesDone(result);
+  let complete!: (response: Response) => void;
+  t.fetcher.mockImplementation(() => new Promise<Response>(resolve => { complete = resolve; }));
+  const retry = t.controller.retryStart();
+  await vi.waitFor(() => expect(complete).toBeTypeOf("function"));
+  const completeRetry = complete;
+  const signal = t.fetcher.mock.calls.at(-1)![1].signal as AbortSignal;
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(signal.aborted).toBe(false);
+  completeRetry(new Response(cases.find(c => c.name === "ready")!.response));
+  await retry;
+  expect(t.ports.protectedAdmission).toHaveBeenCalledTimes(2);
+  expect(t.state().step).toBe("startError");
+  t.controller.dispose();
+});
+
+it("ignores a previous selection's response after switching to another schedule", async () => {
+  const secondId = "22222222-2222-4222-8222-222222222222";
+  const t = setup("not-checked-in", secondId);
+  await t.controller.signedIn(); await t.controller.confirmExam(t.id);
+  let completeOld!: (response: Response) => void;
+  t.fetcher.mockImplementationOnce(() => new Promise<Response>(resolve => { completeOld = resolve; }));
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(completeOld).toBeTypeOf("function");
+  t.controller.chooseAnother();
+  const current = JSON.parse(cases.find(c => c.name === "waiting-for-open")!.response);
+  current.data.examScheduleId = secondId;
+  t.fetcher.mockImplementation(async () => new Response(JSON.stringify(current)));
+  await t.controller.confirmExam(secondId);
+  completeOld(new Response(cases.find(c => c.name === "ready")!.response));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(t.state().context.entryStatus?.examScheduleId).toBe(secondId);
+  expect(t.state().context.entryStatus?.state).toBe("WaitingForOpen");
+  expect(t.state().step).toBe("devices");
+  t.controller.dispose();
+});
+
+it("keeps devices local and waits for the server despite an elapsed scheduled start", async () => {
+  const t = setup("waiting-for-open");
+  await t.controller.signedIn(); await t.controller.confirmExam(t.id); await t.controller.devicesDone(result);
+  expect(t.state().step).toBe("waitOpen");
+  expect(t.ports.api.reportDeviceCheck).not.toHaveBeenCalled();
+  expect(t.state().context.entryStatus?.messageCode).toBe("EXAM_WAITING_FOR_OPEN");
+  const ready = cases.find(c => c.name === "ready")!;
+  t.fetcher.mockImplementation(async () => new Response(ready.response));
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(t.state().step).toBe("startError");
+  expect(t.ports.protectedAdmission).toHaveBeenCalledOnce();
+  expect(t.ports.api.startEnrollment).not.toHaveBeenCalled();
+  t.controller.dispose();
+});
+
+it("disposes pending status reads without publishing the stale response", async () => {
+  const t = setup("ready");
+  let resolve!: (response: Response) => void;
+  t.fetcher.mockImplementation(() => new Promise<Response>(r => { resolve = r; }));
+  await t.controller.signedIn();
+  const pending = t.controller.confirmExam(t.id);
+  await vi.waitFor(() => expect(resolve).toBeTypeOf("function"));
+  t.controller.signOut(); t.controller.dispose();
+  resolve(new Response(cases.find(c => c.name === "ready")!.response)); await pending;
+  expect(t.state().step).toBe("signIn");
+  expect(t.state().context.entryStatus).toBeNull();
+});

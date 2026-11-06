@@ -20,12 +20,13 @@ export function EndedRoute() {
   const reason = useTestDayState((s) => s.context.endedReason) ?? "shiftEnded";
   const identity = useTestDayIdentity();
   const title = t.title[reason];
+  const message = useTestDayState((s) => s.context.entryStatus?.announcementText) ?? t.lead;
 
   useTestDayScreen({
     pageTitle: t.pageTitle,
-    entry: `${title}. ${t.lead}`,
+    entry: `${title}. ${message}`,
     status: t.status,
-    repeat: `${title}. ${t.lead}`,
+    repeat: `${title}. ${message}`,
   });
 
   return (
@@ -40,7 +41,7 @@ export function EndedRoute() {
     >
       <h1 className="m-0 text-3xl/snug font-semibold outline-none">{title}</h1>
       <StatusBanner tone="warning" icon={<CircleAlert />}>
-        {t.lead}
+        {message}
       </StatusBanner>
     </TestDayShell>
   );

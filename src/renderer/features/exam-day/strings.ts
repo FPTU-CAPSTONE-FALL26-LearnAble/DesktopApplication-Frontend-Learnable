@@ -202,6 +202,8 @@ export const testDay = {
       shiftEnded: "This exam has ended",
       cancelled: "This exam was cancelled",
       submitted: "Your exam is finished",
+      checkedOut: "You have checked out of the exam",
+      unavailable: "This exam is unavailable",
     },
     lead: "Please contact the lecturer in your room.",
     status: "Nothing more to do here.",

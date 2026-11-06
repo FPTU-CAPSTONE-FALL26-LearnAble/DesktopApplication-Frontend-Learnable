@@ -1,0 +1,64 @@
+{
+  "cases": [
+    {
+      "name": "not-checked-in",
+      "path": "/me/exam-schedules/9cde6e6b-dd86-40f3-9849-980bfb4f0e74/entry-status",
+      "status": 200,
+      "response": "{\u0022success\u0022:true,\u0022message\u0022:\u0022Request processed successfully\u0022,\u0022data\u0022:{\u0022examScheduleId\u0022:\u00229cde6e6b-dd86-40f3-9849-980bfb4f0e74\u0022,\u0022enrollmentId\u0022:\u00221ae79687-e97b-4fd4-85e4-5b2004c07084\u0022,\u0022state\u0022:\u0022NotCheckedIn\u0022,\u0022canEnterWaitingRoom\u0022:false,\u0022canStartExam\u0022:false,\u0022scheduleStatus\u0022:\u0022Published\u0022,\u0022attendanceStatus\u0022:\u0022NotCheckedIn\u0022,\u0022openedAt\u0022:null,\u0022attemptId\u0022:null,\u0022serverTime\u0022:\u00222030-10-24T02:05:00\u002B00:00\u0022,\u0022messageCode\u0022:\u0022EXAM_CHECK_IN_REQUIRED\u0022,\u0022announcementText\u0022:\u0022B\u1EA1n ch\u01B0a \u0111\u01B0\u1EE3c \u0111i\u1EC3m danh. Vui l\u00F2ng li\u00EAn h\u1EC7 gi\u1EA3ng vi\u00EAn coi thi.\u0022},\u0022errors\u0022:null}"
+    },
+    {
+      "name": "waiting-for-open",
+      "path": "/me/exam-schedules/9cde6e6b-dd86-40f3-9849-980bfb4f0e74/entry-status",
+      "status": 200,
+      "response": "{\u0022success\u0022:true,\u0022message\u0022:\u0022Request processed successfully\u0022,\u0022data\u0022:{\u0022examScheduleId\u0022:\u00229cde6e6b-dd86-40f3-9849-980bfb4f0e74\u0022,\u0022enrollmentId\u0022:\u00221ae79687-e97b-4fd4-85e4-5b2004c07084\u0022,\u0022state\u0022:\u0022WaitingForOpen\u0022,\u0022canEnterWaitingRoom\u0022:true,\u0022canStartExam\u0022:false,\u0022scheduleStatus\u0022:\u0022Published\u0022,\u0022attendanceStatus\u0022:\u0022Present\u0022,\u0022openedAt\u0022:null,\u0022attemptId\u0022:null,\u0022serverTime\u0022:\u00222030-10-24T02:05:00\u002B00:00\u0022,\u0022messageCode\u0022:\u0022EXAM_WAITING_FOR_OPEN\u0022,\u0022announcementText\u0022:\u0022B\u1EA1n \u0111\u00E3 \u0111\u01B0\u1EE3c \u0111i\u1EC3m danh. Vui l\u00F2ng ch\u1EDD gi\u1EA3ng vi\u00EAn m\u1EDF \u0111\u1EC1.\u0022},\u0022errors\u0022:null}"
+    },
+    {
+      "name": "ready",
+      "path": "/me/exam-schedules/9cde6e6b-dd86-40f3-9849-980bfb4f0e74/entry-status",
+      "status": 200,
+      "response": "{\u0022success\u0022:true,\u0022message\u0022:\u0022Request processed successfully\u0022,\u0022data\u0022:{\u0022examScheduleId\u0022:\u00229cde6e6b-dd86-40f3-9849-980bfb4f0e74\u0022,\u0022enrollmentId\u0022:\u00221ae79687-e97b-4fd4-85e4-5b2004c07084\u0022,\u0022state\u0022:\u0022ReadyToStart\u0022,\u0022canEnterWaitingRoom\u0022:true,\u0022canStartExam\u0022:true,\u0022scheduleStatus\u0022:\u0022Open\u0022,\u0022attendanceStatus\u0022:\u0022Present\u0022,\u0022openedAt\u0022:\u00222030-10-24T02:05:00\u002B00:00\u0022,\u0022attemptId\u0022:null,\u0022serverTime\u0022:\u00222030-10-24T02:05:00\u002B00:00\u0022,\u0022messageCode\u0022:\u0022EXAM_READY_TO_START\u0022,\u0022announcementText\u0022:\u0022Ph\u00F2ng thi \u0111\u00E3 m\u1EDF. B\u1EA1n c\u00F3 th\u1EC3 b\u1EAFt \u0111\u1EA7u l\u00E0m b\u00E0i.\u0022},\u0022errors\u0022:null}"
+    },
+    {
+      "name": "in-progress",
+      "path": "/me/exam-schedules/9cde6e6b-dd86-40f3-9849-980bfb4f0e74/entry-status",
+      "status": 200,
+      "response": "{\u0022success\u0022:true,\u0022message\u0022:\u0022Request processed successfully\u0022,\u0022data\u0022:{\u0022examScheduleId\u0022:\u00229cde6e6b-dd86-40f3-9849-980bfb4f0e74\u0022,\u0022enrollmentId\u0022:\u00221ae79687-e97b-4fd4-85e4-5b2004c07084\u0022,\u0022state\u0022:\u0022InProgress\u0022,\u0022canEnterWaitingRoom\u0022:false,\u0022canStartExam\u0022:false,\u0022scheduleStatus\u0022:\u0022Open\u0022,\u0022attendanceStatus\u0022:\u0022Present\u0022,\u0022openedAt\u0022:\u00222030-10-24T02:05:00\u002B00:00\u0022,\u0022attemptId\u0022:\u0022ee86bfbf-7ab3-4fcd-b99d-b40e87efd5e3\u0022,\u0022serverTime\u0022:\u00222030-10-24T02:05:00\u002B00:00\u0022,\u0022messageCode\u0022:\u0022EXAM_IN_PROGRESS\u0022,\u0022announcementText\u0022:\u0022B\u1EA1n c\u00F3 b\u00E0i thi \u0111ang l\u00E0m. \u0110ang kh\u00F4i ph\u1EE5c phi\u00EAn thi.\u0022},\u0022errors\u0022:null}"
+    },
+    {
+      "name": "submitted",
+      "path": "/me/exam-schedules/9cde6e6b-dd86-40f3-9849-980bfb4f0e74/entry-status",
+      "status": 200,
+      "response": "{\u0022success\u0022:true,\u0022message\u0022:\u0022Request processed successfully\u0022,\u0022data\u0022:{\u0022examScheduleId\u0022:\u00229cde6e6b-dd86-40f3-9849-980bfb4f0e74\u0022,\u0022enrollmentId\u0022:\u00221ae79687-e97b-4fd4-85e4-5b2004c07084\u0022,\u0022state\u0022:\u0022Submitted\u0022,\u0022canEnterWaitingRoom\u0022:false,\u0022canStartExam\u0022:false,\u0022scheduleStatus\u0022:\u0022Open\u0022,\u0022attendanceStatus\u0022:\u0022Present\u0022,\u0022openedAt\u0022:\u00222030-10-24T02:05:00\u002B00:00\u0022,\u0022attemptId\u0022:\u0022ee86bfbf-7ab3-4fcd-b99d-b40e87efd5e3\u0022,\u0022serverTime\u0022:\u00222030-10-24T02:05:00\u002B00:00\u0022,\u0022messageCode\u0022:\u0022EXAM_SUBMITTED\u0022,\u0022announcementText\u0022:\u0022B\u1EA1n \u0111\u00E3 n\u1ED9p b\u00E0i. Vui l\u00F2ng ch\u1EDD gi\u1EA3ng vi\u00EAn x\u00E1c nh\u1EADn r\u1EDDi ph\u00F2ng.\u0022},\u0022errors\u0022:null}"
+    },
+    {
+      "name": "checked-out",
+      "path": "/me/exam-schedules/9cde6e6b-dd86-40f3-9849-980bfb4f0e74/entry-status",
+      "status": 200,
+      "response": "{\u0022success\u0022:true,\u0022message\u0022:\u0022Request processed successfully\u0022,\u0022data\u0022:{\u0022examScheduleId\u0022:\u00229cde6e6b-dd86-40f3-9849-980bfb4f0e74\u0022,\u0022enrollmentId\u0022:\u00221ae79687-e97b-4fd4-85e4-5b2004c07084\u0022,\u0022state\u0022:\u0022CheckedOut\u0022,\u0022canEnterWaitingRoom\u0022:false,\u0022canStartExam\u0022:false,\u0022scheduleStatus\u0022:\u0022Open\u0022,\u0022attendanceStatus\u0022:\u0022CheckedOut\u0022,\u0022openedAt\u0022:\u00222030-10-24T02:05:00\u002B00:00\u0022,\u0022attemptId\u0022:null,\u0022serverTime\u0022:\u00222030-10-24T02:05:00\u002B00:00\u0022,\u0022messageCode\u0022:\u0022EXAM_CHECKED_OUT\u0022,\u0022announcementText\u0022:\u0022B\u1EA1n \u0111\u00E3 ho\u00E0n t\u1EA5t th\u1EE7 t\u1EE5c r\u1EDDi ph\u00F2ng thi.\u0022},\u0022errors\u0022:null}"
+    },
+    {
+      "name": "cancelled",
+      "path": "/me/exam-schedules/9cde6e6b-dd86-40f3-9849-980bfb4f0e74/entry-status",
+      "status": 200,
+      "response": "{\u0022success\u0022:true,\u0022message\u0022:\u0022Request processed successfully\u0022,\u0022data\u0022:{\u0022examScheduleId\u0022:\u00229cde6e6b-dd86-40f3-9849-980bfb4f0e74\u0022,\u0022enrollmentId\u0022:\u00221ae79687-e97b-4fd4-85e4-5b2004c07084\u0022,\u0022state\u0022:\u0022Unavailable\u0022,\u0022canEnterWaitingRoom\u0022:false,\u0022canStartExam\u0022:false,\u0022scheduleStatus\u0022:\u0022Cancelled\u0022,\u0022attendanceStatus\u0022:\u0022CheckedOut\u0022,\u0022openedAt\u0022:\u00222030-10-24T02:05:00\u002B00:00\u0022,\u0022attemptId\u0022:null,\u0022serverTime\u0022:\u00222030-10-24T02:05:00\u002B00:00\u0022,\u0022messageCode\u0022:\u0022EXAM_UNAVAILABLE\u0022,\u0022announcementText\u0022:\u0022Ca thi hi\u1EC7n kh\u00F4ng kh\u1EA3 d\u1EE5ng.\u0022},\u0022errors\u0022:null}"
+    },
+    {
+      "name": "closed",
+      "path": "/me/exam-schedules/9cde6e6b-dd86-40f3-9849-980bfb4f0e74/entry-status",
+      "status": 200,
+      "response": "{\u0022success\u0022:true,\u0022message\u0022:\u0022Request processed successfully\u0022,\u0022data\u0022:{\u0022examScheduleId\u0022:\u00229cde6e6b-dd86-40f3-9849-980bfb4f0e74\u0022,\u0022enrollmentId\u0022:\u00221ae79687-e97b-4fd4-85e4-5b2004c07084\u0022,\u0022state\u0022:\u0022Unavailable\u0022,\u0022canEnterWaitingRoom\u0022:false,\u0022canStartExam\u0022:false,\u0022scheduleStatus\u0022:\u0022Closed\u0022,\u0022attendanceStatus\u0022:\u0022CheckedOut\u0022,\u0022openedAt\u0022:\u00222030-10-24T02:05:00\u002B00:00\u0022,\u0022attemptId\u0022:null,\u0022serverTime\u0022:\u00222030-10-24T02:05:00\u002B00:00\u0022,\u0022messageCode\u0022:\u0022EXAM_UNAVAILABLE\u0022,\u0022announcementText\u0022:\u0022Ca thi hi\u1EC7n kh\u00F4ng kh\u1EA3 d\u1EE5ng.\u0022},\u0022errors\u0022:null}"
+    },
+    {
+      "name": "draft",
+      "path": "/me/exam-schedules/9cde6e6b-dd86-40f3-9849-980bfb4f0e74/entry-status",
+      "status": 200,
+      "response": "{\u0022success\u0022:true,\u0022message\u0022:\u0022Request processed successfully\u0022,\u0022data\u0022:{\u0022examScheduleId\u0022:\u00229cde6e6b-dd86-40f3-9849-980bfb4f0e74\u0022,\u0022enrollmentId\u0022:\u00221ae79687-e97b-4fd4-85e4-5b2004c07084\u0022,\u0022state\u0022:\u0022Unavailable\u0022,\u0022canEnterWaitingRoom\u0022:false,\u0022canStartExam\u0022:false,\u0022scheduleStatus\u0022:\u0022Draft\u0022,\u0022attendanceStatus\u0022:\u0022CheckedOut\u0022,\u0022openedAt\u0022:\u00222030-10-24T02:05:00\u002B00:00\u0022,\u0022attemptId\u0022:null,\u0022serverTime\u0022:\u00222030-10-24T02:05:00\u002B00:00\u0022,\u0022messageCode\u0022:\u0022EXAM_UNAVAILABLE\u0022,\u0022announcementText\u0022:\u0022Ca thi hi\u1EC7n kh\u00F4ng kh\u1EA3 d\u1EE5ng.\u0022},\u0022errors\u0022:null}"
+    },
+    {
+      "name": "anonymous",
+      "path": "/me/exam-schedules/9cde6e6b-dd86-40f3-9849-980bfb4f0e74/entry-status",
+      "status": 401,
+      "response": ""
+    }
+  ]
+}

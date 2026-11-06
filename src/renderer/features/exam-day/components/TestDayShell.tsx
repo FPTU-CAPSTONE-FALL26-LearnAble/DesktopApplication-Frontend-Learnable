@@ -5,6 +5,8 @@ import { A11ySettingsButton } from "@/features/a11y-profile";
 import { useA11ySettings } from "@/features/a11y-profile";
 import { testDay as t } from "../strings";
 import { StepTabs, type TestDayStep } from "./StepTabs";
+import { useTestDayState } from "../store/testDayStore";
+import { testDayController } from "../runtime";
 
 export interface TestDayIdentity {
   name: string;
@@ -44,6 +46,7 @@ export function TestDayShell({
   children,
 }: TestDayShellProps) {
   const pageScroll = useA11ySettings((s) => s.textScale >= 150);
+  const statusFailed = useTestDayState((s) => Boolean(s.context.enrollment?.scheduleId && s.context.error === "load"));
 
   return (
     <div
@@ -98,6 +101,10 @@ export function TestDayShell({
         className={cn("flex-1", !pageScroll && "min-h-0 overflow-y-auto")}
       >
         <div className="flex w-full max-w-310 flex-col gap-5.5 px-12 py-10">
+          {statusFailed ? <div role="alert">
+            Exam entry could not be verified. Check your connection and try again.
+            <button type="button" onClick={() => void testDayController.retryLoad()}>Retry entry status</button>
+          </div> : null}
           {children}
         </div>
       </main>

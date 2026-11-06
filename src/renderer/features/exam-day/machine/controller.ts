@@ -1,6 +1,7 @@
 import type { DeviceResult, Event, MachineState, TestDayPorts } from "./types";
 import { examChoiceId, type EnrollmentStatus } from "@shared/domain/enrollment";
 import { examSessionSchema } from "@shared/contracts/exam";
+import { permitsAdmission } from "@shared/domain/entry-status";
 
 export interface TestDayController {
   signedIn(): Promise<void>;
@@ -30,8 +31,15 @@ export function createTestDayController(opts: {
   let admission: { scope: Scope; promise: Promise<void> } | null = null;
   let report: { scope: Scope; promise: Promise<void> } | null = null;
   let scheduled: Promise<void> | null = null;
+  let statusAbort: AbortController | null = null;
+  let poll: ReturnType<typeof setTimeout> | null = null;
 
-  const stopEvents = () => { unsubscribe?.(); unsubscribe = null; subscribedId = null; };
+  const stopEvents = () => {
+    unsubscribe?.(); unsubscribe = null; subscribedId = null;
+    statusAbort?.abort(); statusAbort = null;
+    if (poll !== null) clearTimeout(poll);
+    poll = null;
+  };
   const invalidate = () => { generation++; stopEvents(); admission = null; report = null; scheduled = null; };
   const scope = (): Scope | null => {
     const selected = getState().context.enrollment;
@@ -43,9 +51,19 @@ export function createTestDayController(opts: {
     && !["signIn", "ended", "inExam"].includes(getState().step);
   const eligible = () => {
     const { context } = getState();
+    if (context.enrollment?.scheduleId) {
+      const entry = context.entryStatus;
+      return Boolean(context.deviceResult?.audioOk && entry && permitsAdmission(entry));
+    }
     return Boolean(context.enrollment && context.deviceResult && context.status?.examOpen
       && context.status.status === "devicesChecked" && !context.status.shiftEnded);
   };
+
+  function scheduleStatusPoll(s: Scope) {
+    if (active(s) && getState().context.enrollment?.scheduleId && getState().context.error !== "load" && poll === null && !statusAbort) {
+      poll = setTimeout(() => { poll = null; void loadStatus(); }, 5000);
+    }
+  }
 
   function send(event: Event) {
     dispatch(event);
@@ -88,11 +106,24 @@ export function createTestDayController(opts: {
     send({ type: "START_REQUESTED" });
     const pending = (async () => {
       try {
+        if (recoverFirst && getState().context.enrollment?.scheduleId) {
+          if (!ports.api.getScheduleStatus) throw new Error("Entry unavailable");
+          stopEvents();
+          const abort = new AbortController(); statusAbort = abort;
+          let status;
+          try { status = await ports.api.getScheduleStatus(s.id, undefined, abort.signal); }
+          finally { if (statusAbort === abort) statusAbort = null; }
+          if (!active(s) || abort.signal.aborted) return;
+          send({ type: "ENTRY_STATUS_LOADED", status });
+          if (getState().step !== "starting" || !eligible()) return;
+        }
         if (ports.protectedAdmission) {
           const session = examSessionSchema.parse(await ports.protectedAdmission(s.id, preflightId));
           if (active(s) && getState().step === "starting") send({ type: "START_OK", session });
           return;
         }
+        // Ordinary schedule attempt start/recovery is ticket 04. Never fall back to unsigned legacy start.
+        if (getState().context.enrollment?.scheduleId) throw new Error("Signed admission required");
         if (recoverFirst && !await reconcile(s)) return;
         if (!active(s) || getState().step !== "starting") return;
         try {
@@ -113,22 +144,37 @@ export function createTestDayController(opts: {
       }
     })();
     admission = { scope: s, promise: pending };
-    void pending.then(() => { if (admission?.promise === pending) admission = null; });
+    void pending.then(() => {
+      if (admission?.promise === pending) admission = null;
+      scheduleStatusPoll(s);
+    });
     return pending;
   }
 
   function readStatus(id: string): Promise<EnrollmentStatus> {
-    if (getState().context.enrollment?.scheduleId) {
-      // Ticket 03 supplies the authoritative entry adapter. Never route a schedule as an enrollment.
-      if (!ports.api.getScheduleStatus) return Promise.reject(new Error("Schedule entry status is unavailable"));
-      return ports.api.getScheduleStatus(id);
-    }
     return ports.api.getEnrollmentStatus(id);
   }
 
   async function loadStatus(): Promise<void> {
     const s = scope();
     if (!s) return;
+    if (getState().context.enrollment?.scheduleId && ports.api.getScheduleStatus) {
+      statusAbort?.abort();
+      const abort = new AbortController(); statusAbort = abort;
+      try {
+        const status = await ports.api.getScheduleStatus(s.id, undefined, abort.signal);
+        if (!active(s) || abort.signal.aborted) return;
+        send({ type: "ENTRY_STATUS_LOADED", status });
+        await scheduleAdmission();
+      } catch {
+        if (active(s) && !abort.signal.aborted) send({ type: "ENTRY_STATUS_FAILED" });
+      } finally {
+        if (statusAbort === abort) statusAbort = null;
+        // Serial polling catches up after sleep or disconnection; no enrollment WebSocket.
+        if (!abort.signal.aborted) scheduleStatusPoll(s);
+      }
+      return;
+    }
     if (getState().context.enrollment?.scheduleId && !ports.api.getScheduleStatus) {
       send({ type: "ENTRY_UNAVAILABLE" });
       return;
@@ -194,6 +240,10 @@ export function createTestDayController(opts: {
     devicesDone(result) {
       const s = scope();
       if (!s || !active(s) || getState().step !== "devices") return Promise.resolve();
+      if (getState().context.enrollment?.scheduleId) {
+        send({ type: "LOCAL_DEVICES_DONE", result });
+        return scheduleAdmission();
+      }
       if (report?.scope.generation === s.generation && report.scope.id === s.id) return report.promise;
       const pending = (async () => {
         try {

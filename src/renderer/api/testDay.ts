@@ -1,13 +1,16 @@
 /**
  * Discovery consumes the verified backend schedule contract.
- * The remaining enrollment operations are provisional until tickets 03–04.
+ * Entry status uses the authoritative schedule read. Legacy enrollment operations
+ * below remain for simulated flows; schedule entry never calls them.
  * GET  /exam-enrollments/:id                trạng thái (khi mở app, khi poll)
  * POST /exam-enrollments/:id/device-check   TD-04 — kết quả kiểm thiết bị
  * POST /exam-enrollments/:id/start          TD-05 — bắt đầu, trả về phiên thi;
  *                                           409 nếu đề chưa mở / đã hết ca
- * WS   /ws/enrollments/:id                  sự kiện đẩy (lib/realtime)
+ * Production entry polls /me/exam-schedules/:id/entry-status without a WebSocket.
  */
 import { ApiFailure, request } from "./client";
+import { entryStatusSchema } from "@shared/contracts/entry-status";
+import type { EntryStatus } from "@shared/domain/entry-status";
 import { examSessionSchema } from "@shared/contracts/exam";
 import type { ExamSession } from "@shared/domain/exam";
 import type { ExamSchedule, EnrollmentStatus } from "@shared/domain/enrollment";
@@ -61,6 +64,14 @@ export async function getEnrollmentStatus(
   const sentAt = Date.now();
   const status = await request(`/exam-enrollments/${encodeURIComponent(enrollmentId)}`, enrollmentStatusSchema, { cache: "no-store" });
   clock.sync(status.serverTime, sentAt, Date.now());
+  return status;
+}
+
+export async function getScheduleStatus(scheduleId: string, clock: Pick<ServerClock, "sync"> = serverClock, signal?: AbortSignal): Promise<EntryStatus> {
+  const sentAt = Date.now();
+  const status = await request(`/me/exam-schedules/${encodeURIComponent(scheduleId)}/entry-status`, entryStatusSchema, { envelope: true, cache: "no-store", signal });
+  if (status.examScheduleId !== scheduleId) throw new ApiFailure({ kind: "parse", status: 200 });
+  if (!signal?.aborted) clock.sync(status.serverTime, sentAt, Date.now());
   return status;
 }
 

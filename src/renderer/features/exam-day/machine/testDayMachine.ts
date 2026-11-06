@@ -8,6 +8,7 @@
  *   thẳng màn thi (spec §5).
  */
 import { applyEvent } from "@/lib/realtime/enrollmentEvents";
+import { permitsAdmission, type EntryStatus } from "@shared/domain/entry-status";
 import { examChoiceId, type ExamChoice, type EnrollmentStatus } from "@shared/domain/enrollment";
 import {
   initialState,
@@ -51,6 +52,22 @@ function at(step: Step, context: Context): MachineState {
   return { step, context };
 }
 
+function fromEntryStatus(context: Context, status: EntryStatus): MachineState {
+  const base = { ...context, entryStatus: status, error: null };
+  switch (status.state) {
+    case "Unavailable": return at("ended", { ...base, endedReason: status.scheduleStatus === "Cancelled" ? "cancelled" : "unavailable" });
+    case "Submitted": return at("ended", { ...base, endedReason: "submitted" });
+    case "CheckedOut": return at("ended", { ...base, endedReason: "checkedOut" });
+    case "NotCheckedIn": return at("waitCheckIn", base);
+    case "WaitingForOpen": return at(status.canEnterWaitingRoom ? context.deviceResult ? "waitOpen" : "devices" : "waitCheckIn", base);
+    case "ReadyToStart":
+    case "InProgress": {
+      if (!permitsAdmission(status)) return at("ended", { ...base, endedReason: "unavailable" });
+      return at(context.deviceResult ? "ready" : "devices", base);
+    }
+  }
+}
+
 /** Áp sự kiện realtime lên bản chụp trạng thái (nếu đã có). */
 function withEvent(context: Context, event: Event): Context {
   if (!context.status) return context;
@@ -70,6 +87,22 @@ export function reduce(state: MachineState, event: Event): MachineState {
 
   // Toàn cục: đăng xuất luôn về đầu.
   if (event.type === "SIGNED_OUT") return initialState;
+
+  // Schedule reads are full authoritative snapshots, never provisional push events.
+  if (state.context.enrollment?.scheduleId && !["signIn", "inExam", "ended", "confirmExam"].includes(step)) {
+    if (event.type === "ENTRY_STATUS_LOADED") {
+      if (event.status.examScheduleId !== state.context.enrollment.scheduleId) return state;
+      const next = fromEntryStatus(state.context, event.status);
+      if (next.step === "ready" && (step === "starting" || step === "startError")) return at(step, next.context);
+      return next;
+    }
+    if (event.type === "ENTRY_STATUS_FAILED") return at("loading", { ...state.context, entryStatus: null, error: "load" });
+    if (event.type === "LOCAL_DEVICES_DONE" && step === "devices" && state.context.entryStatus) {
+      if (!event.result.audioOk) return state;
+      return fromEntryStatus({ ...state.context, deviceResult: event.result }, state.context.entryStatus);
+    }
+    if (["CHECKED_IN", "EXAM_OPENED", "SHIFT_ENDED", "CANCELLED", "DEVICES_DONE", "STATUS_LOADED"].includes(event.type)) return state;
+  }
 
   const context = withEvent(state.context, event);
   /** Giữ bước; nhưng nếu sự kiện realtime đã đổi bản chụp thì giữ bản mới. */
@@ -136,7 +169,7 @@ export function reduce(state: MachineState, event: Event): MachineState {
         if (!context.availableIds.includes(id)) return keep();
         const enrollment = context.enrollments.find((e) => examChoiceId(e) === id);
         if (!enrollment) return keep();
-        return at("loading", { ...context, enrollment, status: null, error: null });
+        return at("loading", { ...context, enrollment, status: null, entryStatus: null, deviceResult: null, session: null, sessionId: null, error: null });
       }
       return keep();
 
@@ -148,7 +181,7 @@ export function reduce(state: MachineState, event: Event): MachineState {
       if (event.type === "CHECKED_IN") return at("devices", context);
       // Đổi ca chỉ có nghĩa khi có nhiều ca chọn được (spec TD-03).
       if (event.type === "CHOOSE_ANOTHER" && context.availableIds.length > 1) {
-        return at("confirmExam", { ...context, enrollment: null, status: null });
+        return at("confirmExam", { ...context, enrollment: null, status: null, entryStatus: null, deviceResult: null });
       }
       return keep();
 
@@ -178,7 +211,7 @@ export function reduce(state: MachineState, event: Event): MachineState {
       return keep();
 
     case "ready":
-      if (event.type === "START_REQUESTED" && context.deviceResult && context.status?.examOpen)
+      if (event.type === "START_REQUESTED" && context.deviceResult && (context.entryStatus || context.status?.examOpen))
         return at("starting", { ...context, error: null });
       if (event.type === "STATUS_LOADED") return fromStatus(context, event.status);
       return at("ready", context);

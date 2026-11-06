@@ -18,7 +18,7 @@ export function StartExamRoute() {
   const failed = step === "startError";
   const opening = step === "ready" || step === "starting";
   const title = failed ? t.titleError : opening ? t.titleOpening : t.titleWaiting;
-  const message = failed ? t.errStart : opening ? t.msg30 : t.msg29;
+  const message = failed ? t.errStart : context.entryStatus?.announcementText ?? (opening ? t.msg30 : t.msg29);
   const enrollment = context.enrollment;
   const examLabel = enrollment ? enrollment.examName + " · " + enrollment.subjectCode : "";
   const input = context.deviceResult?.cameraOk && context.deviceResult.gestureAvailable

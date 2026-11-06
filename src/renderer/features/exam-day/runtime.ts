@@ -1,7 +1,5 @@
 import { toast } from "@/shared/ui/primitives/sonner";
-import { getEnrollmentStatus, isNotStartable, listTodaySchedules, reportDeviceCheck, startEnrollment } from "@/api/testDay";
-import { createEnrollmentEvents, createBrowserSocketConnector } from "@/lib/realtime";
-const enrollmentEvents = createEnrollmentEvents({ socket: createBrowserSocketConnector(), fetchStatus: getEnrollmentStatus });
+import { getScheduleStatus, getEnrollmentStatus, isNotStartable, listTodaySchedules, reportDeviceCheck, startEnrollment } from "@/api/testDay";
 import { useAuthStore } from "@/features/auth";
 import { serverClock } from "@/lib/time/serverClock";
 import { createTestDayController } from "./machine/controller";
@@ -9,7 +7,7 @@ import type { TestDayPorts } from "./machine/types";
 import { resumeStore, testDayStore } from "./store/testDayStore";
 import { admitProtected } from "@/api/admission";
 
-/** Port thật: API ngày thi + realtime (socket → polling) + đồng hồ server. */
+/** Real schedule discovery and authoritative status polling; signed admission stays required. */
 export const realTestDayPorts: TestDayPorts = {
   async protectedAdmission(id, preflightId) {
     const user = useAuthStore.getState().user;
@@ -19,8 +17,8 @@ export const realTestDayPorts: TestDayPorts = {
     if (admission.examId !== id || admission.candidateId !== user.id) throw new Error("Admission scope mismatch");
     return { sessionId: admission.sessionId, examName: testDayStore.getState().state.context.enrollment?.examName ?? id, durationMinutes: Math.ceil((admission.deadline - admission.serverTime) / 60000), endsAt: new Date(admission.deadline).toISOString(), serverTime: new Date(admission.serverTime).toISOString() };
   },
-  api: { listTodaySchedules, getEnrollmentStatus, reportDeviceCheck, startEnrollment, isNotStartable },
-  events: enrollmentEvents,
+  api: { listTodaySchedules, getScheduleStatus, getEnrollmentStatus, reportDeviceCheck, startEnrollment, isNotStartable },
+  events: { subscribe: () => () => {} },
   clock: serverClock,
 };
 
