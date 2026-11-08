@@ -55,3 +55,22 @@ it("preserves the provider conflict code and HTTP status", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(conflict.response, { status: conflict.status })));
   await expect(saveAttemptAnswer("attempt", "question", conflict.request)).rejects.toMatchObject({ detail: { status: 409, code: "ANSWER_REVISION_CONFLICT" } });
 });
+
+it.each([
+  ["single-deadline-rejected", "DEADLINE_REACHED"],
+  ["submission-save-finalized", "ATTEMPT_FINALIZED"],
+])("preserves terminal provider rejection %s separately from revision conflicts", async (name, code) => {
+  const wire = cases.find(c => c.name === name)!;
+  const save = cases.find(c => c.name === "single-save-successor")!;
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(wire.response, { status: wire.status })));
+  await expect(saveAttemptAnswer("attempt", "question", save.request)).rejects.toMatchObject({ detail: { status: 409, code } });
+});
+
+it("decodes an already-accepted save replay after deadline as accepted on a submitted attempt", async () => {
+  const wire = cases.find(c => c.name === "single-deadline-accepted-replay")!;
+  const ack = JSON.parse(wire.response).data;
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(wire.response)));
+  await expect(saveAttemptAnswer(ack.attemptId, ack.attemptQuestionId, wire.request)).resolves.toMatchObject({
+    acceptedRevision: 2, status: "Submitted",
+  });
+});

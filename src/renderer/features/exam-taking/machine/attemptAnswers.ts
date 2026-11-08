@@ -7,6 +7,7 @@ import { sameAttemptIdentity } from "./attemptIdentity";
 
 export interface AttemptAnswersState {
   status: "saved" | "saving" | "storage-error" | "recovery-required" | "hydrating" | "reconciling" | "conflict" | "auth-required" | "finalized";
+  finalized?: boolean;
   answers: Record<string, string>;
 }
 type QuestionRecord = BackendAnswerRecord["questions"][number];
@@ -74,7 +75,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
   let hydrated = false;
   let state: AttemptAnswersState;
   const publish = () => {
-    state = { status, answers: Object.fromEntries(record.questions.flatMap(q => {
+    state = { status, ...(terminal ? { finalized: true } : {}), answers: Object.fromEntries(record.questions.flatMap(q => {
       const option = q.draft?.optionId ?? q.pending?.answer.selectedOptionIds[0] ?? q.accepted.optionId;
       return option ? [[q.questionId, option]] : [];
     })) };
@@ -178,7 +179,8 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
     const { editId: _editId, ...payload } = operation;
     void saveAttemptAnswer(snapshot.attemptId, question.questionId, payload).then(ack => {
       if (!active) return;
-      if (Date.parse(ack.deadlineAt) !== Date.parse(snapshot.deadlineAt) || ack.status !== "Active") throw new AnswerRecoveryRequired();
+      if (Date.parse(ack.deadlineAt) !== Date.parse(snapshot.deadlineAt) || ack.status === "Cancelled") throw new AnswerRecoveryRequired();
+      if (ack.status === "Submitted") terminal = true;
       const acknowledge = () => {
         sending = false;
         const next = structuredClone(record);
@@ -190,13 +192,20 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
         current.pending = null;
         retryCount = 0;
         if (current.draft?.editId === operation.editId) current.draft = null;
-        commit(next, () => { status = "saving"; publish(); pump(); });
+        commit(next, () => { status = terminal ? "finalized" : "saving"; publish(); pump(); });
       };
       if (status === "storage-error") deferredAcknowledgment = acknowledge;
       else acknowledge();
     }).catch(error => {
       if (!active) return;
       sending = false;
+      if (error instanceof ApiFailure && (error.detail.code === "DEADLINE_REACHED" || error.detail.code === "ATTEMPT_FINALIZED")) {
+        terminal = true;
+        if (timer) clearTimeout(timer);
+        if (status !== "storage-error") status = "finalized";
+        publish();
+        return;
+      }
       recoveryAllowed = true;
       recoveryFailure(error);
       if (error instanceof ApiFailure && error.detail.code === "ANSWER_REVISION_CONFLICT") scheduleRecovery();

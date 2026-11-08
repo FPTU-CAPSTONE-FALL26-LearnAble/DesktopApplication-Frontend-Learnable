@@ -20,6 +20,8 @@ export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: st
   let journal: SubmissionJournal | null = null;
   let loaded = false, active = true, requested = false;
   let acknowledged: SubmissionResult | null = null;
+  let recoveredReceipt: AttemptReceipt | null = null;
+  let terminalRecovery = snapshot.status === "Submitted";
   let busy: Promise<void> | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let retries = 0;
@@ -28,8 +30,8 @@ export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: st
     if (!active) return;
     state = { phase, error, result: phase === "submitted" ? acknowledged : null,
       outcomes: phase === "submitted" ? (acknowledged?.finalAnswerResults ?? []).map(result => ({ ...result,
-        questionId: journal!.request.finalAnswers.find(a => a.operationId === result.operationId)!.attemptQuestionId })) : [],
-      receipt: phase === "submitted" ? acknowledged?.receipt ?? snapshot.receipt : null };
+        questionId: journal!.request!.finalAnswers.find(a => a.operationId === result.operationId)!.attemptQuestionId })) : [],
+      receipt: phase === "submitted" ? acknowledged?.receipt ?? recoveredReceipt : null };
     for (const listener of listeners) listener();
   };
   const load = () => {
@@ -38,44 +40,75 @@ export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: st
       if (journal) validateSubmissionJournal(journal, candidateId, snapshot);
       loaded = true;
       if (journal || snapshot.status !== "Active") answers.lockForSubmission();
-      if (journal?.result) { acknowledged = journal.result; publish("submitted"); }
+      if (journal?.recoveredReceipt) { recoveredReceipt = journal.recoveredReceipt; publish("submitted"); }
+      else if (journal?.result) { acknowledged = journal.result; publish("submitted"); }
       else if (journal) publish("recovery-required", "Submission is pending. Recover the same request and receipt.");
-      else if (snapshot.status === "Submitted") publish("submitted");
       else publish("editing");
     } catch { publish("storage-error", "Unable to recover submission storage. Saved work is retained. Retry storage recovery."); }
+  };
+  const persistCompletion = (next: SubmissionJournal, errorMessage: string) => {
+    try { storage.write(next); journal = next; }
+    catch { publish("storage-error", errorMessage); return; }
+    if (timer) clearTimeout(timer);
+    publish("submitted");
   };
   const complete = (result: SubmissionResult) => {
     // Validate the entire manifest against the frozen paper before retaining acceptance.
     const next = validateSubmissionJournal({ ...journal!, result }, candidateId, snapshot);
     acknowledged = result;
-    try { storage.write(next); journal = next; }
-    catch { publish("storage-error", "The server accepted submission, but the receipt could not be saved locally. Retry receipt recovery."); return; }
-    if (timer) clearTimeout(timer);
-    publish("submitted");
+    persistCompletion(next, "The server accepted submission, but the receipt could not be saved locally. Retry receipt recovery.");
   };
-  const run = async () => {
+  const persistReceipt = () => {
+    const next = validateSubmissionJournal({ ...journal!, recoveredReceipt }, candidateId, snapshot);
+    persistCompletion(next, "The attempt is finalized, but its receipt could not be saved locally. Retry receipt recovery.");
+  };
+  const run = async (): Promise<void> => {
     let reconciledReceipt = snapshot.receipt;
     if (!loaded) { load(); if (!loaded) return; }
     if (state.phase === "submitted") return;
     answers.lockForSubmission();
     if (acknowledged) { complete(acknowledged); return; }
+    if (recoveredReceipt) { persistReceipt(); return; }
+    if (!journal?.request && (terminalRecovery || journal)) {
+      if (!journal) {
+        const next: SubmissionJournal = { version: 1, candidateId, attemptId: snapshot.attemptId,
+          deadlineAt: snapshot.deadlineAt, request: null, result: null };
+        try { storage.write(next); journal = next; }
+        catch { publish("storage-error", "Unable to record receipt recovery. Editing remains closed. Retry storage."); return; }
+      }
+      publish("reconciling");
+      const fresh = await getAttempt(snapshot.attemptId);
+      if (!active) return;
+      if (!sameAttemptIdentity(snapshot, fresh)) throw new ApiFailure({ kind: "parse" });
+      if (fresh.status !== "Submitted" || !fresh.receipt) throw new ApiFailure({ kind: "server", status: 503 });
+      recoveredReceipt = fresh.receipt;
+      persistReceipt();
+      return;
+    }
     if (!journal) {
       publish("preparing");
       let next: SubmissionJournal;
       try {
         const finalAnswers = await answers.prepareFinalAnswers();
         if (!active) return;
+        if (terminalRecovery || answers.getState().status === "finalized") {
+          terminalRecovery = true;
+          return run();
+        }
         next = { version: 1, candidateId, attemptId: snapshot.attemptId, deadlineAt: snapshot.deadlineAt,
           request: { operationId: crypto.randomUUID(), finalAnswers }, result: null };
         validateSubmissionJournal(next, candidateId, snapshot);
-      } catch { publish("recovery-required", "Answers need recovery before submission. Pending selections are retained."); return; }
+      } catch {
+        if (terminalRecovery || answers.getState().finalized) { terminalRecovery = true; return run(); }
+        publish("recovery-required", "Answers need recovery before submission. Pending selections are retained."); return;
+      }
       try { storage.write(next); journal = next; }
       catch { publish("storage-error", "Unable to record submission on this device. No submission was sent. Retry storage."); return; }
     } else {
       publish("reconciling");
       // Even when a submit operation is found, replay retrieves its stored final-answer results.
       // A snapshot receipt alone cannot tell us whether each final answer was applied.
-      const operation = await getSubmissionOperationStatus(snapshot.attemptId, journal.request.operationId);
+      const operation = await getSubmissionOperationStatus(snapshot.attemptId, journal.request!.operationId);
       const fresh = await getAttempt(snapshot.attemptId);
       if (!active) return;
       if (!sameAttemptIdentity(snapshot, fresh) || fresh.status === "Cancelled"
@@ -84,7 +117,7 @@ export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: st
     }
     if (!active) return;
     publish("submitting");
-    const result = await submitAttempt(snapshot.attemptId, snapshot.deadlineAt, journal.request);
+    const result = await submitAttempt(snapshot.attemptId, snapshot.deadlineAt, journal.request!);
     if (reconciledReceipt && JSON.stringify(reconciledReceipt) !== JSON.stringify(result.receipt)) throw new ApiFailure({ kind: "parse" });
     if (active) complete(result);
   };
@@ -107,11 +140,17 @@ export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: st
     return job;
   };
   load();
+  const recoverFinalization = () => { terminalRecovery = true; return request(); };
+  const unsubscribe = answers.subscribe(() => {
+    if (answers.getState().finalized && !terminalRecovery) void recoverFinalization();
+  });
+  if (terminalRecovery || answers.getState().finalized) void recoverFinalization();
   return {
     getState: () => state,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     get canEdit() { return active && loaded && !requested && !journal && state.phase === "editing" && snapshot.status === "Active"; },
     request,
+    recoverFinalization,
     retry() {
       retries = 0;
       // Recovering a failed initial read is not consent to start a new submission.
@@ -121,7 +160,7 @@ export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: st
       }
       return request();
     },
-    close() { active = false; if (timer) clearTimeout(timer); listeners.clear(); },
+    close() { active = false; unsubscribe(); if (timer) clearTimeout(timer); listeners.clear(); },
   };
 }
 export type BackendSubmission = ReturnType<typeof openBackendSubmission>;

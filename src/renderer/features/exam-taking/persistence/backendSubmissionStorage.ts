@@ -1,11 +1,12 @@
 import { z } from "zod";
-import { submissionRequestSchema, submissionResultSchema } from "@shared/contracts/attempt";
+import { attemptReceiptSchema, submissionRequestSchema, submissionResultSchema } from "@shared/contracts/attempt";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
 import { validateSubmissionResult } from "@/api/attempt";
 
 const journalSchema = z.object({ version: z.literal(1), candidateId: z.string().min(1), attemptId: z.string().uuid(),
-  deadlineAt: z.string().datetime({ offset: true }), request: submissionRequestSchema,
+  deadlineAt: z.string().datetime({ offset: true }), request: submissionRequestSchema.nullable(),
   result: submissionResultSchema.nullable(),
+  recoveredReceipt: attemptReceiptSchema.optional(),
 }).strict();
 export type SubmissionJournal = z.infer<typeof journalSchema>;
 export interface BackendSubmissionStorage { read(): SubmissionJournal | null; write(record: SubmissionJournal): void }
@@ -14,16 +15,26 @@ export function validateSubmissionJournal(value: unknown, candidateId: string, s
   const record = journalSchema.parse(value);
   if (record.candidateId !== candidateId || record.attemptId !== snapshot.attemptId
     || Date.parse(record.deadlineAt) !== Date.parse(snapshot.deadlineAt)
-    || record.request.finalAnswers.some(a => {
+    || record.request?.finalAnswers.some(a => {
       const question = snapshot.questions.find(q => q.attemptQuestionId === a.attemptQuestionId);
       return question?.questionType !== "Single" || !question.options.some(o => o.optionId === a.answer.selectedOptionIds[0]);
     })) throw new Error("Submission identity changed");
   if (record.result) {
+    if (!record.request || record.recoveredReceipt) throw new Error("Invalid submission result");
     validateSubmissionResult(record.attemptId, record.deadlineAt, record.request, record.result);
     const manifest = record.result.receipt.answerRevisions;
     if (manifest.length !== snapshot.questions.length || manifest.some(a => !snapshot.questions.some(q => q.attemptQuestionId === a.attemptQuestionId)))
       throw new Error("Invalid receipt manifest");
     if (snapshot.receipt && JSON.stringify(snapshot.receipt) !== JSON.stringify(record.result.receipt)) throw new Error("Receipt changed");
+  }
+  if (record.recoveredReceipt) {
+    const receipt = record.recoveredReceipt;
+    if (record.request || receipt.attemptId !== snapshot.attemptId
+      || Date.parse(receipt.deadlineAt) !== Date.parse(snapshot.deadlineAt)
+      || receipt.answerRevisions.length !== snapshot.questions.length
+      || receipt.answerRevisions.some(a => !snapshot.questions.some(q => q.attemptQuestionId === a.attemptQuestionId)
+        || a.revision < (snapshot.answers.find(answer => answer.attemptQuestionId === a.attemptQuestionId)?.revision ?? 0))
+      || (snapshot.receipt && JSON.stringify(snapshot.receipt) !== JSON.stringify(receipt))) throw new Error("Invalid recovered receipt");
   }
   return record;
 }

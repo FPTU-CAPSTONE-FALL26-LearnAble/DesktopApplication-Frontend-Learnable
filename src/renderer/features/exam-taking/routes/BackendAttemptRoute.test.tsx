@@ -104,6 +104,7 @@ it("offers visible recovery after a lost save and closes editing when the provid
   const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(wire.response))
     .mockRejectedValueOnce(new TypeError("lost"))
     .mockResolvedValueOnce(new Response(cases.find(c => c.name === "single-operation-accepted")!.response))
+    .mockResolvedValueOnce(new Response(cases.find(c => c.name === "single-finalized")!.response))
     .mockResolvedValueOnce(new Response(cases.find(c => c.name === "single-finalized")!.response));
   vi.stubGlobal("fetch", fetcher);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -115,9 +116,9 @@ it("offers visible recovery after a lost save and closes editing when the provid
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
     await userEvent.click(screen.getAllByRole("radio")[0]);
     await userEvent.click(await screen.findByRole("button", { name: "Recover answers" }));
-    await screen.findByText(/server has finalized/i);
-    for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
-    expect(fetcher).toHaveBeenCalledTimes(4);
+    await screen.findByText("Submission confirmed. Editing is closed.");
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(fetcher).toHaveBeenCalledTimes(5);
   } finally { client.clear(); }
 });
 
@@ -232,7 +233,64 @@ it.each(["suspended", "deadline"])("keeps %s attempts closed for answer changes"
     await screen.findByText(reason === "suspended" ? /Answering suspended/ : /The exam deadline has passed/);
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() => { for (const option of screen.getAllByRole("radio")) expect(option).toBeDisabled(); });
-    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledTimes(reason === "deadline" ? 2 : 1);
+  } finally { client.clear(); }
+});
+
+it("recovers the receipt at expiry without submitting or granting normal unlock authority", async () => {
+  const start = cases.find(c => c.name === "single-conflict-snapshot")!;
+  const finalized = cases.find(c => c.name === "single-finalized")!;
+  const data = JSON.parse(start.response).data;
+  vi.spyOn(serverClock, "now").mockReturnValue(Date.parse(data.deadlineAt));
+  const examSubmitted = vi.fn(), emergencyExit = vi.fn();
+  vi.stubGlobal("learnable", { examSubmitted, lockdown: { emergencyExit } });
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(start.response))
+    .mockResolvedValue(new Response(finalized.response));
+  vi.stubGlobal("fetch", fetcher);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  try {
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
+      <Route path="/thi/:sessionId" element={<ExamRoute backendAttempt candidateId="expiry" />} />
+    </Routes></MemoryRouter></QueryClientProvider>);
+    await screen.findByText("Submission confirmed. Editing is closed.");
+    expect(screen.getByText(JSON.parse(finalized.response).data.receipt.receiptId)).toBeInTheDocument();
+    expect(screen.getByText(data.deadlineAt, { selector: "time" })).toBeInTheDocument();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls.every(([, init]) => !init?.method || init.method === "GET")).toBe(true);
+    expect(examSubmitted).not.toHaveBeenCalled();
+    expect(emergencyExit).not.toHaveBeenCalled();
+  } finally { client.clear(); }
+});
+
+it("keeps storage retry available beside a recovered receipt for an unapplied successor selection", async () => {
+  const start = cases.find(c => c.name === "submission-start")!;
+  const finalized = cases.find(c => c.name === "submission-finalized")!;
+  const data = JSON.parse(start.response).data;
+  serverClock.sync(data.serverNow, Date.now(), Date.now());
+  let respond!: (response: Response) => void;
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(start.response))
+    .mockImplementationOnce(() => new Promise(resolve => { respond = resolve; }))
+    .mockResolvedValue(new Response(finalized.response));
+  vi.stubGlobal("fetch", fetcher);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  try {
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
+      <Route path="/thi/:sessionId" element={<ExamRoute backendAttempt candidateId="failed-successor-ui" />} />
+    </Routes></MemoryRouter></QueryClientProvider>);
+    await screen.findByText("Answers saved");
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await userEvent.click(screen.getByRole("radio", { name: data.questions[0].options[2].content }));
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+    vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => { throw new Error("disk full"); });
+    await userEvent.click(screen.getByRole("radio", { name: data.questions[0].options[0].content }));
+    await screen.findByRole("button", { name: "Retry storage" });
+    respond(new Response(cases.find(c => c.name === "submission-save-finalized")!.response, { status: 409 }));
+    await screen.findByText("Submission confirmed. Editing is closed.");
+    await userEvent.click(screen.getByRole("button", { name: "Retry storage" }));
+    expect(createBackendAnswerStorage("failed-successor-ui", data.attemptId).read()?.questions[0].draft?.optionId)
+      .toBe(data.questions[0].options[0].optionId);
+    expect(screen.queryByRole("button", { name: "Retry storage" })).not.toBeInTheDocument();
+    expect(fetcher).toHaveBeenCalledTimes(3);
   } finally { client.clear(); }
 });
 

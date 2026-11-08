@@ -82,6 +82,12 @@ function ActiveAttempt({ snapshot, candidateId, candidateName, title, answeringA
   const submissionState = useSyncExternalStore(submission?.subscribe ?? noSubscribe, submission?.getState ?? (() => loadingSubmission));
   useEffect(() => { attempt?.setEditingAllowed(answeringAllowed && Boolean(submission?.canEdit)); }, [attempt, submission, answeringAllowed, submissionState.phase]);
   const { remainingMs } = useExamTimer(snapshot.deadlineAt, () => {});
+  useEffect(() => {
+    if (remainingMs <= 0 && submission) {
+      setConfirmOpen(false);
+      void submission.recoverFinalization();
+    }
+  }, [remainingMs, submission]);
   const storageError = openFailed || state.status === "storage-error";
   const recoveryRequired = state.status === "recovery-required";
   const conflict = state.status === "conflict";
@@ -105,6 +111,9 @@ function ActiveAttempt({ snapshot, candidateId, candidateName, title, answeringA
   }));
   if (submissionState.phase === "submitted") return <section aria-label="Submission receipt" className="space-y-4 p-6">
     <p role="status">Submission confirmed. Editing is closed.</p>
+    {storageError ? <><p role="alert">Local answer storage failed. Retry storage to retain your unapplied selections.</p>
+      <Button onClick={() => attempt?.retryStorage()}>Retry storage</Button></> : null}
+    {!submissionState.result ? <p>Pending local selections are retained separately and are not confirmed as accepted.</p> : null}
     <dl><dt>Receipt</dt><dd>{submissionState.receipt?.receiptId}</dd><dt>Submitted at</dt><dd>{submissionState.receipt?.submittedAt}</dd></dl>
     {submissionState.outcomes.map(result => <p key={result.operationId}>
       Question {snapshot.questions.find(q => q.attemptQuestionId === result.questionId)?.position}: {result.outcome === "NotApplied" ? "Not applied. Your local answer is retained. Contact your examiner." : result.outcome === "AlreadyAccepted" ? "Already accepted by the server." : "Accepted by the server."}
