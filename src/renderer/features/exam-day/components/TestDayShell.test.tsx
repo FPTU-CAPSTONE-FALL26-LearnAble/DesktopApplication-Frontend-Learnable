@@ -7,15 +7,16 @@ import { TestDayShell } from "./TestDayShell";
 import { TestDayFooter } from "./TestDayFooter";
 import { StatusBanner } from "./StatusBanner";
 import { ExamDetails } from "./ExamDetails";
+import type { TestDayStep } from "./StepTabs";
 
 const ctrl = (key: string, shiftKey = false) =>
   fireEvent.keyDown(window, { key, ctrlKey: true, shiftKey });
 
-function renderShell(opts: { disabled?: boolean; onPress?: () => void } = {}) {
+function renderShell(opts: { step?: TestDayStep; disabled?: boolean; onPress?: () => void } = {}) {
   const onPress = opts.onPress ?? vi.fn();
   const utils = render(
     <TestDayShell
-      step="checkIn"
+      step={opts.step ?? "checkIn"}
       identity={{ name: "Student Name", studentId: "SE180291" }}
       camera={{ label: "No camera – keyboard input", warn: true }}
       footer={
@@ -47,18 +48,56 @@ function renderShell(opts: { disabled?: boolean; onPress?: () => void } = {}) {
 }
 
 describe("StepTabs", () => {
-  it("marks the current step and reads earlier steps as done", () => {
-    renderShell();
+  it.each<{ step: TestDayStep; position: number }>([
+    { step: "signIn", position: 1 },
+    { step: "confirmExam", position: 2 },
+    { step: "checkIn", position: 3 },
+    { step: "devices", position: 4 },
+    { step: "start", position: 5 },
+  ])("shows numbered progress at $step and announces earlier stages as done", ({ step, position }) => {
+    renderShell({ step });
     const nav = screen.getByRole("navigation", { name: t.stepsLabel });
-    const items = within(nav).getAllByRole("listitem");
+    const items = within(within(nav).getByRole("list")).getAllByRole("listitem");
     expect(items).toHaveLength(5);
+    const labels = ["Sign in", "Confirm exam", "Check-in", "Check devices", "Exam entry"];
+    items.forEach((item, index) => {
+      expect(item).toHaveTextContent(labels[index]);
+      if (index < position - 1) {
+        expect(item).toHaveTextContent(`, ${t.stepDone}`);
+        expect(within(item).queryByText(String(index + 1))).toBeNull();
+      } else {
+        expect(item).not.toHaveTextContent(t.stepDone);
+        expect(within(item).getByText(String(index + 1))).toBeVisible();
+      }
+      if (index === position - 1) expect(item).toHaveAttribute("aria-current", "step");
+      else expect(item).not.toHaveAttribute("aria-current");
+    });
+  });
 
-    expect(items[2]).toHaveAttribute("aria-current", "step");
-    expect(items[2]).toHaveTextContent(t.steps.checkIn);
-    expect(items[0]).toHaveTextContent(`${t.steps.signIn}, ${t.stepDone}`);
-    expect(items[1]).toHaveTextContent(`${t.steps.confirmExam}, ${t.stepDone}`);
-    expect(items[3]).not.toHaveTextContent(t.stepDone);
-    expect(items[3]).not.toHaveAttribute("aria-current");
+  it("keeps progress passive and updates when the shell changes stage", () => {
+    const shell = (step: TestDayStep) => (
+      <TestDayShell step={step} footer={<TestDayFooter action={{ label: "Continue", onPress: vi.fn() }} />}>
+        <h1>Exam preparation</h1>
+      </TestDayShell>
+    );
+    const { rerender } = render(shell("signIn"));
+    const nav = screen.getByRole("navigation", { name: t.stepsLabel });
+    for (const role of ["button", "link", "tab"]) {
+      expect(within(nav).queryByRole(role)).toBeNull();
+    }
+    expect(nav.querySelectorAll("[tabindex]")).toHaveLength(0);
+
+    rerender(shell("start"));
+    let items = within(nav).getAllByRole("listitem");
+    expect(items[4]).toHaveAttribute("aria-current", "step");
+    expect(within(nav).getAllByText(`, ${t.stepDone}`)).toHaveLength(4);
+
+    rerender(shell("confirmExam"));
+    items = within(nav).getAllByRole("listitem");
+    expect(items[1]).toHaveAttribute("aria-current", "step");
+    expect(within(nav).getAllByText(`, ${t.stepDone}`)).toHaveLength(1);
+    expect(items[4]).not.toHaveAttribute("aria-current");
+    expect(within(items[4]).getByText("5")).toBeVisible();
   });
 });
 
@@ -94,8 +133,8 @@ describe("TestDayShell", () => {
     expect(screen.queryByText(t.identity.connected)).toBeNull();
   });
 
-  it("has no axe violations", async () => {
-    const { container } = renderShell();
+  it.each<TestDayStep>(["signIn", "checkIn", "start"])("has no axe violations at %s", async (step) => {
+    const { container } = renderShell({ step });
     await expectNoAxeViolations(container);
   });
 

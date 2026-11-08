@@ -31,7 +31,7 @@ export interface TestDayShellProps {
 }
 
 /**
- * Khung chung TD-01 → TD-05 (spec §3, style B): thanh tab trên cùng + dải danh
+ * Khung chung TD-01 → TD-05 (spec §3): stepper trên cùng + dải danh
  * tính ở mép phải, nội dung canh trái trên nền trắng (chỉ vùng này cuộn), footer
  * cố định ở đáy. Màn con tự render <h1> trong children.
  *
@@ -52,15 +52,15 @@ export function TestDayShell({
     <div
       className={cn(
         "flex flex-col bg-background text-foreground antialiased",
-        pageScroll ? "min-h-dvh" : "h-dvh overflow-hidden",
+        pageScroll ? "min-h-dvh" : "h-dvh overflow-hidden max-sm:h-auto max-sm:min-h-dvh max-sm:overflow-visible",
       )}
     >
       <header className="flex shrink-0 flex-wrap items-stretch justify-between gap-x-6 border-b border-border">
         <StepTabs current={step} />
-        <div className="flex items-center gap-4 pr-0.5">
+        <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-4 pr-0.5">
           {identity ? (
-            <div className="flex flex-col items-end justify-center gap-1 px-6 py-3">
-              <span className="text-base font-medium">
+            <div className="flex min-w-0 flex-col items-end justify-center gap-1 px-3 py-3 max-sm:basis-full">
+              <span className="text-right text-base font-medium wrap-anywhere">
                 {identity.name} ·{" "}
                 <span className="font-mono">{identity.studentId}</span>
               </span>
@@ -75,7 +75,7 @@ export function TestDayShell({
                 {camera ? (
                   <span
                     className={cn(
-                      "inline-flex items-center gap-[0.5em] rounded-full px-[0.75em] py-[0.25em] text-base font-medium",
+                      "inline-flex min-w-0 items-center gap-[0.5em] rounded-full px-[0.75em] py-[0.25em] text-base font-medium wrap-anywhere [&>svg]:shrink-0",
                       camera.warn
                         ? "bg-warning text-warning-foreground"
                         : "bg-secondary text-secondary-foreground",
@@ -98,7 +98,7 @@ export function TestDayShell({
 
       <main
         id="main"
-        className={cn("flex-1", !pageScroll && "min-h-0 overflow-y-auto")}
+        className={cn("flex-1", !pageScroll && "min-h-0 overflow-y-auto max-sm:overflow-visible")}
       >
         <div className="flex w-full max-w-310 flex-col gap-5.5 px-12 py-10">
           {statusFailed ? <div role="alert">
