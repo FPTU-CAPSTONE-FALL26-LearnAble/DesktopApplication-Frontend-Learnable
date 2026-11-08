@@ -11,8 +11,142 @@ declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: str
 const cases = __ATTEMPT_PROVIDER_CASES__.cases;
 const wire = (name: string) => cases.find(c => c.name === name)!;
 const snapshot = () => JSON.parse(wire("single-created").response).data as AttemptSnapshot;
-beforeEach(() => vi.stubGlobal("indexedDB", new IDBFactory()));
-afterEach(() => { localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+beforeEach(() => {
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  serverClock.sync(snapshot().serverNow, Date.now(), Date.now());
+});
+afterEach(() => { vi.useRealTimers(); localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it("recovers a lost accepted response and sends a newer edit only after learning the accepted revision", async () => {
+  const data = snapshot();
+  const first = wire("single-save"), second = wire("single-save-successor");
+  vi.spyOn(crypto, "randomUUID").mockReturnValueOnce(first.request.operationId).mockReturnValueOnce(second.request.operationId);
+  let resume!: (response: Response) => void;
+  const fetcher = vi.fn<typeof fetch>().mockRejectedValueOnce(new TypeError("lost"))
+    .mockResolvedValueOnce(new Response(wire("single-operation-accepted").response))
+    .mockImplementationOnce(() => new Promise(resolve => { resume = resolve; }))
+    .mockResolvedValueOnce(new Response(second.response));
+  vi.stubGlobal("fetch", fetcher);
+  const storage = createBackendAnswerStorage("recovery-student", data.attemptId);
+  const attempt = await openAttemptAnswers(data, "recovery-student", storage);
+  attempt.select(data.questions[0].attemptQuestionId, first.request.answer.selectedOptionIds[0]);
+  await vi.waitFor(() => expect(attempt.getState().status).toBe("recovery-required"));
+  attempt.recover();
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3));
+  attempt.select(data.questions[0].attemptQuestionId, second.request.answer.selectedOptionIds[0]);
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  resume(new Response(wire("single-resumed").response));
+  await vi.waitFor(() => expect(attempt.getState().status).toBe("saved"));
+  expect(JSON.parse(String(fetcher.mock.calls[3][1]?.body))).toEqual(second.request);
+  expect(storage.read()?.questions[0]).toMatchObject({ accepted: { revision: 2, optionId: second.request.answer.selectedOptionIds[0] }, pending: null, draft: null });
+  attempt.close();
+});
+
+it("bounds automatic retries, replays the immutable request, and recovers when connectivity returns", async () => {
+  const data = snapshot(), first = wire("single-save");
+  vi.spyOn(crypto, "randomUUID").mockReturnValue(first.request.operationId);
+  const puts: string[] = [];
+  let online = false;
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (url, init) => {
+    if (init?.method === "PUT") {
+      puts.push(String(init.body));
+      if (!online) throw new TypeError("lost");
+      return new Response(first.response);
+    }
+    return new Response(wire(String(url).endsWith("/operations/status") ? "single-operation-absent" : "single-created").response);
+  }));
+  const attempt = await openAttemptAnswers(data, "bounded-retry");
+  vi.useFakeTimers();
+  attempt.select(data.questions[0].attemptQuestionId, first.request.answer.selectedOptionIds[0]);
+  await vi.advanceTimersByTimeAsync(20000);
+  expect(puts).toHaveLength(4);
+  expect(new Set(puts)).toEqual(new Set([JSON.stringify(first.request)]));
+  expect(attempt.getState().status).toBe("recovery-required");
+  online = true;
+  attempt.recover();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(attempt.getState().status).toBe("saved");
+  attempt.close();
+  vi.useRealTimers();
+});
+
+it("keeps a failed newer edit recoverable if reconciliation completes during its storage failure", async () => {
+  const data = snapshot(), first = wire("single-save"), second = wire("single-save-successor");
+  vi.spyOn(crypto, "randomUUID").mockReturnValueOnce(first.request.operationId).mockReturnValueOnce(second.request.operationId);
+  let respond!: (response: Response) => void;
+  const fetcher = vi.fn<typeof fetch>().mockRejectedValueOnce(new TypeError("lost"))
+    .mockResolvedValueOnce(new Response(wire("single-operation-accepted").response))
+    .mockImplementationOnce(() => new Promise(resolve => { respond = resolve; }))
+    .mockResolvedValueOnce(new Response(second.response));
+  vi.stubGlobal("fetch", fetcher);
+  const storage = createBackendAnswerStorage("recovery-storage", data.attemptId);
+  const attempt = await openAttemptAnswers(data, "recovery-storage", storage);
+  attempt.select(data.questions[0].attemptQuestionId, first.request.answer.selectedOptionIds[0]);
+  await vi.waitFor(() => expect(attempt.getState().status).toBe("recovery-required"));
+  attempt.recover();
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3));
+  vi.spyOn(storage, "write").mockImplementationOnce(() => { throw new Error("disk full"); });
+  attempt.select(data.questions[0].attemptQuestionId, second.request.answer.selectedOptionIds[0]);
+  respond(new Response(wire("single-resumed").response));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(attempt.getState().status).toBe("storage-error");
+  attempt.retryStorage();
+  await vi.waitFor(() => expect(attempt.getState().status).toBe("saved"));
+  expect(storage.read()?.questions[0].accepted.optionId).toBe(second.request.answer.selectedOptionIds[0]);
+  attempt.close();
+});
+
+it("recovers a conflict baseline without silently overwriting it, retaining the selection across restart", async () => {
+  const data = snapshot(), first = wire("single-save"), conflict = wire("single-save-conflict");
+  vi.spyOn(crypto, "randomUUID").mockReturnValue(first.request.operationId);
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(conflict.response, { status: 409 }))
+    .mockResolvedValueOnce(new Response(wire("single-operation-absent").response))
+    .mockResolvedValueOnce(new Response(wire("single-conflict-snapshot").response));
+  vi.stubGlobal("fetch", fetcher);
+  const storage = createBackendAnswerStorage("conflict-student", data.attemptId);
+  const attempt = await openAttemptAnswers(data, "conflict-student", storage);
+  attempt.select(data.questions[0].attemptQuestionId, first.request.answer.selectedOptionIds[0]);
+  await vi.waitFor(() => expect(attempt.getState().status).toBe("recovery-required"));
+  attempt.recover();
+  await vi.waitFor(() => expect(attempt.getState().status).toBe("conflict"));
+  expect(storage.read()?.questions[0]).toMatchObject({ accepted: { revision: 2 }, pending: { operationId: first.request.operationId } });
+  expect(attempt.getState().answers[data.questions[0].attemptQuestionId]).toBe(first.request.answer.selectedOptionIds[0]);
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  attempt.close();
+  const reopened = await openAttemptAnswers(data, "conflict-student", storage);
+  fetcher.mockResolvedValueOnce(new Response(wire("single-operation-absent").response))
+    .mockResolvedValueOnce(new Response(wire("single-conflict-snapshot").response));
+  reopened.recover();
+  await vi.waitFor(() => expect(reopened.getState().status).toBe("conflict"));
+  vi.mocked(crypto.randomUUID).mockRestore();
+  reopened.confirmConflict();
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(6));
+  const request = JSON.parse(String(fetcher.mock.calls[5][1]?.body));
+  expect(request).toMatchObject({ baseRevision: 2, revision: 3, answer: first.request.answer });
+  expect(request.operationId).not.toBe(first.request.operationId);
+  reopened.close();
+});
+
+it.each(["lookup-unavailable", "auth", "finalized"])("preserves pending work during %s recovery", async outcome => {
+  const data = snapshot(), first = wire("single-save");
+  vi.spyOn(crypto, "randomUUID").mockReturnValue(first.request.operationId);
+  const fetcher = vi.fn<typeof fetch>().mockRejectedValueOnce(new TypeError("lost"));
+  if (outcome === "auth") fetcher.mockResolvedValueOnce(new Response(null, { status: 401 })).mockResolvedValueOnce(new Response(null, { status: 401 }));
+  else fetcher.mockRejectedValueOnce(new TypeError("lookup unavailable"))
+    .mockResolvedValueOnce(new Response(wire(outcome === "finalized" ? "single-finalized" : "single-created").response));
+  vi.stubGlobal("fetch", fetcher);
+  const storage = createBackendAnswerStorage(outcome, data.attemptId);
+  const attempt = await openAttemptAnswers(data, outcome, storage);
+  attempt.select(data.questions[0].attemptQuestionId, first.request.answer.selectedOptionIds[0]);
+  await vi.waitFor(() => expect(attempt.getState().status).toBe("recovery-required"));
+  attempt.recover();
+  await vi.waitFor(() => expect(attempt.getState().status).toBe(outcome === "finalized" ? "finalized" : outcome === "auth" ? "auth-required" : "recovery-required"));
+  expect(storage.read()?.questions[0].pending?.operationId).toBe(first.request.operationId);
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  attempt.select(data.questions[0].attemptQuestionId, data.questions[0].options[0].optionId);
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  attempt.close();
+});
 
 it("respects suspended answering and the original deadline at the attempt boundary", async () => {
   const data = snapshot();

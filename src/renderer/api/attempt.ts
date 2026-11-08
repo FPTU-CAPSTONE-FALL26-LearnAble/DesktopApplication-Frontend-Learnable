@@ -1,8 +1,15 @@
 import { ApiFailure, request } from "./client";
-import { attemptSnapshotSchema, answerAcknowledgmentSchema } from "@shared/contracts/attempt";
+import { attemptSnapshotSchema, answerAcknowledgmentSchema, answerOperationStatusSchema } from "@shared/contracts/attempt";
 import type { AttemptSnapshot, AnswerOperation } from "@shared/domain/attempt";
 import type { ExamSession } from "@shared/domain/exam";
 import { serverClock } from "@/lib/time/serverClock";
+
+export async function getAnswerOperationStatus(attemptId: string, operationId: string) {
+  const result = await request(`/exam-attempts/${encodeURIComponent(attemptId)}/operations/status`,
+    answerOperationStatusSchema, { method: "POST", envelope: true, cache: "no-store", json: { operationIds: [operationId] } });
+  if (result.attemptId !== attemptId || result.operations[0].operationId !== operationId) throw new ApiFailure({ kind: "parse" });
+  return result.operations[0];
+}
 
 export async function saveAttemptAnswer(attemptId: string, questionId: string, operation: AnswerOperation) {
   const ack = await request(`/exam-attempts/${encodeURIComponent(attemptId)}/answers/${encodeURIComponent(questionId)}`,

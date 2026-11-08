@@ -10,6 +10,13 @@ const status = z.enum(["Active", "Submitted", "Cancelled"]);
 const audio = z.object({ url: z.string().url(), expiresAt: time }).strict().nullable();
 const unique = (values: string[]) => new Set(values).size === values.length;
 const content = z.string().refine(value => value.trim().length > 0, "Must not be blank");
+export const answerOperationStatusSchema = z.object({
+  attemptId: id, serverNow: time,
+  operations: z.array(z.discriminatedUnion("found", [
+    z.object({ operationId: id, found: z.literal(false), operationType: z.null(), acceptedRevision: z.null(), processedAt: z.null() }).strict(),
+    z.object({ operationId: id, found: z.literal(true), operationType: z.literal("SaveAnswer"), acceptedRevision: positive, processedAt: time }).strict(),
+  ])).length(1),
+}).strict();
 export const answerAcknowledgmentSchema = z.object({
   attemptId: id, attemptQuestionId: id, operationId: id, acceptedRevision: positive,
   serverSavedAt: time, serverNow: time, deadlineAt: time, status,

@@ -1,9 +1,33 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { saveAttemptAnswer } from "./attempt";
+import { getAnswerOperationStatus, saveAttemptAnswer } from "./attempt";
 
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; path: string; request: { operationId: string; baseRevision: number; revision: number; answer: { kind: "Single"; selectedOptionIds: string[] } }; response: string; status: number }[] };
 const cases = __ATTEMPT_PROVIDER_CASES__.cases;
 afterEach(() => vi.unstubAllGlobals());
+
+it.each(["single-operation-absent", "single-operation-accepted", "single-operation-after-successor"])("decodes provider operation lookup %s", async name => {
+  const wire = cases.find(c => c.name === name)!;
+  const data = JSON.parse(wire.response).data;
+  const operationId = data.operations[0].operationId;
+  const fetcher = vi.fn(async () => new Response(wire.response));
+  vi.stubGlobal("fetch", fetcher);
+  await expect(getAnswerOperationStatus(data.attemptId, operationId)).resolves.toEqual(data.operations[0]);
+  expect(fetcher.mock.calls[0]).toMatchObject([`/api/v1${wire.path}`, { method: "POST", cache: "no-store", body: JSON.stringify({ operationIds: [operationId] }) }]);
+});
+
+it.each(["attempt", "operation", "revision", "type", "duplicate", "negative"])("rejects an inconsistent %s operation lookup", async field => {
+  const envelope = JSON.parse(cases.find(c => c.name === "single-operation-accepted")!.response);
+  const { attemptId } = envelope.data;
+  const operationId = envelope.data.operations[0].operationId;
+  if (field === "attempt") envelope.data.attemptId = crypto.randomUUID();
+  if (field === "operation") envelope.data.operations[0].operationId = crypto.randomUUID();
+  if (field === "revision") envelope.data.operations[0].acceptedRevision = null;
+  if (field === "type") envelope.data.operations[0].operationType = "Submit";
+  if (field === "duplicate") envelope.data.operations.push(envelope.data.operations[0]);
+  if (field === "negative") envelope.data.operations[0].found = false;
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(envelope))));
+  await expect(getAnswerOperationStatus(attemptId, operationId)).rejects.toMatchObject({ detail: { kind: "parse" } });
+});
 
 it("saves the exact durable operation through the provider route and envelope", async () => {
   const wire = cases.find(c => c.name === "single-save")!;

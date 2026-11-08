@@ -70,9 +70,16 @@ function ActiveAttempt({ snapshot, candidateId, candidateName, title, answeringA
   const { remainingMs } = useExamTimer(snapshot.deadlineAt, () => {});
   const storageError = openFailed || state.status === "storage-error";
   const recoveryRequired = state.status === "recovery-required";
-  const canEdit = Boolean(attempt) && !storageError && !recoveryRequired && answeringAllowed && remainingMs > 0;
+  const conflict = state.status === "conflict";
+  const authenticationRequired = state.status === "auth-required";
+  const finalized = state.status === "finalized";
+  const canEdit = Boolean(attempt) && !storageError && !recoveryRequired && !conflict && !authenticationRequired && !finalized && answeringAllowed && remainingMs > 0;
   const message = storageError ? "Local answer storage failed. Existing answers are retained. Retry storage before continuing."
-    : recoveryRequired ? "Answer recovery required. Pending or conflicting answers have been retained. Contact your examiner before continuing."
+    : finalized ? "The server has finalized this attempt. Editing is closed. Pending answers are retained; receipt recovery is required."
+    : authenticationRequired ? "Sign in again to recover answers. Pending work is retained."
+    : conflict ? "The server has a newer answer revision. Your local selection is retained. Confirm before saving it over the recovered server answer, or contact your examiner."
+    : recoveryRequired ? "Answer recovery required. Pending answers are retained. Recover answers to check the server before retrying, or contact your examiner."
+    : state.status === "reconciling" ? "Checking saved answers with the server…"
     : !attempt ? "Loading saved answers…"
     : !answeringAllowed ? "Answering suspended. Saved work and the original exam deadline are retained."
     : remainingMs <= 0 ? "The exam deadline has passed. Editing is closed. Pending answers are retained."
@@ -84,8 +91,10 @@ function ActiveAttempt({ snapshot, candidateId, candidateName, title, answeringA
   }));
   return <>
     <section aria-label="Answer status" className="space-y-4 p-6">
-      <p role={storageError || recoveryRequired ? "alert" : "status"}>{message}</p>
+      <p role={storageError || recoveryRequired || conflict || authenticationRequired ? "alert" : "status"}>{message}</p>
       {storageError ? <Button onClick={() => { if (attempt) attempt.retryStorage(); else setRetry(value => value + 1); }}>Retry storage</Button> : null}
+      {recoveryRequired || authenticationRequired ? <Button onClick={() => attempt?.recover()}>Recover answers</Button> : null}
+      {conflict ? <Button onClick={() => attempt?.confirmConflict()}>Save my retained selection</Button> : null}
     </section>
     <ExamAssessmentPlayer title={title} candidate={{ id: candidateId, name: candidateName ?? candidateId }}
       questions={questions} answers={state.answers} flagged={[]} interactionLocked={!canEdit}

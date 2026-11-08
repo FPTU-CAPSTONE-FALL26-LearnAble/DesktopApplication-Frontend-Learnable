@@ -12,6 +12,31 @@ declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: str
 const cases = __ATTEMPT_PROVIDER_CASES__.cases;
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+it("offers visible recovery after a lost save and closes editing when the provider has finalized", async () => {
+  const wire = cases.find(c => c.name === "single-created")!;
+  const data = JSON.parse(wire.response).data;
+  const first = JSON.parse(cases.find(c => c.name === "single-save")!.response).data;
+  vi.spyOn(crypto, "randomUUID").mockReturnValue(first.operationId);
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(wire.response))
+    .mockRejectedValueOnce(new TypeError("lost"))
+    .mockResolvedValueOnce(new Response(cases.find(c => c.name === "single-operation-accepted")!.response))
+    .mockResolvedValueOnce(new Response(cases.find(c => c.name === "single-finalized")!.response));
+  vi.stubGlobal("fetch", fetcher);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  try {
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
+      <Route path="/thi/:sessionId" element={<ExamRoute backendAttempt candidateId="recovery-ui" />} />
+    </Routes></MemoryRouter></QueryClientProvider>);
+    await screen.findByText("Answers saved");
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await userEvent.click(screen.getAllByRole("radio")[0]);
+    await userEvent.click(await screen.findByRole("button", { name: "Recover answers" }));
+    await screen.findByText(/server has finalized/i);
+    for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
+    expect(fetcher).toHaveBeenCalledTimes(4);
+  } finally { client.clear(); }
+});
+
 it.each([
   ["created", /unsupported paper: (?=.*Multiple)(?=.*Essay)/i],
   ["finalized", /attempt submitted/i],
