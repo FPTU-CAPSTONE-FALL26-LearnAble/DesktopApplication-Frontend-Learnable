@@ -48,3 +48,19 @@ it("retains provisional legacy rows and refuses guessed conversion while ignorin
   expect(await legacy.read()).toEqual([row]);
   legacy.close();
 });
+
+it.each(["unsent", "invalid-question", "invalid-revision", "invalid-timestamp"])("retains %s legacy records through repeated startup without changing their UUID revision", async kind => {
+  const legacy = await openAnswerStorage("student", attemptId);
+  const row = { key: JSON.stringify(["student", attemptId, questionId]), candidateId: "student", sessionId: attemptId,
+    questionId: kind === "invalid-question" ? "unknown" : questionId, optionId,
+    updatedAt: kind === "invalid-timestamp" ? "invalid" : "2026-11-08T00:00:00Z",
+    revision: kind === "invalid-revision" ? "" : "10000000-0000-4000-8000-000000000004", synced: 0 as const };
+  await legacy.put(row);
+  for (let startup = 0; startup < 2; startup++) {
+    await expect(createBackendAnswerStorage("student", attemptId).checkLegacy()).rejects.toThrow(AnswerRecoveryRequired);
+    expect(createBackendAnswerStorage("student", attemptId).read()).toBeNull();
+    expect(await legacy.read()).toEqual([row]);
+  }
+  await expect(createBackendAnswerStorage("student", questionId).checkLegacy()).resolves.toBeUndefined();
+  legacy.close();
+});

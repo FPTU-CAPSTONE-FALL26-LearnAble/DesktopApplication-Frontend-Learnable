@@ -17,6 +17,155 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+it("hydrates a stale journal from accepted server answers before allowing editing", async () => {
+  const data = snapshot();
+  const original = await openAttemptAnswers(data, "stale-startup");
+  original.close();
+  const resumed = JSON.parse(wire("single-resumed").response).data as AttemptSnapshot;
+  const fetcher = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", fetcher);
+  const restored = await openAttemptAnswers(resumed, "stale-startup");
+  expect(restored.getState()).toEqual({ status: "saved", answers: {
+    [resumed.questions[0].attemptQuestionId]: resumed.answers[0].answer.selectedOptionIds![0],
+  } });
+  expect(createBackendAnswerStorage("stale-startup", data.attemptId).read()?.questions[0].accepted.revision).toBe(1);
+  expect(fetcher).not.toHaveBeenCalled();
+  restored.close();
+});
+
+it("reconciles an accepted pending operation on startup without duplicating its save", async () => {
+  const data = snapshot(), first = wire("single-save");
+  vi.spyOn(crypto, "randomUUID").mockReturnValue(first.request.operationId);
+  const fetcher = vi.fn<typeof fetch>().mockRejectedValueOnce(new TypeError("lost"));
+  vi.stubGlobal("fetch", fetcher);
+  const original = await openAttemptAnswers(data, "restart-accepted");
+  original.select(data.questions[0].attemptQuestionId, first.request.answer.selectedOptionIds[0]);
+  await vi.waitFor(() => expect(original.getState().status).toBe("recovery-required"));
+  original.close();
+  fetcher.mockResolvedValueOnce(new Response(wire("single-operation-accepted").response))
+    .mockResolvedValueOnce(new Response(wire("single-resumed").response));
+  const restored = await openAttemptAnswers(data, "restart-accepted");
+  expect(restored.getState().status).toBe("saved");
+  expect(createBackendAnswerStorage("restart-accepted", data.attemptId).read()?.questions[0]).toMatchObject({
+    accepted: { revision: 1 }, pending: null, draft: null,
+  });
+  restored.close();
+  const repeated = await openAttemptAnswers(JSON.parse(wire("single-resumed").response).data, "restart-accepted");
+  expect(repeated.getState().status).toBe("saved");
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  repeated.close();
+});
+
+it.each(["option", "duplicate-question", "revision", "sequence"])("retains an invalid %s journal without sending it under a guessed association", async invalid => {
+  const data = snapshot();
+  const storage = createBackendAnswerStorage("invalid-startup", data.attemptId);
+  const initial = await openAttemptAnswers(data, "invalid-startup", storage);
+  initial.close();
+  const record = storage.read()!;
+  const question = record.questions[0];
+  record.editSequence = 1;
+  question.draft = { editId: 1, optionId: data.questions[0].options[0].optionId };
+  question.pending = { editId: 1, operationId: crypto.randomUUID(), baseRevision: 0, revision: 1,
+    answer: { kind: "Single", selectedOptionIds: [question.draft.optionId] } };
+  if (invalid === "option") question.draft.optionId = question.pending.answer.selectedOptionIds[0] = crypto.randomUUID();
+  if (invalid === "duplicate-question") record.questions.push(structuredClone(question));
+  if (invalid === "revision") question.pending.revision = 5;
+  if (invalid === "sequence") record.editSequence = 0;
+  const raw = JSON.stringify(record);
+  const key = `learnable.exam.answers.v1:${JSON.stringify(["invalid-startup", data.attemptId])}`;
+  localStorage.setItem(key, raw);
+  const fetcher = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", fetcher);
+  const restored = await openAttemptAnswers(data, "invalid-startup", storage);
+  expect(restored.getState().status).toBe("recovery-required");
+  restored.recover();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(localStorage.getItem(key)).toBe(raw);
+  restored.close();
+});
+
+it("retries interrupted startup persistence without losing a newer draft or duplicating the accepted operation", async () => {
+  const data = snapshot(), first = wire("single-save"), second = wire("single-save-successor");
+  const candidate = "interrupted-startup";
+  const storage = createBackendAnswerStorage(candidate, data.attemptId);
+  const initial = await openAttemptAnswers(data, candidate, storage);
+  initial.close();
+  const record = storage.read()!;
+  record.editSequence = 2;
+  record.questions[0].draft = { editId: 2, optionId: second.request.answer.selectedOptionIds[0] };
+  record.questions[0].pending = { editId: 1, ...first.request, baseRevision: 0, revision: 1, answer: { kind: "Single", selectedOptionIds: first.request.answer.selectedOptionIds } };
+  storage.write(record);
+  const fetcher = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(wire("single-operation-accepted").response))
+    .mockResolvedValueOnce(new Response(wire("single-resumed").response));
+  vi.stubGlobal("fetch", fetcher);
+  vi.spyOn(storage, "write").mockImplementationOnce(() => { throw new Error("interrupted"); });
+  const interrupted = await openAttemptAnswers(data, candidate, storage, false);
+  expect(interrupted.getState().status).toBe("storage-error");
+  expect(storage.read()).toEqual(record);
+  interrupted.close();
+  fetcher.mockResolvedValueOnce(new Response(wire("single-operation-accepted").response))
+    .mockResolvedValueOnce(new Response(wire("single-resumed").response))
+    .mockResolvedValueOnce(new Response(second.response));
+  const restored = await openAttemptAnswers(data, candidate, storage, false);
+  expect(restored.getState().answers[data.questions[0].attemptQuestionId]).toBe(second.request.answer.selectedOptionIds[0]);
+  expect(storage.read()?.questions[0]).toMatchObject({ accepted: { revision: 1 }, pending: null, draft: { editId: 2 } });
+  expect(fetcher).toHaveBeenCalledTimes(4);
+  vi.spyOn(crypto, "randomUUID").mockReturnValue(second.request.operationId);
+  restored.setEditingAllowed(true);
+  await vi.waitFor(() => expect(restored.getState().status).toBe("saved"));
+  expect(JSON.parse(String(fetcher.mock.calls[4][1]?.body))).toEqual(second.request);
+  restored.close();
+});
+
+it("discards an abandoned startup response instead of overwriting newer durable work", async () => {
+  const data = snapshot(), first = wire("single-save");
+  const storage = createBackendAnswerStorage("cancelled-startup", data.attemptId);
+  const initial = await openAttemptAnswers(data, "cancelled-startup", storage);
+  initial.close();
+  const record = storage.read()!;
+  record.editSequence = 1;
+  record.questions[0].draft = { editId: 1, optionId: first.request.answer.selectedOptionIds[0] };
+  record.questions[0].pending = { editId: 1, ...first.request, baseRevision: 0, revision: 1,
+    answer: { kind: "Single", selectedOptionIds: first.request.answer.selectedOptionIds } };
+  storage.write(record);
+  let respond!: (response: Response) => void;
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(wire("single-operation-accepted").response))
+    .mockImplementationOnce(() => new Promise(resolve => { respond = resolve; }));
+  vi.stubGlobal("fetch", fetcher);
+  const opening = new AbortController();
+  const pending = openAttemptAnswers(data, "cancelled-startup", storage, false, opening.signal);
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+  opening.abort();
+  record.editSequence = 2;
+  record.questions[0].draft = { editId: 2, optionId: data.questions[0].options[1].optionId };
+  storage.write(record);
+  respond(new Response(wire("single-resumed").response));
+  (await pending).close();
+  expect(storage.read()).toEqual(record);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+it("retains an unsent selection over a newer server baseline until explicit confirmation", async () => {
+  const data = snapshot();
+  const storage = createBackendAnswerStorage("draft-startup", data.attemptId);
+  const initial = await openAttemptAnswers(data, "draft-startup", storage);
+  initial.close();
+  const record = storage.read()!;
+  record.editSequence = 1;
+  const optionId = data.questions[0].options[1].optionId;
+  record.questions[0].draft = { editId: 1, optionId };
+  storage.write(record);
+  const fetcher = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", fetcher);
+  const restored = await openAttemptAnswers(JSON.parse(wire("single-resumed").response).data, "draft-startup", storage);
+  expect(restored.getState()).toEqual({ status: "conflict", answers: { [data.questions[0].attemptQuestionId]: optionId } });
+  expect(storage.read()?.questions[0]).toMatchObject({ accepted: { revision: 1 }, draft: { optionId } });
+  expect(fetcher).not.toHaveBeenCalled();
+  restored.close();
+});
+
 it("recovers a lost accepted response and sends a newer edit only after learning the accepted revision", async () => {
   const data = snapshot();
   const first = wire("single-save"), second = wire("single-save-successor");
@@ -113,10 +262,9 @@ it("recovers a conflict baseline without silently overwriting it, retaining the 
   expect(attempt.getState().answers[data.questions[0].attemptQuestionId]).toBe(first.request.answer.selectedOptionIds[0]);
   expect(fetcher).toHaveBeenCalledTimes(3);
   attempt.close();
-  const reopened = await openAttemptAnswers(data, "conflict-student", storage);
   fetcher.mockResolvedValueOnce(new Response(wire("single-operation-absent").response))
     .mockResolvedValueOnce(new Response(wire("single-conflict-snapshot").response));
-  reopened.recover();
+  const reopened = await openAttemptAnswers(data, "conflict-student", storage);
   await vi.waitFor(() => expect(reopened.getState().status).toBe("conflict"));
   vi.mocked(crypto.randomUUID).mockRestore();
   reopened.confirmConflict();
@@ -219,7 +367,8 @@ it.each(["lost", "malformed", "stale"])("retains a %s response operation durably
   const reopened = await openAttemptAnswers(data, "student", storage);
   expect(reopened.getState().status).toBe("recovery-required");
   expect(storage.read()).toEqual(persisted);
-  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  reopened.close();
 });
 
 it("restores accepted server selections and keeps another account and attempt separate", async () => {

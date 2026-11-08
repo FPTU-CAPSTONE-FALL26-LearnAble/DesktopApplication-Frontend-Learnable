@@ -5,7 +5,7 @@ import { serverClock } from "@/lib/time/serverClock";
 import { AnswerRecoveryRequired, createBackendAnswerStorage, type BackendAnswerRecord, type BackendAnswerStorage } from "../persistence/backendAnswerStorage";
 
 export interface AttemptAnswersState {
-  status: "saved" | "saving" | "storage-error" | "recovery-required" | "reconciling" | "conflict" | "auth-required" | "finalized";
+  status: "saved" | "saving" | "storage-error" | "recovery-required" | "hydrating" | "reconciling" | "conflict" | "auth-required" | "finalized";
   answers: Record<string, string>;
 }
 type QuestionRecord = BackendAnswerRecord["questions"][number];
@@ -44,7 +44,8 @@ function mergeRecoveredAnswers(record: BackendAnswerRecord, fresh: AttemptSnapsh
   return { next, conflicts };
 }
 export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId: string,
-  storage: BackendAnswerStorage = createBackendAnswerStorage(candidateId, snapshot.attemptId)) {
+  storage: BackendAnswerStorage = createBackendAnswerStorage(candidateId, snapshot.attemptId), answeringAllowed = true,
+  signal?: AbortSignal) {
   let record: BackendAnswerRecord = {
     version: 1, candidateId, attemptId: snapshot.attemptId, editSequence: 0,
     questions: snapshot.questions.map(q => {
@@ -57,7 +58,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
   const listeners = new Set<() => void>();
   let retry: (() => void) | null = null;
   let deferredAcknowledgment: (() => void) | null = null;
-  let active = true;
+  let active = !signal?.aborted;
   let sending = false;
   let uncertain = false;
   let reconciling = false;
@@ -66,7 +67,8 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
   let timer: ReturnType<typeof setTimeout> | undefined;
   let terminal = snapshot.status !== "Active";
   let conflicts = new Set<string>();
-  let editingAllowed = true;
+  let editingAllowed = answeringAllowed;
+  let hydrated = false;
   let state: AttemptAnswersState;
   const publish = () => {
     state = { status, answers: Object.fromEntries(record.questions.flatMap(q => {
@@ -75,6 +77,13 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
     })) };
     for (const listener of listeners) listener();
   };
+  const close = () => {
+    active = false;
+    if (timer) clearTimeout(timer);
+    listeners.clear();
+    signal?.removeEventListener("abort", close);
+  };
+  signal?.addEventListener("abort", close, { once: true });
   const commit = (next: BackendAnswerRecord, after: () => void) => {
     try { storage.write(next); }
     catch {
@@ -105,7 +114,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
   const reconcile = async () => {
     if (!active || sending || reconciling || status === "storage-error" || !recoveryAllowed || terminal) return;
     reconciling = true;
-    status = "reconciling"; publish();
+    status = hydrated ? "reconciling" : "hydrating"; publish();
     try {
       const operations = new Map<string, Awaited<ReturnType<typeof getAnswerOperationStatus>>>();
       let lookupError: unknown;
@@ -133,6 +142,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
         try {
           const merged = mergeRecoveredAnswers(record, fresh, operations);
           commit(merged.next, () => {
+            hydrated = true;
             uncertain = false;
             conflicts = merged.conflicts;
             status = conflicts.size ? "conflict" : "saving";
@@ -195,16 +205,32 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
   const initialize = async () => {
     try {
       await storage.checkLegacy();
+      if (!active) { publish(); return; }
       const stored = storage.read();
       if (stored) {
         const baseline = record;
+        if (stored.candidateId !== candidateId || stored.attemptId !== snapshot.attemptId
+          || stored.questions.length !== baseline.questions.length
+          || stored.questions.some(q => {
+            const question = snapshot.questions.find(b => b.attemptQuestionId === q.questionId);
+            return !question || [q.accepted.optionId, q.draft?.optionId, q.pending?.answer.selectedOptionIds[0]]
+              .some(option => option != null && !question.options.some(o => o.optionId === option));
+          })) throw new AnswerRecoveryRequired();
         record = stored;
-        if (stored.questions.length !== baseline.questions.length || stored.questions.some(q => !baseline.questions.some(b => b.questionId === q.questionId))) throw new AnswerRecoveryRequired();
         recoveryAllowed = true;
-        if (stored.questions.some(q => q.pending || q.draft) || JSON.stringify(stored.questions) !== JSON.stringify(baseline.questions)) throw new AnswerRecoveryRequired();
+        if (stored.questions.some(q => q.pending)) {
+          if (terminal) { status = "finalized"; publish(); return; }
+          uncertain = true;
+          await reconcile();
+          return;
+        }
+        const merged = mergeRecoveredAnswers(stored, snapshot, new Map());
+        record = merged.next;
+        conflicts = merged.conflicts;
       }
       storage.write(record);
-      status = "saved";
+      hydrated = true;
+      status = terminal ? "finalized" : conflicts.size ? "conflict" : record.questions.some(q => q.draft) ? "saving" : "saved";
       retry = null;
     } catch (error) {
       status = error instanceof AnswerRecoveryRequired || (error instanceof Error && error.name === "LegacyAnswersNeedOwnership") ? "recovery-required" : "storage-error";
@@ -218,7 +244,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     setEditingAllowed(allowed: boolean) { editingAllowed = allowed; if (allowed) pump(); },
     select(questionId: string, optionId: string) {
-      if (!active || terminal || !editingAllowed || status === "storage-error" || status === "recovery-required" || status === "conflict" || status === "auth-required" || snapshot.status !== "Active"
+      if (!active || !hydrated || terminal || !editingAllowed || status === "storage-error" || status === "recovery-required" || status === "conflict" || status === "auth-required" || snapshot.status !== "Active"
         || serverClock.now() >= Date.parse(snapshot.deadlineAt)) return;
       const question = snapshot.questions.find(q => q.attemptQuestionId === questionId);
       if (question?.questionType !== "Single" || !question.options.some(o => o.optionId === optionId)) return;
@@ -243,7 +269,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
       }
       commit(next, () => { uncertain = false; status = "saving"; publish(); pump(); });
     },
-    close() { active = false; if (timer) clearTimeout(timer); listeners.clear(); },
+    close,
   };
 }
 export type AttemptAnswers = Awaited<ReturnType<typeof openAttemptAnswers>>;

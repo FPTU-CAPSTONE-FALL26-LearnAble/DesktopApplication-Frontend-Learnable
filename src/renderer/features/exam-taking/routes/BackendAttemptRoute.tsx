@@ -57,13 +57,14 @@ function ActiveAttempt({ snapshot, candidateId, candidateName, title, answeringA
   useEffect(() => {
     let current: AttemptAnswers | undefined;
     let disposed = false;
+    const opening = new AbortController();
     setAttempt(null);
     setOpenFailed(false);
-    void openAttemptAnswers(snapshot, candidateId).then(value => {
+    void openAttemptAnswers(snapshot, candidateId, undefined, false, opening.signal).then(value => {
       current = value;
       if (disposed) value.close(); else setAttempt(value);
     }).catch(() => { if (!disposed) setOpenFailed(true); });
-    return () => { disposed = true; current?.close(); };
+    return () => { disposed = true; opening.abort(); current?.close(); };
   }, [snapshot, candidateId, retry]);
   useEffect(() => { attempt?.setEditingAllowed(answeringAllowed); }, [attempt, answeringAllowed]);
   const state = useSyncExternalStore(attempt?.subscribe ?? noSubscribe, attempt?.getState ?? (() => loadingState));
@@ -73,13 +74,13 @@ function ActiveAttempt({ snapshot, candidateId, candidateName, title, answeringA
   const conflict = state.status === "conflict";
   const authenticationRequired = state.status === "auth-required";
   const finalized = state.status === "finalized";
-  const canEdit = Boolean(attempt) && !storageError && !recoveryRequired && !conflict && !authenticationRequired && !finalized && answeringAllowed && remainingMs > 0;
+  const canEdit = Boolean(attempt) && state.status !== "hydrating" && !storageError && !recoveryRequired && !conflict && !authenticationRequired && !finalized && answeringAllowed && remainingMs > 0;
   const message = storageError ? "Local answer storage failed. Existing answers are retained. Retry storage before continuing."
     : finalized ? "The server has finalized this attempt. Editing is closed. Pending answers are retained; receipt recovery is required."
     : authenticationRequired ? "Sign in again to recover answers. Pending work is retained."
     : conflict ? "The server has a newer answer revision. Your local selection is retained. Confirm before saving it over the recovered server answer, or contact your examiner."
     : recoveryRequired ? "Answer recovery required. Pending answers are retained. Recover answers to check the server before retrying, or contact your examiner."
-    : state.status === "reconciling" ? "Checking saved answers with the server…"
+    : state.status === "reconciling" || state.status === "hydrating" ? "Checking saved answers with the server…"
     : !attempt ? "Loading saved answers…"
     : !answeringAllowed ? "Answering suspended. Saved work and the original exam deadline are retained."
     : remainingMs <= 0 ? "The exam deadline has passed. Editing is closed. Pending answers are retained."

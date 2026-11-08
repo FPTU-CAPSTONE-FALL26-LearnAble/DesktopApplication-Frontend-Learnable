@@ -12,7 +12,19 @@ const pending = z.object({
 const recordSchema = z.object({
   version: z.literal(1), candidateId: z.string().min(1), attemptId: id, editSequence: revision,
   questions: z.array(z.object({ questionId: id, accepted, draft: draft.nullable(), pending: pending.nullable() }).strict()),
-}).strict();
+}).strict().superRefine((record, ctx) => {
+  const fail = () => ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Inconsistent answer journal" });
+  if (new Set(record.questions.map(q => q.questionId)).size !== record.questions.length) fail();
+  const operationIds = record.questions.flatMap(q => q.pending ? [q.pending.operationId] : []);
+  if (new Set(operationIds).size !== operationIds.length) fail();
+  for (const q of record.questions) {
+    if (q.accepted.revision === 0 ? q.accepted.optionId !== null || q.accepted.lastOperationId !== null : q.accepted.lastOperationId === null) fail();
+    if (q.draft && (q.draft.editId === 0 || q.draft.editId > record.editSequence)) fail();
+    if (q.pending && (q.pending.revision !== q.pending.baseRevision + 1 || !q.draft
+      || q.pending.editId === 0 || q.pending.editId > q.draft.editId
+      || (q.pending.editId === q.draft.editId && q.pending.answer.selectedOptionIds[0] !== q.draft.optionId))) fail();
+  }
+});
 export type BackendAnswerRecord = z.infer<typeof recordSchema>;
 export interface BackendAnswerStorage {
   checkLegacy(): Promise<void>;

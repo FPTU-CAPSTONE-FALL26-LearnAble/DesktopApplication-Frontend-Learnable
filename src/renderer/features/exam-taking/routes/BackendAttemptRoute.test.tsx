@@ -7,10 +7,52 @@ import { openScheduleAttempt } from "@/api/attempt";
 import { ExamRoute } from "./ExamRoute";
 import userEvent from "@testing-library/user-event";
 import { serverClock } from "@/lib/time/serverClock";
+import { openAttemptAnswers } from "../machine/attemptAnswers";
+import { createBackendAnswerStorage } from "../persistence/backendAnswerStorage";
 
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string }[] };
 const cases = __ATTEMPT_PROVIDER_CASES__.cases;
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it("keeps a restarted view locked until its pending save is verified against the provider snapshot", async () => {
+  const wire = cases.find(c => c.name === "single-created")!;
+  const data = JSON.parse(wire.response).data;
+  const ack = JSON.parse(cases.find(c => c.name === "single-save")!.response).data;
+  const resumed = cases.find(c => c.name === "single-resumed")!;
+  const accepted = JSON.parse(resumed.response).data.answers[0];
+  serverClock.sync(data.serverNow, Date.now(), Date.now());
+  const storage = createBackendAnswerStorage("restarted-ui", data.attemptId);
+  const initial = await openAttemptAnswers(data, "restarted-ui", storage);
+  initial.close();
+  const record = storage.read()!;
+  record.editSequence = 1;
+  record.questions[0].draft = { editId: 1, optionId: accepted.answer.selectedOptionIds[0] };
+  record.questions[0].pending = { editId: 1, operationId: ack.operationId, baseRevision: 0, revision: 1,
+    answer: { kind: "Single", selectedOptionIds: [accepted.answer.selectedOptionIds[0]] } };
+  storage.write(record);
+  let respond!: (response: Response) => void;
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(wire.response))
+    .mockImplementationOnce(() => new Promise(resolve => { respond = resolve; }))
+    .mockResolvedValueOnce(new Response(resumed.response));
+  vi.stubGlobal("fetch", fetcher);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  try {
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
+      <Route path="/thi/:sessionId" element={<ExamRoute backendAttempt candidateId="restarted-ui" authoritativeDeadline={Date.parse(data.deadlineAt)} />} />
+    </Routes></MemoryRouter></QueryClientProvider>);
+    await screen.findByText("Loading saved answers…");
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
+    respond(new Response(cases.find(c => c.name === "single-operation-accepted")!.response));
+    await screen.findByText("Answers saved");
+    const option = data.questions[0].options.find((o: { optionId: string }) => o.optionId === accepted.answer.selectedOptionIds[0]);
+    expect(screen.getByRole("radio", { name: option.content })).toBeChecked();
+    for (const radio of screen.getAllByRole("radio")) expect(radio).toBeEnabled();
+    expect(screen.getByText(data.deadlineAt, { selector: "time" })).toBeInTheDocument();
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  } finally { client.clear(); }
+});
 
 it("offers visible recovery after a lost save and closes editing when the provider has finalized", async () => {
   const wire = cases.find(c => c.name === "single-created")!;
