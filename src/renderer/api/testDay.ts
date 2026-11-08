@@ -1,7 +1,7 @@
 /**
  * Discovery consumes the verified backend schedule contract.
  * Entry status uses the authoritative schedule read. Legacy enrollment operations
- * below remain for simulated flows; schedule entry never calls them.
+ * below remain for legacy callers; the supported simulator and schedule entry never call them.
  * GET  /exam-enrollments/:id                trạng thái (khi mở app, khi poll)
  * POST /exam-enrollments/:id/device-check   TD-04 — kết quả kiểm thiết bị
  * POST /exam-enrollments/:id/start          TD-05 — bắt đầu, trả về phiên thi;

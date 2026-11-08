@@ -1,300 +1,237 @@
-import { HttpResponse, delay, http, ws } from "msw";
-import { mockSubmissionStatus } from "./examSubmission";
-import { demoSessionId } from "./examSession";
-import type { Enrollment, EnrollmentStatus, EnrollmentStatusValue } from "@shared/domain/enrollment";
+import { HttpResponse, http } from "msw";
+import type { AnswerOperation, AttemptSnapshot, SubmissionResult } from "@shared/domain/attempt";
+import { submissionRequestSchema } from "@shared/contracts/attempt";
+import { z } from "zod";
+import type { EntryStatus } from "@shared/domain/entry-status";
+import { demoQuestions } from "./examQuestions";
 
-/**
- * MSW cho luồng ngày thi (plan §3). Một "kịch bản" quyết định dữ liệu và dòng
- * thời gian; đổi bằng `?scenario=` trên URL (trước dấu #) hoặc
- * localStorage["learnable.mock.scenario"], rồi tải lại trang.
- *
- *   one            1 ca: điểm danh sau 8 s; lecturer opening is explicit
- *   several        2 ca cùng lúc + 1 ca chiều (chưa chọn được)
- *   none           không có ca nào bây giờ, có ca kế tiếp
- *   late           đến muộn: đề đã mở, còn ít thời gian hơn thời lượng bài
- *   checkedIn      đã được điểm danh trước khi đăng nhập (bỏ qua TD-03)
- *   inProgress     đang làm dở (crash) → vào lại phiên (UC-18)
- *   startFails     automatic admission returns server 500 after lecturer opening
- *
- * "Không có camera" là chuyện thiết bị, không phải API — giả lập ở port camera.
- */
-
-export const MOCK_SCENARIOS = [
-  "one",
-  "several",
-  "none",
-  "late",
-  "checkedIn",
-  "inProgress",
-  "startFails",
-] as const;
+/** Development-only ordinary HTTP simulation. No device, signing, socket or proctoring authority. */
+export const MOCK_SCENARIOS = ["one", "several", "none", "late", "checkedIn", "inProgress", "startFails"] as const;
 export type MockScenario = (typeof MOCK_SCENARIOS)[number];
-
-const STORAGE_KEY = "learnable.mock.scenario";
 const BASE = "/api/v1";
 const MINUTE = 60_000;
-
+const storageKey = "learnable.mock.http.v2";
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const iso = (time = Date.now()) => new Date(time).toISOString();
+interface MockSchedule {
+  scheduleId: string; enrollmentId: string; startsAt: number; endsAt: number; checkInAt: number | null;
+  openedAt: string | null; attempt: AttemptSnapshot | null;
+}
+interface Operation { payload: string; response: unknown; operationType: "SaveAnswer" | "Submit"; acceptedRevision: number | null; processedAt: string }
+interface MockState { scenario: MockScenario; schedules: MockSchedule[]; operations: Record<string, Operation> }
+let state: MockState | undefined;
 export function readMockScenario(): MockScenario {
-  const fromUrl = new URLSearchParams(location.search).get("scenario");
-  const fromStorage = (() => {
-    try {
-      return localStorage.getItem(STORAGE_KEY);
-    } catch {
-      return null;
-    }
-  })();
-  const value = fromUrl ?? fromStorage;
-  return MOCK_SCENARIOS.includes(value as MockScenario) ? (value as MockScenario) : "one";
+  const value = new URLSearchParams(location.search).get("scenario") ?? localStorage.getItem("learnable.mock.scenario");
+  return MOCK_SCENARIOS.includes(value as MockScenario) ? value as MockScenario : "one";
 }
-
-interface MockEnrollment {
-  data: Omit<Enrollment, "status">;
-  /** Mốc điểm danh; null = chưa bao giờ (mặc định cho ca không phải của bây giờ). */
-  checkInAt: number | null;
-  devicesChecked: boolean;
-  examOpen: boolean;
-  startedSessionId: string | null;
-  /** ms epoch — hết giờ của phiên đã bắt đầu (min(start + thời lượng, hết ca)). */
-  sessionEndsAt: number | null;
-}
-
-interface MockState {
-  scenario: MockScenario;
-  enrollments: MockEnrollment[];
-}
-
-let state: MockState | null = null;
-const openingListeners = new Map<string, Set<() => void>>();
-
-/** Dựng lại dữ liệu kịch bản; test gọi để bắt đầu sạch với mốc thời gian mới. */
+function persist() { localStorage.setItem(storageKey, JSON.stringify(state)); }
 export function resetTestDayMock(scenario: MockScenario = readMockScenario(), now = Date.now()) {
-  state = { scenario, enrollments: buildEnrollments(scenario, now) };
+  const make = (n: number, start = now + 40_000, check: number | null = now + 8_000): MockSchedule => ({
+    scheduleId: id(n), enrollmentId: id(100 + n), startsAt: start, endsAt: start + 90 * MINUTE,
+    checkInAt: check, openedAt: null, attempt: null,
+  });
+  const schedules = scenario === "several" ? [make(1), make(2), make(3, now + 5 * 60 * MINUTE, null)]
+    : scenario === "none" ? [make(9, now + 3 * 60 * MINUTE, null)]
+    : [make(1, scenario === "late" ? now - 75 * MINUTE : scenario === "inProgress" ? now - 20 * MINUTE : now + 40_000,
+      scenario === "checkedIn" || scenario === "inProgress" ? now - MINUTE : scenario === "late" ? now + 3_000 : now + 8_000)];
+  state = { scenario, schedules, operations: {} };
+  if (scenario === "late" || scenario === "inProgress") schedules[0].openedAt = iso(now - 20 * MINUTE);
+  if (scenario === "inProgress") schedules[0].attempt = createAttempt(schedules[0], now - 20 * MINUTE);
+  persist();
   return state;
 }
-
 function current(): MockState {
+  if (!state) {
+    const saved = localStorage.getItem(storageKey);
+    if (saved) state = JSON.parse(saved) as MockState;
+  }
   return state ?? resetTestDayMock();
 }
-
-function makeEnrollment(
-  id: string,
-  over: Partial<Omit<Enrollment, "status" | "shiftStart" | "shiftEnd" | "checkInOpensAt">> & {
-    /** ms epoch */
-    shiftStart: number;
-    durationMinutes: number;
-  },
-  checkInAt: number | null,
-  examOpen = false,
-): MockEnrollment {
-  const shiftStart = over.shiftStart;
-  const shiftEnd = shiftStart + over.durationMinutes * MINUTE;
+function createAttempt(schedule: MockSchedule, now = Date.now()): AttemptSnapshot {
   return {
-    data: {
-      enrollmentId: id,
-      examName: over.examName ?? "Final exam",
-      subjectCode: over.subjectCode ?? "PRO192",
-      subjectName: over.subjectName ?? "Object-Oriented Programming",
-      shiftStart: new Date(shiftStart).toISOString(),
-      shiftEnd: new Date(shiftEnd).toISOString(),
-      checkInOpensAt: new Date(shiftStart - 30 * MINUTE).toISOString(),
-      room: over.room ?? "BE-301",
-      seat: over.seat ?? "14",
-      durationMinutes: over.durationMinutes,
-    },
-    checkInAt,
-    devicesChecked: false,
-    examOpen,
-    startedSessionId: null,
-    sessionEndsAt: null,
+    attemptId: crypto.randomUUID(), enrollmentId: schedule.enrollmentId, examScheduleId: schedule.scheduleId,
+    examPaperId: id(500), paperVersion: 1, status: "Active", startedAt: iso(now),
+    deadlineAt: iso(Math.min(now + 60 * MINUTE, schedule.endsAt)), serverNow: iso(), remainingSeconds: 3600,
+    durationMinutes: 60, extraTimeMinutes: 0, snapshotVersion: 1, answers: [], receipt: null,
+    questions: demoQuestions.map((q, index) => ({ attemptQuestionId: id(1000 + index), questionType: "Single", position: index + 1,
+      content: q.stem, maxWords: null, audio: null,
+      options: q.options.map((o, option) => ({ optionId: id(2000 + index * 10 + option), position: option + 1, label: o.letter, content: o.text, audio: null })),
+    })),
   };
 }
-
-function buildEnrollments(scenario: MockScenario, now: number): MockEnrollment[] {
-  const onTime = () => makeEnrollment("enr-1", { shiftStart: now + 40_000, durationMinutes: 90 }, now + 8_000);
-  switch (scenario) {
-    case "one":
-    case "startFails":
-      return [onTime()];
-    case "several":
-      return [
-        onTime(),
-        makeEnrollment(
-          "enr-2",
-          { subjectCode: "SWR302", subjectName: "Software Requirements", shiftStart: now + 40_000, durationMinutes: 60, room: "BE-302", seat: "3" },
-          now + 8_000,
-        ),
-        makeEnrollment(
-          "enr-3",
-          { subjectCode: "MAD101", subjectName: "Discrete Mathematics", shiftStart: now + 5 * 60 * MINUTE, durationMinutes: 60 },
-          null,
-        ),
-      ];
-    case "none":
-      return [
-        makeEnrollment(
-          "enr-9",
-          { subjectCode: "MAD101", subjectName: "Discrete Mathematics", shiftStart: now + 3 * 60 * MINUTE, durationMinutes: 60 },
-          null,
-        ),
-      ];
-    case "late":
-      // Ca 90 phút đã mở được 75 phút → còn 15 phút.
-      return [makeEnrollment("enr-1", { shiftStart: now - 75 * MINUTE, durationMinutes: 90 }, now + 3_000, true)];
-    case "checkedIn":
-      return [makeEnrollment("enr-1", { shiftStart: now + 40_000, durationMinutes: 90 }, now - MINUTE)];
-    case "inProgress": {
-      const e = makeEnrollment("enr-1", { shiftStart: now - 20 * MINUTE, durationMinutes: 90 }, now - 30 * MINUTE, true);
-      e.devicesChecked = true;
-      e.startedSessionId = demoSessionId(e.data.enrollmentId);
-      e.sessionEndsAt = Date.parse(e.data.shiftEnd);
-      return [e];
-    }
-  }
+function finalize(attempt: AttemptSnapshot, reason: "Student" | "Deadline") {
+  if (attempt.status !== "Active") return;
+  attempt.status = "Submitted";
+  attempt.remainingSeconds = 0;
+  attempt.receipt = { receiptId: crypto.randomUUID(), attemptId: attempt.attemptId, status: "Submitted", reason,
+    submittedAt: reason === "Deadline" ? attempt.deadlineAt : iso(), finalizedAt: iso(), deadlineAt: attempt.deadlineAt,
+    answerRevisions: attempt.questions.map(q => ({ attemptQuestionId: q.attemptQuestionId, revision: attempt.answers.find(a => a.attemptQuestionId === q.attemptQuestionId)?.revision ?? 0 })),
+    // Synthetic digest for this UI fixture; never signature/unlock evidence.
+    answerDigest: "0".repeat(64), digestVersion: 1 };
+  persist();
 }
-
-function statusOf(e: MockEnrollment, now: number): EnrollmentStatusValue {
-  if (e.startedSessionId) return "inProgress";
-  if (e.checkInAt === null || now < e.checkInAt) return "notCheckedIn";
-  return e.devicesChecked ? "devicesChecked" : "checkedIn";
+function refresh(attempt: AttemptSnapshot) {
+  attempt.serverNow = iso();
+  attempt.remainingSeconds = attempt.status === "Active" ? Math.max(0, Math.floor((Date.parse(attempt.deadlineAt) - Date.now()) / 1000)) : 0;
+  if (Date.now() >= Date.parse(attempt.deadlineAt)) finalize(attempt, "Deadline");
+  return attempt;
 }
-
-function snapshot(e: MockEnrollment, now: number): EnrollmentStatus {
-  return {
-    status: statusOf(e, now),
-    examOpen: e.examOpen,
-    shiftEnded: now >= Date.parse(e.data.shiftEnd),
-    serverTime: new Date(now).toISOString(),
-    ...(e.startedSessionId ? { sessionId: e.startedSessionId } : {}),
+function entry(schedule: MockSchedule): EntryStatus {
+  if (schedule.attempt) refresh(schedule.attempt);
+  const present = schedule.checkInAt !== null && Date.now() >= schedule.checkInAt;
+  const entryClosed = Date.now() >= schedule.startsAt + 10 * MINUTE || Date.now() >= schedule.endsAt;
+  const value = schedule.attempt ? schedule.attempt.status === "Submitted" ? "Submitted" : "InProgress"
+    : !present ? "NotCheckedIn" : entryClosed || (schedule.openedAt && Date.now() < schedule.startsAt) ? "Unavailable"
+      : schedule.openedAt ? "ReadyToStart" : "WaitingForOpen";
+  const messages = {
+    NotCheckedIn: ["EXAM_CHECK_IN_REQUIRED", "Please wait for check-in."],
+    WaitingForOpen: ["EXAM_WAITING_FOR_OPEN", "Please wait for the lecturer to open the exam."],
+    ReadyToStart: ["EXAM_READY_TO_START", "The exam is open."], InProgress: ["EXAM_IN_PROGRESS", "Recovering your attempt."],
+    Submitted: ["EXAM_SUBMITTED", "Your attempt has been submitted."], Unavailable: ["EXAM_ENTRY_CLOSED", "The entry window is closed."],
   };
+  return { examScheduleId: schedule.scheduleId, enrollmentId: schedule.enrollmentId, state: value,
+    canEnterWaitingRoom: value === "WaitingForOpen" || value === "ReadyToStart", canStartExam: value === "ReadyToStart",
+    scheduleStatus: schedule.openedAt ? "Open" : "Published", attendanceStatus: present ? "Present" : "NotCheckedIn",
+    openedAt: schedule.openedAt, attemptId: schedule.attempt?.attemptId ?? null, serverTime: iso(),
+    messageCode: messages[value][0], announcementText: messages[value][1] };
 }
-
-function sessionOf(e: MockEnrollment, now: number) {
-  const endsAt = e.sessionEndsAt ?? Date.parse(e.data.shiftEnd);
-  return {
-    sessionId: e.startedSessionId,
-    examName: `${e.data.subjectCode} — ${e.data.examName}`,
-    durationMinutes: Math.max(0, Math.round((endsAt - now) / MINUTE)),
-    endsAt: new Date(endsAt).toISOString(),
-    serverTime: new Date(now).toISOString(),
-    submission: e.startedSessionId ? mockSubmissionStatus(e.startedSessionId) : { status: "in_progress" as const },
-  };
+export function openMockExam(scheduleId: string): boolean {
+  const schedule = current().schedules.find(s => s.scheduleId === scheduleId);
+  if (!schedule || schedule.openedAt || Date.now() < schedule.startsAt - 30 * MINUTE || Date.now() >= schedule.endsAt) return false;
+  schedule.openedAt = iso(); persist(); return true;
 }
-
-function find(id: unknown): MockEnrollment | undefined {
-  return current().enrollments.find((e) => e.data.enrollmentId === id);
+export function openAvailableMockExams() { current().schedules.forEach(s => openMockExam(s.scheduleId)); }
+const ok = (data: unknown, status = 200, headers?: HeadersInit) => HttpResponse.json({ success: true, message: "Request processed successfully", data, errors: null }, { status, headers });
+const fail = (code: string, status = 409) => HttpResponse.json({ success: false, message: code, data: null, errors: [code] }, { status });
+function authenticated(request: Request) { return request.headers.get("Authorization") === "Bearer mock-jwt-token"; }
+function findAttempt(attemptId: unknown) { return current().schedules.find(s => s.attempt?.attemptId === attemptId)?.attempt; }
+const answerSchema = z.object({ operationId: z.string().uuid(), baseRevision: z.number().int().safe().nonnegative(), revision: z.number().int().safe().positive(),
+  answer: z.object({ kind: z.literal("Single"), selectedOptionIds: z.array(z.string().uuid()).length(1) }).strict(),
+}).strict().refine(op => op.revision === op.baseRevision + 1);
+const operationKey = (attempt: AttemptSnapshot, operationId: string) => `${attempt.attemptId}:${operationId}`;
+const answerPayload = (questionId: string, operation: AnswerOperation) => JSON.stringify({ questionId, operation });
+function validateAnswer(attempt: AttemptSnapshot, questionId: string, operation: AnswerOperation): string | null {
+  const previous = current().operations[operationKey(attempt, operation.operationId)];
+  if (previous) return previous.payload === answerPayload(questionId, operation) ? null : "OPERATION_ID_REUSED";
+  const question = attempt.questions.find(q => q.attemptQuestionId === questionId);
+  if (!question) return "RESOURCE_NOT_FOUND";
+  if (!question.options.some(o => o.optionId === operation.answer.selectedOptionIds[0])) return "INVALID_ANSWER";
+  const accepted = attempt.answers.find(a => a.attemptQuestionId === questionId);
+  return (accepted?.revision ?? 0) === operation.baseRevision ? null : "ANSWER_REVISION_CONFLICT";
 }
-
-/** Ca "bây giờ" = trong cửa sổ điểm danh và chưa hết ca. */
-function isAvailableNow(e: MockEnrollment, now: number): boolean {
-  return now >= Date.parse(e.data.checkInOpensAt) && now < Date.parse(e.data.shiftEnd);
+const answerFailure = (code: string) => fail(code, code === "RESOURCE_NOT_FOUND" ? 404 : code === "INVALID_ANSWER" ? 400 : 409);
+function applyAnswer(attempt: AttemptSnapshot, questionId: string, operation: AnswerOperation) {
+  const key = operationKey(attempt, operation.operationId);
+  const payload = answerPayload(questionId, operation);
+  const previous = current().operations[key];
+  const error = validateAnswer(attempt, questionId, operation);
+  if (error) return { error };
+  if (previous) return { revision: previous.acceptedRevision!, replay: true, savedAt: previous.processedAt };
+  const savedAt = iso();
+  const answer = { attemptQuestionId: questionId, answer: { ...operation.answer, text: null }, revision: operation.revision, lastOperationId: operation.operationId, serverSavedAt: savedAt };
+  attempt.answers = [...attempt.answers.filter(a => a.attemptQuestionId !== questionId), answer];
+  current().operations[key] = { payload, response: null, operationType: "SaveAnswer", acceptedRevision: operation.revision, processedAt: savedAt };
+  persist();
+  return { revision: operation.revision, replay: false, savedAt };
 }
-
-/** Development fixture only; production never imports this mock module. */
-export function openMockExam(enrollmentId: string): boolean {
-  const e = find(enrollmentId);
-  if (!e || !isAvailableNow(e, Date.now()) || e.examOpen) return false;
-  e.examOpen = true;
-  openingListeners.get(enrollmentId)?.forEach((notify) => notify());
-  return true;
-}
-
-export function openAvailableMockExams(): void {
-  current().enrollments.forEach((e) => openMockExam(e.data.enrollmentId));
-}
-
-const enrollmentSocket = ws.link(/\/ws\/enrollments\/[^/?]+/);
 
 export const testDayHandlers = [
-  http.get(`${BASE}/me/exam-schedules`, async ({ request }) => {
-    await delay(300);
+  http.get(`${BASE}/me/exam-schedules`, ({ request }) => {
+    if (!authenticated(request)) return new HttpResponse(null, { status: 401 });
     const query = new URL(request.url).searchParams;
-    const pageNumber = Number(query.get("page") ?? 1);
-    const pageSize = Number(query.get("pageSize") ?? 20);
-    const from = Date.parse(query.get("from") ?? "");
-    const to = Date.parse(query.get("to") ?? "");
-    const all = current().enrollments.filter(e => Date.parse(e.data.shiftEnd) > from && Date.parse(e.data.shiftStart) < to);
+    const pageNumber = Number(query.get("page") ?? 1), pageSize = Number(query.get("pageSize") ?? 20);
+    if (!Number.isInteger(pageNumber) || pageNumber < 1 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) return fail("VALIDATION_ERROR", 400);
+    const all = current().schedules.filter(s => s.endsAt > Date.parse(query.get("from") ?? "") && s.startsAt < Date.parse(query.get("to") ?? ""));
     const totalPages = Math.ceil(all.length / pageSize);
-    return HttpResponse.json({
-      success: true, message: "Success", errors: null,
-      data: {
-        items: all.slice((pageNumber - 1) * pageSize, pageNumber * pageSize).map((e, index) => ({
-          schedule: { examScheduleId: `00000000-0000-4000-8000-${String((pageNumber - 1) * pageSize + index + 1).padStart(12, "0")}`, examName: e.data.examName, roomName: e.data.room,
-            startsAt: e.data.shiftStart, endsAt: e.data.shiftEnd, entryOpensAt: e.data.checkInOpensAt, entryClosesAt: e.data.shiftEnd, status: "Published" },
-          seatCode: e.data.seat, invigilatorRole: null,
-        })),
-        pageNumber, pageSize, totalCount: all.length, totalPages, hasPreviousPage: pageNumber > 1, hasNextPage: pageNumber < totalPages,
-      },
+    return ok({ items: all.slice((pageNumber - 1) * pageSize, pageNumber * pageSize).map(s => ({
+      schedule: { examScheduleId: s.scheduleId, examSubjectId: id(501), examShiftId: id(502), examRoomId: id(503),
+        examName: "Final exam", roomName: "BE-301", startsAt: iso(s.startsAt), endsAt: iso(s.endsAt),
+        entryOpensAt: iso(s.startsAt - 30 * MINUTE), entryClosesAt: iso(s.startsAt + 10 * MINUTE),
+        openedAt: s.openedAt, openedBy: s.openedAt ? id(504) : null, closedAt: null, invigilationSlotId: null,
+        status: s.openedAt ? "Open" : "Published" }, seatCode: null, invigilatorRole: null })),
+      pageNumber, pageSize, totalCount: all.length, totalPages, hasPreviousPage: pageNumber > 1, hasNextPage: pageNumber < totalPages });
+  }),
+  http.get(`${BASE}/me/exam-schedules/:id/entry-status`, ({ request, params }) => {
+    if (!authenticated(request)) return new HttpResponse(null, { status: 401 });
+    const schedule = current().schedules.find(s => s.scheduleId === params.id);
+    return schedule ? ok(entry(schedule)) : fail("NOT_FOUND", 404);
+  }),
+  http.all(`${BASE}/me/exam-schedules/:id/attempt`, ({ request, params }) => {
+    if (!authenticated(request)) return new HttpResponse(null, { status: 401 });
+    if (request.method !== "GET" && request.method !== "POST") return new HttpResponse(null, { status: 405 });
+    const schedule = current().schedules.find(s => s.scheduleId === params.id);
+    if (!schedule) return fail("NOT_FOUND", 404);
+    if (schedule.attempt) return ok(refresh(schedule.attempt));
+    if (request.method === "GET") return fail("ATTEMPT_NOT_STARTED", 404);
+    if (current().scenario === "startFails") return fail("SERVER_ERROR", 500);
+    if (!schedule.openedAt) return fail("EXAM_NOT_OPEN");
+    if (Date.now() < schedule.startsAt || Date.now() >= schedule.startsAt + 10 * MINUTE || Date.now() >= schedule.endsAt) return fail("ENTRY_WINDOW_CLOSED");
+    if (!entry(schedule).canStartExam) return fail("CHECK_IN_REQUIRED");
+    schedule.attempt = createAttempt(schedule); persist();
+    return ok(refresh(schedule.attempt), 201, { Location: `${BASE}/exam-attempts/${schedule.attempt.attemptId}` });
+  }),
+  http.get(`${BASE}/exam-attempts/:id`, ({ request, params }) => {
+    if (!authenticated(request)) return new HttpResponse(null, { status: 401 });
+    const attempt = findAttempt(params.id);
+    return attempt ? ok(refresh(attempt)) : fail("NOT_FOUND", 404);
+  }),
+  http.put(`${BASE}/exam-attempts/:id/answers/:questionId`, async ({ request, params }) => {
+    if (!authenticated(request)) return new HttpResponse(null, { status: 401 });
+    const attempt = findAttempt(params.id);
+    if (!attempt) return fail("RESOURCE_NOT_FOUND", 404);
+    const parsed = answerSchema.safeParse(await request.json());
+    if (!parsed.success) return fail("VALIDATION_FAILED", 400);
+    const wasActive = attempt.status === "Active";
+    refresh(attempt);
+    const previous = current().operations[operationKey(attempt, parsed.data.operationId)];
+    if (!previous && attempt.status !== "Active") return fail(wasActive ? "DEADLINE_REACHED" : "ATTEMPT_FINALIZED");
+    const result = applyAnswer(attempt, String(params.questionId), parsed.data);
+    if (result.error) return answerFailure(result.error);
+    return ok({ attemptId: attempt.attemptId, attemptQuestionId: params.questionId, operationId: parsed.data.operationId,
+      acceptedRevision: result.revision, serverSavedAt: result.savedAt, serverNow: iso(), deadlineAt: attempt.deadlineAt, status: attempt.status });
+  }),
+  http.post(`${BASE}/exam-attempts/:id/operations/status`, async ({ request, params }) => {
+    if (!authenticated(request)) return new HttpResponse(null, { status: 401 });
+    const attempt = findAttempt(params.id);
+    if (!attempt) return fail("RESOURCE_NOT_FOUND", 404);
+    const parsed = z.object({ operationIds: z.array(z.string().uuid()).min(1).max(100) }).strict().safeParse(await request.json());
+    if (!parsed.success) return fail("VALIDATION_FAILED", 400);
+    return ok({ attemptId: attempt.attemptId, serverNow: iso(), operations: parsed.data.operationIds.map(operationId => {
+      const operation = current().operations[operationKey(attempt, operationId)];
+      return { operationId, found: Boolean(operation), operationType: operation?.operationType ?? null,
+        acceptedRevision: operation?.acceptedRevision ?? null, processedAt: operation?.processedAt ?? null };
+    }) });
+  }),
+  http.post(`${BASE}/exam-attempts/:id/submit`, async ({ request, params }) => {
+    if (!authenticated(request)) return new HttpResponse(null, { status: 401 });
+    const attempt = findAttempt(params.id);
+    if (!attempt) return fail("RESOURCE_NOT_FOUND", 404);
+    const parsed = submissionRequestSchema.safeParse(await request.json());
+    if (!parsed.success) return fail("VALIDATION_FAILED", 400);
+    const body = parsed.data, payload = JSON.stringify(body), key = operationKey(attempt, body.operationId);
+    const previous = current().operations[key];
+    if (previous) return previous.payload === payload ? ok(previous.response) : fail("OPERATION_ID_REUSED");
+    const wasActive = attempt.status === "Active";
+    refresh(attempt);
+    // Like the provider, validate the complete active batch before applying any prefix.
+    // Reused operation IDs must also match when the attempt has already finalized.
+    for (const { attemptQuestionId, ...operation } of body.finalAnswers) {
+      if (attempt.status === "Active" || current().operations[operationKey(attempt, operation.operationId)]) {
+        const error = validateAnswer(attempt, attemptQuestionId, operation);
+        if (error) return answerFailure(error);
+      }
+    }
+    const finalAnswerResults: SubmissionResult["finalAnswerResults"] = body.finalAnswers.map(({ attemptQuestionId, ...operation }) => {
+      const known = current().operations[operationKey(attempt, operation.operationId)];
+      const reason = !known && attempt.status !== "Active" ? wasActive ? "DEADLINE_REACHED" : "ATTEMPT_FINALIZED" : null;
+      const result = reason ? { error: reason } : applyAnswer(attempt, attemptQuestionId, operation);
+      return result.error ? { operationId: operation.operationId, outcome: "NotApplied", acceptedRevision: null, reason: result.error }
+        : { operationId: operation.operationId, outcome: result.replay ? "AlreadyAccepted" : "Accepted", acceptedRevision: result.revision!, reason: null };
     });
-  }),
-
-  http.get(`${BASE}/exam-enrollments/:id`, async ({ params }) => {
-    await delay(150);
-    const e = find(params.id);
-    if (!e) return HttpResponse.json({ message: "Not found" }, { status: 404 });
-    return HttpResponse.json(snapshot(e, Date.now()));
-  }),
-
-  http.post(`${BASE}/exam-enrollments/:id/device-check`, async ({ params, request }) => {
-    await delay(250);
-    const e = find(params.id);
-    if (!e) return HttpResponse.json({ message: "Not found" }, { status: 404 });
-    const body = (await request.json()) as { cameraOk?: boolean };
-    e.devicesChecked = true;
-    return HttpResponse.json({ flagged: body.cameraOk === false });
-  }),
-
-  http.post(`${BASE}/exam-enrollments/:id/start`, async ({ params }) => {
-    await delay(400);
-    const e = find(params.id);
-    if (!e) return HttpResponse.json({ message: "Not found" }, { status: 404 });
-    const now = Date.now();
-    const snap = snapshot(e, now);
-    if (current().scenario === "startFails") {
-      return HttpResponse.json({ message: "Server error" }, { status: 500 });
-    }
-    if (!snap.examOpen || snap.shiftEnded || !isAvailableNow(e, now)) {
-      return HttpResponse.json({ message: "Exam is not open" }, { status: 409 });
-    }
-    // BR-11 (mới): phải được điểm danh và đã kiểm thiết bị; phiên dở thì trả lại.
-    if (!e.startedSessionId && snap.status !== "devicesChecked") {
-      return HttpResponse.json({ message: "Not ready to start" }, { status: 409 });
-    }
-    e.startedSessionId ??= demoSessionId(e.data.enrollmentId);
-    e.sessionEndsAt ??= Math.min(now + e.data.durationMinutes * MINUTE, Date.parse(e.data.shiftEnd));
-    return HttpResponse.json(sessionOf(e, now));
-  }),
-
-  // Vào lại phiên đang dở (UC-18): cùng hình dạng với /start.
-  http.get(`${BASE}/exam-sessions/:sessionId`, async ({ params }) => {
-    await delay(200);
-    const e = current().enrollments.find((x) => x.startedSessionId === params.sessionId);
-    if (!e) return HttpResponse.json({ message: "Not found" }, { status: 404 });
-    return HttpResponse.json(sessionOf(e, Date.now()));
-  }),
-
-  // Opening is a fixture action; check-in and shift expiry retain their timers.
-  enrollmentSocket.addEventListener("connection", ({ client }) => {
-    const id = decodeURIComponent(client.url.pathname.split("/").pop() ?? "");
-    const e = find(id);
-    if (!e) {
-      client.close(4404, "Unknown enrollment");
-      return;
-    }
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const at = (time: number | null, type: string) => {
-      if (time === null) return;
-      const wait = time - Date.now();
-      if (wait <= 0) return; // đã qua: client bắt kịp bằng GET khi mở socket
-      timers.push(setTimeout(() => client.send(JSON.stringify({ type })), wait));
-    };
-    at(e.checkInAt, "CHECKED_IN");
-    const notifyOpening = () => client.send(JSON.stringify({ type: "EXAM_OPENED" }));
-    const listeners = openingListeners.get(id) ?? new Set<() => void>();
-    listeners.add(notifyOpening); openingListeners.set(id, listeners);
-    at(Date.parse(e.data.shiftEnd), "SHIFT_ENDED");
-    client.addEventListener("close", () => {
-      timers.forEach(clearTimeout); listeners.delete(notifyOpening);
-      if (!listeners.size) openingListeners.delete(id);
-    });
+    finalize(attempt, "Student");
+    const result = { receipt: attempt.receipt, finalAnswerResults, serverNow: iso() };
+    current().operations[key] = { payload, response: result, operationType: "Submit", acceptedRevision: null, processedAt: iso() };
+    persist();
+    return ok(result);
   }),
 ];

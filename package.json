@@ -15,6 +15,7 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:contract:auth": "node scripts/check-auth-contract.mjs",
+    "test:contract": "node scripts/check-backend-contract.mjs all",
     "dist": "npm run build && electron-builder",
     "sync:ui": "node scripts/sync-ui.mjs",
     "sync:check": "node scripts/sync-ui.mjs --check",

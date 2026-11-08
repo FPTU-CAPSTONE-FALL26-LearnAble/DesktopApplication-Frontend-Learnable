@@ -1,57 +1,49 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
 import { setupServer } from "msw/node";
-import { openAvailableMockExams, openMockExam, resetTestDayMock, testDayHandlers } from "./testDay";
-
-const server = setupServer(...testDayHandlers);
-const base = new URL("/api/v1", location.href).href;
-beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
-afterEach(() => server.resetHandlers());
+import { handlers } from "./handlers";
+import { openAvailableMockExams, openMockExam, resetTestDayMock } from "./testDay";
+import { getScheduleStatus, listTodaySchedules } from "@/api/testDay";
+import { openScheduleAttempt } from "@/api/attempt";
+import { tokenStore } from "@/lib/auth/tokenStore";
+const server = setupServer(...handlers);
+beforeAll(async () => { server.listen({ onUnhandledRequest: "error" }); await tokenStore.set("mock-jwt-token"); });
 afterAll(() => server.close());
-async function getStatus(id = "enr-1") {
-  return (await fetch(base + "/exam-enrollments/" + id)).json();
-}
-async function report(id = "enr-1") {
-  return fetch(base + "/exam-enrollments/" + id + "/device-check", {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ cameraOk: true, audioOk: true, gestureAvailable: true }),
-  });
-}
-async function start(id = "enr-1") {
-  return fetch(base + "/exam-enrollments/" + id + "/start", { method: "POST" });
-}
+it("waits for lecturer opening and starts without a fabricated remote device report", async () => {
+  resetTestDayMock("checkedIn", Date.now() - 120_000);
+  const [schedule] = await listTodaySchedules();
+  expect(await getScheduleStatus(schedule.scheduleId)).toMatchObject({ state: "WaitingForOpen", canStartExam: false });
+  await expect(openScheduleAttempt(schedule.scheduleId)).rejects.toMatchObject({ detail: { status: 409 } });
+  expect(openMockExam(schedule.scheduleId)).toBe(true);
+  expect(await getScheduleStatus(schedule.scheduleId)).toMatchObject({ state: "ReadyToStart", canStartExam: true });
+  const first = await openScheduleAttempt(schedule.scheduleId);
+  expect(await openScheduleAttempt(schedule.scheduleId, { recoverFirst: true })).toMatchObject({ sessionId: first.sessionId, endsAt: first.endsAt });
+  expect(await getScheduleStatus(schedule.scheduleId)).toMatchObject({ state: "InProgress", attemptId: first.sessionId });
+});
+it("keeps selected schedules and attempt identities separate", async () => {
+  resetTestDayMock("several", Date.now() - 120_000); openAvailableMockExams();
+  const schedules = await listTodaySchedules();
+  const first = await openScheduleAttempt(schedules[0].scheduleId);
+  const second = await openScheduleAttempt(schedules[1].scheduleId);
+  expect(first.sessionId).not.toBe(second.sessionId);
+  expect(first.attempt?.examScheduleId).toBe(schedules[0].scheduleId);
+  expect(second.attempt?.examScheduleId).toBe(schedules[1].scheduleId);
+});
+it("does not open a future or expired schedule", async () => {
+  resetTestDayMock("none"); openAvailableMockExams();
+  const [future] = await listTodaySchedules();
+  expect(openMockExam(future.scheduleId)).toBe(false);
+  resetTestDayMock("checkedIn", Date.now() - 100 * 60_000);
+  const [expired] = await listTodaySchedules();
+  expect(openMockExam(expired.scheduleId)).toBe(false);
+});
 
-describe("lecturer-controlled exam mocks", () => {
-  it("does not open an exam just because its scheduled time has passed", async () => {
-    resetTestDayMock("checkedIn", Date.now() - 120_000);
-    expect((await getStatus()).examOpen).toBe(false);
-    await report(); expect((await start()).status).toBe(409);
-    expect(openMockExam("enr-1")).toBe(true);
-    expect((await getStatus()).examOpen).toBe(true);
-    expect(openMockExam("enr-1")).toBe(false);
-  });
-
-  it("requires checked devices and returns the same session/deadline on repeated start", async () => {
-    resetTestDayMock("checkedIn"); openMockExam("enr-1");
-    expect((await start()).status).toBe(409);
-    await report();
-    const first = await (await start()).json();
-    const second = await (await start()).json();
-    expect(second.sessionId).toBe(first.sessionId); expect(second.endsAt).toBe(first.endsAt);
-    expect(await getStatus()).toMatchObject({ status: "inProgress", sessionId: first.sessionId });
-  });
-
-  it("does not open expired or future unavailable enrollments", async () => {
-    resetTestDayMock("checkedIn", Date.now() - 100 * 60_000);
-    expect(openMockExam("enr-1")).toBe(false);
-    resetTestDayMock("none"); openAvailableMockExams();
-    expect((await getStatus("enr-9")).examOpen).toBe(false);
-  });
-
-  it("keeps separate sessions for different enrollments", async () => {
-    resetTestDayMock("several", Date.now() - 120_000); openAvailableMockExams();
-    await report("enr-1"); await report("enr-2");
-    const one = await (await start("enr-1")).json();
-    const two = await (await start("enr-2")).json();
-    expect(one.sessionId).not.toBe(two.sessionId);
-  });
+it("blocks new entry after cutoff while recovering an existing attempt", async () => {
+  resetTestDayMock("late", Date.now() - 10_000);
+  const [late] = await listTodaySchedules();
+  expect(await getScheduleStatus(late.scheduleId)).toMatchObject({ state: "Unavailable", canStartExam: false, messageCode: "EXAM_ENTRY_CLOSED" });
+  await expect(openScheduleAttempt(late.scheduleId)).rejects.toMatchObject({ detail: { code: "ENTRY_WINDOW_CLOSED" } });
+  resetTestDayMock("inProgress");
+  const [resuming] = await listTodaySchedules();
+  expect(await getScheduleStatus(resuming.scheduleId)).toMatchObject({ state: "InProgress" });
+  expect((await openScheduleAttempt(resuming.scheduleId, { recoverFirst: true })).attempt?.status).toBe("Active");
 });

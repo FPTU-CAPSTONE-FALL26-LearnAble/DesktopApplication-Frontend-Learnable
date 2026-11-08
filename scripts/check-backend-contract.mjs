@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,10 +15,9 @@ const definitions = {
   auth: { provider: "DesktopAuthContractTests", output: "LEARNABLE_AUTH_CONTRACT_OUTPUT", input: "LEARNABLE_AUTH_CONTRACT_CASES", tests: ["src/renderer/api/auth.test.ts", "src/renderer/features/exam-day/routes/SignInRoute.integration.test.tsx"] },
   schedules: { provider: "DesktopScheduleContractTests", output: "LEARNABLE_SCHEDULE_CONTRACT_OUTPUT", input: "LEARNABLE_SCHEDULE_CONTRACT_CASES", tests: ["src/renderer/api/schedules.test.ts", "src/renderer/features/exam-day/routes/Schedules.integration.test.tsx"] },
 };
-const definition = definitions[contract];
-if (!definition) throw new Error("Expected auth, schedules, entry or attempt contract");
+const selected = contract === "all" ? Object.entries(definitions) : [[contract, definitions[contract]]];
+if (selected.some(([, definition]) => !definition)) throw new Error("Expected all, auth, schedules, entry or attempt contract");
 const temporary = mkdtempSync(path.join(tmpdir(), `learnable-${contract}-contract-`));
-const cases = path.join(temporary, `${contract}.provider.json`);
 
 function run(command, args, cwd, env) {
   const result = spawnSync(command, args, { cwd, env: { ...process.env, ...env }, stdio: "inherit" });
@@ -27,9 +26,43 @@ function run(command, args, cwd, env) {
 }
 
 try {
-  run(dotnet, ["test", "tests/LearnAble.Tests/LearnAble.Tests.csproj", "--filter", `FullyQualifiedName~${definition.provider}`, "--verbosity", "quiet"], backend, { [definition.output]: cases });
-  if (!existsSync(cases)) throw new Error("Backend did not produce contract cases; refusing to use cached fixtures.");
-  run(process.execPath, ["node_modules/vitest/vitest.mjs", "run", ...definition.tests], desktop, { [definition.input]: cases });
+  const exports = Object.fromEntries(selected.map(([name, definition]) => [definition.output, path.join(temporary, `${name}.provider.json`)]));
+  const inputs = Object.fromEntries(selected.map(([name, definition]) => [definition.input, path.join(temporary, `${name}.provider.json`)]));
+  const filter = selected.map(([, definition]) => `FullyQualifiedName~${definition.provider}`).join("|");
+  run(dotnet, ["test", "tests/LearnAble.Tests/LearnAble.Tests.csproj", "-c", "Release", "--filter", filter, "--verbosity", "quiet"], backend, exports);
+  for (const cases of Object.values(inputs)) if (!existsSync(cases)) throw new Error(`Backend did not produce ${path.basename(cases)}; refusing to use cached fixtures.`);
+  const tests = selected.flatMap(([, definition]) => definition.tests);
+  if (contract === "all") tests.push("src/renderer/mocks", "src/renderer/api/testDay.test.ts", "src/renderer/features/exam-day/routes/routes.test.tsx", "src/renderer/features/exam-day/machine/controller.test.ts", "src/renderer/features/exam-taking/components/ExamAssessmentPlayer.test.tsx", "src/renderer/lib/auth/tokenStore.test.ts", "src/main/secure-storage");
+  run(process.execPath, ["node_modules/vitest/vitest.mjs", "run", ...tests, "--reporter=dot"], desktop, inputs);
+  if (contract === "all") {
+    // Deliberate corruption is confined to disposable copies of freshly exported cases.
+    // Both the HTTP consumer and simulator parity tests must detect each incompatibility.
+    const source = readFileSync(inputs.LEARNABLE_ATTEMPT_CONTRACT_CASES, "utf8");
+    for (const drift of ["response", "route"]) {
+      const changed = JSON.parse(source);
+      for (const wire of changed.cases.filter(c => ["created", "single-created"].includes(c.name))) {
+        if (drift === "route") wire.path += "/incompatible";
+        else {
+          const body = JSON.parse(wire.response);
+          body.data.durationMinutes = "incompatible";
+          wire.response = JSON.stringify(body);
+        }
+      }
+      const cases = path.join(temporary, `${drift}.json`), report = path.join(temporary, `${drift}.results.json`);
+      writeFileSync(cases, JSON.stringify(changed));
+      const result = spawnSync(process.execPath, ["node_modules/vitest/vitest.mjs", "run", "src/renderer/api/attempt.test.ts", "src/renderer/mocks/providerParity.test.ts", "--reporter=json", `--outputFile=${report}`], {
+        cwd: desktop, env: { ...process.env, ...inputs, LEARNABLE_ATTEMPT_CONTRACT_CASES: cases }, encoding: "utf8",
+      });
+      if (result.error) throw result.error;
+      if (result.status !== 1 || !existsSync(report)) throw new Error(`Drift probe ${drift} did not produce the expected test failure. ${result.stderr}`);
+      const failures = JSON.parse(readFileSync(report, "utf8")).testResults;
+      for (const file of ["api/attempt.test.ts", "mocks/providerParity.test.ts"]) {
+        if (!failures.some(test => test.name.replaceAll("\\", "/").endsWith(file) && test.assertionResults.some(assertion => assertion.status === "failed")))
+          throw new Error(`${file} failed to detect incompatible provider ${drift}.`);
+      }
+      console.log(`Drift probe passed: consumer and simulated wire checks rejected incompatible provider ${drift}.`);
+    }
+  }
 } finally {
   rmSync(temporary, { recursive: true, force: true });
 }

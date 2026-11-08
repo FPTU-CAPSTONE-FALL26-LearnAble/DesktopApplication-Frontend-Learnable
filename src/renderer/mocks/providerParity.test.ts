@@ -1,0 +1,88 @@
+import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import { setupServer } from "msw/node";
+import { handlers } from "./handlers";
+import { openMockExam, resetTestDayMock } from "./testDay";
+interface Wire { path: string; method?: string; status: number; response: string | unknown; headers?: { location: string | null } }
+declare const __ATTEMPT_PROVIDER_CASES__: { cases: (Wire & { name: string })[] };
+declare const __ENTRY_PROVIDER_CASES__: { cases: (Wire & { name: string })[] };
+declare const __AUTH_PROVIDER_CASES__: { cases: { name: string; login: Wire; me: Wire }[] };
+declare const __SCHEDULE_PROVIDER_CASES__: { pages: Wire[] };
+const server = setupServer(...handlers);
+const base = new URL("/api/v1", location.href).href;
+beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
+afterAll(() => server.close());
+afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
+const route = (value: string) => new URL(value, "http://localhost").pathname.replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi, ":id");
+/** Compare wire keys/types independently of identities, clock, content and paper length.
+ * Nullability and enum semantics are additionally checked by adapters and behavior tests. */
+function compareWire(actual: unknown, expected: unknown) {
+  if (actual === null || expected === null) { expect(actual).toBe(expected); return; }
+  expect(typeof actual).toBe(typeof expected);
+  if (Array.isArray(expected)) {
+    expect(Array.isArray(actual)).toBe(true);
+    for (const item of actual as unknown[]) if (expected.length) compareWire(item, expected[0]);
+  } else if (typeof expected === "object") {
+    expect(Object.keys(actual as object).sort()).toEqual(Object.keys(expected as object).sort());
+    for (const key of Object.keys(expected as object)) {
+      const value = (actual as Record<string, unknown>)[key], reference = (expected as Record<string, unknown>)[key];
+      if (key === "audio" && value === null) continue; // The supported demo paper has no recorded audio.
+      if (["state", "status", "scheduleStatus", "attendanceStatus", "kind", "questionType", "operationType", "outcome", "reason", "messageCode", "digestVersion"].includes(key)) expect(value).toEqual(reference);
+      else compareWire(value, reference);
+    }
+  }
+}
+async function capture(provider: Wire, path: string, method = "GET", body?: unknown) {
+  expect(route(path)).toBe(route(provider.path));
+  expect(method).toBe(provider.method ?? "GET");
+  const response = await fetch(`${base}${path}`, { method, headers: { Authorization: "Bearer mock-jwt-token", "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  expect(response.status).toBe(provider.status);
+  if (provider.headers?.location) expect(route(response.headers.get("Location")!)).toBe(route(provider.headers.location));
+  const data = await response.json();
+  const reference = typeof provider.response === "string" ? JSON.parse(provider.response) : provider.response;
+  compareWire(data, reference);
+  if (data.data?.status === "Submitted") expect(data.data.remainingSeconds).toBe(reference.data.remainingSeconds);
+  return data.data;
+}
+const attemptWire = (name: string) => __ATTEMPT_PROVIDER_CASES__.cases.find(c => c.name === name)!;
+const entryWire = (name: string) => __ENTRY_PROVIDER_CASES__.cases.find(c => c.name === name)!;
+
+it("aligns simulated sign-in, discovery, entry, answers and deadline receipt with provider routes/statuses/serialization", async () => {
+  const auth = __AUTH_PROVIDER_CASES__.cases.find(c => c.name === "Student-email")!;
+  await capture(auth.login, "/auth/login", "POST", { identifier: "student", password: "demo" });
+  await capture(auth.me, "/auth/me");
+  resetTestDayMock("checkedIn", Date.now() - 120_000);
+  const schedules = await capture(__SCHEDULE_PROVIDER_CASES__.pages[0], "/me/exam-schedules?from=2000-01-01&to=2099-01-01&page=1&pageSize=20");
+  const schedule = schedules.items[0].schedule.examScheduleId;
+  await capture(entryWire("waiting-for-open"), `/me/exam-schedules/${schedule}/entry-status`);
+  openMockExam(schedule);
+  await capture(entryWire("ready"), `/me/exam-schedules/${schedule}/entry-status`);
+  const snapshot = await capture(attemptWire("single-created"), `/me/exam-schedules/${schedule}/attempt`, "POST");
+  const question = snapshot.questions[0];
+  const answer = { operationId: crypto.randomUUID(), baseRevision: 0, revision: 1, answer: { kind: "Single", selectedOptionIds: [question.options[1].optionId] } };
+  const path = `/exam-attempts/${snapshot.attemptId}`;
+  await capture(attemptWire("single-operation-absent"), `${path}/operations/status`, "POST", { operationIds: [answer.operationId] });
+  await capture(attemptWire("single-save"), `${path}/answers/${question.attemptQuestionId}`, "PUT", answer);
+  await capture(attemptWire("single-operation-accepted"), `${path}/operations/status`, "POST", { operationIds: [answer.operationId] });
+  await capture(attemptWire("single-resumed"), path);
+  await capture(attemptWire("single-save-conflict"), `${path}/answers/${question.attemptQuestionId}`, "PUT", { ...answer, operationId: crypto.randomUUID() });
+  vi.spyOn(Date, "now").mockReturnValue(Date.parse(snapshot.deadlineAt) + 1000);
+  await capture(attemptWire("single-deadline-rejected"), `${path}/answers/${question.attemptQuestionId}`, "PUT", { ...answer, operationId: crypto.randomUUID(), baseRevision: 1, revision: 2 });
+  await capture(attemptWire("single-deadline-accepted-replay"), `${path}/answers/${question.attemptQuestionId}`, "PUT", answer);
+  await capture(attemptWire("single-finalized"), path);
+});
+
+it("aligns simulated final-answer results, replay and operation recovery with the provider", async () => {
+  resetTestDayMock("checkedIn", Date.now() - 120_000);
+  const schedules = await capture(__SCHEDULE_PROVIDER_CASES__.pages[0], "/me/exam-schedules?from=2000-01-01&to=2099-01-01&page=1&pageSize=20");
+  const schedule = schedules.items[0].schedule.examScheduleId;
+  openMockExam(schedule);
+  const snapshot = await capture(attemptWire("submission-start"), `/me/exam-schedules/${schedule}/attempt`, "POST");
+  const question = snapshot.questions[0], path = `/exam-attempts/${snapshot.attemptId}`;
+  const final = { operationId: crypto.randomUUID(), attemptQuestionId: question.attemptQuestionId, baseRevision: 0, revision: 1, answer: { kind: "Single", selectedOptionIds: [question.options[0].optionId] } };
+  const body = { operationId: crypto.randomUUID(), finalAnswers: [final] };
+  await capture(attemptWire("submission-accepted"), `${path}/submit`, "POST", body);
+  await capture(attemptWire("submission-finalized"), path);
+  await capture(attemptWire("submission-replay"), `${path}/submit`, "POST", body);
+  await capture(attemptWire("submission-operation-accepted"), `${path}/operations/status`, "POST", { operationIds: [body.operationId] });
+  await capture(attemptWire("submission-not-applied"), `${path}/submit`, "POST", { operationId: crypto.randomUUID(), finalAnswers: [{ ...final, operationId: crypto.randomUUID() }] });
+});
