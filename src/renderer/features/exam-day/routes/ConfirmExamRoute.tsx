@@ -83,7 +83,7 @@ export function ConfirmExamRoute() {
       availabilityStatuses={context.availabilityStatuses}
       incomplete={context.error === "availability"}
       available={available}
-      confirming={step === "loading"}
+      confirming={step === "loading" || Boolean(context.confirmingId)}
       loadFailed={(step === "loading" && context.error === "load") || (context.error === "availability" && available.length === 0)}
       entryUnavailable={context.error === "entryUnavailable"}
     />
@@ -149,7 +149,7 @@ function ChooseView({
     entry: entrySpeech,
     status,
     repeat: entrySpeech,
-    urgent: loadFailed || incomplete,
+    urgent: loadFailed || incomplete || confirming,
   });
 
   const availabilitySummary = available.map(e => `${examChoiceId(e)}:${availabilityLabel(availabilityStatuses?.[examChoiceId(e)])}`).sort().join("|");

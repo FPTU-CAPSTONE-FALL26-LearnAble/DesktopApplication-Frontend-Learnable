@@ -5,9 +5,31 @@ import { openAvailableMockExams, openMockExam, resetTestDayMock } from "./testDa
 import { getScheduleStatus, listTodaySchedules } from "@/api/testDay";
 import { openScheduleAttempt } from "@/api/attempt";
 import { tokenStore } from "@/lib/auth/tokenStore";
+import { http, HttpResponse } from "msw";
 const server = setupServer(...handlers);
 beforeAll(async () => { server.listen({ onUnhandledRequest: "error" }); await tokenStore.set("mock-jwt-token"); });
 afterAll(() => server.close());
+
+it.each(["closed", "failed"])("rechecks mock confirmation after becoming %s without changing retained state", async outcome => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2031-03-09T01:00:00Z"));
+  resetTestDayMock("checkedIn", Date.now() - 9 * 60_000 - 40_000);
+  try {
+    const [discovered] = await listTodaySchedules();
+    const id = discovered.scheduleId;
+    expect(await getScheduleStatus(id)).toMatchObject({ state: "WaitingForOpen" });
+    const retained = localStorage.getItem("learnable.mock.http.v2");
+    if (outcome === "closed") vi.setSystemTime(Date.now() + 60_000);
+    else server.use(http.get("*/api/v1/me/exam-schedules/:id/entry-status", () => new HttpResponse(null, { status: 503 })));
+    if (outcome === "closed") expect(await getScheduleStatus(id)).toMatchObject({ state: "Unavailable", attemptId: null });
+    else await expect(getScheduleStatus(id)).rejects.toMatchObject({ detail: { status: 503 } });
+    expect(localStorage.getItem("learnable.mock.http.v2")).toBe(retained);
+    if (outcome === "failed") {
+      server.resetHandlers();
+      expect(await getScheduleStatus(id)).toMatchObject({ state: "WaitingForOpen", attemptId: null });
+    }
+  } finally { server.resetHandlers(); vi.useRealTimers(); }
+});
 it("waits for lecturer opening and starts without a fabricated remote device report", async () => {
   resetTestDayMock("checkedIn", Date.now() - 120_000);
   const [schedule] = await listTodaySchedules();

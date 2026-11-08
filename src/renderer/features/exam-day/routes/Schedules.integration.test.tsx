@@ -126,10 +126,10 @@ it("selects a schedule without inventing enrollment identity or requesting a leg
     dispatch: (event) => testDayStore.getState().dispatch(event),
   });
   await controller.confirmExam(provider.scheduleIds[20]);
-  expect(testDayStore.getState().state.context.enrollment).toMatchObject({ scheduleId: provider.scheduleIds[20], enrollmentId: null });
+  expect(testDayStore.getState().state.context.enrollment).toBeNull();
   expect(legacyStatus).not.toHaveBeenCalled();
   render(<MemoryRouter><ConfirmExamRoute /></MemoryRouter>);
-  expect(screen.getByText("Your exam is selected. Exam entry is currently unavailable.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /^Retry/ })).toBeInTheDocument();
   controller.dispose();
 });
 
@@ -175,6 +175,131 @@ function entryResponse(name: string, id: string) {
   const body = JSON.parse(wire.response); body.data.examScheduleId = id;
   return new Response(JSON.stringify(body), { status: wire.status });
 }
+
+it("keeps confirmation pending, coalesces keyboard activation, and removes an exam that closes", async () => {
+  replay(); const choices = (await listTodaySchedules(new Date(2031, 2, 9))).slice(0, 1);
+  testDayStore.setState({ state: { step: "signIn", context: initialContext } });
+  let resolve!: (response: Response) => void;
+  const fetcher = vi.fn().mockImplementationOnce(async () => entryResponse("ready", choices[0].scheduleId))
+    .mockImplementationOnce(() => new Promise<Response>(done => { resolve = done; }));
+  vi.stubGlobal("fetch", fetcher);
+  const controller = controllerFor({ listTodaySchedules: async () => choices });
+  calls.confirmExam.mockImplementation(id => controller.confirmExam(id));
+  render(<MemoryRouter><ConfirmExamRoute /></MemoryRouter>);
+  await act(async () => { await controller.signedIn(); });
+  const user = userEvent.setup();
+  screen.getByRole("button", { name: /^Confirm exam/ }).focus();
+  await user.keyboard("{Enter}{Enter}");
+  expect(screen.getByRole("button", { name: /Confirming/ })).toBeDisabled();
+  expect(testDayStore.getState().state.context.enrollment).toBeNull();
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(calls.announce).toHaveBeenCalledWith(expect.stringContaining("Loading your exams"), expect.anything());
+  await act(async () => { resolve(entryResponse("closed", choices[0].scheduleId)); });
+  expect(screen.getByRole("heading", { name: "No exam available right now" })).toBeInTheDocument();
+  expect(testDayStore.getState().state.context.enrollment).toBeNull();
+  controller.dispose();
+});
+
+it.each(["closed", "failed"])("retains alternatives after a %s confirmation check and recovers through Retry", async outcome => {
+  replay(); const choices = (await listTodaySchedules(new Date(2031, 2, 9))).slice(0, 2);
+  testDayStore.setState({ state: { step: "signIn", context: initialContext } });
+  let confirming = false;
+  const fetcher = vi.fn(async (url: string) => {
+    const id = /exam-schedules\/([^/]+)\/entry-status/.exec(url)![1];
+    if (confirming && id === choices[0].scheduleId && outcome === "failed") throw new TypeError("offline");
+    return entryResponse(confirming && id === choices[0].scheduleId ? "closed" : "ready", id);
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const controller = controllerFor({ listTodaySchedules: async () => choices });
+  calls.retryLoad.mockImplementation(() => controller.retryLoad());
+  render(<MemoryRouter><ConfirmExamRoute /></MemoryRouter>);
+  await act(async () => { await controller.signedIn(); });
+  confirming = true;
+  await act(async () => { await controller.confirmExam(choices[0].scheduleId); });
+  expect(testDayStore.getState().state.context.availableIds).toEqual([choices[1].scheduleId]);
+  expect(testDayStore.getState().state.context.enrollment).toBeNull();
+  expect(screen.getByRole("button", { name: /^Confirm exam/ })).toBeEnabled();
+  if (outcome === "failed") {
+    expect(calls.announce).toHaveBeenCalledWith(expect.stringContaining("Some exam availability checks failed"), { assertive: true });
+    confirming = false;
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Retry/ })); });
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
+  }
+  expect(fetcher.mock.calls.every(([url]) => url.endsWith("/entry-status"))).toBe(true);
+  controller.dispose();
+});
+
+it("keeps a failed sole confirmation uncertain until a new Retry check succeeds", async () => {
+  replay(); const choices = (await listTodaySchedules(new Date(2031, 2, 9))).slice(0, 1);
+  testDayStore.setState({ state: { step: "signIn", context: initialContext } });
+  vi.stubGlobal("fetch", vi.fn().mockImplementationOnce(async () => entryResponse("ready", choices[0].scheduleId))
+    .mockRejectedValueOnce(new TypeError("offline")).mockImplementation(async () => entryResponse("ready", choices[0].scheduleId)));
+  const controller = controllerFor({ listTodaySchedules: async () => choices });
+  calls.retryLoad.mockImplementation(() => controller.retryLoad());
+  render(<MemoryRouter><ConfirmExamRoute /></MemoryRouter>);
+  await act(async () => { await controller.signedIn(); await controller.confirmExam(choices[0].scheduleId); });
+  expect(screen.getByRole("heading", { name: "Unable to check exam availability" })).toBeInTheDocument();
+  const user = userEvent.setup();
+  screen.getByRole("button", { name: /^Retry/ }).focus();
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(screen.getByRole("button", { name: /^Confirm exam/ })).toBeEnabled());
+  expect(testDayStore.getState().state.context.enrollment).toBeNull();
+  controller.dispose();
+});
+
+it.each(["not-checked-in", "waiting-for-open", "ready", "in-progress"])("rechecks %s before continuing through existing prerequisites", async name => {
+  replay(); const choices = (await listTodaySchedules(new Date(2031, 2, 9))).slice(0, 1);
+  testDayStore.setState({ state: { step: "signIn", context: initialContext } });
+  const fetcher = vi.fn(async () => entryResponse(name, choices[0].scheduleId));
+  vi.stubGlobal("fetch", fetcher);
+  const controller = controllerFor({ listTodaySchedules: async () => choices });
+  await controller.signedIn();
+  const before = testDayStore.getState().state.context.availabilityStatuses![choices[0].scheduleId];
+  await controller.confirmExam(choices[0].scheduleId);
+  const state = testDayStore.getState().state;
+  expect(state.step).toBe(name === "not-checked-in" ? "waitCheckIn" : "devices");
+  expect(state.context.entryStatus?.attemptId).toBe(before.attemptId);
+  expect(state.context.enrollment).toMatchObject({ scheduleId: choices[0].scheduleId, enrollmentId: null });
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(state.context.session).toBeNull();
+  controller.dispose();
+});
+
+it("keeps downstream entry validation authoritative after a successful confirmation read", async () => {
+  replay(); const choices = (await listTodaySchedules(new Date(2031, 2, 9))).slice(0, 1);
+  testDayStore.setState({ state: { step: "signIn", context: initialContext } });
+  vi.stubGlobal("fetch", vi.fn().mockImplementationOnce(async () => entryResponse("ready", choices[0].scheduleId))
+    .mockImplementationOnce(async () => entryResponse("ready", choices[0].scheduleId))
+    .mockImplementation(async () => entryResponse("closed", choices[0].scheduleId)));
+  const controller = controllerFor({ listTodaySchedules: async () => choices });
+  await controller.signedIn(); await controller.confirmExam(choices[0].scheduleId);
+  expect(testDayStore.getState().state).toMatchObject({ step: "ended", context: { endedReason: "unavailable", session: null } });
+  controller.dispose();
+});
+
+it.each(["refresh", "signOut", "dispose", "differentChoice"])("ignores a delayed confirmation response after %s", async action => {
+  replay(); const choices = (await listTodaySchedules(new Date(2031, 2, 9))).slice(0, 2);
+  testDayStore.setState({ state: { step: "signIn", context: initialContext } });
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => entryResponse("ready", /exam-schedules\/([^/]+)\/entry-status/.exec(url)![1])));
+  const controller = controllerFor({ listTodaySchedules: async () => choices });
+  await controller.signedIn();
+  let resolve!: (response: Response) => void;
+  const fetcher = vi.fn().mockImplementationOnce(() => new Promise<Response>(done => { resolve = done; }))
+    .mockImplementation(async (url: string) => entryResponse("not-checked-in", /exam-schedules\/([^/]+)\/entry-status/.exec(url)![1]));
+  vi.stubGlobal("fetch", fetcher);
+  const pending = controller.confirmExam(choices[0].scheduleId);
+  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+  if (action === "signOut") controller.signOut();
+  else if (action === "dispose") controller.dispose();
+  else {
+    await controller.refreshSchedules();
+    if (action === "differentChoice") await controller.confirmExam(choices[1].scheduleId);
+  }
+  const current = testDayStore.getState().state;
+  resolve(entryResponse("ready", choices[0].scheduleId)); await pending;
+  expect(testDayStore.getState().state).toBe(current);
+  controller.dispose();
+});
 
 it.each(["not-checked-in", "waiting-for-open", "ready", "in-progress", "submitted", "checked-out", "cancelled", "closed", "draft"])("checks provider %s before offering a choice", async name => {
   replay(); const choices = await listTodaySchedules(new Date(2031, 2, 9));
@@ -311,6 +436,25 @@ async function pollingConfirmation(count = 3) {
   render(<MemoryRouter><ConfirmExamRoute /></MemoryRouter>);
   return { choices, controller };
 }
+
+it("pauses automatic polling and duplicate controller confirmation while the selected check is pending", async () => {
+  const { choices, controller } = await pollingConfirmation(1);
+  const fetcher = vi.fn(async () => entryResponse("ready", choices[0].scheduleId));
+  vi.stubGlobal("fetch", fetcher);
+  await act(async () => { await controller.signedIn(); });
+  let resolve!: (response: Response) => void;
+  fetcher.mockImplementationOnce(() => new Promise<Response>(done => { resolve = done; }));
+  let pending!: Promise<void>;
+  act(() => { pending = controller.confirmExam(choices[0].scheduleId); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(30000); await controller.confirmExam(choices[0].scheduleId); });
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(testDayStore.getState().state.context.enrollment).toBeNull();
+  await act(async () => { resolve(entryResponse("closed", choices[0].scheduleId)); await pending; });
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+  expect(screen.getByRole("button", { name: /^Confirm exam/ })).toBeEnabled();
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  controller.dispose();
+});
 
 it("rechecks the last choice to the verified empty state with accessible focus", async () => {
   const { choices, controller } = await pollingConfirmation(2);

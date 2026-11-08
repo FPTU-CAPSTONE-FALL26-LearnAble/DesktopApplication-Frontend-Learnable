@@ -1,7 +1,14 @@
 import type { DeviceResult, Event, MachineState, TestDayPorts } from "./types";
 import { examChoiceId, type EnrollmentStatus } from "@shared/domain/enrollment";
 import { examSessionSchema } from "@shared/contracts/exam";
-import { permitsAdmission } from "@shared/domain/entry-status";
+import { permitsAdmission, type EntryStatus } from "@shared/domain/entry-status";
+
+function isEligibleChoice(status: EntryStatus) {
+  return !["Draft", "Closed", "Cancelled"].includes(status.scheduleStatus)
+    && (status.state === "NotCheckedIn"
+      || (status.state === "WaitingForOpen" && status.canEnterWaitingRoom)
+      || permitsAdmission(status));
+}
 
 export interface TestDayController {
   signedIn(): Promise<void>;
@@ -40,7 +47,10 @@ export function createTestDayController(opts: {
     if (poll !== null) clearTimeout(poll);
     poll = null;
   };
-  const invalidate = () => { generation++; stopEvents(); admission = null; report = null; scheduled = null; };
+  const invalidate = () => {
+    generation++; stopEvents(); admission = null; report = null; scheduled = null;
+    if (getState().context.confirmingId) dispatch({ type: "CONFIRMATION_CANCELLED" });
+  };
   const scope = (): Scope | null => {
     const selected = getState().context.enrollment;
     const id = selected ? examChoiceId(selected) : null;
@@ -224,11 +234,7 @@ export function createTestDayController(opts: {
             const status = await ports.api.getScheduleStatus(exam.scheduleId!, undefined, abort.signal);
             if (status.examScheduleId !== exam.scheduleId) throw new Error("Schedule identity mismatch");
             statuses[exam.scheduleId!] = status;
-            const visible = !["Draft", "Closed", "Cancelled"].includes(status.scheduleStatus)
-              && (status.state === "NotCheckedIn"
-                || (status.state === "WaitingForOpen" && status.canEnterWaitingRoom)
-                || permitsAdmission(status));
-            return visible ? exam : null;
+            return isEligibleChoice(status) ? exam : null;
           } catch { failed = true; return null; }
         }));
         if (statusAbort === abort) statusAbort = null;
@@ -268,10 +274,35 @@ export function createTestDayController(opts: {
       if (getState().context.enrollment) await loadStatus(); else await loadEnrollments();
     },
     async confirmExam(id) {
-      if (getState().step !== "confirmExam") return;
+      if (disposed || getState().step !== "confirmExam" || getState().context.confirmingId) return;
       const selected = getState().context.enrollments.find(exam => examChoiceId(exam) === id);
       if (!selected) return;
       invalidate();
+      if (selected.enrollmentId === null) {
+        const epoch = generation;
+        const abort = new AbortController(); statusAbort = abort;
+        send({ type: "CONFIRMATION_CHECKING", id });
+        const current = () => !disposed && generation === epoch && !abort.signal.aborted
+          && getState().step === "confirmExam" && getState().context.confirmingId === id;
+        let status: EntryStatus | undefined;
+        try {
+          if (!ports.api.getScheduleStatus) throw new Error("Entry unavailable");
+          status = await ports.api.getScheduleStatus(id, undefined, abort.signal);
+          if (status.examScheduleId !== id) throw new Error("Schedule identity mismatch");
+        } catch { status = undefined; }
+        if (statusAbort === abort) statusAbort = null;
+        if (!current()) return;
+        const context = getState().context;
+        const statuses = { ...context.availabilityStatuses };
+        if (status) statuses[id] = status; else delete statuses[id];
+        if (!status || !isEligibleChoice(status)) {
+          send({ type: "AVAILABILITY_LOADED", enrollments: context.enrollments.filter(exam => examChoiceId(exam) !== id),
+            statuses, failed: !status || context.error === "availability" });
+          scheduleAvailabilityPoll(epoch);
+          return;
+        }
+        send({ type: "CONFIRMATION_CANCELLED" });
+      }
       send(selected.enrollmentId === null ? { type: "SCHEDULE_CONFIRMED", scheduleId: selected.scheduleId } : { type: "EXAM_CONFIRMED", enrollmentId: selected.enrollmentId });
       if (getState().step === "loading") await loadStatus();
     },

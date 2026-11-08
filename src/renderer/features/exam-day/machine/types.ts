@@ -51,6 +51,7 @@ export interface Context {
   status: EnrollmentStatus | null;
   entryStatus: EntryStatus | null;
   availabilityStatuses?: Record<string, EntryStatus>;
+  confirmingId?: string | null;
   deviceResult: DeviceResult | null;
   /** Server báo phiên bị gắn cờ (không có camera). */
   flagged: boolean;
@@ -69,6 +70,8 @@ export interface MachineState {
 export type Event =
   | { type: "SIGNED_IN" }
   | { type: "SIGNED_OUT" }
+  | { type: "CONFIRMATION_CHECKING"; id: string }
+  | { type: "CONFIRMATION_CANCELLED" }
   | { type: "AVAILABILITY_LOADED"; enrollments: ExamChoice[]; statuses: Record<string, EntryStatus>; failed: boolean }
   | { type: "ENROLLMENTS_LOADED"; enrollments: ExamChoice[]; now: number }
   | { type: "LOAD_FAILED" }

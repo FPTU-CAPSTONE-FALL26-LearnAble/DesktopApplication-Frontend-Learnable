@@ -87,11 +87,15 @@ export function reduce(state: MachineState, event: Event): MachineState {
 
   // Toàn cục: đăng xuất luôn về đầu.
   if (event.type === "SIGNED_OUT") return initialState;
+  if (event.type === "CONFIRMATION_CANCELLED") return at(step, { ...state.context, confirmingId: null });
+  if (event.type === "CONFIRMATION_CHECKING" && step === "confirmExam") {
+    return at(step, { ...state.context, confirmingId: event.id });
+  }
   if (event.type === "AVAILABILITY_LOADED" && ["loading", "confirmExam", "noExam"].includes(step) && !state.context.enrollment) {
     const availableIds = event.enrollments.map(examChoiceId);
     return at(availableIds.length || event.failed ? "confirmExam" : "noExam", {
       ...state.context, enrollments: event.enrollments, availableIds,
-      availabilityStatuses: event.statuses, error: event.failed ? "availability" : null,
+      availabilityStatuses: event.statuses, confirmingId: null, error: event.failed ? "availability" : null,
     });
   }
 
