@@ -276,3 +276,247 @@ it.each(["ReadyToStart", "InProgress", "WaitingForOpen"])("hides %s when its aut
   expect(screen.getByRole("heading", { name: "No exam available right now" })).toBeInTheDocument();
   controller.dispose();
 });
+
+it("polls confirmation eligibility and removes a closed selected exam while keeping alternatives usable", async () => {
+  replay(); const choices = (await listTodaySchedules(new Date(2031, 2, 9))).slice(0, 3);
+  vi.useRealTimers(); vi.useFakeTimers();
+  let closed = false;
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const id = /exam-schedules\/([^/]+)\/entry-status/.exec(url)![1];
+    return entryResponse(closed && id === choices[1].scheduleId ? "closed" : "ready", id);
+  }));
+  const controller = controllerFor({ listTodaySchedules: async () => choices });
+  testDayStore.setState({ state: { step: "signIn", context: initialContext } });
+  render(<MemoryRouter><ConfirmExamRoute /></MemoryRouter>);
+  await act(async () => { await controller.signedIn(); });
+  const radios = screen.getAllByRole("radio");
+  act(() => { radios[1].focus(); fireEvent.click(radios[1]); });
+  closed = true;
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+  expect(screen.getAllByRole("radio")).toHaveLength(2);
+  expect(screen.getAllByRole("radio")[0]).toBeChecked();
+  expect(screen.getAllByRole("radio")[0]).toHaveFocus();
+  expect(screen.getByRole("button", { name: /^Confirm exam/ })).toBeEnabled();
+  controller.dispose();
+});
+
+
+async function pollingConfirmation(count = 3) {
+  replay(); const choices = (await listTodaySchedules(new Date(2031, 2, 9))).slice(0, count);
+  vi.useRealTimers(); vi.useFakeTimers();
+  testDayStore.setState({ state: { step: "signIn", context: initialContext } });
+  const controller = controllerFor({ listTodaySchedules: async () => choices });
+  calls.refreshSchedules.mockImplementation(() => controller.refreshSchedules());
+  calls.retryLoad.mockImplementation(() => controller.retryLoad());
+  render(<MemoryRouter><ConfirmExamRoute /></MemoryRouter>);
+  return { choices, controller };
+}
+
+it("rechecks the last choice to the verified empty state with accessible focus", async () => {
+  const { choices, controller } = await pollingConfirmation(2);
+  let closed = false;
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => entryResponse(closed ? "closed" : "ready", /exam-schedules\/([^/]+)\/entry-status/.exec(url)![1])));
+  await act(async () => { await controller.signedIn(); });
+  act(() => { screen.getAllByRole("radio")[1].focus(); });
+  closed = true;
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+  expect(screen.getByRole("heading", { name: "No exam available right now" })).toHaveFocus();
+  expect(screen.queryByRole("radio")).toBeNull();
+  expect(testDayStore.getState().state.context.availableIds).not.toContain(choices[1].scheduleId);
+  controller.dispose();
+});
+
+it("removes failed assurances, keeps verified choices usable during Retry, and announces recovery", async () => {
+  const { choices, controller } = await pollingConfirmation();
+  let failure = false;
+  let finish!: () => void;
+  let hold = false;
+  const held = new Promise<void>(resolve => { finish = resolve; });
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const id = /exam-schedules\/([^/]+)\/entry-status/.exec(url)![1];
+    if (hold) await held;
+    if (failure && id === choices[1].scheduleId) throw new TypeError("offline");
+    return entryResponse("ready", id);
+  }));
+  await act(async () => { await controller.signedIn(); });
+  failure = true;
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+  expect(screen.getAllByRole("radio")).toHaveLength(2);
+  expect(calls.announce).toHaveBeenCalledWith(expect.stringContaining("Some exam availability checks failed"), { assertive: true });
+  expect(screen.getByRole("button", { name: /^Confirm exam/ })).toBeEnabled();
+  // Verified alternatives remain usable while the retry is pending.
+  hold = true;
+  act(() => {
+    const retry = screen.getByRole("button", { name: /^Retry/ });
+    retry.focus(); fireEvent.click(retry);
+  });
+  expect(screen.getByRole("button", { name: /^Confirm exam/ })).toBeEnabled();
+  hold = false; failure = false;
+  await act(async () => { finish(); await vi.advanceTimersByTimeAsync(0); });
+  expect(screen.getAllByRole("radio")).toHaveLength(3);
+  expect(screen.queryByRole("button", { name: /^Retry/ })).toBeNull();
+  expect(screen.getAllByRole("radio")[0]).toHaveFocus();
+  expect(calls.announce).toHaveBeenCalledWith(expect.stringContaining("Use the arrow keys"));
+  controller.dispose();
+});
+
+it("keeps a selected schedule through an automatic reordered refresh and exposes changed waiting status", async () => {
+  const { choices, controller } = await pollingConfirmation();
+  let waiting = false;
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => entryResponse(waiting ? "not-checked-in" : "ready", /exam-schedules\/([^/]+)\/entry-status/.exec(url)![1])));
+  await act(async () => { await controller.signedIn(); });
+  act(() => { fireEvent.click(screen.getAllByRole("radio")[1]); });
+  choices.reverse(); waiting = true;
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+  expect(screen.getAllByRole("radio")[1]).toBeChecked();
+  expect(screen.getAllByRole("radio")[1]).toHaveAccessibleDescription(expect.stringContaining("Waiting for check-in"));
+  expect(calls.announce).toHaveBeenCalledWith(expect.stringContaining("Waiting for check-in"));
+  controller.dispose();
+});
+
+it.each(["closed", "failed"])("replaces the last %s assurance with the appropriate empty or uncertainty state", async outcome => {
+  const { controller } = await pollingConfirmation(1);
+  let initial = true;
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (!initial && outcome === "failed") throw new TypeError("offline");
+    return entryResponse(initial ? "ready" : "closed", /exam-schedules\/([^/]+)\/entry-status/.exec(url)![1]);
+  }));
+  await act(async () => { await controller.signedIn(); });
+  initial = false;
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+  expect(screen.getByRole("heading", { name: outcome === "closed" ? "No exam available right now" : "Unable to check exam availability" })).toBeInTheDocument();
+  controller.dispose();
+});
+
+it.each(["refresh", "signOut", "dispose", "confirm", "newSignIn"])("serializes slow polls and ignores old results after %s", async action => {
+  const { choices, controller } = await pollingConfirmation(1);
+  let slow = false;
+  const resolves: (() => void)[] = [];
+  const fetcher = vi.fn(async (url: string) => {
+    const id = /exam-schedules\/([^/]+)\/entry-status/.exec(url)![1];
+    const wasSlow = slow;
+    if (wasSlow) await new Promise<void>(resolve => { resolves.push(resolve); });
+    return entryResponse(wasSlow ? "ready" : "closed", id);
+  });
+  vi.stubGlobal("fetch", vi.fn(async () => entryResponse("ready", choices[0].scheduleId)));
+  await act(async () => { await controller.signedIn(); });
+  slow = true; vi.stubGlobal("fetch", fetcher);
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  slow = false;
+  await act(async () => {
+    if (action === "refresh") await controller.refreshSchedules();
+    else if (action === "signOut") controller.signOut();
+    else if (action === "dispose") controller.dispose();
+    else if (action === "confirm") await controller.confirmExam(choices[0].scheduleId);
+    else { controller.signOut(); await controller.signedIn(); }
+  });
+  const state = testDayStore.getState().state;
+  await act(async () => { resolves.forEach(resolve => resolve()); await vi.advanceTimersByTimeAsync(0); });
+  expect(testDayStore.getState().state).toBe(state);
+  expect(fetcher).toHaveBeenCalledTimes(action === "signOut" || action === "dispose" ? 1 : 2);
+  controller.dispose();
+  await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
+  expect(fetcher).toHaveBeenCalledTimes(action === "signOut" || action === "dispose" ? 1 : 2);
+});
+
+
+it("waits five seconds after a slow cycle finishes before polling again", async () => {
+  const { choices, controller } = await pollingConfirmation(1);
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  let slow = false;
+  const fetcher = vi.fn(async (_url: string, _options?: RequestInit) => {
+    if (slow) await held;
+    return entryResponse("in-progress", choices[0].scheduleId);
+  });
+  vi.stubGlobal("fetch", fetcher);
+  await act(async () => { await controller.signedIn(); });
+  const before = testDayStore.getState().state.context.availabilityStatuses![choices[0].scheduleId];
+  slow = true;
+  await act(async () => { await vi.advanceTimersByTimeAsync(20000); });
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  await act(async () => { release(); await vi.advanceTimersByTimeAsync(0); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(4999); });
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  slow = false;
+  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(testDayStore.getState().state.context.availabilityStatuses![choices[0].scheduleId].attemptId).toBe(before.attemptId);
+  expect(fetcher.mock.calls.every(([url, options]) => url.endsWith("/entry-status") && (!options?.method || options.method === "GET"))).toBe(true);
+  controller.dispose();
+});
+
+it("moves focus to the heading when the radio group collapses to a single surviving choice", async () => {
+  const { choices, controller } = await pollingConfirmation(2);
+  let closed = false;
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const id = /exam-schedules\/([^/]+)\/entry-status/.exec(url)![1];
+    return entryResponse(closed && id === choices[0].scheduleId ? "closed" : "ready", id);
+  }));
+  await act(async () => { await controller.signedIn(); });
+  act(() => { screen.getAllByRole("radio")[1].focus(); fireEvent.click(screen.getAllByRole("radio")[1]); });
+  closed = true;
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+  expect(screen.queryByRole("radio")).toBeNull();
+  expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+  expect(screen.getByRole("button", { name: /^Confirm exam/ })).toBeEnabled();
+  controller.dispose();
+});
+
+it("announces a changed verified list while another schedule keeps failing", async () => {
+  const { choices, controller } = await pollingConfirmation();
+  let closed = false;
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const id = /exam-schedules\/([^/]+)\/entry-status/.exec(url)![1];
+    if (id === choices[2].scheduleId) throw new TypeError("offline");
+    return entryResponse(closed && id === choices[0].scheduleId ? "closed" : "ready", id);
+  }));
+  await act(async () => { await controller.signedIn(); });
+  calls.announce.mockClear(); closed = true;
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+  expect(screen.getByRole("button", { name: /^Confirm exam/ })).toBeEnabled();
+  expect(calls.announce).toHaveBeenCalledWith(expect.stringContaining("Exam availability updated. Some exam availability checks failed"));
+  controller.dispose();
+});
+
+it("keeps the empty confirmation screen current when a schedule becomes eligible", async () => {
+  const { choices, controller } = await pollingConfirmation(1);
+  let open = false;
+  vi.stubGlobal("fetch", vi.fn(async () => entryResponse(open ? "ready" : "closed", choices[0].scheduleId)));
+  await act(async () => { await controller.signedIn(); });
+  expect(screen.getByRole("heading", { name: "No exam available right now" })).toBeInTheDocument();
+  open = true;
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+  expect(screen.getByRole("button", { name: /^Confirm exam/ })).toBeEnabled();
+  controller.dispose();
+});
+
+
+it.each(["eligible", "failed"])("restores focus after a keyboard Retry resolves partial failure to %s", async outcome => {
+  replay(); const choices = (await listTodaySchedules(new Date(2031, 2, 9))).slice(0, 3);
+  let failed = true;
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const id = /exam-schedules\/([^/]+)\/entry-status/.exec(url)![1];
+    if ((failed && id === choices[2].scheduleId) || (!failed && outcome === "failed")) throw new TypeError("offline");
+    return entryResponse("ready", id);
+  }));
+  const controller = controllerFor({ listTodaySchedules: async () => choices });
+  calls.retryLoad.mockImplementation(() => controller.retryLoad());
+  testDayStore.setState({ state: { step: "signIn", context: initialContext } });
+  render(<MemoryRouter><ConfirmExamRoute /></MemoryRouter>);
+  await act(async () => { await controller.signedIn(); });
+  const user = userEvent.setup();
+  act(() => { screen.getByRole("button", { name: /^Retry/ }).focus(); });
+  failed = false;
+  await user.keyboard("{Enter}");
+  if (outcome === "eligible") {
+    await waitFor(() => expect(screen.getAllByRole("radio")).toHaveLength(3));
+    expect(screen.getAllByRole("radio")[0]).toHaveFocus();
+  } else {
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Unable to check exam availability" })).toHaveFocus());
+    expect(screen.getByRole("button", { name: /^Retry/ })).toBeEnabled();
+  }
+  controller.dispose();
+});

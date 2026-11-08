@@ -70,3 +70,20 @@ it("hides a retained closed schedule without deleting stored state", async () =>
   expect(await getScheduleStatus(schedule.scheduleId)).toMatchObject({ state: "Unavailable" });
   expect(localStorage.getItem("learnable.mock.http.v2")).toBe(before);
 });
+
+it("rechecks persisted mock schedules across the cutoff without resetting storage", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2031-03-09T01:00:00Z"));
+  resetTestDayMock("several", Date.now() - 9 * 60_000 - 40_000);
+  try {
+    const schedules = await listTodaySchedules();
+    expect((await Promise.all(schedules.map(s => getScheduleStatus(s.scheduleId)))).map(s => s.state))
+      .toEqual(["WaitingForOpen", "WaitingForOpen", "NotCheckedIn"]);
+    const persisted = localStorage.getItem("learnable.mock.http.v2");
+    vi.setSystemTime(Date.now() + 60_000);
+    expect((await Promise.all(schedules.map(s => getScheduleStatus(s.scheduleId)))).map(s => s.state))
+      .toEqual(["Unavailable", "Unavailable", "NotCheckedIn"]);
+    expect((await listTodaySchedules()).map(s => s.scheduleId)).toEqual(schedules.map(s => s.scheduleId));
+    expect(localStorage.getItem("learnable.mock.http.v2")).toBe(persisted);
+  } finally { vi.useRealTimers(); }
+});

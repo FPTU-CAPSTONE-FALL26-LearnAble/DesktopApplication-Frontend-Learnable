@@ -1,5 +1,6 @@
 import { Button } from "@/shared/ui/primitives/button";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { announce } from "@/shared/a11y/announcer";
 import { CalendarDays, CircleAlert, Info } from "lucide-react";
 import { examChoiceId, type ExamChoice } from "@shared/domain/enrollment";
 import type { EntryStatus } from "@shared/domain/entry-status";
@@ -107,6 +108,9 @@ function ChooseView({
   incomplete: boolean;
 }) {
   const several = available.length > 1;
+  const focusedChoice = useRef<string | null>(null);
+  const retryFocused = useRef(false);
+  const choicesRef = useRef<HTMLFieldSetElement>(null);
   const [selectedId, setSelectedId] = useState(
     available[0] ? examChoiceId(available[0]) : "",
   );
@@ -116,6 +120,16 @@ function ChooseView({
   useEffect(() => {
     if (selected && examChoiceId(selected) !== selectedId) setSelectedId(examChoiceId(selected));
   }, [selected, selectedId]);
+  useEffect(() => {
+    if ((focusedChoice.current && (!several || !available.some(e => examChoiceId(e) === focusedChoice.current)))
+      || (retryFocused.current && (!incomplete || loadFailed))) {
+      const target = choicesRef.current?.querySelector<HTMLInputElement>('input:checked')
+        ?? document.querySelector<HTMLElement>('[data-confirm-exam]');
+      target?.focus();
+      focusedChoice.current = null;
+      retryFocused.current = false;
+    }
+  }, [available, several, incomplete, loadFailed]);
 
   const status = entryUnavailable ? c.entryUnavailable : loadFailed
     ? t.availabilityError
@@ -138,6 +152,17 @@ function ChooseView({
     urgent: loadFailed || incomplete,
   });
 
+  const availabilitySummary = available.map(e => `${examChoiceId(e)}:${availabilityLabel(availabilityStatuses?.[examChoiceId(e)])}`).sort().join("|");
+  const previousAvailability = useRef({ summary: availabilitySummary, incomplete });
+  useEffect(() => {
+    const previous = previousAvailability.current;
+    previousAvailability.current = { summary: availabilitySummary, incomplete };
+    if ((previous.summary !== availabilitySummary && (!incomplete || previous.incomplete))
+      || (!incomplete && previous.incomplete)) {
+      announce(`${t.availabilityUpdated} ${status} ${choiceSpeech} ${selected ? availabilityLabel(availabilityStatuses?.[examChoiceId(selected)]) : ""}`);
+    }
+  }, [availabilitySummary, incomplete, status, choiceSpeech, selected, availabilityStatuses]);
+
   const confirm = () => {
     if (selected) void testDayController.confirmExam(examChoiceId(selected));
   };
@@ -151,7 +176,10 @@ function ChooseView({
           secondary={
             <>
               {incomplete && !loadFailed ? (
-                <Button variant="ghost" size="xl" disabled={confirming} onClick={() => void testDayController.retryLoad()}>
+                <Button variant="ghost" size="xl" disabled={confirming}
+                  onFocus={() => { retryFocused.current = true; }}
+                  onBlur={event => { if (event.relatedTarget) retryFocused.current = false; }}
+                  onClick={() => void testDayController.retryLoad()}>
                   {t.retryAvailability}
                 </Button>
               ) : null}
@@ -176,7 +204,7 @@ function ChooseView({
         />
       }
     >
-      <h1 className="m-0 text-3xl/snug font-semibold outline-none">
+      <h1 data-confirm-exam tabIndex={-1} className="m-0 text-3xl/snug font-semibold outline-none">
         {loadFailed ? t.availabilityError : several ? t.titleSeveral : t.titleOne}
       </h1>
       <p className="m-0 max-w-225 text-base">
@@ -201,7 +229,10 @@ function ChooseView({
       ) : null}
       {several ? (
         <div className="flex flex-wrap items-start gap-6">
-          <fieldset className="m-0 min-w-[17.5em] flex-[0_1_25em] overflow-hidden rounded-lg border border-foreground/40 p-0">
+          <fieldset ref={choicesRef}
+            onFocusCapture={event => { if (event.target instanceof HTMLInputElement) focusedChoice.current = event.target.value; }}
+            onBlurCapture={event => { if (event.relatedTarget) focusedChoice.current = null; }}
+            className="m-0 min-w-[17.5em] flex-[0_1_25em] overflow-hidden rounded-lg border border-foreground/40 p-0">
             <legend className="sr-only">{t.legend}</legend>
             <div
               aria-hidden

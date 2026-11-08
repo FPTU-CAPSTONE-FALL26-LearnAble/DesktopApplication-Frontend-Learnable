@@ -91,6 +91,7 @@ export const testDay = {
     action: "Confirm exam",
     confirming: "Confirming…",
     statusOne: "You have one exam now.",
+    availabilityUpdated: "Exam availability updated.",
     statusSeveral: "Use the arrow keys to choose.",
     notYours:
       "Not your exam, room or seat? Tell the lecturer before you continue.",
