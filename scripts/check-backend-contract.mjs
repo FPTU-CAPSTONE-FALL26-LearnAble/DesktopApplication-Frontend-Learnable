@@ -10,7 +10,7 @@ const localSdk = path.resolve(desktop, "../.tools/dotnet/dotnet.exe");
 const dotnet = process.env.DOTNET_EXE ?? (existsSync(localSdk) ? localSdk : "dotnet");
 const contract = process.argv[2] ?? "auth";
 const definitions = {
-  attempt: { provider: "DesktopAttemptContract", output: "LEARNABLE_ATTEMPT_CONTRACT_OUTPUT", input: "LEARNABLE_ATTEMPT_CONTRACT_CASES", tests: ["src/renderer/api/attempt.test.ts", "src/renderer/features/exam-day/machine/attemptEntry.test.ts", "src/renderer/features/exam-taking/routes/BackendAttemptRoute.test.tsx"] },
+  attempt: { provider: "DesktopAttemptContract", output: "LEARNABLE_ATTEMPT_CONTRACT_OUTPUT", input: "LEARNABLE_ATTEMPT_CONTRACT_CASES", tests: ["src/renderer/api/attempt.test.ts", "src/renderer/features/exam-day/machine/attemptEntry.test.ts", "src/renderer/features/exam-day/runtimeAttempt.test.ts", "src/renderer/features/exam-taking/routes/BackendAttemptRoute.test.tsx"] },
   entry: { provider: "DesktopEntryContract", output: "LEARNABLE_ENTRY_CONTRACT_OUTPUT", input: "LEARNABLE_ENTRY_CONTRACT_CASES", tests: ["src/renderer/api/entryStatus.test.ts", "src/renderer/features/exam-day/machine/entryStatus.test.ts", "src/renderer/features/exam-day/routes/EntryStatus.integration.test.tsx"] },
   auth: { provider: "DesktopAuthContractTests", output: "LEARNABLE_AUTH_CONTRACT_OUTPUT", input: "LEARNABLE_AUTH_CONTRACT_CASES", tests: ["src/renderer/api/auth.test.ts", "src/renderer/features/exam-day/routes/SignInRoute.integration.test.tsx"] },
   schedules: { provider: "DesktopScheduleContractTests", output: "LEARNABLE_SCHEDULE_CONTRACT_OUTPUT", input: "LEARNABLE_SCHEDULE_CONTRACT_CASES", tests: ["src/renderer/api/schedules.test.ts", "src/renderer/features/exam-day/routes/Schedules.integration.test.tsx"] },

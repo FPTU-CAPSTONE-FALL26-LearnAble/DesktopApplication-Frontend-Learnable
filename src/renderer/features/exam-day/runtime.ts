@@ -13,13 +13,21 @@ export const realTestDayPorts: TestDayPorts = {
   async protectedAdmission(id, preflightId) {
     const user = useAuthStore.getState().user;
     if (!user) throw new Error("Sign in required");
-    if (!preflightId) throw new Error("Review and acknowledge signed policy before entry");
-    const admission = await admitProtected(preflightId);
+    const selected = testDayStore.getState().state.context.enrollment;
+    const scheduleId = selected?.scheduleId;
+    const current = scheduleId ? await window.learnable?.lockdown?.getState() : undefined;
+    const existing = current?.admission;
+    const reusable = existing && (current.phase === "Active" || current.phase === "Suspended")
+      && current.candidateId === user.id && current.examId === id
+      && existing.candidateId === user.id && existing.examId === id && existing.lockdownId === current.lockdownId;
+    if (!reusable && !preflightId) throw new Error("Review and acknowledge signed policy before entry");
+    // A failed ordinary read must not try to arm an already admitted desktop again.
+    const admission = reusable ? existing : await admitProtected(preflightId!);
     if (admission.examId !== id || admission.candidateId !== user.id) throw new Error("Admission scope mismatch");
-    if (testDayStore.getState().state.context.enrollment?.scheduleId) {
+    if (scheduleId) {
       // Signed evidence names the attempt explicitly. Never equate its session and attempt IDs.
       return openScheduleAttempt(id, { recoverFirst: true, expectedAttemptId: admission.attemptId,
-        expectedDeadline: admission.deadline, examName: testDayStore.getState().state.context.enrollment?.examName });
+        expectedDeadline: admission.deadline, examName: selected?.examName });
     }
     return { sessionId: admission.sessionId, examName: testDayStore.getState().state.context.enrollment?.examName ?? id, durationMinutes: Math.ceil((admission.deadline - admission.serverTime) / 60000), endsAt: new Date(admission.deadline).toISOString(), serverTime: new Date(admission.serverTime).toISOString() };
   },
