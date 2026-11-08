@@ -13,7 +13,7 @@ const cases = __ATTEMPT_PROVIDER_CASES__.cases;
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it.each([
-  ["created", /unsupported paper.*Multiple, Essay/i],
+  ["created", /unsupported paper: (?=.*Multiple)(?=.*Essay)/i],
   ["finalized", /attempt submitted/i],
 ])("shows the provider %s outcome without mounting provisional saves or submission", async (name, message) => {
   const wire = cases.find(c => c.name === name)!;

@@ -7,6 +7,11 @@ export interface AttemptAnswersState {
   status: "saved" | "saving" | "storage-error" | "recovery-required";
   answers: Record<string, string>;
 }
+type QuestionRecord = BackendAnswerRecord["questions"][number];
+function createAnswerOperation(edit: NonNullable<QuestionRecord["draft"]>, baseRevision: number): NonNullable<QuestionRecord["pending"]> {
+  return { editId: edit.editId, operationId: crypto.randomUUID(), baseRevision, revision: baseRevision + 1,
+    answer: { kind: "Single", selectedOptionIds: [edit.optionId] } };
+}
 export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId: string,
   storage: BackendAnswerStorage = createBackendAnswerStorage(candidateId, snapshot.attemptId)) {
   let record: BackendAnswerRecord = {
@@ -57,9 +62,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
     if (unsent?.draft) {
       const next = structuredClone(record);
       const current = next.questions.find(q => q.questionId === unsent.questionId)!;
-      current.pending = { editId: unsent.draft.editId, operationId: crypto.randomUUID(),
-        baseRevision: current.accepted.revision, revision: current.accepted.revision + 1,
-        answer: { kind: "Single", selectedOptionIds: [unsent.draft.optionId] } };
+      current.pending = createAnswerOperation(unsent.draft, current.accepted.revision);
       commit(next, () => { status = "saving"; publish(); pump(); });
       return;
     }
@@ -125,8 +128,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
       const current = next.questions.find(q => q.questionId === questionId)!;
       next.editSequence++;
       current.draft = { editId: next.editSequence, optionId };
-      if (!current.pending) current.pending = { editId: next.editSequence, operationId: crypto.randomUUID(),
-        baseRevision: current.accepted.revision, revision: current.accepted.revision + 1, answer: { kind: "Single", selectedOptionIds: [optionId] } };
+      if (!current.pending) current.pending = createAnswerOperation(current.draft, current.accepted.revision);
       commit(next, () => { status = "saving"; publish(); pump(); });
     },
     retryStorage() { retry?.(); },
