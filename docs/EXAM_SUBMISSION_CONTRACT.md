@@ -1,6 +1,24 @@
-# Exam submission and recovery — provisional backend contract
+# Exam submission and recovery
 
-The frontend implements this behavior and its development mock. No production backend implementation or agreement has been verified in this workspace.
+## Current backend attempt contract
+
+Backend attempts use `POST /api/v1/exam-attempts/{attemptId}/submit` with an immutable durable body:
+
+```json
+{ "operationId": "submission-uuid", "finalAnswers": [{ "operationId": "answer-uuid", "attemptQuestionId": "question-uuid", "baseRevision": 0, "revision": 1, "answer": { "kind": "Single", "selectedOptionIds": ["option-uuid"] } }] }
+```
+
+The operation ID and entire body are stored in the candidate/attempt-scoped `learnable.exam.submission.v1:` journal before POST. Final answers preserve their durable save identities and revision preconditions. An uncertain predecessor must be recovered before submitting a newer edit. Editing stays closed during submission and recovery.
+
+The backend returns an `ApiResponse<T>` envelope containing `receipt`, `finalAnswerResults`, and `serverNow`. Results distinguish `Accepted`, `AlreadyAccepted`, and `NotApplied`; unapplied selections remain retained locally. Receipt validation checks attempt, deadline, complete question/revision manifest, digest format/version, and each requested operation's outcome. The completed response is persisted before publishing completion.
+
+After response loss or restart, recovery first reads `POST /exam-attempts/{attemptId}/operations/status` and `GET /exam-attempts/{attemptId}`. An unavailable lookup prevents replay. A valid lookup and unchanged attempt identity permit replay of the exact stored body, including for an already-submitted attempt, to retrieve the backend's stored per-answer results. A replay receipt must match the authoritative receipt read during reconciliation. Transient recovery retries are bounded; manual recovery remains available. Failed receipt persistence keeps the attempt locked and the original journal intact.
+
+These ordinary JSON receipts establish attempt outcome only. They never request native restriction release or replace signed authority. Production protected admission and signed unlock remain separate dependencies. Backend test-host responses verify this HTTP contract; packaged Electron/NVDA, PostgreSQL concurrency and production signing are separate acceptance work. Existing legacy records are preserved.
+
+## Legacy provisional session contract
+
+The remaining sections describe the legacy frontend session flow and its development mock. They do not describe the current backend attempt API.
 
 ## Existing answer API
 

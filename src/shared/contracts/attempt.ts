@@ -10,6 +10,35 @@ const status = z.enum(["Active", "Submitted", "Cancelled"]);
 const audio = z.object({ url: z.string().url(), expiresAt: time }).strict().nullable();
 const unique = (values: string[]) => new Set(values).size === values.length;
 const content = z.string().refine(value => value.trim().length > 0, "Must not be blank");
+export const submissionRequestSchema = z.object({ operationId: id, finalAnswers: z.array(z.object({
+  operationId: id, attemptQuestionId: id, baseRevision: revision, revision: positive,
+  answer: z.object({ kind: z.literal("Single"), selectedOptionIds: z.array(id).length(1) }).strict(),
+}).strict()).max(100) }).strict().superRefine((request, ctx) => {
+  if (!unique([request.operationId, ...request.finalAnswers.map(a => a.operationId)])
+    || !unique(request.finalAnswers.map(a => a.attemptQuestionId))
+    || request.finalAnswers.some(a => a.revision !== a.baseRevision + 1)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Invalid submission operations" });
+});
+export const attemptReceiptSchema = z.object({
+  receiptId: id, attemptId: id, status: z.literal("Submitted"), reason: z.enum(["Student", "Deadline"]),
+  submittedAt: time, finalizedAt: time, deadlineAt: time,
+  answerRevisions: z.array(z.object({ attemptQuestionId: id, revision }).strict()),
+  answerDigest: z.string().regex(/^[a-f0-9]{64}$/), digestVersion: z.literal(1),
+}).strict().refine(r => unique(r.answerRevisions.map(a => a.attemptQuestionId)), "Duplicate receipt question");
+export const submissionResultSchema = z.object({ receipt: attemptReceiptSchema,
+  finalAnswerResults: z.array(z.object({ operationId: id, outcome: z.enum(["Accepted", "AlreadyAccepted", "NotApplied"]),
+    acceptedRevision: positive.nullable(), reason: z.string().min(1).nullable() }).strict()), serverNow: time,
+}).strict().superRefine((result, ctx) => {
+  if (!unique(result.finalAnswerResults.map(a => a.operationId)) || result.finalAnswerResults.some(a =>
+    a.outcome === "NotApplied" ? a.acceptedRevision !== null || a.reason === null : a.acceptedRevision === null || a.reason !== null))
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Invalid final-answer outcomes" });
+});
+export const submissionOperationStatusSchema = z.object({ attemptId: id, serverNow: time,
+  operations: z.array(z.discriminatedUnion("found", [
+    z.object({ operationId: id, found: z.literal(false), operationType: z.null(), acceptedRevision: z.null(), processedAt: z.null() }).strict(),
+    z.object({ operationId: id, found: z.literal(true), operationType: z.literal("Submit"), acceptedRevision: z.null(), processedAt: time }).strict(),
+  ])).length(1),
+}).strict();
+
 export const answerOperationStatusSchema = z.object({
   attemptId: id, serverNow: time,
   operations: z.array(z.discriminatedUnion("found", [
@@ -35,12 +64,7 @@ export const attemptSnapshotSchema = z.object({
     answer: z.object({ kind, selectedOptionIds: z.array(id).nullable(), text: z.string().nullable() }).strict(),
     revision: positive, lastOperationId: id, serverSavedAt: time,
   }).strict()),
-  receipt: z.object({
-    receiptId: id, attemptId: id, status, reason: z.enum(["Student", "Deadline"]),
-    submittedAt: time, finalizedAt: time, deadlineAt: time,
-    answerRevisions: z.array(z.object({ attemptQuestionId: id, revision }).strict()),
-    answerDigest: z.string().min(1), digestVersion: positive,
-  }).strict().nullable(),
+  receipt: attemptReceiptSchema.nullable(),
 }).strict().superRefine((snapshot, ctx) => {
   const fail = () => ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Inconsistent attempt snapshot" });
   if (!unique(snapshot.questions.map(q => q.attemptQuestionId)) || !unique(snapshot.questions.map(q => String(q.position)))

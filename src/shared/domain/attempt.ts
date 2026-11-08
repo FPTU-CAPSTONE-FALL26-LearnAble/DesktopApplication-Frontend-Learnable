@@ -6,6 +6,15 @@ export interface AnswerOperation {
   revision: number;
   answer: { kind: "Single"; selectedOptionIds: string[] };
 }
+export interface SubmissionRequest {
+  operationId: string;
+  finalAnswers: (AnswerOperation & { attemptQuestionId: string })[];
+}
+export interface SubmissionResult {
+  receipt: AttemptReceipt;
+  finalAnswerResults: { operationId: string; outcome: "Accepted" | "AlreadyAccepted" | "NotApplied"; acceptedRevision: number | null; reason: string | null }[];
+  serverNow: string;
+}
 export interface AttemptAudio { url: string; expiresAt: string }
 export interface AttemptQuestion {
   attemptQuestionId: string;
@@ -26,14 +35,14 @@ export interface AttemptAnswer {
 export interface AttemptReceipt {
   receiptId: string;
   attemptId: string;
-  status: AttemptStatus;
+  status: "Submitted";
   reason: "Student" | "Deadline";
   submittedAt: string;
   finalizedAt: string;
   deadlineAt: string;
   answerRevisions: { attemptQuestionId: string; revision: number }[];
   answerDigest: string;
-  digestVersion: number;
+  digestVersion: 1;
 }
 /** Safe student snapshot, retained in memory without flattening answer recovery metadata. */
 export interface AttemptSnapshot {

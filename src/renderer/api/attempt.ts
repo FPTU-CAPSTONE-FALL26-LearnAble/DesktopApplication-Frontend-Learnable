@@ -1,8 +1,36 @@
 import { ApiFailure, request } from "./client";
-import { attemptSnapshotSchema, answerAcknowledgmentSchema, answerOperationStatusSchema } from "@shared/contracts/attempt";
-import type { AttemptSnapshot, AnswerOperation } from "@shared/domain/attempt";
+import { attemptSnapshotSchema, answerAcknowledgmentSchema, answerOperationStatusSchema, submissionRequestSchema, submissionResultSchema, submissionOperationStatusSchema } from "@shared/contracts/attempt";
+import type { AttemptSnapshot, AnswerOperation, SubmissionRequest, SubmissionResult } from "@shared/domain/attempt";
 import type { ExamSession } from "@shared/domain/exam";
 import { serverClock } from "@/lib/time/serverClock";
+
+export function validateSubmissionResult(attemptId: string, deadlineAt: string, body: SubmissionRequest, value: unknown): SubmissionResult {
+  const parsed = submissionResultSchema.safeParse(value);
+  if (!parsed.success) throw new ApiFailure({ kind: "parse" });
+  const result = parsed.data;
+  if (result.receipt.attemptId !== attemptId || Date.parse(result.receipt.deadlineAt) !== Date.parse(deadlineAt)
+    || result.finalAnswerResults.length !== body.finalAnswers.length || body.finalAnswers.some(answer => {
+      const outcome = result.finalAnswerResults.find(a => a.operationId === answer.operationId);
+      const revision = result.receipt.answerRevisions.find(a => a.attemptQuestionId === answer.attemptQuestionId)?.revision;
+      return !outcome || revision === undefined || (outcome.outcome !== "NotApplied"
+        && (outcome.acceptedRevision !== answer.revision || revision < answer.revision));
+    })) throw new ApiFailure({ kind: "parse" });
+  return result;
+}
+
+export async function submitAttempt(attemptId: string, deadlineAt: string, body: SubmissionRequest) {
+  submissionRequestSchema.parse(body);
+  const result = await request(`/exam-attempts/${encodeURIComponent(attemptId)}/submit`, submissionResultSchema,
+    { method: "POST", envelope: true, json: body });
+  return validateSubmissionResult(attemptId, deadlineAt, body, result);
+}
+
+export async function getSubmissionOperationStatus(attemptId: string, operationId: string) {
+  const result = await request(`/exam-attempts/${encodeURIComponent(attemptId)}/operations/status`, submissionOperationStatusSchema,
+    { method: "POST", envelope: true, cache: "no-store", json: { operationIds: [operationId] } });
+  if (result.attemptId !== attemptId || result.operations[0].operationId !== operationId) throw new ApiFailure({ kind: "parse" });
+  return result.operations[0];
+}
 
 export async function getAnswerOperationStatus(attemptId: string, operationId: string) {
   const result = await request(`/exam-attempts/${encodeURIComponent(attemptId)}/operations/status`,

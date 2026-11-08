@@ -9,10 +9,52 @@ import userEvent from "@testing-library/user-event";
 import { serverClock } from "@/lib/time/serverClock";
 import { openAttemptAnswers } from "../machine/attemptAnswers";
 import { createBackendAnswerStorage } from "../persistence/backendAnswerStorage";
+import type { SubmissionRequest } from "@shared/domain/attempt";
 
-declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string }[] };
+declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string; request: SubmissionRequest }[] };
 const cases = __ATTEMPT_PROVIDER_CASES__.cases;
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it("confirms submission with the provider receipt and closes the player without releasing restrictions", async () => {
+  const start = cases.find(c => c.name === "submission-start")!;
+  const accepted = cases.find(c => c.name === "submission-accepted")!;
+  const data = JSON.parse(start.response).data;
+  const result = JSON.parse(accepted.response).data;
+  const request = accepted.request;
+  serverClock.sync(data.serverNow, Date.now(), Date.now());
+  vi.spyOn(crypto, "randomUUID").mockReturnValueOnce(request.finalAnswers[0].operationId as ReturnType<typeof crypto.randomUUID>)
+    .mockReturnValue(request.operationId as ReturnType<typeof crypto.randomUUID>);
+  const examSubmitted = vi.fn(), emergencyExit = vi.fn(), admissionFailed = vi.fn();
+  vi.stubGlobal("learnable", { examSubmitted, lockdown: { emergencyExit, admissionFailed } });
+  const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+    if (init?.method === "PUT") throw new TypeError("lost save response");
+    if (String(_url).endsWith("/submit")) return new Response(accepted.response);
+    return new Response(start.response);
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  try {
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
+      <Route path="/thi/:sessionId" element={<ExamRoute backendAttempt candidateId="submit-ui" />} />
+    </Routes></MemoryRouter></QueryClientProvider>);
+    await screen.findByText("Answers saved");
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    const option = data.questions[0].options.find((o: { optionId: string }) => o.optionId === request.finalAnswers[0].answer.selectedOptionIds[0]);
+    await userEvent.click(screen.getByRole("radio", { name: option.content }));
+    await screen.findByRole("button", { name: "Recover answers" });
+    await userEvent.click(screen.getByRole("button", { name: "Submit attempt" }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm submission" }));
+    await screen.findByText("Submission confirmed. Editing is closed.");
+    expect(screen.getByText(result.receipt.receiptId)).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    const sent = fetcher.mock.calls.find(([url]) => String(url).endsWith("/submit"))!;
+    expect(JSON.parse(sent[1]?.body as string)).toEqual(request);
+    expect(examSubmitted).not.toHaveBeenCalled();
+    expect(emergencyExit).not.toHaveBeenCalled();
+    expect(admissionFailed).not.toHaveBeenCalled();
+    expect(screen.getByText(data.deadlineAt, { selector: "time" })).toBeInTheDocument();
+  } finally { client.clear(); }
+});
 
 it("keeps a restarted view locked until its pending save is verified against the provider snapshot", async () => {
   const wire = cases.find(c => c.name === "single-created")!;
@@ -144,7 +186,7 @@ it("saves a selection through the provider contract and reports saved after ackn
     await userEvent.click(screen.getByRole("radio", { name: option.content }));
     expect(await screen.findByText("Answers saved")).toBeInTheDocument();
     expect(fetcher.mock.calls.find(([, init]) => init?.method === "PUT")?.[0]).toBe(`/api/v1/exam-attempts/${data.attemptId}/answers/${data.questions[0].attemptQuestionId}`);
-    expect(screen.queryByRole("button", { name: /submit|nộp bài/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Submit attempt" })).toBeEnabled();
   } finally { client.clear(); }
 });
 

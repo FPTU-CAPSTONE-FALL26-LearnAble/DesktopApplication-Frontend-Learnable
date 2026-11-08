@@ -1,0 +1,36 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { getSubmissionOperationStatus, submitAttempt } from "./attempt";
+
+declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string; request: { operationId: string; finalAnswers: { operationId: string; attemptQuestionId: string; baseRevision: number; revision: number; answer: { kind: "Single"; selectedOptionIds: string[] } }[] } }[] };
+const wire = (name: string) => __ATTEMPT_PROVIDER_CASES__.cases.find(c => c.name === name)!;
+afterEach(() => vi.unstubAllGlobals());
+
+it.each(["submission-accepted", "submission-replay", "submission-already-accepted", "submission-not-applied", "submission-empty"])("decodes provider %s and sends the operation in the body", async name => {
+  const provider = wire(name), result = JSON.parse(provider.response).data;
+  const fetcher = vi.fn<typeof fetch>(async () => new Response(provider.response));
+  vi.stubGlobal("fetch", fetcher);
+  await expect(submitAttempt(result.receipt.attemptId, result.receipt.deadlineAt, provider.request)).resolves.toEqual(result);
+  expect(JSON.parse(fetcher.mock.calls[0][1]?.body as string)).toEqual(provider.request);
+});
+
+it.each(["identity", "deadline", "status", "missing-outcome", "duplicate-outcome", "revision", "digest", "unapplied-revision"])("rejects malformed submission %s", async invalid => {
+  const provider = wire(invalid === "unapplied-revision" ? "submission-not-applied" : "submission-accepted");
+  const envelope = JSON.parse(provider.response), result = envelope.data;
+  const { attemptId, deadlineAt } = result.receipt;
+  if (invalid === "identity") result.receipt.attemptId = crypto.randomUUID();
+  if (invalid === "deadline") result.receipt.deadlineAt = "2099-01-01T00:00:00Z";
+  if (invalid === "status") result.receipt.status = "Active";
+  if (invalid === "missing-outcome") result.finalAnswerResults = [];
+  if (invalid === "duplicate-outcome") result.finalAnswerResults.push(result.finalAnswerResults[0]);
+  if (invalid === "revision") result.finalAnswerResults[0].acceptedRevision = 7;
+  if (invalid === "digest") result.receipt.answerDigest = "invalid";
+  if (invalid === "unapplied-revision") result.finalAnswerResults[0].acceptedRevision = 1;
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(envelope))));
+  await expect(submitAttempt(attemptId, deadlineAt, provider.request)).rejects.toMatchObject({ detail: { kind: "parse" } });
+});
+
+it.each(["submission-operation-accepted", "submission-operation-absent"])("decodes provider %s without mistaking Submit for SaveAnswer", async name => {
+  const provider = wire(name), data = JSON.parse(provider.response).data;
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(provider.response)));
+  await expect(getSubmissionOperationStatus(data.attemptId, data.operations[0].operationId)).resolves.toEqual(data.operations[0]);
+});

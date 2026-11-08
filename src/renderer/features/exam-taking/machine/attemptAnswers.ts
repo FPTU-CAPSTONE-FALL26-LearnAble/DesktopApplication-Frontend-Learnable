@@ -3,6 +3,7 @@ import { getAnswerOperationStatus, getAttempt, saveAttemptAnswer } from "@/api/a
 import { ApiFailure } from "@/api/client";
 import { serverClock } from "@/lib/time/serverClock";
 import { AnswerRecoveryRequired, createBackendAnswerStorage, type BackendAnswerRecord, type BackendAnswerStorage } from "../persistence/backendAnswerStorage";
+import { sameAttemptIdentity } from "./attemptIdentity";
 
 export interface AttemptAnswersState {
   status: "saved" | "saving" | "storage-error" | "recovery-required" | "hydrating" | "reconciling" | "conflict" | "auth-required" | "finalized";
@@ -68,6 +69,8 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
   let terminal = snapshot.status !== "Active";
   let conflicts = new Set<string>();
   let editingAllowed = answeringAllowed;
+  let submissionLocked = false;
+  let recoveringForSubmission = false;
   let hydrated = false;
   let state: AttemptAnswersState;
   const publish = () => {
@@ -101,7 +104,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
     } else after();
   };
   const scheduleRecovery = () => {
-    if (!active || timer || retryCount >= 3 || status === "auth-required" || status === "conflict" || terminal) return;
+    if (!active || submissionLocked || timer || retryCount >= 3 || status === "auth-required" || status === "conflict" || terminal) return;
     timer = setTimeout(() => { timer = undefined; void reconcile(); }, [500, 1500, 4000][retryCount++]);
   };
   const recoveryFailure = (error: unknown) => {
@@ -124,11 +127,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
       }
       const fresh = await getAttempt(snapshot.attemptId);
       if (!active) return;
-      if (fresh.examScheduleId !== snapshot.examScheduleId || fresh.examPaperId !== snapshot.examPaperId
-        || fresh.paperVersion !== snapshot.paperVersion || fresh.enrollmentId !== snapshot.enrollmentId
-        || Date.parse(fresh.deadlineAt) !== Date.parse(snapshot.deadlineAt)
-        || JSON.stringify(fresh.questions.map(q => [q.attemptQuestionId, q.questionType, q.options.map(o => o.optionId)]))
-          !== JSON.stringify(snapshot.questions.map(q => [q.attemptQuestionId, q.questionType, q.options.map(o => o.optionId)]))) throw new AnswerRecoveryRequired();
+      if (!sameAttemptIdentity(snapshot, fresh)) throw new AnswerRecoveryRequired();
       if (fresh.status !== "Active") {
         terminal = true;
         const finalize = () => { status = "finalized"; publish(); };
@@ -154,13 +153,14 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
       if (status as AttemptAnswersState["status"] === "storage-error") deferredAcknowledgment = applySnapshot;
       else applySnapshot();
     } catch (error) { if (active) recoveryFailure(error); }
-    finally { reconciling = false; pump(); }
+    finally { reconciling = false; publish(); pump(); }
   };
   const pump = () => {
     if (!active || sending || reconciling || terminal || status === "storage-error" || status === "recovery-required"
       || status === "conflict" || status === "auth-required") return;
     if (uncertain) { status = "recovery-required"; publish(); return; }
-    if (!editingAllowed || serverClock.now() >= Date.parse(snapshot.deadlineAt)) return;
+    if ((submissionLocked && !recoveringForSubmission) || (!editingAllowed && !recoveringForSubmission)
+      || serverClock.now() >= Date.parse(snapshot.deadlineAt)) return;
     const unsent = record.questions.find(q => q.draft && !q.pending);
     if (unsent?.draft) {
       const next = structuredClone(record);
@@ -170,7 +170,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
       return;
     }
     const question = record.questions.find(q => q.pending);
-    if (!question?.pending) { status = "saved"; publish(); return; }
+    if (!question?.pending) { recoveringForSubmission = false; status = "saved"; publish(); return; }
     const operation = question.pending;
     sending = true;
     status = "saving";
@@ -243,8 +243,36 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
     getState: () => state,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     setEditingAllowed(allowed: boolean) { editingAllowed = allowed; if (allowed) pump(); },
+    lockForSubmission() { submissionLocked = true; if (timer) clearTimeout(timer); },
+    async prepareFinalAnswers() {
+      submissionLocked = true;
+      recoveringForSubmission = false;
+      if (status === "storage-error") throw new AnswerRecoveryRequired();
+      if (sending || reconciling) await new Promise<void>((resolve, reject) => {
+        const listener = () => {
+          if (status === "storage-error") { listeners.delete(listener); reject(new AnswerRecoveryRequired()); }
+          else if (!sending && !reconciling) { listeners.delete(listener); resolve(); }
+        };
+        listeners.add(listener);
+      });
+      if (!active || (status as AttemptAnswersState["status"]) === "storage-error" || status === "conflict" || status === "auth-required"
+        || (!hydrated && !terminal)) throw new AnswerRecoveryRequired();
+      const next = structuredClone(record);
+      for (const q of next.questions) {
+        // A successor must wait for recovery of its predecessor, never guess its baseline.
+        if (q.pending && q.draft?.editId !== q.pending.editId) throw new AnswerRecoveryRequired();
+        if (!q.pending && q.draft) q.pending = createAnswerOperation(q.draft, q.accepted.revision);
+      }
+      storage.write(next);
+      record = next;
+      return next.questions.flatMap(q => {
+        if (!q.pending) return [];
+        const { editId: _editId, ...operation } = q.pending;
+        return [{ ...operation, attemptQuestionId: q.questionId }];
+      });
+    },
     select(questionId: string, optionId: string) {
-      if (!active || !hydrated || terminal || !editingAllowed || status === "storage-error" || status === "recovery-required" || status === "conflict" || status === "auth-required" || snapshot.status !== "Active"
+      if (!active || submissionLocked || !hydrated || terminal || !editingAllowed || status === "storage-error" || status === "recovery-required" || status === "conflict" || status === "auth-required" || snapshot.status !== "Active"
         || serverClock.now() >= Date.parse(snapshot.deadlineAt)) return;
       const question = snapshot.questions.find(q => q.attemptQuestionId === questionId);
       if (question?.questionType !== "Single" || !question.options.some(o => o.optionId === optionId)) return;
@@ -256,7 +284,13 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
       commit(next, () => { if (!reconciling) status = "saving"; publish(); pump(); });
     },
     retryStorage() { retry?.(); },
-    recover() { if (timer) clearTimeout(timer); timer = undefined; retryCount = 0; void reconcile(); },
+    recover() {
+      if (timer) clearTimeout(timer);
+      timer = undefined; retryCount = 0;
+      // Explicit recovery may drain revisioned saves while all new editing stays locked.
+      recoveringForSubmission = submissionLocked;
+      void reconcile();
+    },
     confirmConflict() {
       if (!active || status !== "conflict" || terminal) return;
       const next = structuredClone(record);
