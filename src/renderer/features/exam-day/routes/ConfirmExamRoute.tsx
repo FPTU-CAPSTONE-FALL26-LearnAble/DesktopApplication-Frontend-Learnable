@@ -1,7 +1,8 @@
 import { Button } from "@/shared/ui/primitives/button";
 import { useEffect, useState } from "react";
-import { CalendarDays, CircleAlert, Clock, Info } from "lucide-react";
+import { CalendarDays, CircleAlert, Info } from "lucide-react";
 import { examChoiceId, type ExamChoice } from "@shared/domain/enrollment";
+import type { EntryStatus } from "@shared/domain/entry-status";
 import { serverClock } from "@/lib/time/serverClock";
 import { cn } from "@/shared/ui/cn";
 import { TestDayShell } from "../components/TestDayShell";
@@ -40,6 +41,15 @@ function detailsOf(e: ExamChoice) {
   };
 }
 
+function availabilityLabel(status?: EntryStatus) {
+  switch (status?.state) {
+    case "NotCheckedIn": return t.waitingCheckIn;
+    case "WaitingForOpen": return t.waitingOpen;
+    case "InProgress": return t.resume;
+    default: return t.availableNow;
+  }
+}
+
 function speakOne(e: ExamChoice) {
   return t.speakOne(
     e.subjectCode,
@@ -69,10 +79,11 @@ export function ConfirmExamRoute() {
   return (
     <ChooseView
       identity={identity}
-      enrollments={context.enrollments}
+      availabilityStatuses={context.availabilityStatuses}
+      incomplete={context.error === "availability"}
       available={available}
       confirming={step === "loading"}
-      loadFailed={step === "loading" && context.error === "load"}
+      loadFailed={(step === "loading" && context.error === "load") || (context.error === "availability" && available.length === 0)}
       entryUnavailable={context.error === "entryUnavailable"}
     />
   );
@@ -80,18 +91,20 @@ export function ConfirmExamRoute() {
 
 function ChooseView({
   identity,
-  enrollments,
   available,
   confirming,
   loadFailed,
   entryUnavailable,
+  availabilityStatuses,
+  incomplete,
 }: {
   identity: ReturnType<typeof useTestDayIdentity>;
-  enrollments: ExamChoice[];
   available: ExamChoice[];
   confirming: boolean;
   loadFailed: boolean;
   entryUnavailable: boolean;
+  availabilityStatuses?: Record<string, EntryStatus>;
+  incomplete: boolean;
 }) {
   const several = available.length > 1;
   const [selectedId, setSelectedId] = useState(
@@ -105,19 +118,24 @@ function ChooseView({
   }, [selected, selectedId]);
 
   const status = entryUnavailable ? c.entryUnavailable : loadFailed
-    ? c.loadError
+    ? t.availabilityError
     : confirming
       ? c.loading
-      : several
-        ? t.statusSeveral
-        : t.statusOne;
+      : incomplete
+        ? t.availabilityIncomplete
+        : several
+          ? t.statusSeveral
+          : t.statusOne;
+
+  const choiceSpeech = several ? t.speakSeveral : selected ? speakOne(selected) : "";
+  const entrySpeech = loadFailed ? status : `${choiceSpeech} ${incomplete ? status : selected ? availabilityLabel(availabilityStatuses?.[examChoiceId(selected)]) : status}`;
 
   useTestDayScreen({
     pageTitle: t.pageTitle,
-    entry: several ? t.speakSeveral : selected ? speakOne(selected) : null,
+    entry: entrySpeech,
     status,
-    repeat: several ? t.speakSeveral : selected ? speakOne(selected) : status,
-    urgent: loadFailed,
+    repeat: entrySpeech,
+    urgent: loadFailed || incomplete,
   });
 
   const confirm = () => {
@@ -130,11 +148,23 @@ function ChooseView({
       identity={identity}
       footer={
         <TestDayFooter
-          secondary={<><Button variant="ghost" size="xl" disabled={confirming} onClick={() => void testDayController.refreshSchedules()}>Refresh schedules</Button><LogOutButton /></>}
+          secondary={
+            <>
+              {incomplete && !loadFailed ? (
+                <Button variant="ghost" size="xl" disabled={confirming} onClick={() => void testDayController.retryLoad()}>
+                  {t.retryAvailability}
+                </Button>
+              ) : null}
+              <Button variant="ghost" size="xl" disabled={confirming} onClick={() => void testDayController.refreshSchedules()}>
+                Refresh schedules
+              </Button>
+              <LogOutButton />
+            </>
+          }
           action={
             loadFailed
               ? {
-                  label: c.retry,
+                  label: t.retryAvailability,
                   onPress: () => void testDayController.retryLoad(),
                 }
               : {
@@ -147,7 +177,7 @@ function ChooseView({
       }
     >
       <h1 className="m-0 text-3xl/snug font-semibold outline-none">
-        {several ? t.titleSeveral : t.titleOne}
+        {loadFailed ? t.availabilityError : several ? t.titleSeveral : t.titleOne}
       </h1>
       <p className="m-0 max-w-225 text-base">
         {several ? t.leadSeveral : t.leadOne}
@@ -156,15 +186,19 @@ function ChooseView({
       {confirming && !loadFailed ? <StatusBanner tone="info">{c.loading}</StatusBanner> : null}
       {entryUnavailable ? <StatusBanner tone="danger" icon={<CircleAlert />}>{c.entryUnavailable}</StatusBanner> : null}
 
+      {incomplete && !loadFailed ? <StatusBanner tone="danger">{t.availabilityIncomplete}</StatusBanner> : null}
       {loadFailed ? (
         <StatusBanner
           tone="danger"
           icon={<CircleAlert className="text-destructive" />}
         >
-          {c.errorPrefix} {c.loadError}
+          {t.availabilityError}
         </StatusBanner>
       ) : null}
 
+      {!several && selected && availabilityStatuses?.[examChoiceId(selected)] ? (
+        <StatusBanner tone="info">{availabilityLabel(availabilityStatuses[examChoiceId(selected)])}</StatusBanner>
+      ) : null}
       {several ? (
         <div className="flex flex-wrap items-start gap-6">
           <fieldset className="m-0 min-w-[17.5em] flex-[0_1_25em] overflow-hidden rounded-lg border border-foreground/40 p-0">
@@ -176,15 +210,14 @@ function ChooseView({
               {t.legend}
             </div>
             <div className="flex flex-col gap-[0.25em] p-[0.5em]">
-              {enrollments.map((e) => {
-                const isAvailable = available.includes(e);
+              {available.map((e) => {
                 const checked = selected && examChoiceId(selected) === examChoiceId(e);
                 return (
                   <label
                     key={examChoiceId(e)}
                     className={cn(
                       "flex items-start gap-[0.875em] rounded-md px-[0.875em] py-[0.75em] text-base",
-                      isAvailable ? "cursor-pointer" : "text-muted-foreground",
+                      "cursor-pointer",
                       checked &&
                         "bg-brand-50 shadow-[inset_4px_0_0_var(--color-primary)]",
                     )}
@@ -193,8 +226,9 @@ function ChooseView({
                       type="radio"
                       name="exam"
                       value={examChoiceId(e)}
+                      aria-describedby={`availability-${examChoiceId(e)}`}
                       checked={checked}
-                      disabled={!isAvailable || confirming}
+                      disabled={confirming}
                       onChange={() => setSelectedId(examChoiceId(e))}
                       aria-label={t.option(
                         e.subjectCode,
@@ -210,18 +244,9 @@ function ChooseView({
                       <span className="text-lg font-semibold">
                         {e.examName}
                       </span>
-                      <span className="text-base">
+                      <span id={`availability-${examChoiceId(e)}`} className="text-base">
                         <span className="font-mono">{e.subjectCode}</span> ·{" "}
-                        {isAvailable ? (
-                          e.scheduleId ? t.scheduled : t.availableNow
-                        ) : (
-                          <span className="inline-flex items-center gap-[0.375em]">
-                            <Clock aria-hidden className="size-[1em]" />
-                            {Date.parse(e.shiftEnd) <= serverClock.now()
-                              ? t.finished
-                              : t.opensAt(formatTime(e.checkInOpensAt))}
-                          </span>
-                        )}
+                        {availabilityLabel(availabilityStatuses?.[examChoiceId(e)])}
                       </span>
                     </span>
                   </label>

@@ -205,9 +205,31 @@ export function createTestDayController(opts: {
     try {
       const enrollments = await ports.api.listTodaySchedules();
       if (disposed || generation !== epoch || getState().step !== "loading") return;
+      if (enrollments.every(exam => exam.enrollmentId === null)) {
+        const statuses: NonNullable<MachineState["context"]["availabilityStatuses"]> = {};
+        let failed = false;
+        const abort = new AbortController(); statusAbort = abort;
+        const checked = await Promise.all(enrollments.map(async exam => {
+          try {
+            if (!ports.api.getScheduleStatus) throw new Error("Entry unavailable");
+            const status = await ports.api.getScheduleStatus(exam.scheduleId!, undefined, abort.signal);
+            if (status.examScheduleId !== exam.scheduleId) throw new Error("Schedule identity mismatch");
+            statuses[exam.scheduleId!] = status;
+            const visible = !["Draft", "Closed", "Cancelled"].includes(status.scheduleStatus)
+              && (status.state === "NotCheckedIn"
+                || (status.state === "WaitingForOpen" && status.canEnterWaitingRoom)
+                || permitsAdmission(status));
+            return visible ? exam : null;
+          } catch { failed = true; return null; }
+        }));
+        if (statusAbort === abort) statusAbort = null;
+        if (disposed || epoch !== generation || abort.signal.aborted || getState().step !== "loading") return;
+        send({ type: "AVAILABILITY_LOADED", enrollments: checked.filter(exam => exam !== null), statuses, failed });
+        return;
+      }
       send({ type: "ENROLLMENTS_LOADED", enrollments, now: ports.clock.now() });
     } catch {
-      if (!disposed && epoch === generation) send({ type: "LOAD_FAILED" });
+      if (!disposed && epoch === generation) send({ type: "AVAILABILITY_LOADED", enrollments: [], statuses: {}, failed: true });
       return;
     }
     if (getState().step === "loading" && getState().context.enrollment) await loadStatus();
@@ -216,10 +238,14 @@ export function createTestDayController(opts: {
   return {
     async signedIn() { invalidate(); disposed = false; send({ type: "SIGNED_IN" }); await loadEnrollments(); },
     async refreshSchedules() {
-      if (!["confirmExam", "noExam"].includes(getState().step)) return;
+      if (!["confirmExam", "noExam"].includes(getState().step) && !(getState().step === "loading" && !getState().context.enrollment)) return;
       invalidate(); send({ type: "SCHEDULES_REQUESTED" }); await loadEnrollments();
     },
     async retryLoad() {
+      if (getState().context.error === "availability") {
+        invalidate(); send({ type: "SCHEDULES_REQUESTED" });
+        send({ type: "LOAD_RETRIED" }); await loadEnrollments(); return;
+      }
       if (getState().step !== "loading" || getState().context.error !== "load") return;
       send({ type: "LOAD_RETRIED" });
       if (getState().context.enrollment) await loadStatus(); else await loadEnrollments();

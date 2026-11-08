@@ -74,6 +74,12 @@ export const testDay = {
   },
 
   confirm: {
+    availabilityError: "Unable to check exam availability",
+    availabilityIncomplete: "Some exam availability checks failed. Retry to check again.",
+    retryAvailability: "Retry",
+    waitingCheckIn: "Waiting for check-in",
+    waitingOpen: "Waiting for opening",
+    resume: "Resume exam",
     pageTitle: pageTitle("Confirm exam"),
     titleOne: "Is this your exam?",
     leadOne:
@@ -118,11 +124,11 @@ export const testDay = {
   },
 
   noExam: {
-    title: "There is no exam for you right now",
+    title: "No exam available right now",
     lead: "If you should be sitting an exam in this room now, ask the lecturer. They will contact the examiner.",
     next: (exam: string, date: string, time: string) =>
       `Your next exam: ${exam}, ${date} at ${time}.`,
-    noMore: "You have no more exams today.",
+    noMore: "No currently eligible exams were found.",
     status: "Nothing to sit now.",
   },
 

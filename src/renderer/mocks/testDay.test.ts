@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { setupServer } from "msw/node";
 import { handlers } from "./handlers";
 import { openAvailableMockExams, openMockExam, resetTestDayMock } from "./testDay";
@@ -46,4 +46,27 @@ it("blocks new entry after cutoff while recovering an existing attempt", async (
   const [resuming] = await listTodaySchedules();
   expect(await getScheduleStatus(resuming.scheduleId)).toMatchObject({ state: "InProgress" });
   expect((await openScheduleAttempt(resuming.scheduleId, { recoverFirst: true })).attempt?.status).toBe("Active");
+});
+
+it.each([
+  ["none", ["Unavailable"]], ["late", ["Unavailable"]],
+  ["one", ["NotCheckedIn"]], ["checkedIn", ["WaitingForOpen"]],
+  ["several", ["NotCheckedIn", "NotCheckedIn", "NotCheckedIn"]], ["inProgress", ["InProgress"]],
+] as const)("reports authoritative entry states for mock %s", async (scenario, expected) => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2031-03-09T01:00:00Z"));
+  resetTestDayMock(scenario, scenario === "checkedIn" ? Date.now() - 120_000 : Date.now());
+  try {
+    const schedules = await listTodaySchedules();
+    const statuses = await Promise.all(schedules.map(schedule => getScheduleStatus(schedule.scheduleId)));
+    expect(statuses.map(status => status.state)).toEqual(expected);
+  } finally { vi.useRealTimers(); }
+});
+
+it("hides a retained closed schedule without deleting stored state", async () => {
+  resetTestDayMock("one", Date.now() - 20 * 60_000);
+  const before = localStorage.getItem("learnable.mock.http.v2");
+  const [schedule] = await listTodaySchedules();
+  expect(await getScheduleStatus(schedule.scheduleId)).toMatchObject({ state: "Unavailable" });
+  expect(localStorage.getItem("learnable.mock.http.v2")).toBe(before);
 });

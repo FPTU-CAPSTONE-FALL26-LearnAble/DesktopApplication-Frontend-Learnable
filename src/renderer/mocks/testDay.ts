@@ -31,7 +31,7 @@ export function resetTestDayMock(scenario: MockScenario = readMockScenario(), no
     checkInAt: check, openedAt: null, attempt: null,
   });
   const schedules = scenario === "several" ? [make(1), make(2), make(3, now + 5 * 60 * MINUTE, null)]
-    : scenario === "none" ? [make(9, now + 3 * 60 * MINUTE, null)]
+    : scenario === "none" ? [make(9, now - 20 * MINUTE, null)]
     : [make(1, scenario === "late" ? now - 75 * MINUTE : scenario === "inProgress" ? now - 20 * MINUTE : now + 40_000,
       scenario === "checkedIn" || scenario === "inProgress" ? now - MINUTE : scenario === "late" ? now + 3_000 : now + 8_000)];
   state = { scenario, schedules, operations: {} };
@@ -81,7 +81,7 @@ function entry(schedule: MockSchedule): EntryStatus {
   const present = schedule.checkInAt !== null && Date.now() >= schedule.checkInAt;
   const entryClosed = Date.now() >= schedule.startsAt + 10 * MINUTE || Date.now() >= schedule.endsAt;
   const value = schedule.attempt ? schedule.attempt.status === "Submitted" ? "Submitted" : "InProgress"
-    : !present ? "NotCheckedIn" : entryClosed || (schedule.openedAt && Date.now() < schedule.startsAt) ? "Unavailable"
+    : entryClosed || (schedule.openedAt && Date.now() < schedule.startsAt) ? "Unavailable" : !present ? "NotCheckedIn"
       : schedule.openedAt ? "ReadyToStart" : "WaitingForOpen";
   const messages = {
     NotCheckedIn: ["EXAM_CHECK_IN_REQUIRED", "Please wait for check-in."],

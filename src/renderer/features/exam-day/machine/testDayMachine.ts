@@ -87,6 +87,13 @@ export function reduce(state: MachineState, event: Event): MachineState {
 
   // Toàn cục: đăng xuất luôn về đầu.
   if (event.type === "SIGNED_OUT") return initialState;
+  if (event.type === "AVAILABILITY_LOADED" && step === "loading" && !state.context.enrollment) {
+    const availableIds = event.enrollments.map(examChoiceId);
+    return at(availableIds.length || event.failed ? "confirmExam" : "noExam", {
+      ...state.context, enrollments: event.enrollments, availableIds,
+      availabilityStatuses: event.statuses, error: event.failed ? "availability" : null,
+    });
+  }
 
   // Schedule reads are full authoritative snapshots, never provisional push events.
   if (state.context.enrollment?.scheduleId && !["signIn", "inExam", "ended", "confirmExam"].includes(step)) {

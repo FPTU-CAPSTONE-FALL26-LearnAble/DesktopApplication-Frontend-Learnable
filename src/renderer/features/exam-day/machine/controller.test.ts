@@ -181,7 +181,7 @@ describe("automatic exam admission", () => {
   it("retries loading and detaches realtime on changing the selected exam", async () => {
     const t = setup({ list: [enrollment("enr-1"), enrollment("enr-2")] });
     t.api.listTodaySchedules.mockRejectedValueOnce(new Error("offline"));
-    await t.controller.signedIn(); expect(t.context().error).toBe("load");
+    await t.controller.signedIn(); expect(t.context().error).toBe("availability");
     await t.controller.retryLoad(); await t.controller.confirmExam("enr-1");
     expect(t.events.subscriberCount()).toBe(1); t.controller.chooseAnother();
     expect(t.step()).toBe("confirmExam"); expect(t.events.subscriberCount()).toBe(0);

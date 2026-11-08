@@ -150,14 +150,13 @@ describe("TD-02 Confirm exam", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("several exams: radio list, later ones disabled with the reason", async () => {
+  it("several exams: only available choices appear in the radio list", async () => {
     seed("confirmExam", { enrollments: [one, two, later], availableIds: ["enr-1", "enr-2"] });
     const { container } = renderScreen(<ConfirmExamRoute />);
     const group = screen.getByRole("group", { name: testDay.confirm.legend });
     const radios = within(group).getAllByRole("radio");
-    expect(radios).toHaveLength(3);
-    expect(radios[2]).toBeDisabled();
-    expect(within(group).getByText(/Opens for check-in at/)).toBeInTheDocument();
+    expect(radios).toHaveLength(2);
+    expect(radios.every(radio => !radio.hasAttribute("disabled"))).toBe(true);
     fireEvent.click(radios[1]);
     ctrl("Enter");
     expect(controller.confirmExam).toHaveBeenCalledWith("enr-2");

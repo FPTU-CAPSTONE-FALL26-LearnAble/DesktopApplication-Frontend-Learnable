@@ -32,6 +32,7 @@ export type Step =
 export type EndedReason = "shiftEnded" | "cancelled" | "submitted" | "checkedOut" | "unavailable";
 
 export type TestDayError =
+  | "availability"
   | "load" // không tải được ca thi / trạng thái
   | "entryUnavailable"
   | "deviceReport" // không gửi được kết quả kiểm thiết bị
@@ -40,15 +41,16 @@ export type TestDayError =
 
 /** Kết quả TD-04 mà luồng giữ lại (gửi server + đưa sang màn thi). */
 export interface Context {
-  /** Mọi ca thi hôm nay (TD-02 cần cả ca chưa chọn được để đọc lý do). */
+  /** Verified eligible schedule choices (legacy callers may include later enrollments). */
   enrollments: ExamChoice[];
-  /** id các ca chọn được ngay bây giờ (tính theo giờ server lúc tải). */
+  /** Choice identities permitted by authoritative availability reads. */
   availableIds: string[];
   /** Ca đã xác nhận ở TD-02. */
   enrollment: ExamChoice | null;
   /** Bản chụp trạng thái mới nhất của ca đã xác nhận. */
   status: EnrollmentStatus | null;
   entryStatus: EntryStatus | null;
+  availabilityStatuses?: Record<string, EntryStatus>;
   deviceResult: DeviceResult | null;
   /** Server báo phiên bị gắn cờ (không có camera). */
   flagged: boolean;
@@ -67,6 +69,7 @@ export interface MachineState {
 export type Event =
   | { type: "SIGNED_IN" }
   | { type: "SIGNED_OUT" }
+  | { type: "AVAILABILITY_LOADED"; enrollments: ExamChoice[]; statuses: Record<string, EntryStatus>; failed: boolean }
   | { type: "ENROLLMENTS_LOADED"; enrollments: ExamChoice[]; now: number }
   | { type: "LOAD_FAILED" }
   | { type: "LOAD_RETRIED" }

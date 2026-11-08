@@ -14,7 +14,11 @@ function setup(name: string, secondId?: string) {
   const wire = cases.find(c => c.name === name)!;
   const id = JSON.parse(cases[0].response).data.examScheduleId;
   const schedule: ExamSchedule = { scheduleId: id, enrollmentId: null, examName: "Exam", subjectCode: "Unknown", subjectName: "Unknown", room: "Room", seat: "Unknown", durationMinutes: null, status: null, scheduleStatus: "Open", shiftStart: "2000-01-01T00:00:00Z", shiftEnd: "2000-01-01T01:00:00Z", checkInOpensAt: "2000-01-01T00:00:00Z" };
-  const fetcher = vi.fn().mockImplementation(async () => new Response(wire.response, { status: wire.status }));
+  const fetcher = vi.fn().mockImplementation(async (url: string) => {
+    const body = JSON.parse(wire.response);
+    if (body.data) body.data.examScheduleId = /exam-schedules\/([^/]+)\/entry-status/.exec(url)![1];
+    return new Response(JSON.stringify(body), { status: wire.status });
+  });
   vi.stubGlobal("fetch", fetcher);
   let state: MachineState = initialState;
   const ports: TestDayPorts = { api: { listTodaySchedules: async () => secondId ? [schedule, { ...schedule, scheduleId: secondId }] : [schedule], getScheduleStatus, getEnrollmentStatus: vi.fn(), reportDeviceCheck: vi.fn(), startEnrollment: vi.fn(), isNotStartable: () => false }, protectedAdmission: vi.fn().mockRejectedValue(new Error("Signed admission required")), events: { subscribe: vi.fn() }, clock: { now: () => Date.now() } };
@@ -24,8 +28,8 @@ function setup(name: string, secondId?: string) {
 
 it.each([
   ["not-checked-in", "waitCheckIn"], ["waiting-for-open", "devices"], ["ready", "devices"],
-  ["in-progress", "devices"], ["submitted", "ended"], ["checked-out", "ended"],
-  ["cancelled", "ended"], ["closed", "ended"], ["draft", "ended"], ["anonymous", "loading"],
+  ["in-progress", "devices"], ["submitted", "noExam"], ["checked-out", "noExam"],
+  ["cancelled", "noExam"], ["closed", "noExam"], ["draft", "noExam"], ["anonymous", "confirmExam"],
 ])("maps provider %s into screen %s without granting unsigned entry", async (name, step) => {
   const t = setup(name);
   await t.controller.signedIn(); await t.controller.confirmExam(t.id);
@@ -91,9 +95,9 @@ it("keeps devices local and waits for the server despite an elapsed scheduled st
 
 it("disposes pending status reads without publishing the stale response", async () => {
   const t = setup("ready");
+  await t.controller.signedIn();
   let resolve!: (response: Response) => void;
   t.fetcher.mockImplementation(() => new Promise<Response>(r => { resolve = r; }));
-  await t.controller.signedIn();
   const pending = t.controller.confirmExam(t.id);
   await vi.waitFor(() => expect(resolve).toBeTypeOf("function"));
   t.controller.signOut(); t.controller.dispose();
