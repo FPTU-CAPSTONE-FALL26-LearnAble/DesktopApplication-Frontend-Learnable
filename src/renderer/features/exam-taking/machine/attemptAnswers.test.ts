@@ -1,0 +1,206 @@
+import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { openAttemptAnswers } from "./attemptAnswers";
+import { createBackendAnswerStorage } from "../persistence/backendAnswerStorage";
+import type { AttemptSnapshot } from "@shared/domain/attempt";
+import { openAnswerStorage } from "@/lib/autosave/answerStorage";
+import { serverClock } from "@/lib/time/serverClock";
+
+declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string; request: { operationId: `${string}-${string}-${string}-${string}-${string}`; answer: { selectedOptionIds: string[] } } }[] };
+const cases = __ATTEMPT_PROVIDER_CASES__.cases;
+const wire = (name: string) => cases.find(c => c.name === name)!;
+const snapshot = () => JSON.parse(wire("single-created").response).data as AttemptSnapshot;
+beforeEach(() => vi.stubGlobal("indexedDB", new IDBFactory()));
+afterEach(() => { localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it("respects suspended answering and the original deadline at the attempt boundary", async () => {
+  const data = snapshot();
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  const attempt = await openAttemptAnswers(data, "student");
+  attempt.setEditingAllowed(false);
+  attempt.select(data.questions[0].attemptQuestionId, data.questions[0].options[0].optionId);
+  expect(attempt.getState().answers).toEqual({});
+  attempt.setEditingAllowed(true);
+  vi.spyOn(serverClock, "now").mockReturnValue(Date.parse(data.deadlineAt));
+  attempt.select(data.questions[0].attemptQuestionId, data.questions[0].options[0].optionId);
+  expect(attempt.getState().answers).toEqual({});
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("persists before sending and displays saved only after the matching provider acknowledgment", async () => {
+  const data = snapshot();
+  const saved = wire("single-save");
+  vi.spyOn(crypto, "randomUUID").mockReturnValue(saved.request.operationId);
+  const storage = createBackendAnswerStorage("student", data.attemptId);
+  const fetcher = vi.fn(async () => {
+    expect(storage.read()?.questions[0].pending?.operationId).toBe(saved.request.operationId);
+    return new Response(saved.response);
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const attempt = await openAttemptAnswers(data, "student", storage);
+  attempt.select(data.questions[0].attemptQuestionId, saved.request.answer.selectedOptionIds[0]);
+  expect(attempt.getState().status).toBe("saving");
+  await vi.waitFor(() => expect(attempt.getState().status).toBe("saved"));
+  expect(storage.read()?.questions[0]).toMatchObject({ accepted: { revision: 1 }, pending: null, draft: null });
+});
+
+it("blocks unsafe sends on storage failure, retains existing data, and retries the same operation", async () => {
+  const data = snapshot();
+  const saved = wire("single-save");
+  vi.spyOn(crypto, "randomUUID").mockReturnValue(saved.request.operationId);
+  const storage = createBackendAnswerStorage("student", data.attemptId);
+  const attempt = await openAttemptAnswers(data, "student", storage);
+  const original = storage.read();
+  const persist = vi.spyOn(storage, "write").mockImplementationOnce(() => { throw new Error("disk full"); });
+  const fetcher = vi.fn<typeof fetch>(async () => new Response(saved.response));
+  vi.stubGlobal("fetch", fetcher);
+  attempt.select(data.questions[0].attemptQuestionId, saved.request.answer.selectedOptionIds[0]);
+  expect(attempt.getState().status).toBe("storage-error");
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(storage.read()).toEqual(original);
+  attempt.retryStorage();
+  await vi.waitFor(() => expect(attempt.getState().status).toBe("saved"));
+  expect(persist.mock.calls[0][0].questions[0].pending?.operationId).toBe(saved.request.operationId);
+  expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body)).operationId).toBe(saved.request.operationId);
+});
+
+it.each(["lost", "malformed", "stale"])("retains a %s response operation durably pending across restart without replay", async outcome => {
+  const data = JSON.parse(wire("single-resumed").response).data as AttemptSnapshot;
+  const second = wire("single-save-successor");
+  vi.spyOn(crypto, "randomUUID").mockReturnValue(second.request.operationId);
+  const fetcher = vi.fn(async () => {
+    if (outcome === "lost") throw new TypeError("response lost");
+    return new Response(outcome === "stale" ? wire("single-save-stale-replay").response : "{}");
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const storage = createBackendAnswerStorage("student", data.attemptId);
+  const attempt = await openAttemptAnswers(data, "student", storage);
+  attempt.select(data.questions[0].attemptQuestionId, second.request.answer.selectedOptionIds[0]);
+  await vi.waitFor(() => expect(attempt.getState().status).toBe("recovery-required"));
+  const persisted = storage.read();
+  expect(persisted?.questions[0]).toMatchObject({ accepted: { revision: 1 }, pending: { operationId: second.request.operationId, baseRevision: 1, revision: 2 } });
+  attempt.close();
+  const reopened = await openAttemptAnswers(data, "student", storage);
+  expect(reopened.getState().status).toBe("recovery-required");
+  expect(storage.read()).toEqual(persisted);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it("restores accepted server selections and keeps another account and attempt separate", async () => {
+  const data = JSON.parse(wire("single-resumed").response).data as AttemptSnapshot;
+  const own = await openAttemptAnswers(data, "student");
+  expect(own.getState().answers[data.questions[0].attemptQuestionId]).toBe(data.answers[0].answer.selectedOptionIds![0]);
+  const other = await openAttemptAnswers({ ...data, answers: [] }, "other");
+  expect(other.getState().answers).toEqual({});
+  const next = await openAttemptAnswers({ ...data, attemptId: crypto.randomUUID(), answers: [] }, "student");
+  expect(next.getState().answers).toEqual({});
+});
+
+it("retains legacy answers and blocks editing without guessing their numeric revisions", async () => {
+  const data = snapshot();
+  const legacy = await openAnswerStorage("student", data.attemptId);
+  const row = { key: JSON.stringify(["student", data.attemptId, data.questions[0].attemptQuestionId]),
+    candidateId: "student", sessionId: data.attemptId, questionId: data.questions[0].attemptQuestionId,
+    optionId: data.questions[0].options[0].optionId, updatedAt: data.serverNow, revision: crypto.randomUUID(), synced: 0 as const };
+  await legacy.put(row);
+  const attempt = await openAttemptAnswers(data, "student");
+  expect(attempt.getState().status).toBe("recovery-required");
+  expect(await legacy.read()).toEqual([row]);
+  legacy.close();
+});
+
+it("retains a pending operation when persisting its acknowledgment fails and retries storage without another send", async () => {
+  const data = snapshot();
+  // Keep this test isolated from the intentionally retained legacy record above.
+  const candidate = "ack-storage-student";
+  const first = wire("single-save");
+  vi.spyOn(crypto, "randomUUID").mockReturnValue(first.request.operationId);
+  const storage = createBackendAnswerStorage(candidate, data.attemptId);
+  let respond!: (response: Response) => void;
+  const fetcher = vi.fn(() => new Promise<Response>(resolve => { respond = resolve; }));
+  vi.stubGlobal("fetch", fetcher);
+  const attempt = await openAttemptAnswers(data, candidate, storage);
+  attempt.select(data.questions[0].attemptQuestionId, first.request.answer.selectedOptionIds[0]);
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+  vi.spyOn(storage, "write").mockImplementationOnce(() => { throw new Error("disk full"); });
+  respond(new Response(first.response));
+  await vi.waitFor(() => expect(attempt.getState().status).toBe("storage-error"));
+  expect(storage.read()?.questions[0]).toMatchObject({ accepted: { revision: 0 }, pending: { operationId: first.request.operationId } });
+  attempt.retryStorage();
+  expect(attempt.getState().status).toBe("saved");
+  expect(storage.read()?.questions[0]).toMatchObject({ accepted: { revision: 1 }, pending: null });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a failed newer edit recoverable when the older acknowledgment arrives", async () => {
+  const data = snapshot();
+  const first = wire("single-save");
+  const second = wire("single-save-successor");
+  vi.spyOn(crypto, "randomUUID").mockReturnValueOnce(first.request.operationId).mockReturnValueOnce(second.request.operationId);
+  let respond!: (response: Response) => void;
+  const fetcher = vi.fn().mockImplementationOnce(() => new Promise<Response>(resolve => { respond = resolve; }))
+    .mockImplementationOnce(async () => new Response(second.response));
+  vi.stubGlobal("fetch", fetcher);
+  const storage = createBackendAnswerStorage("student", data.attemptId);
+  const attempt = await openAttemptAnswers(data, "student", storage);
+  const questionId = data.questions[0].attemptQuestionId;
+  attempt.select(questionId, first.request.answer.selectedOptionIds[0]);
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+  vi.spyOn(storage, "write").mockImplementationOnce(() => { throw new Error("disk full"); });
+  attempt.select(questionId, second.request.answer.selectedOptionIds[0]);
+  respond(new Response(first.response));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(attempt.getState().status).toBe("storage-error");
+  attempt.retryStorage();
+  await vi.waitFor(() => expect(attempt.getState().status).toBe("saved"));
+  expect(storage.read()?.questions[0].accepted).toMatchObject({ revision: 2, optionId: second.request.answer.selectedOptionIds[0] });
+});
+
+it("preserves the storage retry for a newer edit if the in-flight response is lost", async () => {
+  const data = snapshot();
+  const first = wire("single-save");
+  const second = wire("single-save-successor");
+  vi.spyOn(crypto, "randomUUID").mockReturnValue(first.request.operationId);
+  let reject!: (reason: Error) => void;
+  const fetcher = vi.fn(() => new Promise<Response>((_resolve, fail) => { reject = fail; }));
+  vi.stubGlobal("fetch", fetcher);
+  const storage = createBackendAnswerStorage("student", data.attemptId);
+  const attempt = await openAttemptAnswers(data, "student", storage);
+  attempt.select(data.questions[0].attemptQuestionId, first.request.answer.selectedOptionIds[0]);
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+  vi.spyOn(storage, "write").mockImplementationOnce(() => { throw new Error("disk full"); });
+  attempt.select(data.questions[0].attemptQuestionId, second.request.answer.selectedOptionIds[0]);
+  reject(new TypeError("lost"));
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(attempt.getState().status).toBe("storage-error");
+  attempt.retryStorage();
+  expect(attempt.getState().status).toBe("recovery-required");
+  expect(storage.read()?.questions[0]).toMatchObject({ pending: { operationId: first.request.operationId }, draft: { optionId: second.request.answer.selectedOptionIds[0] } });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a newer edit pending and serializes its successor against the accepted revision", async () => {
+  const data = snapshot();
+  const first = wire("single-save");
+  const second = wire("single-save-successor");
+  vi.spyOn(crypto, "randomUUID").mockReturnValueOnce(first.request.operationId).mockReturnValueOnce(second.request.operationId);
+  let respond!: (response: Response) => void;
+  const fetcher = vi.fn().mockImplementationOnce(() => new Promise<Response>(resolve => { respond = resolve; }))
+    .mockImplementationOnce(async () => new Response(second.response));
+  vi.stubGlobal("fetch", fetcher);
+  const storage = createBackendAnswerStorage("student", data.attemptId);
+  const attempt = await openAttemptAnswers(data, "student", storage);
+  const questionId = data.questions[0].attemptQuestionId;
+  attempt.select(questionId, first.request.answer.selectedOptionIds[0]);
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+  attempt.select(questionId, second.request.answer.selectedOptionIds[0]);
+  expect(storage.read()?.questions[0].pending?.operationId).toBe(first.request.operationId);
+  respond(new Response(first.response));
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+  expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual(second.request);
+  await vi.waitFor(() => expect(attempt.getState().status).toBe("saved"));
+  expect(attempt.getState().answers[questionId]).toBe(second.request.answer.selectedOptionIds[0]);
+  expect(storage.read()?.questions[0].accepted.revision).toBe(2);
+});

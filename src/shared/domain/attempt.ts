@@ -1,5 +1,11 @@
 export type AttemptQuestionType = "Single" | "Multiple" | "Essay";
 export type AttemptStatus = "Active" | "Submitted" | "Cancelled";
+export interface AnswerOperation {
+  operationId: string;
+  baseRevision: number;
+  revision: number;
+  answer: { kind: "Single"; selectedOptionIds: string[] };
+}
 export interface AttemptAudio { url: string; expiresAt: string }
 export interface AttemptQuestion {
   attemptQuestionId: string;

@@ -10,6 +10,10 @@ const status = z.enum(["Active", "Submitted", "Cancelled"]);
 const audio = z.object({ url: z.string().url(), expiresAt: time }).strict().nullable();
 const unique = (values: string[]) => new Set(values).size === values.length;
 const content = z.string().refine(value => value.trim().length > 0, "Must not be blank");
+export const answerAcknowledgmentSchema = z.object({
+  attemptId: id, attemptQuestionId: id, operationId: id, acceptedRevision: positive,
+  serverSavedAt: time, serverNow: time, deadlineAt: time, status,
+}).strict();
 export const attemptSnapshotSchema = z.object({
   attemptId: id, enrollmentId: id, examScheduleId: id, examPaperId: id,
   paperVersion: positive, status, startedAt: time, deadlineAt: time, serverNow: time,

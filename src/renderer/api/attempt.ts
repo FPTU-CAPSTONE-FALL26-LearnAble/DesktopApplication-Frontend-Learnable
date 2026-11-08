@@ -1,8 +1,16 @@
 import { ApiFailure, request } from "./client";
-import { attemptSnapshotSchema } from "@shared/contracts/attempt";
-import type { AttemptSnapshot } from "@shared/domain/attempt";
+import { attemptSnapshotSchema, answerAcknowledgmentSchema } from "@shared/contracts/attempt";
+import type { AttemptSnapshot, AnswerOperation } from "@shared/domain/attempt";
 import type { ExamSession } from "@shared/domain/exam";
 import { serverClock } from "@/lib/time/serverClock";
+
+export async function saveAttemptAnswer(attemptId: string, questionId: string, operation: AnswerOperation) {
+  const ack = await request(`/exam-attempts/${encodeURIComponent(attemptId)}/answers/${encodeURIComponent(questionId)}`,
+    answerAcknowledgmentSchema, { method: "PUT", envelope: true, json: operation });
+  if (ack.attemptId !== attemptId || ack.attemptQuestionId !== questionId || ack.operationId !== operation.operationId
+    || ack.acceptedRevision !== operation.revision) throw new ApiFailure({ kind: "parse" });
+  return ack;
+}
 
 export async function getAttempt(attemptId: string): Promise<AttemptSnapshot> {
   const sentAt = Date.now();

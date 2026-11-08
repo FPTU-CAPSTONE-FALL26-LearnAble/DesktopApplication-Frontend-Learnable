@@ -1,0 +1,50 @@
+import { IDBFactory } from "fake-indexeddb";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { AnswerRecoveryRequired, createBackendAnswerStorage, type BackendAnswerRecord } from "./backendAnswerStorage";
+import { openAnswerStorage } from "@/lib/autosave/answerStorage";
+
+const attemptId = "10000000-0000-4000-8000-000000000001";
+const questionId = "10000000-0000-4000-8000-000000000002";
+const optionId = "10000000-0000-4000-8000-000000000003";
+const record = (): BackendAnswerRecord => ({ version: 1, candidateId: "student", attemptId, editSequence: 1,
+  questions: [{ questionId, accepted: { revision: 4, optionId, lastOperationId: "10000000-0000-4000-8000-000000000004" },
+    draft: { editId: 1, optionId }, pending: { editId: 1, operationId: "10000000-0000-4000-8000-000000000005",
+      baseRevision: 4, revision: 5, answer: { kind: "Single", selectedOptionIds: [optionId] } } }] });
+beforeEach(() => vi.stubGlobal("indexedDB", new IDBFactory()));
+afterEach(() => { localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it("round-trips immutable pending operations without mixing account or attempt records", () => {
+  const storage = createBackendAnswerStorage("student", attemptId);
+  const value = record();
+  storage.write(value);
+  expect(createBackendAnswerStorage("student", attemptId).read()).toEqual(value);
+  expect(createBackendAnswerStorage("other", attemptId).read()).toBeNull();
+  expect(createBackendAnswerStorage("student", questionId).read()).toBeNull();
+});
+
+it.each(["invalid json", JSON.stringify({ ...record(), version: 0 }), JSON.stringify({ ...record(), candidateId: "other" }), JSON.stringify({ ...record(), attemptId: questionId })])("retains unverifiable record bytes without resetting them: %s", raw => {
+  const key = `learnable.exam.answers.v1:${JSON.stringify(["student", attemptId])}`;
+  localStorage.setItem(key, raw);
+  expect(() => createBackendAnswerStorage("student", attemptId).read()).toThrow(AnswerRecoveryRequired);
+  expect(localStorage.getItem(key)).toBe(raw);
+});
+
+it("leaves the existing record intact when an atomic replacement cannot be persisted", () => {
+  const storage = createBackendAnswerStorage("student", attemptId);
+  const original = record();
+  storage.write(original);
+  vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => { throw new DOMException("Quota", "QuotaExceededError"); });
+  expect(() => storage.write({ ...original, editSequence: 2 })).toThrow("Quota");
+  expect(storage.read()).toEqual(original);
+});
+
+it("retains provisional legacy rows and refuses guessed conversion while ignoring another authenticated account", async () => {
+  const legacy = await openAnswerStorage("student", attemptId);
+  const row = { key: JSON.stringify(["student", attemptId, questionId]), candidateId: "student", sessionId: attemptId,
+    questionId, optionId, updatedAt: "2026-11-08T00:00:00Z", revision: "local-edit-uuid", synced: 1 as const };
+  await legacy.put(row);
+  await expect(createBackendAnswerStorage("student", attemptId).checkLegacy()).rejects.toThrow(AnswerRecoveryRequired);
+  await expect(createBackendAnswerStorage("other", attemptId).checkLegacy()).resolves.toBeUndefined();
+  expect(await legacy.read()).toEqual([row]);
+  legacy.close();
+});

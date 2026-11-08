@@ -1,18 +1,19 @@
+import "fake-indexeddb/auto";
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { openScheduleAttempt } from "@/api/attempt";
 import { ExamRoute } from "./ExamRoute";
 import userEvent from "@testing-library/user-event";
+import { serverClock } from "@/lib/time/serverClock";
 
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string }[] };
 const cases = __ATTEMPT_PROVIDER_CASES__.cases;
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it.each([
   ["created", /unsupported paper.*Multiple, Essay/i],
-  ["single-created", /answer editing is unavailable/i],
   ["finalized", /attempt submitted/i],
 ])("shows the provider %s outcome without mounting provisional saves or submission", async (name, message) => {
   const wire = cases.find(c => c.name === name)!;
@@ -36,7 +37,7 @@ it.each([
   } finally { storage.mockRestore(); client.clear(); }
 });
 
-it("loads a recovered Single paper with its exact question and option identities and keeps answers disabled", async () => {
+it("restores a Single paper's accepted selections and enables durable editing", async () => {
   const wire = cases.find(c => c.name === "single-resumed")!;
   const data = JSON.parse(wire.response).data;
   const fetcher = vi.fn(async (_url: string) => new Response(wire.response));
@@ -46,13 +47,114 @@ it("loads a recovered Single paper with its exact question and option identities
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
       <Route path="/thi/:sessionId" element={<ExamRoute backendAttempt candidateId="student" authoritativeDeadline={Date.parse(data.deadlineAt)} />} />
     </Routes></MemoryRouter></QueryClientProvider>);
-    await screen.findByText(/answer editing is unavailable/i);
+    await screen.findByText("Answers saved");
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
     const selectedId = data.answers[0].answer.selectedOptionIds[0];
     const selected = data.questions[0].options.find((o: { optionId: string }) => o.optionId === selectedId);
     expect(screen.getByRole("radio", { name: selected.content })).toBeChecked();
-    for (const option of screen.getAllByRole("radio")) expect(option).toBeDisabled();
+    for (const option of screen.getAllByRole("radio")) expect(option).toBeEnabled();
     expect(fetcher.mock.calls.map(([url]) => url)).toEqual([`/api/v1/exam-attempts/${data.attemptId}`]);
+  } finally { client.clear(); }
+});
+
+it("saves a selection through the provider contract and reports saved after acknowledgment", async () => {
+  const wire = cases.find(c => c.name === "single-created")!;
+  const save = cases.find(c => c.name === "single-save")!;
+  const data = JSON.parse(wire.response).data;
+  const ack = JSON.parse(save.response).data;
+  vi.spyOn(crypto, "randomUUID").mockReturnValue(ack.operationId);
+  const fetcher = vi.fn(async (_url, init) => new Response(init?.method === "PUT" ? save.response : wire.response));
+  vi.stubGlobal("fetch", fetcher);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  try {
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
+      <Route path="/thi/:sessionId" element={<ExamRoute backendAttempt candidateId="student" />} />
+    </Routes></MemoryRouter></QueryClientProvider>);
+    await screen.findByText("Answers saved");
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    const selectedId = JSON.parse(cases.find(c => c.name === "single-resumed")!.response).data.answers[0].answer.selectedOptionIds[0];
+    const option = data.questions[0].options.find((o: { optionId: string }) => o.optionId === selectedId);
+    await userEvent.click(screen.getByRole("radio", { name: option.content }));
+    expect(await screen.findByText("Answers saved")).toBeInTheDocument();
+    expect(fetcher.mock.calls.find(([, init]) => init?.method === "PUT")?.[0]).toBe(`/api/v1/exam-attempts/${data.attemptId}/answers/${data.questions[0].attemptQuestionId}`);
+    expect(screen.queryByRole("button", { name: /submit|nộp bài/i })).not.toBeInTheDocument();
+  } finally { client.clear(); }
+});
+
+it("shows a recoverable storage error, prevents an unsafe send, and retries the original selection", async () => {
+  const wire = cases.find(c => c.name === "single-created")!;
+  const save = cases.find(c => c.name === "single-save")!;
+  const data = JSON.parse(wire.response).data;
+  const ack = JSON.parse(save.response).data;
+  vi.spyOn(crypto, "randomUUID").mockReturnValue(ack.operationId);
+  const fetcher = vi.fn(async (_url, init) => new Response(init?.method === "PUT" ? save.response : wire.response));
+  vi.stubGlobal("fetch", fetcher);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  try {
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
+      <Route path="/thi/:sessionId" element={<ExamRoute backendAttempt candidateId="student" />} />
+    </Routes></MemoryRouter></QueryClientProvider>);
+    await screen.findByText("Answers saved");
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => { throw new Error("disk full"); });
+    const selectedId = JSON.parse(cases.find(c => c.name === "single-resumed")!.response).data.answers[0].answer.selectedOptionIds[0];
+    const option = data.questions[0].options.find((o: { optionId: string }) => o.optionId === selectedId);
+    await userEvent.click(screen.getByRole("radio", { name: option.content }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Local answer storage failed");
+    expect(fetcher.mock.calls.filter(([, init]) => init?.method === "PUT")).toHaveLength(0);
+    await userEvent.click(screen.getByRole("button", { name: "Retry storage" }));
+    await screen.findByText("Answers saved");
+    expect(screen.getByRole("radio", { name: option.content })).toBeChecked();
+    expect(fetcher.mock.calls.filter(([, init]) => init?.method === "PUT")).toHaveLength(1);
+  } finally { client.clear(); }
+});
+
+it.each(["suspended", "deadline"])("keeps %s attempts closed for answer changes", async reason => {
+  const wire = cases.find(c => c.name === "single-created")!;
+  const data = JSON.parse(wire.response).data;
+  if (reason === "deadline") vi.spyOn(serverClock, "now").mockReturnValue(Date.parse(data.deadlineAt));
+  const fetcher = vi.fn(async () => new Response(wire.response));
+  vi.stubGlobal("fetch", fetcher);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  try {
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
+      <Route path="/thi/:sessionId" element={<ExamRoute backendAttempt candidateId="student" answeringAllowed={reason !== "suspended"} />} />
+    </Routes></MemoryRouter></QueryClientProvider>);
+    await screen.findByText(reason === "suspended" ? /Answering suspended/ : /The exam deadline has passed/);
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => { for (const option of screen.getAllByRole("radio")) expect(option).toBeDisabled(); });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  } finally { client.clear(); }
+});
+
+it("retains the live answer operation across a parent rerender", async () => {
+  const wire = cases.find(c => c.name === "single-created")!;
+  const save = cases.find(c => c.name === "single-save")!;
+  const data = JSON.parse(wire.response).data;
+  const ack = JSON.parse(save.response).data;
+  vi.spyOn(crypto, "randomUUID").mockReturnValue(ack.operationId);
+  let respond!: (response: Response) => void;
+  const fetcher = vi.fn().mockImplementation(async () => new Response(wire.response));
+  vi.stubGlobal("fetch", fetcher);
+  const session = await openScheduleAttempt(data.examScheduleId, { recoverFirst: true });
+  fetcher.mockImplementation(() => new Promise<Response>(resolve => { respond = resolve; }));
+  fetcher.mockClear();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = () => <QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
+    <Route path="/thi/:sessionId" element={<ExamRoute knownSession={session} candidateId="student" />} />
+  </Routes></MemoryRouter></QueryClientProvider>;
+  try {
+    const rendered = render(view());
+    await screen.findByText("Answers saved");
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    const selectedId = JSON.parse(cases.find(c => c.name === "single-resumed")!.response).data.answers[0].answer.selectedOptionIds[0];
+    const option = data.questions[0].options.find((o: { optionId: string }) => o.optionId === selectedId);
+    await userEvent.click(screen.getByRole("radio", { name: option.content }));
+    rendered.rerender(view());
+    respond(new Response(save.response));
+    await screen.findByText("Answers saved");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(fetcher).toHaveBeenCalledTimes(1);
   } finally { client.clear(); }
 });
 

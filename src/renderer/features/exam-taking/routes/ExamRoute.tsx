@@ -38,7 +38,7 @@ interface Props {
 /** Guarded live player. App composition supplies identity and the exam-day handoff. */
 export function ExamRoute(props: Props = {}) {
   return props.backendAttempt || props.knownSession?.attempt
-    ? <BackendAttemptRoute knownSession={props.knownSession} candidateId={props.candidateId} candidateName={props.candidateName} authoritativeDeadline={props.authoritativeDeadline} />
+    ? <BackendAttemptRoute knownSession={props.knownSession} candidateId={props.candidateId} candidateName={props.candidateName} authoritativeDeadline={props.authoritativeDeadline} answeringAllowed={props.answeringAllowed} />
     : <LegacyExamRoute {...props} />;
 }
 

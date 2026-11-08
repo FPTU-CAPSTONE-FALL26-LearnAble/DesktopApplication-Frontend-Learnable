@@ -1,20 +1,25 @@
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useParams } from "react-router";
 import { getAttempt } from "@/api/attempt";
 import type { ExamSession, ExamQuestion } from "@shared/domain/exam";
 import { attemptSnapshotSchema } from "@shared/contracts/attempt";
 import { Button } from "@/shared/ui/primitives/button";
 import { ExamAssessmentPlayer } from "../components/ExamAssessmentPlayer";
+import type { AttemptSnapshot } from "@shared/domain/attempt";
+import { openAttemptAnswers, type AttemptAnswers, type AttemptAnswersState } from "../machine/attemptAnswers";
+import { useExamTimer } from "../hooks/useExamTimer";
 
-/** This slice never mounts provisional persistence, timer submission or proctoring writes. */
-export function BackendAttemptRoute({ knownSession, candidateId, candidateName, authoritativeDeadline }: {
-  knownSession?: ExamSession; candidateId?: string; candidateName?: string; authoritativeDeadline?: number;
+/** Backend attempts use revisioned persistence and never mount provisional submission. */
+export function BackendAttemptRoute({ knownSession, candidateId, candidateName, authoritativeDeadline, answeringAllowed = true }: {
+  knownSession?: ExamSession; candidateId?: string; candidateName?: string; authoritativeDeadline?: number; answeringAllowed?: boolean;
 }) {
   const { sessionId } = useParams<"sessionId">();
   const known = knownSession?.sessionId === sessionId ? knownSession?.attempt : undefined;
   const query = useQuery({ queryKey: ["backend-attempt", candidateId, sessionId],
     queryFn: () => getAttempt(sessionId!), enabled: Boolean(candidateId && sessionId && !known), retry: false });
-  const parsed = attemptSnapshotSchema.safeParse(known ?? query.data);
+  const source = known ?? query.data;
+  const parsed = useMemo(() => attemptSnapshotSchema.safeParse(source), [source]);
   if (!candidateId || !sessionId || query.isError || (known && !parsed.success)
     || (parsed.success && (parsed.data.attemptId !== sessionId
       || (authoritativeDeadline !== undefined && Date.parse(parsed.data.deadlineAt) !== authoritativeDeadline)))) return <main id="main" className="p-6">
@@ -27,23 +32,63 @@ export function BackendAttemptRoute({ knownSession, candidateId, candidateName, 
   const message = snapshot.status === "Submitted" ? "Attempt submitted. Editing is closed."
     : snapshot.status === "Cancelled" ? "Attempt cancelled. Editing is closed."
     : unsupported.length ? `Unsupported paper: ${unsupported.join(", ")}. Editing is blocked. Contact your examiner. Your attempt and original deadline remain in effect.`
-    : "Answer editing is unavailable until compatible answer saving and recovery are connected. Your attempt and original deadline remain in effect.";
+    : "Your attempt and original deadline remain in effect.";
   const details = <>
     <p role={unsupported.length && snapshot.status === "Active" ? "alert" : "status"}>{message}</p>
     <dl><dt>Attempt</dt><dd>{snapshot.attemptId}</dd><dt>Deadline</dt><dd><time dateTime={snapshot.deadlineAt}>{snapshot.deadlineAt}</time></dd>
       {snapshot.receipt ? <><dt>Receipt</dt><dd>{snapshot.receipt.receiptId}</dd><dt>Submitted at</dt><dd>{snapshot.receipt.submittedAt}</dd></> : null}</dl>
   </>;
   if (unsupported.length || snapshot.status !== "Active") return <main id="main" className="space-y-4 p-6">{details}</main>;
+  return <>
+    <section aria-label="Attempt status" className="space-y-4 p-6">{details}</section>
+    <ActiveAttempt key={JSON.stringify([candidateId, snapshot.attemptId])} snapshot={snapshot}
+      candidateId={candidateId} candidateName={candidateName} title={knownSession?.examName ?? "Unknown"} answeringAllowed={answeringAllowed} />
+  </>;
+}
+
+const loadingState: AttemptAnswersState = { status: "saving", answers: {} };
+const noSubscribe = () => () => {};
+function ActiveAttempt({ snapshot, candidateId, candidateName, title, answeringAllowed }: {
+  snapshot: AttemptSnapshot; candidateId: string; candidateName?: string; title: string; answeringAllowed: boolean;
+}) {
+  const [attempt, setAttempt] = useState<AttemptAnswers | null>(null);
+  const [openFailed, setOpenFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    let current: AttemptAnswers | undefined;
+    let disposed = false;
+    setAttempt(null);
+    setOpenFailed(false);
+    void openAttemptAnswers(snapshot, candidateId).then(value => {
+      current = value;
+      if (disposed) value.close(); else setAttempt(value);
+    }).catch(() => { if (!disposed) setOpenFailed(true); });
+    return () => { disposed = true; current?.close(); };
+  }, [snapshot, candidateId, retry]);
+  useEffect(() => { attempt?.setEditingAllowed(answeringAllowed); }, [attempt, answeringAllowed]);
+  const state = useSyncExternalStore(attempt?.subscribe ?? noSubscribe, attempt?.getState ?? (() => loadingState));
+  const { remainingMs } = useExamTimer(snapshot.deadlineAt, () => {});
+  const storageError = openFailed || state.status === "storage-error";
+  const recoveryRequired = state.status === "recovery-required";
+  const canEdit = Boolean(attempt) && !storageError && !recoveryRequired && answeringAllowed && remainingMs > 0;
+  const message = storageError ? "Local answer storage failed. Existing answers are retained. Retry storage before continuing."
+    : recoveryRequired ? "Answer recovery required. Pending or conflicting answers have been retained. Contact your examiner before continuing."
+    : !attempt ? "Loading saved answers…"
+    : !answeringAllowed ? "Answering suspended. Saved work and the original exam deadline are retained."
+    : remainingMs <= 0 ? "The exam deadline has passed. Editing is closed. Pending answers are retained."
+    : state.status === "saving" ? "Saving answers…" : "Answers saved";
   // Whole-paper validation precedes mapping; no unsupported question is filtered or coerced.
   const questions: ExamQuestion[] = [...snapshot.questions].sort((a, b) => a.position - b.position).map(q => ({
     id: q.attemptQuestionId, kind: "single", stem: q.content,
     options: [...q.options].sort((a, b) => a.position - b.position).map(o => ({ id: o.optionId, letter: o.label, text: o.content })),
   }));
-  const answers = Object.fromEntries(snapshot.answers.flatMap(a => a.answer.selectedOptionIds?.length ? [[a.attemptQuestionId, a.answer.selectedOptionIds[0]]] : []));
   return <>
-    <section aria-label="Attempt status" className="space-y-4 p-6">{details}</section>
-    <ExamAssessmentPlayer title={knownSession?.examName ?? "Unknown"} candidate={{ id: candidateId, name: candidateName ?? candidateId }}
-      questions={questions} answers={answers} flagged={[]} interactionLocked status="Editing unavailable"
-      onAnswerChange={() => {}} onToggleFlag={() => {}} />
+    <section aria-label="Answer status" className="space-y-4 p-6">
+      <p role={storageError || recoveryRequired ? "alert" : "status"}>{message}</p>
+      {storageError ? <Button onClick={() => { if (attempt) attempt.retryStorage(); else setRetry(value => value + 1); }}>Retry storage</Button> : null}
+    </section>
+    <ExamAssessmentPlayer title={title} candidate={{ id: candidateId, name: candidateName ?? candidateId }}
+      questions={questions} answers={state.answers} flagged={[]} interactionLocked={!canEdit}
+      onAnswerChange={(questionId, optionId) => { if (canEdit) attempt?.select(questionId, optionId); }} onToggleFlag={() => {}} />
   </>;
 }
