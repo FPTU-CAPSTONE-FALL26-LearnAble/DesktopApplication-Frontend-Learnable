@@ -39,7 +39,7 @@ it.each([
 it("loads a recovered Single paper with its exact question and option identities and keeps answers disabled", async () => {
   const wire = cases.find(c => c.name === "single-resumed")!;
   const data = JSON.parse(wire.response).data;
-  const fetcher = vi.fn(async () => new Response(wire.response));
+  const fetcher = vi.fn(async (_url: string) => new Response(wire.response));
   vi.stubGlobal("fetch", fetcher);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
