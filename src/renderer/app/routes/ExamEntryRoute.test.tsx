@@ -4,13 +4,14 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import type { ExamSession } from "@shared/domain/exam";
 import type { DeviceResult } from "@shared/domain/devices";
 import type { LockdownState } from "@shared/contracts/lockdown";
+import type { ExamChoice } from "@shared/domain/enrollment";
 import { ExamEntryRoute } from "./ExamEntryRoute";
 
-const state = vi.hoisted(() => ({ handoff: { session: null as ExamSession | null, deviceResult: null as DeviceResult | null }, exam: vi.fn((_props: unknown) => null) }));
+const state = vi.hoisted(() => ({ handoff: { session: null as ExamSession | null, deviceResult: null as DeviceResult | null, enrollment: undefined as ExamChoice | undefined }, exam: vi.fn((_props: unknown) => null) }));
 vi.mock("@/features/exam-day", () => ({ useExamHandoff: () => state.handoff, signOutAll: vi.fn(async () => {}) }));
 vi.mock("@/features/exam-taking", () => ({ ExamRoute: (props: unknown) => state.exam(props) }));
 vi.mock("@/features/auth", () => ({ useAuthStore: (select: (state: { user: { id: string; fullName: string } }) => unknown) => select({ user: { id: "candidate", fullName: "Actual student" } }) }));
-afterEach(() => { cleanup(); state.exam.mockClear(); delete window.learnable; });
+afterEach(() => { cleanup(); state.exam.mockClear(); state.handoff.enrollment = undefined; delete window.learnable; });
 function renderAt(id: string) { return render(<MemoryRouter initialEntries={[`/thi/${id}`]}><Routes><Route path="/thi/:sessionId" element={<ExamEntryRoute />} /></Routes></MemoryRouter>); }
 function desktop(sessionId = "current", candidateId = "candidate") {
   const value: LockdownState = { phase: "Active", sequence: 5, lockdownId: "owned", deviceChallenge: "challenge", policyChallenge: "policy-challenge", examId: "exam", candidateId, policyId: "policy", policyVersion: 1, demoDeadline: 300000, admission: { schemaVersion: 1, purpose: "exam-admission", sessionId, candidateId, examId: "exam", attemptId: "attempt", lockdownId: "owned", deviceChallenge: "challenge", policyChallenge: "policy-challenge", policyId: "policy", policyVersion: 1, issuedAt: 0, expiresAt: 60000, serverTime: 0, deadline: 1800000 }, canAnswer: true, reason: null };
@@ -32,7 +33,7 @@ it.each([["other", "candidate"], ["current", "other"]])("rejects admission for a
 it("hands matching devices to the admitted player and locks editing on suspension without discarding its session", async () => {
   const session: ExamSession = { sessionId: "current", examName: "Exam", durationMinutes: 90, endsAt: "end" };
   const deviceResult: DeviceResult = { cameraOk: true, audioOk: true, gestureAvailable: true, cameraDeviceId: "selected", audioOutputDeviceId: "speaker" };
-  state.handoff = { session, deviceResult };
+  state.handoff = { session, deviceResult, enrollment: undefined };
   const b = desktop(); const view = renderAt("current");
   await waitFor(() => expect(state.exam).toHaveBeenLastCalledWith(expect.objectContaining({ knownSession: session, deviceResult, answeringAllowed: true, authoritativeDeadline: 1800000 })));
   b.update({ phase: "Suspended", sequence: 6, canAnswer: false });
@@ -40,4 +41,11 @@ it("hands matching devices to the admitted player and locks editing on suspensio
   b.update({ phase: "Active", sequence: 4, canAnswer: true });
   expect(state.exam).toHaveBeenLastCalledWith(expect.objectContaining({ answeringAllowed: false }));
   view.unmount(); expect(b.unsubscribe).toHaveBeenCalledOnce();
+});
+
+it("binds backend recovery to the signed attempt identity while keeping the signed session identity distinct", async () => {
+  state.handoff.enrollment = { scheduleId: "exam", enrollmentId: null, examName: "Exam", subjectCode: "Unknown", subjectName: "Unknown", room: "Room", seat: "Unknown", durationMinutes: null, status: null, scheduleStatus: "Open", shiftStart: "start", shiftEnd: "end", checkInOpensAt: "start" };
+  desktop("signed-session");
+  renderAt("attempt");
+  await waitFor(() => expect(state.exam).toHaveBeenCalledWith(expect.objectContaining({ backendAttempt: true, authoritativeDeadline: 1800000 })));
 });

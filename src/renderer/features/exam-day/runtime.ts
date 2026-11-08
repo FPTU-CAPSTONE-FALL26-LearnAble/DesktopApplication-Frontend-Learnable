@@ -6,6 +6,7 @@ import { createTestDayController } from "./machine/controller";
 import type { TestDayPorts } from "./machine/types";
 import { resumeStore, testDayStore } from "./store/testDayStore";
 import { admitProtected } from "@/api/admission";
+import { openScheduleAttempt } from "@/api/attempt";
 
 /** Real schedule discovery and authoritative status polling; signed admission stays required. */
 export const realTestDayPorts: TestDayPorts = {
@@ -15,6 +16,11 @@ export const realTestDayPorts: TestDayPorts = {
     if (!preflightId) throw new Error("Review and acknowledge signed policy before entry");
     const admission = await admitProtected(preflightId);
     if (admission.examId !== id || admission.candidateId !== user.id) throw new Error("Admission scope mismatch");
+    if (testDayStore.getState().state.context.enrollment?.scheduleId) {
+      // Signed evidence names the attempt explicitly. Never equate its session and attempt IDs.
+      return openScheduleAttempt(id, { recoverFirst: true, expectedAttemptId: admission.attemptId,
+        expectedDeadline: admission.deadline, examName: testDayStore.getState().state.context.enrollment?.examName });
+    }
     return { sessionId: admission.sessionId, examName: testDayStore.getState().state.context.enrollment?.examName ?? id, durationMinutes: Math.ceil((admission.deadline - admission.serverTime) / 60000), endsAt: new Date(admission.deadline).toISOString(), serverTime: new Date(admission.serverTime).toISOString() };
   },
   api: { listTodaySchedules, getScheduleStatus, getEnrollmentStatus, reportDeviceCheck, startEnrollment, isNotStartable },

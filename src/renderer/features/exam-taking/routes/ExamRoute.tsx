@@ -22,8 +22,10 @@ import { ExamReceipt } from "../components/ExamReceipt";
 import { ExamTimer } from "../components/ExamTimer";
 import { GestureIndicator } from "../components/GestureIndicator";
 import { LegacyAnswersNeedOwnership } from "@/lib/autosave/answerStorage";
+import { BackendAttemptRoute } from "./BackendAttemptRoute";
 
 interface Props {
+  backendAttempt?: boolean;
   answeringAllowed?: boolean;
   authoritativeDeadline?: number;
   knownSession?: ExamSession;
@@ -34,7 +36,13 @@ interface Props {
 }
 
 /** Guarded live player. App composition supplies identity and the exam-day handoff. */
-export function ExamRoute({ knownSession, deviceResult = null, candidateId, candidateName, onExit, answeringAllowed = true, authoritativeDeadline }: Props = {}) {
+export function ExamRoute(props: Props = {}) {
+  return props.backendAttempt || props.knownSession?.attempt
+    ? <BackendAttemptRoute knownSession={props.knownSession} candidateId={props.candidateId} candidateName={props.candidateName} authoritativeDeadline={props.authoritativeDeadline} />
+    : <LegacyExamRoute {...props} />;
+}
+
+function LegacyExamRoute({ knownSession, deviceResult = null, candidateId, candidateName, onExit, answeringAllowed = true, authoritativeDeadline }: Props) {
   const { sessionId } = useParams<"sessionId">();
   const known = knownSession?.sessionId === sessionId ? knownSession : undefined;
   const sessionQuery = useExamSessionInfo(sessionId, known);

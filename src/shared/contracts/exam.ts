@@ -1,12 +1,14 @@
 import { z } from "zod";
 import type { ExamSession, ExamQuestion } from "../domain/exam";
+import { attemptSnapshotSchema } from "./attempt";
 export const examSessionSchema = z.object({
+  attempt: attemptSnapshotSchema.optional(),
   sessionId: z.string(),
   examName: z.string(),
   durationMinutes: z.number(),
   /** ISO — timer đếm ngược tới mốc này, không tự đếm phút trên client */
   endsAt: z.string(),
-  serverTime: z.string().datetime().optional(),
+  serverTime: z.string().datetime({ offset: true }).optional(),
   submission: z.discriminatedUnion("status", [
     z.object({ status: z.literal("in_progress") }),
     z.object({ status: z.literal("submitted"), submittedAt: z.string().datetime() }),

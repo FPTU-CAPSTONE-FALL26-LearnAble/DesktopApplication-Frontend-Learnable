@@ -1,4 +1,6 @@
+import type { AttemptSnapshot } from "./attempt";
 export interface ExamSession {
+  attempt?: AttemptSnapshot;
   sessionId: string;
   examName: string;
   durationMinutes: number;

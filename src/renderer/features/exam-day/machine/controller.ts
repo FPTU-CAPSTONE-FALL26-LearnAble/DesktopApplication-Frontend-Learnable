@@ -122,7 +122,7 @@ export function createTestDayController(opts: {
           if (active(s) && getState().step === "starting") send({ type: "START_OK", session });
           return;
         }
-        // Ordinary schedule attempt start/recovery is ticket 04. Never fall back to unsigned legacy start.
+        // Ordinary contracts cannot establish signed admission. Never fall back to unsigned start.
         if (getState().context.enrollment?.scheduleId) throw new Error("Signed admission required");
         if (recoverFirst && !await reconcile(s)) return;
         if (!active(s) || getState().step !== "starting") return;
