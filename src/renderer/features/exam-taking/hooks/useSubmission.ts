@@ -4,22 +4,26 @@ import { ApiFailure } from "@/api/client";
 import { SubmissionController, type SubmissionState } from "../machine/submissionController";
 import { createAttemptStorage, createProtectedAttemptStorage, emptyAttempt, type SubmissionReceipt } from "../persistence/attemptStorage";
 
-export function useSubmission(sessionId: string, candidateId: string, ready: boolean, saveAll: () => Promise<void>, onSubmitted: (receipt: SubmissionReceipt) => void, authoritativeDeadline?: number) {
-  const latest = useRef({ saveAll, onSubmitted });
-  latest.current = { saveAll, onSubmitted };
+export function useSubmission(sessionId: string, candidateId: string, ready: boolean, saveAll: () => Promise<void>, onSubmitted: (receipt: SubmissionReceipt) => void, authoritativeDeadline?: number, demoSession = false) {
+  const latest = useRef({ saveAll, onSubmitted, ready });
+  latest.current = { saveAll, onSubmitted, ready };
   const ref = useRef<SubmissionController | null>(null);
   const [state, setState] = useState<SubmissionState>({ phase: "loading", record: emptyAttempt(), error: null });
   const expired = useRef(false);
+  const canOpenJournal = ready || authoritativeDeadline !== undefined;
   useEffect(() => {
-    if (!ready) return;
+    if (!canOpenJournal) return;
     const controller = new SubmissionController({
       requireCurrentStatus: authoritativeDeadline !== undefined,
       storage: authoritativeDeadline === undefined ? createAttemptStorage(candidateId, sessionId)
         : createProtectedAttemptStorage(candidateId, sessionId),
-      saveAll: () => latest.current.saveAll(),
+      saveAll: async () => {
+        if (!latest.current.ready) throw new Error("Answers are still opening");
+        await latest.current.saveAll();
+      },
       getStatus: async () => {
         try {
-          const session = await getExamSession(sessionId);
+          const session = await getExamSession(sessionId, demoSession);
           if (session.sessionId !== sessionId || (authoritativeDeadline !== undefined && Date.parse(session.endsAt) !== authoritativeDeadline)) {
             throw new ApiFailure({ kind: "parse" });
           }
@@ -31,7 +35,7 @@ export function useSubmission(sessionId: string, candidateId: string, ready: boo
           throw cause;
         }
       },
-      submit: (intentId) => submitExam(sessionId, intentId),
+      submit: (intentId) => submitExam(sessionId, intentId, demoSession),
       onChange: setState,
       onSubmitted: (receipt) => latest.current.onSubmitted(receipt),
     });
@@ -41,7 +45,7 @@ export function useSubmission(sessionId: string, candidateId: string, ready: boo
     const online = () => { if (!controller.canEdit) void controller.retry(); };
     window.addEventListener("online", online);
     return () => { controller.dispose(); window.removeEventListener("online", online); if (ref.current === controller) ref.current = null; };
-  }, [sessionId, candidateId, ready, authoritativeDeadline]);
+  }, [sessionId, candidateId, canOpenJournal, authoritativeDeadline, demoSession]);
   return {
     ...state,
     canEdit: () => !expired.current && (ref.current?.canEdit ?? false),

@@ -70,13 +70,20 @@ export class SubmissionController {
         await this.send();
         return;
       }
+      if (this.expired && this.ports.requireCurrentStatus) { await this.startIntent(true); return; }
       try {
         const server = await this.ports.getStatus();
         if (this.disposed) return;
         if (this.ports.requireCurrentStatus && server.status === "unknown") throw new Error("Attempt status unavailable");
         this.verified = true;
         if (server.status === "submitted") { await this.complete({ submittedAt: server.submittedAt }); return; }
-      } catch { this.publish("reconciling", "Unable to verify this attempt's status. Retry the status check before continuing."); this.scheduleRetry(); return; }
+      } catch {
+        if (this.disposed) return;
+        if (this.expired && this.ports.requireCurrentStatus) { await this.startIntent(true); return; }
+        this.publish("reconciling", "Unable to verify this attempt's status. Retry the status check before continuing.");
+        this.scheduleRetry();
+        return;
+      }
       if (this.disposed) return;
       if (this.expired) await this.startIntent(true);
       else this.publish("editing");
@@ -87,7 +94,7 @@ export class SubmissionController {
     this.submissionRequested = true;
     // This flag locks synchronous input even before React renders the next snapshot.
     if (expired && !this.recovered) return Promise.resolve();
-    if (this.state.record.submission.status === "editing" && !this.verified) return this.init();
+    if (this.state.record.submission.status === "editing" && !this.verified && !(this.expired && this.ports.requireCurrentStatus)) return this.init();
     return this.serialize(async () => {
       if (!this.recovered) { await this.recover(); return; }
       if (this.state.record.submission.status === "submitted") return;
@@ -131,6 +138,7 @@ export class SubmissionController {
         if (server.status === "submitted") { await this.complete({ submittedAt: server.submittedAt }); return; }
         if (server.status === "unknown") {
           this.publish("reconciling", "Submission is unconfirmed. Answers are retained; keep this exam open and retry the status check, or contact your examiner.");
+          if (this.ports.requireCurrentStatus) this.scheduleRetry();
           return;
         }
       } catch { this.publish("reconciling", "Unable to confirm submission. Answers are retained; waiting to retry the status check."); this.scheduleRetry(); return; }

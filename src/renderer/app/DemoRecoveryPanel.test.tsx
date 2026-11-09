@@ -14,7 +14,7 @@ it("explains recovery before entry and leaves immediately through the visible co
   };
   window.learnable = { lockdown: { getState: vi.fn(), requestEntry: vi.fn(), presentAdmission: vi.fn(), presentSubmission: vi.fn(), admissionFailed: vi.fn(), emergencyExit: vi.fn(), onState: () => () => {} }, preflight: { prepare: vi.fn(), requestEntry: vi.fn() }, demo, readToken: async () => null, writeToken: async () => {}, clearToken: async () => {}, examStarted() {}, reportCameraState() {} } satisfies LearnableApi;
   render(<DemoRecoveryPanel />);
-  expect(screen.getByText(/Forced recovery may lose unsaved edits/)).toBeVisible();
+  expect(screen.getByText(/Forced recovery may lose unsaved in-memory edits/)).toHaveTextContent("Work already saved on this device remains available for recovery.");
   fireEvent.click(await screen.findByRole("button", { name: "Start safe demo" }));
   fireEvent.click(await screen.findByRole("button", { name: "Emergency exit demo" }));
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("released"));

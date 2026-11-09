@@ -4,7 +4,7 @@ import { envelopeSchema, type SignedPolicy } from "./preflight";
 const id = z.string().min(1).max(128).regex(/^[a-zA-Z0-9_.:-]+$/);
 export const entrySchema = z.object({ requestId: z.string().uuid(), preflightId: z.string().uuid() }).strict();
 export const sessionRequestSchema = z.object({ requestId: z.string().uuid(), lockdownId: z.string().uuid() }).strict();
-export const admissionRequestSchema = sessionRequestSchema.extend({ document: envelopeSchema }).strict();
+export const signedDocumentRequestSchema = sessionRequestSchema.extend({ document: envelopeSchema }).strict();
 const epoch = z.number().int().safe().nonnegative();
 export const admissionSchema = z.object({
   schemaVersion: z.literal(1), purpose: z.literal("exam-admission"),
@@ -31,7 +31,7 @@ export interface LockdownApi {
   getState(): Promise<LockdownState>;
   requestEntry(request: z.infer<typeof entrySchema>): Promise<LockdownResult>;
   presentAdmission(request: z.infer<typeof sessionRequestSchema> & { document: SignedPolicy }): Promise<LockdownResult>;
-  presentSubmission(request: z.infer<typeof admissionRequestSchema>): Promise<LockdownResult>;
+  presentSubmission(request: z.infer<typeof signedDocumentRequestSchema>): Promise<LockdownResult>;
   admissionFailed(request: z.infer<typeof sessionRequestSchema>): Promise<LockdownResult>;
   emergencyExit(request: z.infer<typeof sessionRequestSchema>): Promise<LockdownResult>;
   onState(listener: (state: LockdownState) => void): () => void;

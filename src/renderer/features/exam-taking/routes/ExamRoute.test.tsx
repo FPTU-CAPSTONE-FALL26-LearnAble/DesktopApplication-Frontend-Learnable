@@ -319,7 +319,7 @@ describe("ExamRoute (SCR-23)", () => {
     expect(stopGesture).toHaveBeenCalledOnce(); expect(window.learnable?.reportCameraState).not.toHaveBeenCalledWith("on");
   });
 
-  it("waits for the final answer before posting submission and unlocking the shell", async () => {
+  it("waits for the final answer before posting submission", async () => {
     let finish!: () => void;
     queue.waitForSaved.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
     renderAt("sess-1", session); const user = userEvent.setup();
@@ -331,7 +331,7 @@ describe("ExamRoute (SCR-23)", () => {
     expect(api.submitExam).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: copy.exam.player.goToSubmission })).toBeDisabled();
     finish(); await screen.findByRole("heading", { name: copy.announce.examSubmitted });
-    expect(api.submitExam).toHaveBeenCalledWith("sess-1", expect.any(String));
+    expect(api.submitExam).toHaveBeenCalledWith("sess-1", expect.any(String), false);
   });
 
   it("keeps expiry locked and offers retry after pending saves fail", async () => {
@@ -367,7 +367,7 @@ describe("ExamRoute (SCR-23)", () => {
     expect(screen.getByText("candidate - Actual student")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Start over/ })).not.toBeInTheDocument();
     expect(screen.queryByText(copy.exam.proctoring.consentTitle)).toBeNull();
-    expect(api.getExamSession).toHaveBeenCalledWith("sess-1");
+    expect(api.getExamSession).toHaveBeenCalledWith("sess-1", false);
     expect(examStarted).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("heading", { name: session.examName, level: 2 })).toHaveAccessibleDescription("Exam duration: 90 minutes.");
   });
@@ -376,7 +376,7 @@ describe("ExamRoute (SCR-23)", () => {
     api.getExamSession.mockResolvedValue(session);
     renderAt("sess-1");
     expect(await screen.findByRole("button", { name: "1 Unattempted Multiple choice" })).toBeInTheDocument();
-    expect(api.getExamSession).toHaveBeenCalledWith("sess-1");
+    expect(api.getExamSession).toHaveBeenCalledWith("sess-1", false);
   });
 
   it("offers a retry when the session cannot be loaded", async () => {

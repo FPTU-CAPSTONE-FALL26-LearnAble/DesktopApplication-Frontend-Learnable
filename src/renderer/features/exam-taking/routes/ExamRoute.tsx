@@ -29,6 +29,7 @@ import { BackendAttemptRoute } from "./BackendAttemptRoute";
 interface Props {
   admission?: Admission;
   backendAttempt?: boolean;
+  demoSession?: boolean;
   answeringAllowed?: boolean;
   authoritativeDeadline?: number;
   knownSession?: ExamSession;
@@ -45,10 +46,10 @@ export function ExamRoute(props: Props = {}) {
     : <LegacyExamRoute {...props} />;
 }
 
-function LegacyExamRoute({ admission, knownSession, deviceResult = null, candidateId, candidateName, onExit, answeringAllowed = true, authoritativeDeadline }: Props) {
+function LegacyExamRoute({ admission, demoSession = false, knownSession, deviceResult = null, candidateId, candidateName, onExit, answeringAllowed = true, authoritativeDeadline }: Props) {
   const { sessionId } = useParams<"sessionId">();
   const known = knownSession?.sessionId === sessionId ? knownSession : undefined;
-  const sessionQuery = useExamSessionInfo(sessionId, known);
+  const sessionQuery = useExamSessionInfo(sessionId, known, demoSession);
   const session = known ?? sessionQuery.data;
   if (!sessionId || !candidateId || sessionQuery.isError) {
     return <main id="main" className="flex flex-col items-start gap-4 p-6">
@@ -57,12 +58,13 @@ function LegacyExamRoute({ admission, knownSession, deviceResult = null, candida
     </main>;
   }
   if (!session) return <main id="main" className="p-6"><p role="status">{vi.common.loading}</p></main>;
-  return <ExamFlow admission={admission} key={JSON.stringify([candidateId, sessionId])} sessionId={sessionId} session={authoritativeDeadline === undefined ? session : { ...session, endsAt: new Date(authoritativeDeadline).toISOString() }} answeringAllowed={answeringAllowed}
+  return <ExamFlow admission={admission} demoSession={demoSession} key={JSON.stringify([candidateId, sessionId])} sessionId={sessionId} session={authoritativeDeadline === undefined ? session : { ...session, endsAt: new Date(authoritativeDeadline).toISOString() }} answeringAllowed={answeringAllowed}
     deviceResult={deviceResult} candidate={{ id: candidateId, name: candidateName ?? candidateId }} onExit={onExit} />;
 }
 
-function ExamFlow({ admission, sessionId, session, deviceResult, candidate, onExit, answeringAllowed }: {
+function ExamFlow({ admission, demoSession, sessionId, session, deviceResult, candidate, onExit, answeringAllowed }: {
   answeringAllowed: boolean;
+  demoSession: boolean;
   admission?: Admission;
   sessionId: string; session: ExamSession; deviceResult: DeviceResult | null;
   candidate: { id: string; name: string }; onExit?: () => Promise<void>;
@@ -70,28 +72,29 @@ function ExamFlow({ admission, sessionId, session, deviceResult, candidate, onEx
   const [receipt, setReceipt] = useState<SubmissionReceipt | null>(null);
   useEffect(() => { document.title = vi.exam.pageTitle(session.examName); }, [session.examName]);
   useEffect(() => { window.learnable?.examStarted(); }, [sessionId]);
-  if (receipt) return <>
-    {admission && <VerifiedRelease admission={admission} />}
-    <ExamReceipt title={session.examName} receipt={receipt} onExit={onExit} />
-  </>;
-  return <ExamScreen admission={admission} sessionId={sessionId} session={session} deviceResult={deviceResult} candidate={candidate} onSubmitted={setReceipt} answeringAllowed={answeringAllowed} />;
+  if (receipt) {
+    const details = <ExamReceipt title={session.examName} receipt={receipt} onExit={onExit} />;
+    return admission ? <VerifiedRelease key={admission.lockdownId} admission={admission} demoSession={demoSession}>{details}</VerifiedRelease> : details;
+  }
+  return <ExamScreen admission={admission} demoSession={demoSession} sessionId={sessionId} session={session} deviceResult={deviceResult} candidate={candidate} onSubmitted={setReceipt} answeringAllowed={answeringAllowed} />;
 }
 
-function ExamScreen({ admission, sessionId, session, deviceResult, candidate, onSubmitted, answeringAllowed }: {
+function ExamScreen({ admission, demoSession, sessionId, session, deviceResult, candidate, onSubmitted, answeringAllowed }: {
   answeringAllowed: boolean;
+  demoSession: boolean;
   admission?: Admission;
   sessionId: string; session: ExamSession; deviceResult: DeviceResult | null;
   candidate: { id: string; name: string }; onSubmitted: (receipt: SubmissionReceipt) => void;
 }) {
-  const questionsQuery = useSessionQuestions(sessionId);
+  const questionsQuery = useSessionQuestions(sessionId, demoSession);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [setting, setSetting] = useState<"contrast" | "textSize" | null>(null);
   const [timerVisible, setTimerVisible] = useState(true);
   const [recoveringLegacy, setRecoveringLegacy] = useState(false);
   const network = useNetworkStatus();
-  const autosave = useAutoSave(sessionId, candidate.id);
-  const submission = useSubmission(sessionId, candidate.id, autosave.rehydrated, autosave.waitForSaved, onSubmitted, admission?.deadline);
+  const autosave = useAutoSave(sessionId, candidate.id, demoSession);
+  const submission = useSubmission(sessionId, candidate.id, autosave.rehydrated, autosave.waitForSaved, onSubmitted, admission?.deadline, demoSession);
   useProctoring(sessionId, true);
   const questions = useMemo(() => questionsQuery.data ?? [], [questionsQuery.data]);
   const navigation = submission.record.navigation;

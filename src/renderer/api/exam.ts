@@ -5,6 +5,7 @@
  * API-07 — POST /exam-sessions/:id/submit    (nộp bài, chung cuộc — FR-04)
  */
 import { request } from "./client";
+import { developmentIssuer } from "./admission";
 import {
   examSessionSchema,
   questionsResponseSchema,
@@ -14,9 +15,9 @@ import {
 import type { ExamSession, ExamQuestion } from "@shared/domain/exam";
 import { serverClock } from "@/lib/time/serverClock";
 // Only the isolated development issuer serves synthetic legacy demo sessions.
-const fixtureRequest = import.meta.env.DEV && import.meta.env.VITE_POLICY_FIXTURE === "true"
-  ? () => ({ baseUrl: "http://127.0.0.1:4319", token: null, signal: AbortSignal.timeout(5000), redirect: "error" as const })
-  : () => ({});
+const fixtureRequest = (demoSession: boolean) => demoSession && developmentIssuer
+  ? { baseUrl: developmentIssuer, token: null, signal: AbortSignal.timeout(5000), redirect: "error" as const }
+  : {};
 export function startExamSession(): Promise<ExamSession> {
   return request("/exam-sessions/start", examSessionSchema, { method: "POST" });
 }
@@ -25,15 +26,15 @@ export function startExamSession(): Promise<ExamSession> {
  * GET /exam-sessions/:id — phiên đang thi, để vào lại sau crash / tải lại (UC-18).
  * Mới, thuộc hợp đồng ngày thi (Test-Day Implementation Plan §3) — chưa chốt BE.
  */
-export async function getExamSession(sessionId: string): Promise<ExamSession> {
+export async function getExamSession(sessionId: string, demoSession = false): Promise<ExamSession> {
   const sentAt = Date.now();
-  const session = await request(`/exam-sessions/${encodeURIComponent(sessionId)}`, examSessionSchema, { cache: "no-store", ...fixtureRequest() });
+  const session = await request(`/exam-sessions/${encodeURIComponent(sessionId)}`, examSessionSchema, { cache: "no-store", ...fixtureRequest(demoSession) });
   if (session.serverTime) serverClock.sync(session.serverTime, sentAt, Date.now());
   return session;
 }
 
-export function getSessionQuestions(sessionId: string): Promise<ExamQuestion[]> {
-  return request(`/exam-sessions/${sessionId}/questions`, questionsResponseSchema, fixtureRequest()).then(
+export function getSessionQuestions(sessionId: string, demoSession = false): Promise<ExamQuestion[]> {
+  return request(`/exam-sessions/${sessionId}/questions`, questionsResponseSchema, fixtureRequest(demoSession)).then(
     (r) => r.questions,
   );
 }
@@ -41,17 +42,18 @@ export function getSessionQuestions(sessionId: string): Promise<ExamQuestion[]> 
 export function saveAnswer(
   sessionId: string,
   body: { questionId: string; optionId: string; clientTimestamp: string },
+  demoSession = false,
 ): Promise<{ saved: true }> {
   return request(`/exam-sessions/${sessionId}/answers`, saveAnswerResponseSchema, {
     method: "PUT",
     json: body,
-    ...fixtureRequest(),
+    ...fixtureRequest(demoSession),
   });
 }
 
 /** Backend must honor this key and expose authoritative submission status for safe recovery. */
-export function submitExam(sessionId: string, intentId?: string): Promise<{ submittedAt: string }> {
+export function submitExam(sessionId: string, intentId?: string, demoSession = false): Promise<{ submittedAt: string }> {
   return request(`/exam-sessions/${encodeURIComponent(sessionId)}/submit`, submitResponseSchema, {
-    method: "POST", ...fixtureRequest(), ...(intentId ? { headers: { "Idempotency-Key": intentId } } : {}),
+    method: "POST", ...fixtureRequest(demoSession), ...(intentId ? { headers: { "Idempotency-Key": intentId } } : {}),
   });
 }

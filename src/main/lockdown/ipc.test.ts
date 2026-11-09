@@ -186,6 +186,7 @@ it("releases only for a signed receipt bound to this admission and cleans up onc
   expect(await present(valid)).toMatchObject({ ok: true, state: { phase: "Released", reason: "verified-submission", canAnswer: false } });
   expect(await present(valid)).toMatchObject({ ok: true });
   expect(b.restricted()).toBe(false);
+  expect(b.demo.state()).toMatchObject({ phase: "released", reason: "lease-closed" });
   expect(b.lockdown.observations().filter(o => o.type === "verified-submission")).toHaveLength(1);
 });
 
@@ -209,4 +210,19 @@ it("closes editing at expiry and keeps emergency release separate from late rece
     expect(await b.state()).toMatchObject({ phase: "Released", canAnswer: false, reason: "emergency-exit" });
     expect(b.restricted()).toBe(false);
   } finally { vi.useRealTimers(); }
+});
+
+it("keeps emergency release available after the signed receipt request budget is exhausted", async () => {
+  const b = await bridge();
+  await b.enter();
+  const s = await b.state();
+  await b.invoke(LOCKDOWN_IPC.admission, { requestId: randomUUID(), lockdownId: s.lockdownId, document: b.evidence(s) });
+  const forged = { ...b.evidence(s), keyId: "unknown" };
+  for (let i = 0; i < 33; i++) {
+    const result = await b.invoke(LOCKDOWN_IPC.submission, { requestId: randomUUID(), lockdownId: s.lockdownId, document: forged });
+    expect(result).toMatchObject({ ok: false, error: i < 32 ? "UNAVAILABLE" : "DENIED" });
+  }
+  expect(await b.invoke(LOCKDOWN_IPC.exit, { requestId: randomUUID(), lockdownId: s.lockdownId }))
+    .toMatchObject({ ok: true, state: { phase: "Released", reason: "emergency-exit", canAnswer: false } });
+  expect(b.restricted()).toBe(false);
 });

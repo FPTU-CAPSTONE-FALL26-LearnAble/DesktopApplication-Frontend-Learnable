@@ -95,7 +95,17 @@ async function enter(run, first, beforeEntry) {
   const startup = await until(() => run('document.querySelector("aside a") ? "app" : document.querySelector("h1")?.textContent'), "app startup");
   if (startup === "Unable to initialize secure sign-in") await click(run, "Clear saved sign-in");
   await until(() => run('Boolean(document.querySelector("aside a"))'), "mounted app");
-  if (await run('Boolean(document.querySelector("form#signin"))')) {
+  const preflight = () => until(() => run(`(() => {
+    if (!location.hash.startsWith("#/preflight")) {
+      location.hash = "#/preflight";
+      return false;
+    }
+    if (document.querySelector("#exam-policy-scope")) return "scope";
+    return document.querySelector("main h1")?.textContent === "Sign in before policy review" ? "sign-in" : false;
+  })()`), "signed pre-flight");
+  if (await preflight() === "sign-in") {
+    await run("location.hash = '#/dang-nhap'");
+    await until(() => run('Boolean(document.querySelector("form#signin"))'), "sign-in form");
     await run(`(() => {
       for (const [id, value] of [["email", "restart@example.test"], ["password", "demo-password"]]) {
         const input = document.getElementById(id);
@@ -104,13 +114,12 @@ async function enter(run, first, beforeEntry) {
       }
       document.querySelector("form#signin").requestSubmit();
     })()`);
-    await until(() => run('!document.querySelector("form#signin")'), "mock sign-in");
+    await until(() => run('location.hash === "#/xac-nhan-ca-thi"'), "mock sign-in");
+    assert.equal(await preflight(), "scope");
   }
-  await run('document.querySelector("aside a").click()');
-  await until(() => run('Boolean(document.querySelector("main input"))'), "signed pre-flight");
   if (first) {
     await run(`(() => {
-      const input = document.querySelector("main input");
+      const input = document.querySelector("#exam-policy-scope");
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "restart-acceptance");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     })()`);

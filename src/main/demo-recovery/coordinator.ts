@@ -58,6 +58,7 @@ export function createDemoRecovery(ports: RecoveryPorts) {
       if (sessionId !== current.sessionId) return state();
       return release("emergency-exit");
     },
+    closeLease() { return release("lease-closed"); },
     observations(): readonly DemoObservation[] { return observations.map(event => ({ ...event })); },
   };
 }

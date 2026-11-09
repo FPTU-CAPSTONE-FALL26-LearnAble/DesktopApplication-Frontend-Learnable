@@ -1,23 +1,23 @@
 import { envelopeSchema, type SignedPolicy } from "@shared/contracts/preflight";
-import type { LockdownApi, LockdownState } from "@shared/contracts/lockdown";
+import type { Admission, LockdownApi, LockdownState } from "@shared/contracts/lockdown";
 import { z } from "zod";
 import { request } from "./client";
 import { tokenStore } from "@/lib/auth/tokenStore";
 
-const fixtureEndpoint = "http://127.0.0.1:4319";
+export const developmentIssuer = import.meta.env.DEV && import.meta.env.VITE_POLICY_FIXTURE === "true"
+  ? "http://127.0.0.1:4319" : undefined;
 export function getDevelopmentAttemptScope(candidateId: string) {
-  if (!import.meta.env.DEV || import.meta.env.VITE_POLICY_FIXTURE !== "true") throw new Error("Development issuer disabled");
+  if (!developmentIssuer) throw new Error("Development issuer disabled");
   const query = new URLSearchParams({ candidateId });
   return request(`/exam-demo-attempt?${query}`, z.object({ examId: z.string().max(128).nullable() }).strict(),
-    { baseUrl: fixtureEndpoint, token: null, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000) });
+    { baseUrl: developmentIssuer, token: null, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000) });
 }
 
 /** HTTP transports evidence; main alone decides whether it establishes admission. */
 type EvidencePath = "exam-admission" | "exam-admission-recover" | "exam-admission-status" | "exam-submission-status";
-export async function requestEvidence(path: EvidencePath, binding: unknown): Promise<SignedPolicy> {
-  const fixture = import.meta.env.DEV && import.meta.env.VITE_POLICY_FIXTURE === "true";
-  const endpoint = fixture ? fixtureEndpoint : (import.meta.env.VITE_API_BASE_URL ?? "/api/v1");
-  const token = fixture ? null : await tokenStore.get();
+async function requestEvidence(path: EvidencePath, binding: unknown, issuer?: string): Promise<SignedPolicy> {
+  const endpoint = issuer ?? import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
+  const token = issuer ? null : await tokenStore.get();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5000);
   try {
@@ -37,10 +37,21 @@ export async function requestEvidence(path: EvidencePath, binding: unknown): Pro
     return envelopeSchema.parse(JSON.parse(text));
   } finally { clearTimeout(timeout); }
 }
+function evidenceBinding({ lockdownId, deviceChallenge, policyChallenge, examId, candidateId, policyId, policyVersion }: LockdownState | Admission) {
+  return { lockdownId, deviceChallenge, policyChallenge, examId, candidateId, policyId, policyVersion };
+}
 function evidence(state: LockdownState, reconcile: boolean, recover = false) {
-  const { lockdownId, deviceChallenge, policyChallenge, examId, candidateId, policyId, policyVersion } = state;
-  return requestEvidence(reconcile ? "exam-admission-status" : recover ? "exam-admission-recover" : "exam-admission",
-    { lockdownId, deviceChallenge, policyChallenge, examId, candidateId, policyId, policyVersion });
+  return requestEvidence(reconcile ? "exam-admission-status" : recover ? "exam-admission-recover" : "exam-admission", evidenceBinding(state), developmentIssuer);
+}
+
+export async function verifyProtectedSubmission(admission: Admission, signal: AbortSignal, demoSession: boolean,
+  api = window.learnable?.lockdown, transport = requestEvidence) {
+  if (!api) throw new Error("Desktop bridge unavailable");
+  const document = await transport("exam-submission-status", { ...evidenceBinding(admission), attemptId: admission.attemptId },
+    demoSession ? developmentIssuer : undefined);
+  signal.throwIfAborted();
+  const result = await api.presentSubmission({ requestId: crypto.randomUUID(), lockdownId: admission.lockdownId, document });
+  if (!result.ok || result.state.reason !== "verified-submission") throw new Error("Submission evidence rejected");
 }
 
 export async function admitProtected(preflightId: string, api: LockdownApi = window.learnable!.lockdown,

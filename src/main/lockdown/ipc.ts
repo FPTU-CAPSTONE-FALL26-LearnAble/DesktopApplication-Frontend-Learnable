@@ -1,13 +1,14 @@
 import { createRendererAuthorizer } from "../security/authorize-renderer";
 import { ipcMain, type BrowserWindow } from "electron";
-import { admissionRequestSchema, entrySchema, LOCKDOWN_IPC, sessionRequestSchema, type LockdownResult } from "@shared/contracts/lockdown";
+import { signedDocumentRequestSchema, entrySchema, LOCKDOWN_IPC, sessionRequestSchema, type LockdownResult } from "@shared/contracts/lockdown";
 import type { createLockdown } from "./coordinator";
 
 export function registerLockdownHandlers(lockdown: ReturnType<typeof createLockdown>, getWindow: () => BrowserWindow | null, rendererUrl: string) {
   const authorize = createRendererAuthorizer(getWindow, rendererUrl);
-  // Bounded per-launch cache: request identities cannot be recycled with changed payloads.
+  // Bound each operation independently so receipt failures cannot starve emergency release.
   const requests = new Map<string, { fingerprint: string; result: Promise<LockdownResult> }>();
-  function register<T extends { requestId: string }>(channel: string, parse: (value: unknown) => T, action: (value: T) => unknown) {
+  function register<T extends { requestId: string }>(channel: string, parse: (value: unknown) => T, action: (value: T) => unknown, limit = 128) {
+    let admitted = 0;
     ipcMain.handle(channel, async (event, ...args: unknown[]): Promise<LockdownResult> => {
       try {
         authorize(event);
@@ -23,7 +24,8 @@ export function registerLockdownHandlers(lockdown: ReturnType<typeof createLockd
           if (!original.ok) return original;
           return { ok: true, state: lockdown.state() };
         }
-        if (requests.size >= 128) throw new Error("Denied");
+        if (admitted >= limit) throw new Error("Denied");
+        admitted++;
         const result = Promise.resolve().then(() => action(value)).then((): LockdownResult => ({ ok: true, state: lockdown.state() }), (): LockdownResult => ({ ok: false, error: "UNAVAILABLE", retryable: false }));
         requests.set(value.requestId, { fingerprint, result });
         return result;
@@ -31,10 +33,14 @@ export function registerLockdownHandlers(lockdown: ReturnType<typeof createLockd
     });
   }
   register(LOCKDOWN_IPC.entry, value => entrySchema.parse(value), ({ preflightId }) => lockdown.requestEntry(preflightId));
-  register(LOCKDOWN_IPC.admission, value => admissionRequestSchema.parse(value), ({ lockdownId, document }) => lockdown.presentAdmission(lockdownId, document));
-  register(LOCKDOWN_IPC.submission, value => admissionRequestSchema.parse(value), ({ lockdownId, document }) => lockdown.presentSubmission(lockdownId, document));
+  register(LOCKDOWN_IPC.admission, value => signedDocumentRequestSchema.parse(value), ({ lockdownId, document }) => lockdown.presentAdmission(lockdownId, document));
+  register(LOCKDOWN_IPC.submission, value => signedDocumentRequestSchema.parse(value), ({ lockdownId, document }) => lockdown.presentSubmission(lockdownId, document), 32);
   register(LOCKDOWN_IPC.failed, value => sessionRequestSchema.parse(value), ({ lockdownId }) => lockdown.admissionFailed(lockdownId));
-  register(LOCKDOWN_IPC.exit, value => sessionRequestSchema.parse(value), ({ lockdownId }) => lockdown.emergencyExit(lockdownId));
+  register(LOCKDOWN_IPC.exit, value => {
+    const request = sessionRequestSchema.parse(value);
+    if (request.lockdownId !== lockdown.state().lockdownId) throw new Error("Denied");
+    return request;
+  }, ({ lockdownId }) => lockdown.emergencyExit(lockdownId));
   ipcMain.handle(LOCKDOWN_IPC.state, (event, ...args: unknown[]) => { authorize(event); if (args.length) throw new Error("Denied"); return lockdown.state(); });
   let unsubscribe: (() => void) | undefined;
   ipcMain.on(LOCKDOWN_IPC.subscribe, (event, ...args: unknown[]) => {

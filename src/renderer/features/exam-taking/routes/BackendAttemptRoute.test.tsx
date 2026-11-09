@@ -52,19 +52,20 @@ it.each([false, true])("reconciles the provider receipt and only requests signed
     await screen.findByRole("button", { name: "Recover answers" });
     await userEvent.click(screen.getByRole("button", { name: "Submit attempt" }));
     await userEvent.click(screen.getByRole("button", { name: "Confirm submission" }));
-    await screen.findByText("Submission confirmed. Editing is closed.");
-    expect(screen.getByText(result.receipt.receiptId)).toBeInTheDocument();
-    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
-    const sent = fetcher.mock.calls.find(([url]) => String(url).endsWith("/submit"))!;
-    expect(JSON.parse(sent[1]?.body as string)).toEqual(request);
     if (protectedAttempt) {
       expect(await screen.findByRole("alert")).toHaveTextContent("Signed submission could not be verified");
+      expect(screen.queryByText(result.receipt.receiptId)).not.toBeInTheDocument();
       await userEvent.click(screen.getByRole("button", { name: "Retry signed verification" }));
       await screen.findByText("Signed submission verified. Exam restrictions released.");
       expect(presentSubmission).toHaveBeenCalledTimes(2);
       expect(presentSubmission).toHaveBeenLastCalledWith(expect.objectContaining({ lockdownId: admission!.lockdownId, document }));
       expect(fetcher.mock.calls.filter(([url]) => String(url).endsWith("/submit"))).toHaveLength(1);
     } else expect(presentSubmission).not.toHaveBeenCalled();
+    await screen.findByText("Submission confirmed. Editing is closed.");
+    expect(screen.getByText(result.receipt.receiptId)).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    const sent = fetcher.mock.calls.find(([url]) => String(url).endsWith("/submit"))!;
+    expect(JSON.parse(sent[1]?.body as string)).toEqual(request);
     expect(emergencyExit).not.toHaveBeenCalled();
     expect(admissionFailed).not.toHaveBeenCalled();
     expect(screen.getByText(data.deadlineAt, { selector: "time" })).toBeInTheDocument();

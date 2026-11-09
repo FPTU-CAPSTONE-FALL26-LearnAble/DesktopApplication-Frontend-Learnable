@@ -34,8 +34,10 @@ export function createLockdown(ports: {
     clearTimeout(timer);
     try { acquisition?.abort(); undo?.(); } finally {
       undo = undefined;
-      ports.demo.exit(ports.demo.state().sessionId);
-      publish("Released", reason, "Released");
+      try {
+        if (reason === "verified-submission") ports.demo.closeLease();
+        else ports.demo.exit(ports.demo.state().sessionId);
+      } finally { publish("Released", reason, "Released"); }
     }
     return state();
   }

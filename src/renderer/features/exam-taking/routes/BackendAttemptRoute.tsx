@@ -32,16 +32,20 @@ export function BackendAttemptRoute({ admission, knownSession, candidateId, cand
   if (!parsed.success) return <main id="main" className="p-6"><p role="status">Loading exam attempt…</p></main>;
   const snapshot = parsed.data;
   const unsupported = [...new Set(snapshot.questions.filter(q => q.questionType !== "Single").map(q => q.questionType))];
-  const message = snapshot.status === "Submitted" ? "Attempt submitted. Editing is closed."
+  const message = snapshot.status === "Submitted" ? admission ? "Checking submission. Editing is closed." : "Attempt submitted. Editing is closed."
     : snapshot.status === "Cancelled" ? "Attempt cancelled. Editing is closed."
     : unsupported.length ? `Unsupported paper: ${unsupported.join(", ")}. Editing is blocked. Contact your examiner. Your attempt and original deadline remain in effect.`
     : "Your attempt and original deadline remain in effect.";
   const details = <>
     <p role={unsupported.length && snapshot.status === "Active" ? "alert" : "status"}>{message}</p>
     <dl><dt>Attempt</dt><dd>{snapshot.attemptId}</dd><dt>Deadline</dt><dd><time dateTime={snapshot.deadlineAt}>{snapshot.deadlineAt}</time></dd>
-      {snapshot.receipt ? <><dt>Receipt</dt><dd>{snapshot.receipt.receiptId}</dd><dt>Submitted at</dt><dd>{snapshot.receipt.submittedAt}</dd></> : null}</dl>
+      {snapshot.receipt && !admission ? <><dt>Receipt</dt><dd>{snapshot.receipt.receiptId}</dd><dt>Submitted at</dt><dd>{snapshot.receipt.submittedAt}</dd></> : null}</dl>
   </>;
-  if (unsupported.length || snapshot.status === "Cancelled") return <main id="main" className="space-y-4 p-6">{details}</main>;
+  if (unsupported.length || snapshot.status === "Cancelled") return <main id="main" className="space-y-4 p-6">
+    {admission && snapshot.receipt ? <VerifiedRelease key={admission.lockdownId} admission={admission}>
+      <dl><dt>Receipt</dt><dd>{snapshot.receipt.receiptId}</dd><dt>Submitted at</dt><dd>{snapshot.receipt.submittedAt}</dd></dl>
+    </VerifiedRelease> : details}
+  </main>;
   return <>
     <section aria-label="Attempt status" className="space-y-4 p-6">{details}</section>
     <ActiveAttempt admission={admission} key={JSON.stringify([candidateId, snapshot.attemptId])} snapshot={snapshot}
@@ -110,8 +114,8 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
     id: q.attemptQuestionId, kind: "single", stem: q.content,
     options: [...q.options].sort((a, b) => a.position - b.position).map(o => ({ id: o.optionId, letter: o.label, text: o.content })),
   }));
-  if (submissionState.phase === "submitted") return <section aria-label="Submission receipt" className="space-y-4 p-6">
-    {admission && <VerifiedRelease admission={admission} />}
+  if (submissionState.phase === "submitted") {
+    const receipt = <section aria-label="Submission receipt" className="space-y-4 p-6">
     <p role="status">Submission confirmed. Editing is closed.</p>
     {storageError ? <><p role="alert">Local answer storage failed. Retry storage to retain your unapplied selections.</p>
       <Button onClick={() => attempt?.retryStorage()}>Retry storage</Button></> : null}
@@ -120,7 +124,9 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
     {submissionState.outcomes.map(result => <p key={result.operationId}>
       Question {snapshot.questions.find(q => q.attemptQuestionId === result.questionId)?.position}: {result.outcome === "NotApplied" ? "Not applied. Your local answer is retained. Contact your examiner." : result.outcome === "AlreadyAccepted" ? "Already accepted by the server." : "Accepted by the server."}
     </p>)}
-  </section>;
+    </section>;
+    return admission ? <VerifiedRelease key={admission.lockdownId} admission={admission}>{receipt}</VerifiedRelease> : receipt;
+  }
   return <>
     <section aria-label="Submission status" className="space-y-4 p-6">
       {submissionState.error ? <p role="alert">{submissionState.error}</p> : submissionState.phase !== "editing" ? <p role="status">Checking submission. Editing remains closed.</p> : null}

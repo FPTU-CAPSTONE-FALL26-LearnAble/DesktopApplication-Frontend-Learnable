@@ -4,11 +4,12 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router";
+import type { Admission } from "@shared/contracts/lockdown";
 import type { ExamQuestion, ExamSession } from "@shared/domain/exam";
 import { ApiFailure } from "@/api/client";
 import { openAnswerStorage } from "@/lib/autosave/answerStorage";
 import { vi as copy } from "@/shared/strings/vi";
-import { createAttemptStorage } from "../persistence/attemptStorage";
+import { createAttemptStorage, createProtectedAttemptStorage } from "../persistence/attemptStorage";
 import { ExamRoute } from "./ExamRoute";
 
 // Keep the production queue, hooks, controller and IndexedDB transactions together.
@@ -23,12 +24,18 @@ const session: ExamSession = { sessionId: "integrated", examName: "Integration e
 const questions: ExamQuestion[] = [{ id: "q1", stem: "Choose a collection", options: [
   { id: "server-set", letter: "A", text: "HashSet" }, { id: "server-list", letter: "B", text: "ArrayList" },
 ] }];
+function signedAdmission(deadline: number): Admission {
+  return { schemaVersion: 1, purpose: "exam-admission", examId: "exam", candidateId: "student",
+    attemptId: "attempt", sessionId: session.sessionId, lockdownId: "lockdown", policyId: "policy", policyVersion: 1,
+    deviceChallenge: "a".repeat(64), policyChallenge: "b".repeat(64), deadline,
+    serverTime: Date.now(), issuedAt: Date.now(), expiresAt: Date.now() + 60000 };
+}
 const receipt = { submittedAt: "2026-10-31T03:00:00.000Z" };
 let online: boolean;
-function mountAttempt() {
+function mountAttempt(admission?: Admission) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const tree = (answeringAllowed: boolean) => <QueryClientProvider client={client}><MemoryRouter initialEntries={["/thi/integrated"]}>
-    <Routes><Route path="/thi/:sessionId" element={<ExamRoute candidateId="student" candidateName="Integration student" knownSession={session} answeringAllowed={answeringAllowed} />} /></Routes>
+    <Routes><Route path="/thi/:sessionId" element={<ExamRoute candidateId="student" candidateName="Integration student" knownSession={session} admission={admission} authoritativeDeadline={admission?.deadline} answeringAllowed={answeringAllowed} />} /></Routes>
   </MemoryRouter></QueryClientProvider>;
   const view = render(tree(true));
   return { setAllowed(allowed: boolean) { view.rerender(tree(allowed)); }, unmount() { view.unmount(); client.clear(); } };
@@ -93,23 +100,46 @@ describe("live player with durable attempt services", () => {
     expect(announcements.mock.calls.some(([message]) => message === copy.announce.saved || message === copy.announce.saving)).toBe(false);
   });
 
-  it("submits the final revision after an older in-flight save and recovers the receipt on remount", async () => {
+  it.each([false, true])("submits the final revision and recovers the receipt on remount (protected: %s)", async protectedAttempt => {
+    const admission = protectedAttempt ? signedAdmission(Date.parse(session.endsAt)) : undefined;
+    const presentSubmission = vi.fn().mockResolvedValue({ ok: true, state: { reason: "verified-submission" } });
+    if (admission) {
+      Object.assign(window.learnable!, { lockdown: { presentSubmission } });
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json({ keyId: "test", payload: "receipt", signature: "A".repeat(86) + "==" })));
+    }
     let acknowledge!: (value: { saved: true }) => void;
     api.saveAnswer.mockImplementationOnce(() => new Promise((resolve) => { acknowledge = resolve; }));
-    const view = mountAttempt(); await openQuestion();
+    const view = mountAttempt(admission); await openQuestion();
     await userEvent.click(screen.getByRole("radio", { name: "HashSet" }));
     await waitFor(() => expect(api.saveAnswer).toHaveBeenCalledOnce());
     await userEvent.click(screen.getByRole("radio", { name: "ArrayList" }));
     await submit();
     expect(api.submitExam).not.toHaveBeenCalled();
+    if (admission) {
+      const storage = createProtectedAttemptStorage("student", session.sessionId);
+      await waitFor(async () => expect(await storage.readSubmission!()).toMatchObject({ status: "pending", postStarted: false }));
+      expect(presentSubmission).not.toHaveBeenCalled();
+    }
     await act(async () => acknowledge({ saved: true }));
     expect(await screen.findByRole("heading", { name: copy.announce.examSubmitted })).toHaveFocus();
     expect(api.saveAnswer.mock.calls.map((call) => call[1].optionId)).toEqual(["server-set", "server-list"]);
     expect(await readAnswers()).toMatchObject([{ optionId: "server-list", synced: 1 }]);
     expect(api.submitExam).toHaveBeenCalledOnce();
-    view.unmount(); mountAttempt();
+    view.unmount(); mountAttempt(admission);
     expect(await screen.findByRole("heading", { name: copy.announce.examSubmitted })).toHaveFocus();
     expect(screen.queryByRole("radio")).not.toBeInTheDocument(); expect(api.submitExam).toHaveBeenCalledOnce();
+    expect(presentSubmission).toHaveBeenCalledTimes(admission ? 2 : 0);
+  });
+
+  it("persists expiry before an unavailable status check can reconcile the outcome", async () => {
+    api.getExamSession.mockRejectedValue(new ApiFailure({ kind: "network" }));
+    mountAttempt(signedAdmission(Date.now() - 1000));
+    const storage = createProtectedAttemptStorage("student", session.sessionId);
+    await waitFor(async () => expect(await storage.readSubmission!()).toMatchObject({
+      status: "pending", expired: true, postStarted: false,
+    }));
+    expect(api.submitExam).not.toHaveBeenCalled();
+    expect(screen.queryByRole("heading", { name: copy.announce.examSubmitted })).not.toBeInTheDocument();
   });
 
   it("restores an offline edit, remains locked through reload, and reconciles a lost submission response", async () => {
