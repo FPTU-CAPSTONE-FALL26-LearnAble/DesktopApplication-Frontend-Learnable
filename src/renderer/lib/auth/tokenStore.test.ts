@@ -55,3 +55,14 @@ describe("secure renderer token adapter", () => {
     expect(legacyStorage.getItem).not.toHaveBeenCalled();
   });
 });
+
+it("clears an unreadable saved credential without migrating the old token", async () => {
+  const { store, bridge, storage } = setup();
+  bridge.readToken.mockRejectedValueOnce(new Error("cannot decrypt saved credential"));
+  await expect(store.initialize()).rejects.toThrow("cannot decrypt");
+  await store.clear();
+  expect(bridge.clearToken).toHaveBeenCalledOnce();
+  expect(bridge.writeToken).not.toHaveBeenCalled();
+  expect(storage.removeItem).toHaveBeenCalledOnce();
+  await expect(store.get()).resolves.toBeNull();
+});

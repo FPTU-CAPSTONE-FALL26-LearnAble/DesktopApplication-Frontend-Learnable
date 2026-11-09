@@ -44,7 +44,15 @@ export function createTokenStore({ getBridge, legacyStorage, allowMemory = false
     initialize: () => run(initialize),
     get: () => run(async () => { await initialize(); const api = bridge(); return api ? api.readToken() : memory; }),
     set: (token) => run(async () => { await initialize(); const api = bridge(); if (api) await api.writeToken(token); else memory = token; }),
-    clear: () => run(async () => { await initialize(); const api = bridge(); if (api) await api.clearToken(); else memory = null; }),
+    clear: () => run(async () => {
+      // A corrupt credential must be clearable even when migration cannot read it.
+      const api = bridge();
+      if (api) {
+        await api.clearToken();
+        if (legacyStorage.getItem(LEGACY_KEY) !== null) legacyStorage.removeItem(LEGACY_KEY);
+      } else memory = null;
+      initialized = true;
+    }),
   };
 }
 export const tokenStore = createTokenStore({

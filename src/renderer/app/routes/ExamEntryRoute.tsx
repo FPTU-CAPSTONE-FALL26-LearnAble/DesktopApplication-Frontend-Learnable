@@ -20,5 +20,5 @@ export function ExamEntryRoute() {
     </main>;
   }
   const matches = session?.sessionId === sessionId;
-  return <ExamRoute backendAttempt={backendAttempt} candidateId={user?.id} candidateName={user?.fullName} onExit={signOutAll} knownSession={matches ? session ?? undefined : undefined} deviceResult={matches ? deviceResult : null} answeringAllowed={restriction.canAnswer} authoritativeDeadline={restriction.admission.deadline} />;
+  return <ExamRoute admission={restriction.admission} backendAttempt={backendAttempt} candidateId={user?.id} candidateName={user?.fullName} onExit={restriction.phase === "Released" ? signOutAll : undefined} knownSession={matches ? session ?? undefined : undefined} deviceResult={matches ? deviceResult : null} answeringAllowed={restriction.canAnswer} authoritativeDeadline={restriction.admission.deadline} />;
 }

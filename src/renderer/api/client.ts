@@ -31,16 +31,16 @@ const BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 export async function request<T>(
   path: string,
   schema: z.ZodType<T>,
-  init?: RequestInit & { json?: unknown; envelope?: boolean; token?: string | null },
+  init?: RequestInit & { json?: unknown; envelope?: boolean; token?: string | null; baseUrl?: string },
 ): Promise<T> {
-  const { json, envelope = false, token: suppliedToken, ...rest } = init ?? {};
+  const { json, envelope = false, token: suppliedToken, baseUrl = BASE_URL, ...rest } = init ?? {};
   let token: string | null;
   try { token = suppliedToken !== undefined ? suppliedToken : await tokenStore.get(); }
   catch { throw new ApiFailure({ kind: "storage" }); }
 
   let res: Response;
   try {
-    res = await fetch(`${BASE_URL}${path}`, {
+    res = await fetch(`${baseUrl}${path}`, {
       ...rest,
       headers: {
         ...(json !== undefined ? { "Content-Type": "application/json" } : {}),

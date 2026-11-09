@@ -29,26 +29,32 @@ export class LegacyAnswersNeedOwnership extends Error {
   }
 }
 
-/** Keep legacy rows intact: their candidate ownership needs server verification. */
-export async function openAnswerStorage(candidateId: string, sessionId: string): Promise<AnswerStorage> {
+export async function openExamDatabase(): Promise<IDBDatabase> {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
     let blocked = false;
-    const request = indexedDB.open("learnable-exam", 2);
+    const request = indexedDB.open("learnable-exam", 3);
     request.onupgradeneeded = () => {
       const store = request.result.objectStoreNames.contains("answers")
         ? request.transaction!.objectStore("answers")
         : request.result.createObjectStore("answers", { keyPath: "key" });
       if (!store.indexNames.contains("bySession")) store.createIndex("bySession", "sessionId");
       if (!store.indexNames.contains("byAttempt")) store.createIndex("byAttempt", ["candidateId", "sessionId"]);
+      if (!request.result.objectStoreNames.contains("submissions")) request.result.createObjectStore("submissions");
     };
     request.onsuccess = () => { if (blocked) request.result.close(); else resolve(request.result); };
     request.onerror = () => reject(request.error);
     request.onblocked = () => { blocked = true; reject(new Error("Close other exam windows before retrying local storage.")); };
   });
   db.onversionchange = () => db.close();
+  return db;
+}
+
+/** Keep legacy rows intact: their candidate ownership needs server verification. */
+export async function openAnswerStorage(candidateId: string, sessionId: string): Promise<AnswerStorage> {
+  const db = await openExamDatabase();
   function transaction(mode: IDBTransactionMode, operation: (store: IDBObjectStore) => void): Promise<void> {
     return new Promise((resolve, reject) => {
-      const tx = db.transaction("answers", mode);
+      const tx = db.transaction("answers", mode, { durability: "strict" });
       tx.oncomplete = () => resolve();
       tx.onerror = tx.onabort = () => reject(tx.error ?? new Error("Local answer transaction failed."));
       operation(tx.objectStore("answers"));

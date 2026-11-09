@@ -9,6 +9,7 @@ import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
 import { useProctoring } from "@/features/proctoring";
 import type { ExamSession } from "@shared/domain/exam";
+import type { Admission } from "@shared/contracts/lockdown";
 import type { DeviceResult } from "@shared/domain/devices";
 import { useExamSessionInfo, useSessionQuestions } from "../api/useExamSession";
 import { useAutoSave } from "../hooks/useAutoSave";
@@ -22,9 +23,11 @@ import { ExamReceipt } from "../components/ExamReceipt";
 import { ExamTimer } from "../components/ExamTimer";
 import { GestureIndicator } from "../components/GestureIndicator";
 import { LegacyAnswersNeedOwnership } from "@/lib/autosave/answerStorage";
+import { VerifiedRelease } from "../components/VerifiedRelease";
 import { BackendAttemptRoute } from "./BackendAttemptRoute";
 
 interface Props {
+  admission?: Admission;
   backendAttempt?: boolean;
   answeringAllowed?: boolean;
   authoritativeDeadline?: number;
@@ -38,11 +41,11 @@ interface Props {
 /** Guarded live player. App composition supplies identity and the exam-day handoff. */
 export function ExamRoute(props: Props = {}) {
   return props.backendAttempt || props.knownSession?.attempt
-    ? <BackendAttemptRoute knownSession={props.knownSession} candidateId={props.candidateId} candidateName={props.candidateName} authoritativeDeadline={props.authoritativeDeadline} answeringAllowed={props.answeringAllowed} />
+    ? <BackendAttemptRoute admission={props.admission} knownSession={props.knownSession} candidateId={props.candidateId} candidateName={props.candidateName} authoritativeDeadline={props.authoritativeDeadline} answeringAllowed={props.answeringAllowed} />
     : <LegacyExamRoute {...props} />;
 }
 
-function LegacyExamRoute({ knownSession, deviceResult = null, candidateId, candidateName, onExit, answeringAllowed = true, authoritativeDeadline }: Props) {
+function LegacyExamRoute({ admission, knownSession, deviceResult = null, candidateId, candidateName, onExit, answeringAllowed = true, authoritativeDeadline }: Props) {
   const { sessionId } = useParams<"sessionId">();
   const known = knownSession?.sessionId === sessionId ? knownSession : undefined;
   const sessionQuery = useExamSessionInfo(sessionId, known);
@@ -54,24 +57,29 @@ function LegacyExamRoute({ knownSession, deviceResult = null, candidateId, candi
     </main>;
   }
   if (!session) return <main id="main" className="p-6"><p role="status">{vi.common.loading}</p></main>;
-  return <ExamFlow key={JSON.stringify([candidateId, sessionId])} sessionId={sessionId} session={authoritativeDeadline === undefined ? session : { ...session, endsAt: new Date(authoritativeDeadline).toISOString() }} answeringAllowed={answeringAllowed}
+  return <ExamFlow admission={admission} key={JSON.stringify([candidateId, sessionId])} sessionId={sessionId} session={authoritativeDeadline === undefined ? session : { ...session, endsAt: new Date(authoritativeDeadline).toISOString() }} answeringAllowed={answeringAllowed}
     deviceResult={deviceResult} candidate={{ id: candidateId, name: candidateName ?? candidateId }} onExit={onExit} />;
 }
 
-function ExamFlow({ sessionId, session, deviceResult, candidate, onExit, answeringAllowed }: {
+function ExamFlow({ admission, sessionId, session, deviceResult, candidate, onExit, answeringAllowed }: {
   answeringAllowed: boolean;
+  admission?: Admission;
   sessionId: string; session: ExamSession; deviceResult: DeviceResult | null;
   candidate: { id: string; name: string }; onExit?: () => Promise<void>;
 }) {
   const [receipt, setReceipt] = useState<SubmissionReceipt | null>(null);
   useEffect(() => { document.title = vi.exam.pageTitle(session.examName); }, [session.examName]);
   useEffect(() => { window.learnable?.examStarted(); }, [sessionId]);
-  if (receipt) return <ExamReceipt title={session.examName} receipt={receipt} onExit={onExit} />;
-  return <ExamScreen sessionId={sessionId} session={session} deviceResult={deviceResult} candidate={candidate} onSubmitted={setReceipt} answeringAllowed={answeringAllowed} />;
+  if (receipt) return <>
+    {admission && <VerifiedRelease admission={admission} />}
+    <ExamReceipt title={session.examName} receipt={receipt} onExit={onExit} />
+  </>;
+  return <ExamScreen admission={admission} sessionId={sessionId} session={session} deviceResult={deviceResult} candidate={candidate} onSubmitted={setReceipt} answeringAllowed={answeringAllowed} />;
 }
 
-function ExamScreen({ sessionId, session, deviceResult, candidate, onSubmitted, answeringAllowed }: {
+function ExamScreen({ admission, sessionId, session, deviceResult, candidate, onSubmitted, answeringAllowed }: {
   answeringAllowed: boolean;
+  admission?: Admission;
   sessionId: string; session: ExamSession; deviceResult: DeviceResult | null;
   candidate: { id: string; name: string }; onSubmitted: (receipt: SubmissionReceipt) => void;
 }) {
@@ -83,10 +91,7 @@ function ExamScreen({ sessionId, session, deviceResult, candidate, onSubmitted, 
   const [recoveringLegacy, setRecoveringLegacy] = useState(false);
   const network = useNetworkStatus();
   const autosave = useAutoSave(sessionId, candidate.id);
-  const submission = useSubmission(sessionId, candidate.id, autosave.rehydrated, autosave.waitForSaved, (receipt) => {
-    window.learnable?.examSubmitted();
-    onSubmitted(receipt);
-  });
+  const submission = useSubmission(sessionId, candidate.id, autosave.rehydrated, autosave.waitForSaved, onSubmitted, admission?.deadline);
   useProctoring(sessionId, true);
   const questions = useMemo(() => questionsQuery.data ?? [], [questionsQuery.data]);
   const navigation = submission.record.navigation;

@@ -1,10 +1,10 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { admissionSchema, type LockdownState } from "@shared/contracts/lockdown";
+import { admissionSchema, submissionSchema, type LockdownState } from "@shared/contracts/lockdown";
 import { canonical, verifySignedDocument } from "../security/signed-document";
 import type { createPreflight } from "../preflight/coordinator";
 import type { createDemoRecovery } from "../demo-recovery/coordinator";
 
-/** Owns controls and signed admission, never answers, submission intent or receipts. */
+/** Owns restrictions and verifies service evidence before changing them. */
 export function createLockdown(ports: {
   preflight: ReturnType<typeof createPreflight>; demo: ReturnType<typeof createDemoRecovery>;
   keys: Readonly<Record<string, string>>; now(): number; monotonicNow(): number;
@@ -14,6 +14,7 @@ export function createLockdown(ports: {
   let undo: (() => void) | undefined;
   let acquisition: AbortController | undefined;
   let policyExpiresAt = 0;
+  let verifiedReceiptId: string | undefined;
   let entry: { id: string; pending: Promise<LockdownState> } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<(state: LockdownState) => void>();
@@ -34,7 +35,7 @@ export function createLockdown(ports: {
     try { acquisition?.abort(); undo?.(); } finally {
       undo = undefined;
       ports.demo.exit(ports.demo.state().sessionId);
-      publish("Released", reason);
+      publish("Released", reason, "Released");
     }
     return state();
   }
@@ -90,10 +91,11 @@ export function createLockdown(ports: {
         const now = ports.now();
         if (evidence.policyChallenge !== current.policyChallenge) throw new Error("Wrong service policy challenge");
         if (current.phase === "Admitting" && now >= policyExpiresAt) throw new Error("Policy expired before admission");
-        if (evidence.examId !== current.examId || evidence.candidateId !== current.candidateId || evidence.policyId !== current.policyId || evidence.policyVersion !== current.policyVersion || evidence.lockdownId !== lockdownId || evidence.deviceChallenge !== current.deviceChallenge || evidence.issuedAt > now || evidence.expiresAt <= now || evidence.expiresAt <= evidence.issuedAt || evidence.expiresAt - evidence.issuedAt > 120000 || evidence.serverTime < evidence.issuedAt || evidence.serverTime > evidence.expiresAt || evidence.deadline <= evidence.serverTime || evidence.deadline <= now) throw new Error("Invalid evidence binding or time");
+        if (evidence.examId !== current.examId || evidence.candidateId !== current.candidateId || evidence.policyId !== current.policyId || evidence.policyVersion !== current.policyVersion || evidence.lockdownId !== lockdownId || evidence.deviceChallenge !== current.deviceChallenge || evidence.issuedAt > now || evidence.expiresAt <= now || evidence.expiresAt <= evidence.issuedAt || evidence.expiresAt - evidence.issuedAt > 120000 || evidence.serverTime < evidence.issuedAt || evidence.serverTime > evidence.expiresAt || (evidence.status !== "Submitted" && (evidence.deadline <= evidence.serverTime || evidence.deadline <= now))) throw new Error("Invalid evidence binding or time");
         if (current.admission && canonical(current.admission) !== canonical(evidence)) throw new Error("Attempt cannot be replaced");
         current.admission = evidence;
         clearTimeout(timer);
+        if (evidence.status === "Submitted") return publish("Suspended", "submission-reconciliation");
         timer = setTimeout(() => { if (current.phase === "Active") publish("Suspended", "deadline-expired"); }, Math.min(2147483647, evidence.deadline - now));
         return publish("Active");
       } catch {
@@ -101,6 +103,29 @@ export function createLockdown(ports: {
         if (current.phase === "Admitting") release("admission-rejected");
         throw new Error("Admission rejected");
       }
+    },
+    presentSubmission(lockdownId: string, input: unknown) {
+      const admission = current.admission;
+      if (!admission || lockdownId !== current.lockdownId ||
+        (!["Active", "Suspended"].includes(current.phase) && current.reason !== "verified-submission")) {
+        throw new Error("Invalid submission transition");
+      }
+      const receipt = verifySignedDocument(input, ports.keys, "exam-submission", submissionSchema);
+      const fields = ["examId", "candidateId", "attemptId", "sessionId", "lockdownId", "deviceChallenge",
+        "policyChallenge", "policyId", "policyVersion", "deadline"] as const;
+      const now = ports.now();
+      if (fields.some(field => receipt[field] !== admission[field])
+        || receipt.issuedAt > now || receipt.expiresAt <= now || receipt.expiresAt - receipt.issuedAt > 120000
+        || receipt.submittedAt > receipt.finalizedAt || receipt.finalizedAt > receipt.issuedAt
+        || (receipt.reason === "Deadline" ? receipt.submittedAt !== admission.deadline : receipt.submittedAt > admission.deadline)) {
+        throw new Error("Invalid receipt binding or time");
+      }
+      if (verifiedReceiptId) {
+        if (verifiedReceiptId !== receipt.receiptId) throw new Error("Receipt cannot be replaced");
+        return state();
+      }
+      verifiedReceiptId = receipt.receiptId;
+      return release("verified-submission");
     },
     admissionFailed(lockdownId: string) {
       if (lockdownId !== current.lockdownId || current.phase !== "Admitting") throw new Error("Invalid failure transition");

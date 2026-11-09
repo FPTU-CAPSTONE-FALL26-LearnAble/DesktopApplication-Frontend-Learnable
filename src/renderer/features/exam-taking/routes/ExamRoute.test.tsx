@@ -113,7 +113,6 @@ beforeEach(() => {
   profile.unmount(); stopSettings = applyA11ySettings();
   (window as unknown as { learnable: unknown }).learnable = {
     examStarted,
-    examSubmitted: vi.fn(),
     reportCameraState: vi.fn(),
   };
 });
@@ -330,11 +329,9 @@ describe("ExamRoute (SCR-23)", () => {
     await openSubmission();
     await user.click(screen.getByRole("button", { name: copy.exam.submitConfirmYes }));
     expect(api.submitExam).not.toHaveBeenCalled();
-    expect(window.learnable?.examSubmitted).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: copy.exam.player.goToSubmission })).toBeDisabled();
     finish(); await screen.findByRole("heading", { name: copy.announce.examSubmitted });
     expect(api.submitExam).toHaveBeenCalledWith("sess-1", expect.any(String));
-    expect(window.learnable?.examSubmitted).toHaveBeenCalledOnce();
   });
 
   it("keeps expiry locked and offers retry after pending saves fail", async () => {

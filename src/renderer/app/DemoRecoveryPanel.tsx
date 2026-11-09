@@ -32,7 +32,7 @@ export function DemoRecoveryPanel() {
   return <aside aria-label="Demo recovery" className="border-b border-amber-500 bg-amber-50 px-4 py-3 text-xl text-slate-950">
     <strong>Safe demo recovery</strong>
     <p><a className="underline" href="#/preflight">Review signed exam policy and readiness</a></p>
-    <p className="max-w-prose">Maximum five minutes. Emergency exit: Ctrl+Alt+Shift+F12 or the button below. Windows security and Task Manager remain available. Forced recovery may lose unsaved edits. Exiting does not submit an exam.</p>
+    <p className="max-w-prose">Maximum five minutes. Emergency exit: Ctrl+Alt+Shift+F12 or the button below. Windows security and Task Manager remain available. Forced recovery may lose unsaved in-memory edits. Work already saved on this device remains available for recovery. Exiting does not submit an exam.</p>
     <p role="status">Recovery: {state?.phase ?? "checking"}{state?.reason ? ` (${state.reason})` : ""}. {state?.phase === "released" ? "Restart the app for a new demo." : ""}</p>
     {error && <p role="alert">{error}</p>}
     {state?.phase === "idle" && <button type="button" className="min-h-10 rounded border border-current px-4 text-lg" disabled={busy} onClick={() => void start()}>Start safe demo</button>}

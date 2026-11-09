@@ -6,6 +6,7 @@ export type SubmissionPhase = "loading" | "editing" | "saving" | "submitting" | 
 export interface SubmissionState { phase: SubmissionPhase; record: AttemptRecord; error: string | null }
 interface Ports {
   storage: AttemptStorage;
+  requireCurrentStatus?: boolean;
   saveAll(): Promise<void>;
   getStatus(): Promise<AttemptStatus>;
   submit(intentId: string): Promise<SubmissionReceipt>;
@@ -37,6 +38,13 @@ export class SubmissionController {
     this.ports.storage.write(record);
     this.state = { ...this.state, record };
   }
+  private async writeSubmission(submission: AttemptRecord["submission"]) {
+    const storage = this.ports.storage;
+    if (storage.writeSubmission) {
+      await storage.writeSubmission(submission);
+      this.state = { ...this.state, record: { ...this.state.record, submission } };
+    } else this.write({ ...this.state.record, submission });
+  }
   private serialize(operation: () => Promise<void>) {
     if (this.disposed) return Promise.resolve();
     if (this.busy) return this.busy;
@@ -48,11 +56,15 @@ export class SubmissionController {
   init() {
     return this.serialize(async () => {
       try {
-        this.state = { ...this.state, record: this.ports.storage.read() };
+        const record = this.ports.storage.read();
+        if (this.ports.storage.readSubmission) {
+          record.submission = await this.ports.storage.readSubmission() ?? record.submission;
+        }
+        this.state = { ...this.state, record };
         this.recovered = true;
       } catch { this.publish("storage-error", "Unable to recover local attempt details. Saved work has been retained. Retry storage recovery."); return; }
       if (this.disposed) return;
-      if (this.state.record.submission.status === "submitted") { this.complete(this.state.record.submission.receipt); return; }
+      if (this.state.record.submission.status === "submitted") { await this.complete(this.state.record.submission.receipt); return; }
       if (this.state.record.submission.status === "pending") {
         this.expired ||= this.state.record.submission.expired;
         await this.send();
@@ -61,8 +73,9 @@ export class SubmissionController {
       try {
         const server = await this.ports.getStatus();
         if (this.disposed) return;
+        if (this.ports.requireCurrentStatus && server.status === "unknown") throw new Error("Attempt status unavailable");
         this.verified = true;
-        if (server.status === "submitted") { this.complete({ submittedAt: server.submittedAt }); return; }
+        if (server.status === "submitted") { await this.complete({ submittedAt: server.submittedAt }); return; }
       } catch { this.publish("reconciling", "Unable to verify this attempt's status. Retry the status check before continuing."); this.scheduleRetry(); return; }
       if (this.disposed) return;
       if (this.expired) await this.startIntent(true);
@@ -85,14 +98,14 @@ export class SubmissionController {
   private async startIntent(expired: boolean) {
     this.publish("saving");
     try {
-      this.write({ ...this.state.record, submission: { status: "pending", intentId: crypto.randomUUID(), expired, postStarted: false } });
+      await this.writeSubmission({ status: "pending", intentId: crypto.randomUUID(), expired, postStarted: false });
     } catch { this.publish("storage-error", "Unable to record submission intent on this device. Answers are retained. Retry before submitting."); return; }
     await this.send();
   }
   retry() {
     if (!this.recovered) return this.init();
     if (this.state.record.submission.status === "editing" && !this.verified) return this.init();
-    if (this.acknowledged) { this.complete(this.acknowledged); return Promise.resolve(); }
+    if (this.acknowledged) { const receipt = this.acknowledged; return this.serialize(() => this.complete(receipt)); }
     if (this.state.record.submission.status === "editing" && !this.submissionRequested && !this.expired) {
       try { this.write(this.state.record); this.publish("editing"); }
       catch { this.publish("storage-error", "Unable to save attempt details. Retry local storage."); }
@@ -110,12 +123,12 @@ export class SubmissionController {
   private async send() {
     const pending = this.state.record.submission;
     if (pending.status !== "pending" || this.disposed) return;
-    if (pending.postStarted) {
+    if (pending.postStarted || this.ports.requireCurrentStatus) {
       this.publish("reconciling");
       try {
         const server = await this.ports.getStatus();
         if (this.disposed) return;
-        if (server.status === "submitted") { this.complete({ submittedAt: server.submittedAt }); return; }
+        if (server.status === "submitted") { await this.complete({ submittedAt: server.submittedAt }); return; }
         if (server.status === "unknown") {
           this.publish("reconciling", "Submission is unconfirmed. Answers are retained; keep this exam open and retry the status check, or contact your examiner.");
           return;
@@ -126,24 +139,26 @@ export class SubmissionController {
     try { await this.ports.saveAll(); }
     catch { if (!this.disposed) { this.publish("save-error", "Answers have not all reached the server. Submission is pending; retry saving or reconnect."); this.scheduleRetry(); } return; }
     if (this.disposed) return;
-    try { this.write({ ...this.state.record, submission: { ...pending, postStarted: true, expired: this.expired || pending.expired } }); }
+    try { await this.writeSubmission({ ...pending, postStarted: true, expired: this.expired || pending.expired }); }
     catch { this.publish("storage-error", "Unable to preserve submission progress on this device. No submission was sent. Retry saving."); return; }
+    if (this.disposed) return;
     this.publish("submitting");
     try {
       const receipt = await this.ports.submit(pending.intentId);
-      if (!this.disposed) this.complete(receipt);
+      if (!this.disposed) await this.complete(receipt);
     } catch { if (!this.disposed) { this.publish("submit-error", "Submission could not be confirmed. Your attempt remains locked while its status is checked."); this.scheduleRetry(); } }
   }
-  private complete(receipt: SubmissionReceipt) {
+  private async complete(receipt: SubmissionReceipt) {
     if (this.disposed) return;
     this.acknowledged = receipt;
     if (this.timer) clearTimeout(this.timer);
-    try { this.write({ ...this.state.record, submission: { status: "submitted", receipt } }); }
+    try { await this.writeSubmission({ status: "submitted", receipt }); }
     catch {
       // Keep the pending marker and lock. Server acknowledgement remains authoritative.
       this.publish("storage-error", "The server acknowledged submission, but its receipt could not be saved locally. Retry to recover the receipt.");
       return;
     }
+    if (this.disposed) return;
     this.publish("submitted");
     this.ports.onSubmitted(receipt);
   }

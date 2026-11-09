@@ -12,9 +12,10 @@ import { openAttemptAnswers, type AttemptAnswers, type AttemptAnswersState } fro
 import { useExamTimer } from "../hooks/useExamTimer";
 import { openBackendSubmission, type BackendSubmission, type BackendSubmissionState } from "../machine/backendSubmission";
 
-/** Backend attempts use durable revisioned operations and ordinary authoritative receipts. */
-export function BackendAttemptRoute({ knownSession, candidateId, candidateName, authoritativeDeadline, answeringAllowed = true }: {
-  knownSession?: ExamSession; candidateId?: string; candidateName?: string; authoritativeDeadline?: number; answeringAllowed?: boolean;
+import type { Admission } from "@shared/contracts/lockdown";
+import { VerifiedRelease } from "../components/VerifiedRelease";
+export function BackendAttemptRoute({ admission, knownSession, candidateId, candidateName, authoritativeDeadline, answeringAllowed = true }: {
+  admission?: Admission; knownSession?: ExamSession; candidateId?: string; candidateName?: string; authoritativeDeadline?: number; answeringAllowed?: boolean;
 }) {
   const { sessionId } = useParams<"sessionId">();
   const known = knownSession?.sessionId === sessionId ? knownSession?.attempt : undefined;
@@ -43,7 +44,7 @@ export function BackendAttemptRoute({ knownSession, candidateId, candidateName, 
   if (unsupported.length || snapshot.status === "Cancelled") return <main id="main" className="space-y-4 p-6">{details}</main>;
   return <>
     <section aria-label="Attempt status" className="space-y-4 p-6">{details}</section>
-    <ActiveAttempt key={JSON.stringify([candidateId, snapshot.attemptId])} snapshot={snapshot}
+    <ActiveAttempt admission={admission} key={JSON.stringify([candidateId, snapshot.attemptId])} snapshot={snapshot}
       candidateId={candidateId} candidateName={candidateName} title={knownSession?.examName ?? "Unknown"} answeringAllowed={answeringAllowed} />
   </>;
 }
@@ -51,8 +52,8 @@ export function BackendAttemptRoute({ knownSession, candidateId, candidateName, 
 const loadingState: AttemptAnswersState = { status: "saving", answers: {} };
 const loadingSubmission: BackendSubmissionState = { phase: "preparing", result: null, receipt: null, outcomes: [], error: null };
 const noSubscribe = () => () => {};
-function ActiveAttempt({ snapshot, candidateId, candidateName, title, answeringAllowed }: {
-  snapshot: AttemptSnapshot; candidateId: string; candidateName?: string; title: string; answeringAllowed: boolean;
+function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title, answeringAllowed }: {
+  admission?: Admission; snapshot: AttemptSnapshot; candidateId: string; candidateName?: string; title: string; answeringAllowed: boolean;
 }) {
   const [attempt, setAttempt] = useState<AttemptAnswers | null>(null);
   const [submission, setSubmission] = useState<BackendSubmission | null>(null);
@@ -110,6 +111,7 @@ function ActiveAttempt({ snapshot, candidateId, candidateName, title, answeringA
     options: [...q.options].sort((a, b) => a.position - b.position).map(o => ({ id: o.optionId, letter: o.label, text: o.content })),
   }));
   if (submissionState.phase === "submitted") return <section aria-label="Submission receipt" className="space-y-4 p-6">
+    {admission && <VerifiedRelease admission={admission} />}
     <p role="status">Submission confirmed. Editing is closed.</p>
     {storageError ? <><p role="alert">Local answer storage failed. Retry storage to retain your unapplied selections.</p>
       <Button onClick={() => attempt?.retryStorage()}>Retry storage</Button></> : null}
@@ -124,7 +126,7 @@ function ActiveAttempt({ snapshot, candidateId, candidateName, title, answeringA
       {submissionState.error ? <p role="alert">{submissionState.error}</p> : submissionState.phase !== "editing" ? <p role="status">Checking submission. Editing remains closed.</p> : null}
       {submissionState.phase === "recovery-required" || submissionState.phase === "storage-error"
         ? <Button onClick={() => void submission?.retry()}>Recover submission</Button>
-        : submissionState.phase === "editing" && answeringAllowed ? <Button disabled={!attempt || storageError || conflict || authenticationRequired || state.status === "hydrating"}
+        : submissionState.phase === "editing" && answeringAllowed ? <Button disabled={!attempt || remainingMs <= 0 || storageError || conflict || authenticationRequired || state.status === "hydrating"}
           onClick={() => setConfirmOpen(true)}>Submit attempt</Button> : null}
     </section>
     <section aria-label="Answer status" className="space-y-4 p-6">
@@ -141,7 +143,7 @@ function ActiveAttempt({ snapshot, candidateId, candidateName, title, answeringA
       <DialogTitle>Submit this attempt?</DialogTitle>
       <DialogDescription>Submission closes editing. Pending final answers will be sent with the same durable request until the server confirms their outcome.</DialogDescription>
       <Button onClick={() => setConfirmOpen(false)}>Continue exam</Button>
-      <Button onClick={() => { setConfirmOpen(false); void submission?.request(); }}>Confirm submission</Button>
+      <Button disabled={!answeringAllowed || remainingMs <= 0} onClick={() => { setConfirmOpen(false); void submission?.request(); }}>Confirm submission</Button>
     </DialogContent></Dialog>
   </>;
 }

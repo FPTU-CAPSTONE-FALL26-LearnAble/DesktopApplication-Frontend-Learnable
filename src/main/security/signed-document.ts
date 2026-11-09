@@ -8,7 +8,7 @@ export function canonical(value: unknown): string {
 }
 
 /** Verify shared wire rules; callers retain purpose-specific schemas, scope and time checks. */
-export function verifySignedDocument<T>(input: unknown, keys: Readonly<Record<string, string>>, purpose: "exam-policy" | "exam-admission", schema: { parse(value: unknown): T }): T {
+export function verifySignedDocument<T>(input: unknown, keys: Readonly<Record<string, string>>, purpose: "exam-policy" | "exam-admission" | "exam-submission", schema: { parse(value: unknown): T }): T {
   const envelope = envelopeSchema.parse(input);
   const key = Object.hasOwn(keys, envelope.keyId) ? keys[envelope.keyId] : undefined;
   if (!key || Buffer.byteLength(envelope.payload, "utf8") > 24000) throw new Error("Untrusted signed document");

@@ -1,2 +1,2 @@
 export { useAuthStore, isAuthenticated } from "./store/authStore";
-export { signIn, initializeAuth } from "./actions";
+export { signIn, initializeAuth, clearSavedSignIn } from "./actions";

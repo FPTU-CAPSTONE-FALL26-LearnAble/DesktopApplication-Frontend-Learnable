@@ -53,7 +53,7 @@ beforeEach(() => {
   api.getExamSession.mockResolvedValue({ ...session, submission: { status: "in_progress" } });
   api.getSessionQuestions.mockResolvedValue(questions);
   api.saveAnswer.mockResolvedValue({ saved: true }); api.submitExam.mockResolvedValue(receipt);
-  window.learnable = { examStarted: vi.fn(), examSubmitted: vi.fn(), reportCameraState: vi.fn() } as unknown as NonNullable<Window["learnable"]>;
+  window.learnable = { examStarted: vi.fn(), reportCameraState: vi.fn() } as unknown as NonNullable<Window["learnable"]>;
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); delete window.learnable; });
 
@@ -101,7 +101,7 @@ describe("live player with durable attempt services", () => {
     await waitFor(() => expect(api.saveAnswer).toHaveBeenCalledOnce());
     await userEvent.click(screen.getByRole("radio", { name: "ArrayList" }));
     await submit();
-    expect(api.submitExam).not.toHaveBeenCalled(); expect(window.learnable?.examSubmitted).not.toHaveBeenCalled();
+    expect(api.submitExam).not.toHaveBeenCalled();
     await act(async () => acknowledge({ saved: true }));
     expect(await screen.findByRole("heading", { name: copy.announce.examSubmitted })).toHaveFocus();
     expect(api.saveAnswer.mock.calls.map((call) => call[1].optionId)).toEqual(["server-set", "server-list"]);
@@ -135,10 +135,10 @@ describe("live player with durable attempt services", () => {
     await waitFor(() => expect(accepted).toBe(true));
     expect(await readAnswers()).toMatchObject([{ optionId: "server-list", synced: 1 }]);
     expect(createAttemptStorage("student", session.sessionId).read().submission).toMatchObject({ status: "pending", postStarted: true });
-    expect(window.learnable?.examSubmitted).not.toHaveBeenCalled();
+
     view.unmount(); mountAttempt();
     expect(await screen.findByRole("heading", { name: copy.announce.examSubmitted })).toHaveFocus();
-    expect(api.submitExam).toHaveBeenCalledOnce(); expect(window.learnable?.examSubmitted).toHaveBeenCalledOnce();
+    expect(api.submitExam).toHaveBeenCalledOnce();
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
   });
 });

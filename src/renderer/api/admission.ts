@@ -1,18 +1,28 @@
 import { envelopeSchema, type SignedPolicy } from "@shared/contracts/preflight";
 import type { LockdownApi, LockdownState } from "@shared/contracts/lockdown";
+import { z } from "zod";
+import { request } from "./client";
 import { tokenStore } from "@/lib/auth/tokenStore";
 
+const fixtureEndpoint = "http://127.0.0.1:4319";
+export function getDevelopmentAttemptScope(candidateId: string) {
+  if (!import.meta.env.DEV || import.meta.env.VITE_POLICY_FIXTURE !== "true") throw new Error("Development issuer disabled");
+  const query = new URLSearchParams({ candidateId });
+  return request(`/exam-demo-attempt?${query}`, z.object({ examId: z.string().max(128).nullable() }).strict(),
+    { baseUrl: fixtureEndpoint, token: null, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000) });
+}
+
 /** HTTP transports evidence; main alone decides whether it establishes admission. */
-async function evidence(state: LockdownState, reconcile: boolean): Promise<SignedPolicy> {
+type EvidencePath = "exam-admission" | "exam-admission-recover" | "exam-admission-status" | "exam-submission-status";
+export async function requestEvidence(path: EvidencePath, binding: unknown): Promise<SignedPolicy> {
   const fixture = import.meta.env.DEV && import.meta.env.VITE_POLICY_FIXTURE === "true";
-  const endpoint = fixture ? "http://127.0.0.1:4319" : (import.meta.env.VITE_API_BASE_URL ?? "/api/v1");
+  const endpoint = fixture ? fixtureEndpoint : (import.meta.env.VITE_API_BASE_URL ?? "/api/v1");
   const token = fixture ? null : await tokenStore.get();
-  const binding = { lockdownId: state.lockdownId, deviceChallenge: state.deviceChallenge, policyChallenge: state.policyChallenge, examId: state.examId, candidateId: state.candidateId, policyId: state.policyId, policyVersion: state.policyVersion };
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5000);
   try {
-    const response = await fetch(`${endpoint}/${reconcile ? "exam-admission-status" : "exam-admission"}`, { method: "POST", cache: "no-store", redirect: "error", signal: controller.signal, headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(binding) });
-    if (!response.ok || !response.body) throw new Error("Admission unavailable");
+    const response = await fetch(`${endpoint}/${path}`, { method: "POST", cache: "no-store", redirect: "error", signal: controller.signal, headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(binding) });
+    if (!response.ok || !response.body) throw new Error("Signed evidence unavailable");
     const reader = response.body.getReader();
     const decoder = new TextDecoder("utf-8", { fatal: true });
     let bytes = 0, text = "";
@@ -27,17 +37,24 @@ async function evidence(state: LockdownState, reconcile: boolean): Promise<Signe
     return envelopeSchema.parse(JSON.parse(text));
   } finally { clearTimeout(timeout); }
 }
-export async function admitProtected(preflightId: string, api: LockdownApi = window.learnable!.lockdown, transport = evidence) {
+function evidence(state: LockdownState, reconcile: boolean, recover = false) {
+  const { lockdownId, deviceChallenge, policyChallenge, examId, candidateId, policyId, policyVersion } = state;
+  return requestEvidence(reconcile ? "exam-admission-status" : recover ? "exam-admission-recover" : "exam-admission",
+    { lockdownId, deviceChallenge, policyChallenge, examId, candidateId, policyId, policyVersion });
+}
+
+export async function admitProtected(preflightId: string, api: LockdownApi = window.learnable!.lockdown,
+  transport = evidence, recover = false) {
   if (!api) throw new Error("Protected desktop bridge required");
   const entry = await api.requestEntry({ requestId: crypto.randomUUID(), preflightId });
   if (!entry.ok || entry.state.phase !== "Admitting" || !entry.state.lockdownId) throw new Error("Entry blocked; recover the existing attempt before restarting the demo");
   const state = entry.state;
   try {
     let document: SignedPolicy;
-    try { document = await transport(state, false); }
+    try { document = await transport(state, false, recover); }
     catch { document = await transport(state, true); }
     const admitted = await api.presentAdmission({ requestId: crypto.randomUUID(), lockdownId: state.lockdownId!, document });
-    if (!admitted.ok || !admitted.state.canAnswer || !admitted.state.admission) throw new Error("Admission evidence rejected");
+    if (!admitted.ok || !admitted.state.admission || (!admitted.state.canAnswer && admitted.state.admission.status !== "Submitted")) throw new Error("Admission evidence rejected");
     return admitted.state.admission;
   } catch {
     await api.admissionFailed({ requestId: crypto.randomUUID(), lockdownId: state.lockdownId! });

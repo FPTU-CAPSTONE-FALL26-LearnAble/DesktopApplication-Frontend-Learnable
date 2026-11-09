@@ -14,9 +14,9 @@ describe("preload bridge", () => {
     expect(bridge.exposeInMainWorld).toHaveBeenCalledOnce();
     const [name, api] = bridge.exposeInMainWorld.mock.calls[0] as [string, LearnableApi];
     expect(name).toBe("learnable");
-    expect(Object.keys(api).sort()).toEqual(["clearToken", "demo", "examStarted", "examSubmitted", "lockdown", "preflight", "readToken", "reportCameraState", "writeToken"]);
-    api.examStarted(); api.examSubmitted(); api.reportCameraState("off");
-    expect(bridge.send.mock.calls).toEqual([[IPC.examStarted], [IPC.examSubmitted], [IPC.cameraState, "off"]]);
+    expect(Object.keys(api).sort()).toEqual(["clearToken", "demo", "examStarted", "lockdown", "preflight", "readToken", "reportCameraState", "writeToken"]);
+    api.examStarted(); api.reportCameraState("off");
+    expect(bridge.send.mock.calls).toEqual([[IPC.examStarted], [IPC.cameraState, "off"]]);
     expect(api).not.toHaveProperty("ipcRenderer");
     bridge.invoke.mockResolvedValueOnce("stored");
     await expect(api.readToken()).resolves.toBe("stored");
@@ -30,6 +30,10 @@ describe("preload bridge", () => {
     await api.preflight.prepare(scope, document);
     await api.preflight.requestEntry("preflight-1");
     expect(bridge.invoke.mock.calls.slice(-2)).toEqual([[PREFLIGHT_IPC.prepare, scope, document], [PREFLIGHT_IPC.entry, "preflight-1"]]);
+    const submission = { requestId: "request", lockdownId: "lockdown", document };
+    await api.lockdown.presentSubmission(submission);
+    expect(bridge.invoke).toHaveBeenLastCalledWith(LOCKDOWN_IPC.submission, submission);
+    expect(api).not.toHaveProperty("examSubmitted");
     const listener = vi.fn();
     const off = api.lockdown.onState(listener);
     const secondOff = api.lockdown.onState(vi.fn());

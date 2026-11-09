@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { getExamSession, submitExam } from "@/api/exam";
 import { ApiFailure } from "@/api/client";
 import { SubmissionController, type SubmissionState } from "../machine/submissionController";
-import { createAttemptStorage, emptyAttempt, type SubmissionReceipt } from "../persistence/attemptStorage";
+import { createAttemptStorage, createProtectedAttemptStorage, emptyAttempt, type SubmissionReceipt } from "../persistence/attemptStorage";
 
-export function useSubmission(sessionId: string, candidateId: string, ready: boolean, saveAll: () => Promise<void>, onSubmitted: (receipt: SubmissionReceipt) => void) {
+export function useSubmission(sessionId: string, candidateId: string, ready: boolean, saveAll: () => Promise<void>, onSubmitted: (receipt: SubmissionReceipt) => void, authoritativeDeadline?: number) {
   const latest = useRef({ saveAll, onSubmitted });
   latest.current = { saveAll, onSubmitted };
   const ref = useRef<SubmissionController | null>(null);
@@ -13,10 +13,18 @@ export function useSubmission(sessionId: string, candidateId: string, ready: boo
   useEffect(() => {
     if (!ready) return;
     const controller = new SubmissionController({
-      storage: createAttemptStorage(candidateId, sessionId),
+      requireCurrentStatus: authoritativeDeadline !== undefined,
+      storage: authoritativeDeadline === undefined ? createAttemptStorage(candidateId, sessionId)
+        : createProtectedAttemptStorage(candidateId, sessionId),
       saveAll: () => latest.current.saveAll(),
       getStatus: async () => {
-        try { return (await getExamSession(sessionId)).submission ?? { status: "unknown" }; }
+        try {
+          const session = await getExamSession(sessionId);
+          if (session.sessionId !== sessionId || (authoritativeDeadline !== undefined && Date.parse(session.endsAt) !== authoritativeDeadline)) {
+            throw new ApiFailure({ kind: "parse" });
+          }
+          return session.submission ?? { status: "unknown" };
+        }
         catch (cause) {
           // A recovered, unsent attempt can continue offline; pending POSTs still cannot.
           if (cause instanceof ApiFailure && cause.detail.kind === "network") return { status: "unknown" };
@@ -33,7 +41,7 @@ export function useSubmission(sessionId: string, candidateId: string, ready: boo
     const online = () => { if (!controller.canEdit) void controller.retry(); };
     window.addEventListener("online", online);
     return () => { controller.dispose(); window.removeEventListener("online", online); if (ref.current === controller) ref.current = null; };
-  }, [sessionId, candidateId, ready]);
+  }, [sessionId, candidateId, ready, authoritativeDeadline]);
   return {
     ...state,
     canEdit: () => !expired.current && (ref.current?.canEdit ?? false),

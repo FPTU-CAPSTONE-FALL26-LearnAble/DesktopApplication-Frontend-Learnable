@@ -32,6 +32,7 @@ export function registerLockdownHandlers(lockdown: ReturnType<typeof createLockd
   }
   register(LOCKDOWN_IPC.entry, value => entrySchema.parse(value), ({ preflightId }) => lockdown.requestEntry(preflightId));
   register(LOCKDOWN_IPC.admission, value => admissionRequestSchema.parse(value), ({ lockdownId, document }) => lockdown.presentAdmission(lockdownId, document));
+  register(LOCKDOWN_IPC.submission, value => admissionRequestSchema.parse(value), ({ lockdownId, document }) => lockdown.presentSubmission(lockdownId, document));
   register(LOCKDOWN_IPC.failed, value => sessionRequestSchema.parse(value), ({ lockdownId }) => lockdown.admissionFailed(lockdownId));
   register(LOCKDOWN_IPC.exit, value => sessionRequestSchema.parse(value), ({ lockdownId }) => lockdown.emergencyExit(lockdownId));
   ipcMain.handle(LOCKDOWN_IPC.state, (event, ...args: unknown[]) => { authorize(event); if (args.length) throw new Error("Denied"); return lockdown.state(); });

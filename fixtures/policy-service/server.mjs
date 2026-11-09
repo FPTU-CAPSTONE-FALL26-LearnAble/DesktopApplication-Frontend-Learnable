@@ -9,7 +9,53 @@ function canonical(value) {
   return JSON.stringify(value);
 }
 const capabilities = ["input-restrictions", "single-display", "vm-detection", "forbidden-applications", "capture-exclusion", "clipboard-clear"];
-const policies = new Map(), attempts = new Map(), requests = new Map();
+const policies = new Map(), attempts = new Map(), sessions = new Map(), requests = new Map(), candidateExams = new Map();
+const duration = Number(process.env.POLICY_FIXTURE_ATTEMPT_MS ?? 1800000);
+const question = { id: "demo-question", kind: "single", stem: "Which device is used to type text?", options: [
+  { id: "monitor", letter: "A", text: "Monitor" }, { id: "keyboard", letter: "B", text: "Keyboard" },
+] };
+const iso = time => new Date(time).toISOString();
+function json(res, data) {
+  res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(data));
+}
+function finalize(attempt, now, reason) {
+  attempt.receipt ??= { receiptId: randomUUID(), status: "Submitted", reason,
+    submittedAt: reason === "Deadline" ? attempt.deadline : now, finalizedAt: now };
+  return attempt.receipt;
+}
+function checkDeadline(attempt, now) {
+  if (now >= attempt.deadline) finalize(attempt, now, "Deadline");
+}
+function receive(req, res, action) {
+  let body = "";
+  req.on("data", chunk => { body += chunk; if (Buffer.byteLength(body) > 4096) req.destroy(); });
+  req.on("end", () => { try { action(JSON.parse(body)); } catch { res.writeHead(409).end(); } });
+}
+function examSession(req, res, attempt, action) {
+  const now = Date.now();
+  checkDeadline(attempt, now);
+  const receipt = attempt.receipt;
+  if (req.method === "GET" && !action) {
+    return json(res, { sessionId: attempt.sessionId, examName: "Protected development exam",
+      durationMinutes: Math.ceil(duration / 60000), endsAt: iso(attempt.deadline), serverTime: iso(now),
+      submission: receipt ? { status: "submitted", submittedAt: iso(receipt.submittedAt) } : { status: "in_progress" } });
+  }
+  if (req.method === "GET" && action === "questions") return json(res, { questions: [question] });
+  if (req.method === "PUT" && action === "answers") {
+    return receive(req, res, answer => {
+      checkDeadline(attempt, Date.now());
+      if (attempt.receipt || answer.questionId !== question.id || !question.options.some(option => option.id === answer.optionId)
+        || !Number.isFinite(Date.parse(answer.clientTimestamp))) throw new Error("Answer rejected");
+      attempt.answer = answer;
+      json(res, { saved: true });
+    });
+  }
+  if (req.method === "POST" && action === "submit") {
+    if (!/^[a-f0-9-]{36}$/.test(req.headers["idempotency-key"] ?? "")) return res.writeHead(400).end();
+    return json(res, { submittedAt: iso(finalize(attempt, now, "Student").submittedAt) });
+  }
+  res.writeHead(404).end();
+}
 function document(value, purpose) {
   const payload = canonical(value), keyId = "development-only";
   return { keyId, payload, signature: sign(null, Buffer.from(`LearnAble/${purpose}/v1\n${keyId}\n${payload}`), key).toString("base64") };
@@ -17,16 +63,35 @@ function document(value, purpose) {
 const server = createServer((req, res) => {
   if (["http://localhost:5173", "http://127.0.0.1:5173"].includes(req.headers.origin)) res.setHeader("Access-Control-Allow-Origin", req.headers.origin);
   res.setHeader("Cache-Control", "no-store");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Access-Control-Allow-Methods", "GET, PUT, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Idempotency-Key");
   if (req.method === "OPTIONS") { res.writeHead(204).end(); return; }
   const url = new URL(req.url, "http://127.0.0.1:4319");
-  if (req.method === "POST" && ["/exam-admission", "/exam-admission-status"].includes(url.pathname)) {
-    let body = "";
-    req.on("data", chunk => { body += chunk; if (Buffer.byteLength(body) > 4096) req.destroy(); });
-    req.on("end", () => {
-      try {
-        const binding = JSON.parse(body);
+  if (req.method === "GET" && url.pathname === "/exam-demo-attempt") {
+    return json(res, { examId: candidateExams.get(url.searchParams.get("candidateId")) ?? null });
+  }
+  const sessionPath = /^\/exam-sessions\/([a-f0-9-]{36})(?:\/(questions|answers|submit))?$/.exec(url.pathname);
+  if (sessionPath) {
+    const attempt = sessions.get(sessionPath[1]);
+    if (!attempt) return res.writeHead(404).end();
+    return examSession(req, res, attempt, sessionPath[2]);
+  }
+  if (req.method === "POST" && url.pathname === "/exam-submission-status") {
+    return receive(req, res, ({ attemptId, ...binding }) => {
+      const original = requests.get(binding.lockdownId);
+      if (!original || original.fingerprint !== canonical(binding) || original.attempt.attemptId !== attemptId) {
+        return res.writeHead(404).end();
+      }
+      // Status only signs an existing receipt. Deadline finalization runs on the exam service routes.
+      const { sessionId, deadline, receipt } = original.attempt;
+      if (!receipt) return res.writeHead(404).end();
+      const issuedAt = Date.now();
+      json(res, document({ schemaVersion: 1, purpose: "exam-submission", ...binding, attemptId,
+        sessionId, deadline, ...receipt, issuedAt, expiresAt: issuedAt + 60000 }, "exam-submission"));
+    });
+  }
+  if (req.method === "POST" && ["/exam-admission", "/exam-admission-status", "/exam-admission-recover"].includes(url.pathname)) {
+    return receive(req, res, binding => {
         if (Object.keys(binding).sort().join(",") !== "candidateId,deviceChallenge,examId,lockdownId,policyChallenge,policyId,policyVersion" || ![binding.examId, binding.candidateId].every(v => typeof v === "string" && /^[a-zA-Z0-9_.:-]{1,128}$/.test(v)) || !/^[a-f0-9-]{36}$/.test(binding.lockdownId) || !/^[a-f0-9]{64}$/.test(binding.deviceChallenge) || binding.policyId !== "development-demo" || binding.policyVersion !== 1) throw new Error("Bad binding");
         const scope = JSON.stringify([binding.examId, binding.candidateId]);
         const fingerprint = canonical(binding);
@@ -38,18 +103,24 @@ const server = createServer((req, res) => {
           if (!policy || policy.expiresAt <= Date.now() || policy.challenge !== binding.policyChallenge || policy.consumedBy) throw new Error("Fresh one-use policy challenge required");
           if (requests.size >= 128) throw new Error("Restart fixture to clear demo capacity");
           let attempt = attempts.get(scope);
-          if (!attempt) { attempt = { sessionId: randomUUID(), attemptId: randomUUID(), deadline: Date.now() + 1800000 }; attempts.set(scope, attempt); }
-          if (attempt.deadline <= Date.now()) throw new Error("Existing deadline expired");
+          if (!attempt) {
+            if (url.pathname === "/exam-admission-recover") return res.writeHead(404).end();
+            if (candidateExams.has(binding.candidateId)) throw new Error("Recover the candidate's existing demo");
+            candidateExams.set(binding.candidateId, binding.examId);
+            attempt = { sessionId: randomUUID(), attemptId: randomUUID(), deadline: Date.now() + duration };
+            attempts.set(scope, attempt);
+            sessions.set(attempt.sessionId, attempt);
+          }
           policy.consumedBy = binding.lockdownId;
           original = { fingerprint, attempt, policyExpiresAt: policy.expiresAt }; requests.set(binding.lockdownId, original);
         }
         const now = Date.now();
-        if (original.attempt.deadline <= now || original.policyExpiresAt <= now) throw new Error("Expired attempt or policy");
-        const value = document({ schemaVersion: 1, purpose: "exam-admission", ...binding, ...original.attempt, issuedAt: now, expiresAt: now + 60000, serverTime: now }, "exam-admission");
-        res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(value));
-      } catch { res.writeHead(409).end(); }
+        if (original.policyExpiresAt <= now) throw new Error("Expired policy");
+        checkDeadline(original.attempt, now);
+        const { sessionId, attemptId, deadline, receipt } = original.attempt;
+        json(res, document({ schemaVersion: 1, purpose: "exam-admission", ...binding, sessionId, attemptId, deadline,
+          ...(receipt ? { status: "Submitted" } : {}), issuedAt: now, expiresAt: now + 60000, serverTime: now }, "exam-admission"));
     });
-    return;
   }
   const examId = url.searchParams.get("examId"), candidateId = url.searchParams.get("candidateId");
   if (req.method !== "GET" || url.pathname !== "/policy" || ![examId, candidateId].every(v => typeof v === "string" && /^[a-zA-Z0-9_.:-]{1,128}$/.test(v))) { res.writeHead(400).end(); return; }

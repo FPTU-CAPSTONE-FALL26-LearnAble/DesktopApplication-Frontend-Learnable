@@ -1,10 +1,11 @@
 import { z } from "zod";
-import type { SignedPolicy } from "./preflight";
+import { envelopeSchema, type SignedPolicy } from "./preflight";
 
 const id = z.string().min(1).max(128).regex(/^[a-zA-Z0-9_.:-]+$/);
 export const entrySchema = z.object({ requestId: z.string().uuid(), preflightId: z.string().uuid() }).strict();
 export const sessionRequestSchema = z.object({ requestId: z.string().uuid(), lockdownId: z.string().uuid() }).strict();
-export const admissionRequestSchema = sessionRequestSchema.extend({ document: z.object({ keyId: id, payload: z.string().max(24000), signature: z.string().regex(/^[A-Za-z0-9+/]{86}==$/) }).strict() }).strict();
+export const admissionRequestSchema = sessionRequestSchema.extend({ document: envelopeSchema }).strict();
+const epoch = z.number().int().safe().nonnegative();
 export const admissionSchema = z.object({
   schemaVersion: z.literal(1), purpose: z.literal("exam-admission"),
   examId: id, candidateId: id, sessionId: id, attemptId: id,
@@ -12,7 +13,11 @@ export const admissionSchema = z.object({
   policyChallenge: z.string().regex(/^[a-f0-9]{64}$/),
   policyId: id, policyVersion: z.number().int().positive(),
   issuedAt: z.number().int().nonnegative(), expiresAt: z.number().int().nonnegative(),
-  serverTime: z.number().int().nonnegative(), deadline: z.number().int().nonnegative(),
+  serverTime: epoch, deadline: epoch, status: z.literal("Submitted").optional(),
+}).strict();
+export const submissionSchema = admissionSchema.omit({ purpose: true, serverTime: true, status: true }).extend({
+  purpose: z.literal("exam-submission"), receiptId: id, status: z.literal("Submitted"),
+  reason: z.enum(["Student", "Deadline"]), submittedAt: epoch, finalizedAt: epoch,
 }).strict();
 export type Admission = z.infer<typeof admissionSchema>;
 export interface LockdownState {
@@ -26,8 +31,9 @@ export interface LockdownApi {
   getState(): Promise<LockdownState>;
   requestEntry(request: z.infer<typeof entrySchema>): Promise<LockdownResult>;
   presentAdmission(request: z.infer<typeof sessionRequestSchema> & { document: SignedPolicy }): Promise<LockdownResult>;
+  presentSubmission(request: z.infer<typeof admissionRequestSchema>): Promise<LockdownResult>;
   admissionFailed(request: z.infer<typeof sessionRequestSchema>): Promise<LockdownResult>;
   emergencyExit(request: z.infer<typeof sessionRequestSchema>): Promise<LockdownResult>;
   onState(listener: (state: LockdownState) => void): () => void;
 }
-export const LOCKDOWN_IPC = { state: "lockdown:get-state", entry: "lockdown:enter", admission: "lockdown:present-admission", failed: "lockdown:admission-failed", exit: "lockdown:emergency-exit", subscribe: "lockdown:subscribe", unsubscribe: "lockdown:unsubscribe", changed: "lockdown:state" } as const;
+export const LOCKDOWN_IPC = { state: "lockdown:get-state", entry: "lockdown:enter", admission: "lockdown:present-admission", submission: "lockdown:present-submission", failed: "lockdown:admission-failed", exit: "lockdown:emergency-exit", subscribe: "lockdown:subscribe", unsubscribe: "lockdown:unsubscribe", changed: "lockdown:state" } as const;

@@ -17,10 +17,10 @@ declare const __POLICY_KEYS__: Record<string, string>;
 startDesktopShell(() => {
   const vault = createTokenVault({ filePath: path.join(app.getPath("userData"), "auth-token.enc") });
   registerTokenHandlers(vault, getMainWindow, getRendererUrl());
-  const policyClock = Date.now() - uptime() * 1000;
+  const policyNow = () => Math.ceil(performance.timeOrigin + performance.now());
   const preflight = createPreflight({
     keys: app.isPackaged ? {} : __POLICY_KEYS__,
-    now: () => Math.floor(policyClock + uptime() * 1000),
+    now: policyNow,
     observe: async () => ({}),
   });
   registerPreflightHandlers(preflight, getMainWindow, getRendererUrl(), () => lockdown.state().phase === "Idle");
@@ -42,7 +42,7 @@ startDesktopShell(() => {
   const lockdown = createLockdown({
     preflight, demo, keys: app.isPackaged ? {} : __POLICY_KEYS__,
     monotonicNow: () => Math.floor(uptime() * 1000),
-    now: () => Math.floor(policyClock + uptime() * 1000),
+    now: policyNow,
     acquire: async (failed, focused, signal) => {
       const window = getMainWindow();
       if (!window) throw new Error("Exam window unavailable");

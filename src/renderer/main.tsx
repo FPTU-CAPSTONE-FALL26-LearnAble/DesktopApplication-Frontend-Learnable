@@ -1,4 +1,4 @@
-import { initializeAuth } from "@/features/auth";
+import { clearSavedSignIn, initializeAuth } from "@/features/auth";
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router";
@@ -56,7 +56,19 @@ async function bootstrap(): Promise<void> {
     </StrictMode>,
   );
  } catch {
-  root.render(<main className="p-6"><h1>Unable to initialize secure sign-in</h1><p role="alert">Secure storage could not be opened. Please retry.</p><button onClick={() => void bootstrap()}>Retry</button></main>);
+  renderSignInRecovery();
  }
+}
+function renderSignInRecovery(clearFailed = false): void {
+  root.render(<main className="space-y-4 p-6">
+    <h1>Unable to initialize secure sign-in</h1>
+    <p role="alert">{clearFailed ? "Unable to clear the saved sign-in. Please try again." : "Secure storage could not be opened. Retry or clear the saved sign-in to sign in again."}</p>
+    <div className="flex gap-4">
+      <button onClick={() => void bootstrap()}>Retry</button>
+      <button onClick={() => {
+        void clearSavedSignIn().then(bootstrap, () => renderSignInRecovery(true));
+      }}>Clear saved sign-in</button>
+    </div>
+  </main>);
 }
 void bootstrap();

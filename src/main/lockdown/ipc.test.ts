@@ -157,3 +157,56 @@ it("bounded admission timeout releases when a renderer never supplies evidence",
     expect(b.restricted()).toBe(false);
   } finally { vi.useRealTimers(); }
 });
+it("releases only for a signed receipt bound to this admission and cleans up once", async () => {
+  const b = await bridge();
+  await b.enter();
+  const s = await b.state();
+  await b.invoke(LOCKDOWN_IPC.admission, { requestId: randomUUID(), lockdownId: s.lockdownId, document: b.evidence(s) });
+  const { schemaVersion, examId, candidateId, attemptId, sessionId, lockdownId, deviceChallenge,
+    policyChallenge, policyId, policyVersion, deadline } = (await b.state()).admission!;
+  const receipt = { schemaVersion, purpose: "exam-submission", examId, candidateId, attemptId, sessionId,
+    lockdownId, deviceChallenge, policyChallenge, policyId, policyVersion, deadline,
+    receiptId: "receipt-1", status: "Submitted", reason: "Student", submittedAt: 1100, finalizedAt: 1100,
+    issuedAt: 1100, expiresAt: 61100 };
+  b.setNow(1100);
+  const present = (document: unknown) => b.invoke(LOCKDOWN_IPC.submission, { requestId: randomUUID(), lockdownId, document });
+  const valid = signed(receipt, "exam-submission");
+  for (const document of [true, receipt, { ...valid, payload: valid.payload.replace("receipt-1", "fake") },
+    { ...valid, keyId: "untrusted" }, signed(receipt, "exam-admission"),
+    ...[{ attemptId: "other" }, { candidateId: "other" }, { examId: "other" }, { sessionId: "other" },
+      { lockdownId: randomUUID() }, { policyVersion: 2 }, { policyId: "other" }, { deviceChallenge: "b".repeat(64) },
+      { policyChallenge: "b".repeat(64) }, { schemaVersion: 2 }, { expiresAt: 1100 }, { reason: "Deadline" }]
+      .map(change => signed({ ...receipt, ...change }, "exam-submission"))]) {
+    expect(await present(document)).toMatchObject({ ok: false });
+    expect(b.restricted()).toBe(true);
+  }
+  const childFrame = { ...b.event, senderFrame: { url: b.frame.url } } as IpcMainInvokeEvent;
+  expect(await handlers.get(LOCKDOWN_IPC.submission)!(childFrame, { requestId: randomUUID(), lockdownId, document: valid }))
+    .toMatchObject({ ok: false, error: "DENIED" });
+  expect(await present(valid)).toMatchObject({ ok: true, state: { phase: "Released", reason: "verified-submission", canAnswer: false } });
+  expect(await present(valid)).toMatchObject({ ok: true });
+  expect(b.restricted()).toBe(false);
+  expect(b.lockdown.observations().filter(o => o.type === "verified-submission")).toHaveLength(1);
+});
+
+it("closes editing at expiry and keeps emergency release separate from late receipt evidence", async () => {
+  vi.useFakeTimers();
+  try {
+    const b = await bridge();
+    await b.enter();
+    const state = await b.state();
+    await b.invoke(LOCKDOWN_IPC.admission, { requestId: randomUUID(), lockdownId: state.lockdownId, document: b.evidence(state, { deadline: 1100 }) });
+    b.setNow(1100);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await b.state()).toMatchObject({ phase: "Suspended", canAnswer: false, reason: "deadline-expired" });
+    expect(b.restricted()).toBe(true);
+    const { purpose: _purpose, serverTime: _serverTime, ...admission } = (await b.state()).admission!;
+    const document = signed({ ...admission, purpose: "exam-submission", receiptId: "late-receipt", status: "Submitted",
+      reason: "Deadline", submittedAt: 1100, finalizedAt: 1100, issuedAt: 1100 }, "exam-submission");
+    await b.invoke(LOCKDOWN_IPC.exit, { requestId: randomUUID(), lockdownId: state.lockdownId });
+    expect(await b.invoke(LOCKDOWN_IPC.submission, { requestId: randomUUID(), lockdownId: state.lockdownId, document }))
+      .toMatchObject({ ok: false });
+    expect(await b.state()).toMatchObject({ phase: "Released", canAnswer: false, reason: "emergency-exit" });
+    expect(b.restricted()).toBe(false);
+  } finally { vi.useRealTimers(); }
+});

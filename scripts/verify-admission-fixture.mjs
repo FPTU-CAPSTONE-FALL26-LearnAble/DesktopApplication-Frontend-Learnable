@@ -28,5 +28,28 @@ try {
     assert.equal(response.attemptId, first.attemptId); assert.equal(response.sessionId, first.sessionId); assert.equal(response.deadline, first.deadline);
   }
   assert.equal((await post('exam-admission', { ...binding, candidateId: 'other' })).status, 409);
-  console.log('Development admission HTTP/signature/reconciliation smoke passed; same attempt and deadline preserved.');
+  const receiptBinding = { ...binding, attemptId: first.attemptId };
+  assert.equal((await post('exam-submission-status', receiptBinding)).status, 404);
+  const submit = async () => (await fetch(`${endpoint}/exam-sessions/${first.sessionId}/submit`, {
+    method: 'POST', headers: { 'Idempotency-Key': randomUUID() },
+  })).json();
+  const acknowledgement = await submit();
+  assert.deepEqual(await submit(), acknowledgement);
+  const receiptEnvelope = await (await post('exam-submission-status', receiptBinding)).json();
+  assert(verify(null, Buffer.from(`LearnAble/exam-submission/v1\n${receiptEnvelope.keyId}\n${receiptEnvelope.payload}`), publicKey, Buffer.from(receiptEnvelope.signature, 'base64')));
+  const receipt = JSON.parse(receiptEnvelope.payload);
+  assert.equal(receipt.attemptId, first.attemptId);
+  assert.equal(receipt.lockdownId, binding.lockdownId);
+  assert.equal(receipt.reason, 'Student');
+  assert.equal(new Date(receipt.submittedAt).toISOString(), acknowledgement.submittedAt);
+  assert.equal((await post('exam-submission-status', { ...receiptBinding, attemptId: randomUUID() })).status, 404);
+  const terminalPolicy = JSON.parse((await (await fetch(`${endpoint}/policy?${new URLSearchParams(scope)}`)).json()).payload);
+  const terminalBinding = { ...binding, policyChallenge: terminalPolicy.challenge, lockdownId: randomUUID(), deviceChallenge: randomBytes(32).toString('hex') };
+  const terminal = JSON.parse((await (await post('exam-admission-recover', terminalBinding)).json()).payload);
+  assert.equal(terminal.status, 'Submitted');
+  assert.equal(terminal.deadline, first.deadline);
+  const rebound = JSON.parse((await (await post('exam-submission-status', { ...terminalBinding, attemptId: first.attemptId })).json()).payload);
+  assert.equal(rebound.receiptId, receipt.receiptId);
+  assert.equal(rebound.lockdownId, terminalBinding.lockdownId);
+  console.log('Development admission and submission smoke passed: one receipt, same attempt and deadline, fresh lockdown binding.');
 } finally { fixture.kill(); }

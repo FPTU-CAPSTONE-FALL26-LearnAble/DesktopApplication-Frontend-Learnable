@@ -14,6 +14,13 @@ export function signIn(values: { email: string; password: string }): Promise<voi
  });
 }
 
+export function clearSavedSignIn(): Promise<void> {
+  return runAuthOperation(async () => {
+    await tokenStore.clear();
+    useAuthStore.setState({ user: null });
+  });
+}
+
 export function initializeAuth(): Promise<void> {
   return runAuthOperation(async () => {
     useAuthStore.setState({ user: null });

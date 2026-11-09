@@ -15,7 +15,7 @@ declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: str
 const cases = __ATTEMPT_PROVIDER_CASES__.cases;
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-it("confirms submission with the provider receipt and closes the player without releasing restrictions", async () => {
+it.each([false, true])("reconciles the provider receipt and only requests signed release for a protected attempt (%s)", async protectedAttempt => {
   const start = cases.find(c => c.name === "submission-start")!;
   const accepted = cases.find(c => c.name === "submission-accepted")!;
   const data = JSON.parse(start.response).data;
@@ -24,10 +24,18 @@ it("confirms submission with the provider receipt and closes the player without 
   serverClock.sync(data.serverNow, Date.now(), Date.now());
   vi.spyOn(crypto, "randomUUID").mockReturnValueOnce(request.finalAnswers[0].operationId as ReturnType<typeof crypto.randomUUID>)
     .mockReturnValue(request.operationId as ReturnType<typeof crypto.randomUUID>);
-  const examSubmitted = vi.fn(), emergencyExit = vi.fn(), admissionFailed = vi.fn();
-  vi.stubGlobal("learnable", { examSubmitted, lockdown: { emergencyExit, admissionFailed } });
+  const presentSubmission = vi.fn().mockResolvedValueOnce({ ok: false })
+    .mockResolvedValue({ ok: true, state: { reason: "verified-submission" } });
+  const emergencyExit = vi.fn(), admissionFailed = vi.fn();
+  vi.stubGlobal("learnable", { lockdown: { presentSubmission, emergencyExit, admissionFailed } });
+  const admission = protectedAttempt ? { schemaVersion: 1 as const, purpose: "exam-admission" as const,
+    attemptId: data.attemptId, sessionId: data.attemptId, examId: data.examScheduleId, candidateId: "submit-ui",
+    policyId: "policy", policyVersion: 1, lockdownId: "lockdown", deviceChallenge: "a".repeat(64),
+    policyChallenge: "b".repeat(64), deadline: Date.parse(data.deadlineAt), serverTime: 0, issuedAt: 0, expiresAt: 60000 } : undefined;
+  const document = { keyId: "test-key", payload: "service-transport", signature: "A".repeat(86) + "==" };
   const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
     if (init?.method === "PUT") throw new TypeError("lost save response");
+    if (String(_url).endsWith("/exam-submission-status")) return Response.json(document);
     if (String(_url).endsWith("/submit")) return new Response(accepted.response);
     return new Response(start.response);
   });
@@ -35,7 +43,7 @@ it("confirms submission with the provider receipt and closes the player without 
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:sessionId" element={<ExamRoute backendAttempt candidateId="submit-ui" />} />
+      <Route path="/thi/:sessionId" element={<ExamRoute backendAttempt candidateId="submit-ui" admission={admission} />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText("Answers saved");
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -49,7 +57,14 @@ it("confirms submission with the provider receipt and closes the player without 
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     const sent = fetcher.mock.calls.find(([url]) => String(url).endsWith("/submit"))!;
     expect(JSON.parse(sent[1]?.body as string)).toEqual(request);
-    expect(examSubmitted).not.toHaveBeenCalled();
+    if (protectedAttempt) {
+      expect(await screen.findByRole("alert")).toHaveTextContent("Signed submission could not be verified");
+      await userEvent.click(screen.getByRole("button", { name: "Retry signed verification" }));
+      await screen.findByText("Signed submission verified. Exam restrictions released.");
+      expect(presentSubmission).toHaveBeenCalledTimes(2);
+      expect(presentSubmission).toHaveBeenLastCalledWith(expect.objectContaining({ lockdownId: admission!.lockdownId, document }));
+      expect(fetcher.mock.calls.filter(([url]) => String(url).endsWith("/submit"))).toHaveLength(1);
+    } else expect(presentSubmission).not.toHaveBeenCalled();
     expect(emergencyExit).not.toHaveBeenCalled();
     expect(admissionFailed).not.toHaveBeenCalled();
     expect(screen.getByText(data.deadlineAt, { selector: "time" })).toBeInTheDocument();
@@ -242,8 +257,8 @@ it("recovers the receipt at expiry without submitting or granting normal unlock 
   const finalized = cases.find(c => c.name === "single-finalized")!;
   const data = JSON.parse(start.response).data;
   vi.spyOn(serverClock, "now").mockReturnValue(Date.parse(data.deadlineAt));
-  const examSubmitted = vi.fn(), emergencyExit = vi.fn();
-  vi.stubGlobal("learnable", { examSubmitted, lockdown: { emergencyExit } });
+  const presentSubmission = vi.fn(), emergencyExit = vi.fn();
+  vi.stubGlobal("learnable", { lockdown: { presentSubmission, emergencyExit } });
   const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(start.response))
     .mockResolvedValue(new Response(finalized.response));
   vi.stubGlobal("fetch", fetcher);
@@ -257,7 +272,7 @@ it("recovers the receipt at expiry without submitting or granting normal unlock 
     expect(screen.getByText(data.deadlineAt, { selector: "time" })).toBeInTheDocument();
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(fetcher.mock.calls.every(([, init]) => !init?.method || init.method === "GET")).toBe(true);
-    expect(examSubmitted).not.toHaveBeenCalled();
+    expect(presentSubmission).not.toHaveBeenCalled();
     expect(emergencyExit).not.toHaveBeenCalled();
   } finally { client.clear(); }
 });

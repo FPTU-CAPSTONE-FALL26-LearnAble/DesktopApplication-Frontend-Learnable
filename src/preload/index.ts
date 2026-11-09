@@ -12,6 +12,7 @@ const lockdown: LockdownApi = {
   getState: () => ipcRenderer.invoke(LOCKDOWN_IPC.state),
   requestEntry: request => ipcRenderer.invoke(LOCKDOWN_IPC.entry, request),
   presentAdmission: request => ipcRenderer.invoke(LOCKDOWN_IPC.admission, request),
+  presentSubmission: request => ipcRenderer.invoke(LOCKDOWN_IPC.submission, request),
   admissionFailed: request => ipcRenderer.invoke(LOCKDOWN_IPC.failed, request),
   emergencyExit: request => ipcRenderer.invoke(LOCKDOWN_IPC.exit, request),
   onState(listener) {
@@ -44,9 +45,6 @@ const learnableApi = {
   clearToken: (): Promise<void> => ipcRenderer.invoke(IPC.tokenClear),
   examStarted(): void {
     ipcRenderer.send(IPC.examStarted);
-  },
-  examSubmitted(): void {
-    ipcRenderer.send(IPC.examSubmitted);
   },
   reportCameraState(state: "on" | "off"): void {
     ipcRenderer.send(IPC.cameraState, state);

@@ -1,13 +1,42 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "@/features/auth";
 import { PreflightPanel } from "../PreflightPanel";
+import { useNavigate, useParams } from "react-router";
+import { useLockdown } from "../useLockdown";
+import { admitProtected, getDevelopmentAttemptScope } from "@/api/admission";
+import { ExamRoute } from "@/features/exam-taking";
 
 export function PreflightRoute() {
   const user = useAuthStore(state => state.user);
+  const { sessionId } = useParams<"sessionId">();
+  const navigate = useNavigate();
+  const restriction = useLockdown();
   const [examId, setExamId] = useState("");
+  const fixture = import.meta.env.DEV && import.meta.env.VITE_POLICY_FIXTURE === "true";
+  const discovery = useQuery({
+    queryKey: ["protected-demo-scope", user?.id],
+    queryFn: () => getDevelopmentAttemptScope(user!.id),
+    enabled: Boolean(fixture && user && restriction?.phase === "Idle"),
+    retry: false,
+  });
+  const rememberedExam = discovery.data?.examId;
+  const selectedExam = rememberedExam ?? examId;
   if (!user) return <main className="p-6"><h1>Sign in before policy review</h1><a href="#/">Return to sign in</a></main>;
+  const admission = restriction?.admission;
+  if (fixture && restriction && admission?.candidateId === user.id && admission.sessionId === sessionId) {
+    return <ExamRoute admission={admission} candidateId={user.id} candidateName={user.fullName}
+      authoritativeDeadline={admission.deadline} answeringAllowed={restriction.canAnswer} />;
+  }
+  const enter = fixture && restriction?.phase === "Idle" && discovery.isSuccess ? async (result: { preflightId: string }) => {
+    const admitted = await admitProtected(result.preflightId, undefined, undefined, Boolean(rememberedExam));
+    await navigate(`/preflight/${encodeURIComponent(admitted.sessionId)}`, { replace: true });
+  } : undefined;
   return <main>
-    <div className="p-6"><a href="#/">Return to exam preparation</a><label className="ml-4">Selected exam ID <input className="min-h-10 rounded border px-2" value={examId} maxLength={128} onChange={e => setExamId(e.target.value)} /></label></div>
-    {examId && <PreflightPanel key={`${user.id}:${examId}`} scope={{ examId, candidateId: user.id }} />}
+    <div className="p-6"><a href="#/">Return to exam preparation</a><label className="ml-4">Selected exam ID <input className="min-h-10 rounded border px-2" value={selectedExam} readOnly={Boolean(rememberedExam)} maxLength={128} onChange={e => setExamId(e.target.value)} /></label></div>
+    {fixture && <p className="px-6">Development issuer. Use synthetic answers only. {rememberedExam ? "Review fresh policy to recover your existing demo attempt." : "Select an exam ID to start a protected demo."}</p>}
+    {fixture && discovery.isError && <p role="alert">Unable to locate your demo attempt. <button onClick={() => void discovery.refetch()}>Retry recovery lookup</button></p>}
+    {fixture && discovery.isFetching && <p role="status">Looking for an existing demo attempt…</p>}
+    {selectedExam && (!fixture || discovery.isSuccess) && <PreflightPanel key={`${user.id}:${selectedExam}`} scope={{ examId: selectedExam, candidateId: user.id }} onEntry={enter} />}
   </main>;
 }

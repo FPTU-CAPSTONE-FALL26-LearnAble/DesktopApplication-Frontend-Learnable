@@ -13,6 +13,10 @@ import {
 } from "@shared/contracts/exam";
 import type { ExamSession, ExamQuestion } from "@shared/domain/exam";
 import { serverClock } from "@/lib/time/serverClock";
+// Only the isolated development issuer serves synthetic legacy demo sessions.
+const fixtureRequest = import.meta.env.DEV && import.meta.env.VITE_POLICY_FIXTURE === "true"
+  ? () => ({ baseUrl: "http://127.0.0.1:4319", token: null, signal: AbortSignal.timeout(5000), redirect: "error" as const })
+  : () => ({});
 export function startExamSession(): Promise<ExamSession> {
   return request("/exam-sessions/start", examSessionSchema, { method: "POST" });
 }
@@ -23,13 +27,13 @@ export function startExamSession(): Promise<ExamSession> {
  */
 export async function getExamSession(sessionId: string): Promise<ExamSession> {
   const sentAt = Date.now();
-  const session = await request(`/exam-sessions/${encodeURIComponent(sessionId)}`, examSessionSchema, { cache: "no-store" });
+  const session = await request(`/exam-sessions/${encodeURIComponent(sessionId)}`, examSessionSchema, { cache: "no-store", ...fixtureRequest() });
   if (session.serverTime) serverClock.sync(session.serverTime, sentAt, Date.now());
   return session;
 }
 
 export function getSessionQuestions(sessionId: string): Promise<ExamQuestion[]> {
-  return request(`/exam-sessions/${sessionId}/questions`, questionsResponseSchema).then(
+  return request(`/exam-sessions/${sessionId}/questions`, questionsResponseSchema, fixtureRequest()).then(
     (r) => r.questions,
   );
 }
@@ -41,12 +45,13 @@ export function saveAnswer(
   return request(`/exam-sessions/${sessionId}/answers`, saveAnswerResponseSchema, {
     method: "PUT",
     json: body,
+    ...fixtureRequest(),
   });
 }
 
 /** Backend must honor this key and expose authoritative submission status for safe recovery. */
 export function submitExam(sessionId: string, intentId?: string): Promise<{ submittedAt: string }> {
   return request(`/exam-sessions/${encodeURIComponent(sessionId)}/submit`, submitResponseSchema, {
-    method: "POST", ...(intentId ? { headers: { "Idempotency-Key": intentId } } : {}),
+    method: "POST", ...fixtureRequest(), ...(intentId ? { headers: { "Idempotency-Key": intentId } } : {}),
   });
 }
