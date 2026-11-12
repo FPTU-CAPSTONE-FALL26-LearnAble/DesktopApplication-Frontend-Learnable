@@ -96,3 +96,12 @@ it("shows a non-submission notice after staff exit", () => {
   render(<SuspensionPanel state={{ ...base, phase: "Released", reason: "staff-exit", suspensions: [] }} api={api({ ok: true, state: base })} />);
   expect(screen.getByRole("status")).toHaveTextContent("not submitted");
 });
+
+it("states local security logging honestly, including degradation and removed events", () => {
+  const { rerender } = render(<SuspensionPanel state={{ ...base, securityLogging: { status: "recording", unrecordedEvents: 0, droppedEvents: 0 } }} api={api({ ok: true, state: base })} />);
+  expect(screen.getByTestId("security-logging")).toHaveTextContent(/can be changed by an administrator/);
+  rerender(<SuspensionPanel state={{ ...base, securityLogging: { status: "recording", unrecordedEvents: 0, droppedEvents: 3 } }} api={api({ ok: true, state: base })} />);
+  expect(screen.getByTestId("security-logging")).toHaveTextContent(/not a complete history/);
+  rerender(<SuspensionPanel state={{ ...base, securityLogging: { status: "degraded", unrecordedEvents: 2, droppedEvents: 0 } }} api={api({ ok: true, state: base })} />);
+  expect(screen.getByTestId("security-logging")).toHaveTextContent(/degraded: 2 recent security events were not saved/);
+});

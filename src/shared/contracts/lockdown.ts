@@ -21,6 +21,14 @@ export const submissionSchema = admissionSchema.omit({ purpose: true, serverTime
   reason: z.enum(["Student", "Deadline"]), submittedAt: epoch, finalizedAt: epoch,
 }).strict();
 export type Admission = z.infer<typeof admissionSchema>;
+/** Honest local security-logging status. Never a claim that the history is complete or tamper-proof. */
+export interface SecurityLoggingStatus {
+  status: "recording" | "degraded";
+  /** Events known to be missing because writing failed and not yet disclosed in storage. */
+  unrecordedEvents: number;
+  /** Events removed by expiry, size eviction or write failure and disclosed as gaps. */
+  droppedEvents: number;
+}
 export interface LockdownState {
   phase: "Idle" | "Pre-flight" | "Arming" | "Admitting" | "Active" | "Suspended" | "Releasing" | "Released";
   sequence: number; lockdownId: string | null; deviceChallenge: string | null; policyChallenge: string | null;
@@ -32,6 +40,8 @@ export interface LockdownState {
   detectedApplications: string[];
   /** Bounded challenge a staff tool signs against; present only while admitted and restricted. */
   staffChallenge: string | null;
+  /** Absent when no local audit is configured. */
+  securityLogging?: SecurityLoggingStatus;
 }
 export type LockdownResult = { ok: true; state: LockdownState } | { ok: false; error: "DENIED" | "UNAVAILABLE"; retryable: boolean; detail?: StaffFailure };
 export interface LockdownApi {

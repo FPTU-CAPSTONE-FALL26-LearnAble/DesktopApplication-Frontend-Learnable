@@ -12,6 +12,7 @@ import { canonical, verifySignedDocument } from "../security/signed-document";
 import { createTrustedClock } from "../security/trusted-time";
 import type { createPreflight } from "../preflight/coordinator";
 import type { createDemoRecovery } from "../demo-recovery/coordinator";
+import type { AuditInput, AuditSource, createAuditStore } from "../audit/store";
 
 /** Failure safe to return to the renderer; never carries document content. */
 export class LockdownError extends Error {
@@ -33,8 +34,11 @@ export function createLockdown(ports: {
   processes?(policy: Policy, report: (summary: ProcessSummary) => void, lifetimeMs: number): Promise<() => void>;
   /** Applies the ordinary app-switching shortcut controls for the lease. `applied` is false when they could not be installed. */
   input?(policy: Policy, handlers: InputHandlers, lifetimeMs: number): Promise<{ applied: boolean; stop(): void }>;
+  /** Private bounded local audit. Optional so that no logging failure or absence can affect restrictions or release. */
+  audit?: Pick<ReturnType<typeof createAuditStore>, "append" | "status">;
 }) {
   let current: LockdownState = { phase: "Idle", sequence: 0, lockdownId: null, deviceChallenge: null, policyChallenge: null, examId: null, candidateId: null, policyId: null, policyVersion: null, demoDeadline: null, admission: null, canAnswer: false, reason: null, suspensions: [], detectedApplications: [], staffChallenge: null };
+  if (ports.audit) { try { current.securityLogging = ports.audit.status(); } catch { /* Status is advisory. */ } }
   const suspensions = new Map<string, { kind: Kind; restored: boolean }>();
   const clock = createTrustedClock({ wallNow: () => ports.now(), monotonicNow: () => ports.monotonicNow() });
   const consumed = new Set<string>();
@@ -56,7 +60,17 @@ export function createLockdown(ports: {
   const blockedListeners = new Set<(blocked: BlockedResource) => void>();
   let blockedId = 0, lastBlocked = "", lastBlockedAt = -Infinity;
   const state = (): LockdownState => structuredClone(current);
-  function record(type: string, metadata?: Record<string, string>) {
+  /** Observations produced by the companion are native; the independent watchdog's are its own. Everything else is main. */
+  const sourceOf = (type: string): AuditSource => /^(process\.|input\.|vm\.)/.test(type) ? "native" : "main";
+  function persist(input: Omit<AuditInput, "source"> & { source?: AuditSource }) {
+    try {
+      const a = current.admission;
+      ports.audit?.append({ lockdownId: current.lockdownId, sessionId: a?.sessionId ?? null, attemptId: a?.attemptId ?? null, policyId: current.policyId, policyVersion: current.policyVersion, source: sourceOf(input.type), ...input });
+      if (ports.audit) current.securityLogging = ports.audit.status();
+    } catch { /* Audit failure never blocks enforcement or release. */ }
+  }
+  function record(type: string, metadata?: Record<string, string>, source?: AuditSource) {
+    persist({ type, ...(metadata && { metadata }), ...(source && { source }) });
     observations.push({ type, sequence: current.sequence, utc: ports.now(), elapsedMs: Math.max(0, ports.monotonicNow() - began), source: "main", ...(metadata && { metadata }) });
     if (observations.length > 128) observations.shift();
   }
@@ -97,7 +111,10 @@ export function createLockdown(ports: {
     }
     return state();
   }
-  ports.demo.onState(value => { if (value.phase === "released") release(value.reason ?? "recovery"); });
+  ports.demo.onState(value => {
+    // Recovery lifecycle, attributed to the watchdog only when it is what ended the lease.
+    persist({ type: `recovery.${value.phase}`, source: value.reason === "watchdog-failed" ? "watchdog" : "main", metadata: { ...(value.reason && { reason: value.reason }) } });
+    if (value.phase === "released") release(value.reason ?? "recovery"); });
   async function arm(preflightId: string) {
     began = ports.monotonicNow();
     publish("Pre-flight");

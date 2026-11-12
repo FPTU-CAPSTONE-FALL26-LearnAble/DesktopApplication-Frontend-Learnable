@@ -11,6 +11,8 @@ import { registerTokenHandlers } from "./secure-storage/ipc";
 import { createPreflight } from "./preflight/coordinator";
 import { registerPreflightHandlers } from "./preflight/ipc";
 import { createLockdown } from "./lockdown/coordinator";
+import { createAuditStore } from "./audit/store";
+import { createNodeAuditFiles } from "./audit/node-files";
 import { registerLockdownHandlers } from "./lockdown/ipc";
 import { acquireWindowControls } from "./lockdown/window-controls";
 import { guardSession } from "./navigation/enforcement";
@@ -69,7 +71,11 @@ startDesktopShell(() => {
     },
   });
   registerDemoHandlers(demo, getMainWindow, getRendererUrl());
+  // Audit storage failure leaves the client running without local logging; it never gates recovery or restrictions.
+  let audit: ReturnType<typeof createAuditStore> | undefined;
+  try { audit = createAuditStore(createNodeAuditFiles(path.join(app.getPath("userData"), "security-audit")), { now: policyNow, monotonicNow: () => Math.floor(uptime() * 1000) }); } catch { audit = undefined; }
   const lockdown = createLockdown({
+    audit,
     preflight, demo, keys: app.isPackaged ? {} : __POLICY_KEYS__, staffKeys: app.isPackaged ? {} : __STAFF_KEYS__,
     monotonicNow: () => Math.floor(uptime() * 1000),
     now: policyNow,
