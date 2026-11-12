@@ -28,11 +28,17 @@ export async function acquireWindowControls(win: BrowserWindow, failed: () => vo
     const menu = Menu.getApplicationMenu();
     listen("close", (event: { preventDefault(): void }) => event.preventDefault());
     listen("minimize", () => { if (!released) { win.restore(); failed(); } });
+    // "Show desktop" style gestures hide or minimize every window rather than this one; bring the exam window back.
+    listen("hide", () => { if (!released && !win.isDestroyed()) { win.show(); failed(); } });
     listen("resize", () => { if (!entering && !released && (!win.isFullScreen() || win.isResizable())) failed(); });
     listen("leave-full-screen", () => { if (!entering && !released) failed(); });
     listen("blur", () => focus(false));
     listen("focus", () => focus(true));
     change(() => win.setMenu(null), () => { win.setMenu(menu); win.setMenuBarVisibility(menuVisible); });
+    // Above ordinary windows so a click or gesture elsewhere does not leave exam content partly covered. Task Manager and
+    // Windows security stay reachable: they are activated after this window and are not forced behind it.
+    const onTop = win.isAlwaysOnTop();
+    change(() => win.setAlwaysOnTop(true, "screen-saver"), () => win.setAlwaysOnTop(onTop));
     change(() => win.setClosable(false), () => win.setClosable(closable));
     change(() => win.setMinimizable(false), () => win.setMinimizable(minimizable));
     change(() => win.setMaximizable(false), () => win.setMaximizable(maximizable));
@@ -46,7 +52,7 @@ export async function acquireWindowControls(win: BrowserWindow, failed: () => vo
       try { win.setFullScreen(true); if (win.isFullScreen()) done(); }
       catch (error) { clearTimeout(timeout); win.removeListener("enter-full-screen", done); reject(error); }
     });
-    if (released || win.isDestroyed() || !win.isFullScreen() || win.isResizable() || win.isMinimizable() || win.isMaximizable() || win.isClosable()) throw new Error("Window controls unavailable");
+    if (released || win.isDestroyed() || !win.isFullScreen() || win.isResizable() || win.isMinimizable() || win.isMaximizable() || win.isClosable() || !win.isAlwaysOnTop()) throw new Error("Window controls unavailable");
     entering = false;
     return undo;
   } catch (error) { undo(); throw error; }

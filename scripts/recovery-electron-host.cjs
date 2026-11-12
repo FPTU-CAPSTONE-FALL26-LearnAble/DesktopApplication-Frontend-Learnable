@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
       dog.release(); release(mode); return;
     }
     undo = await acquireWindowControls(win, () => release('control-failure'), () => {});
-    if (!win.isFullScreen() || win.isClosable() || win.isResizable() || win.isMinimizable()) { app.exit(1); return; }
+    if (!win.isFullScreen() || !win.isAlwaysOnTop() || win.isClosable() || win.isResizable() || win.isMinimizable()) { app.exit(1); return; }
     console.log('CONTROLS ACTIVE');
   }
   console.log('ARMED ' + process.pid);
