@@ -14,7 +14,10 @@ export function createPreflight(ports: {
     const requested = scopeSchema.parse(scope);
     const policy = verifySignedDocument(input, ports.keys, "exam-policy", policySchema);
     const now = ports.now();
-    if (policy.examId !== requested.examId || policy.candidateId !== requested.candidateId || policy.issuedAt > now || policy.expiresAt <= now || policy.expiresAt <= policy.issuedAt || policy.expiresAt - policy.issuedAt > 300000) throw new Error("Invalid policy scope, encoding or validity");
+    // A policy only answers the kind of scope that requested it: a fixture exam policy never satisfies a schedule request, nor the reverse.
+    const sameTarget = policy.schemaVersion === 2 ? "scheduleId" in requested && policy.scheduleId.toLowerCase() === requested.scheduleId.toLowerCase()
+      : "examId" in requested && policy.examId === requested.examId;
+    if (!sameTarget || policy.candidateId !== requested.candidateId || policy.issuedAt > now || policy.expiresAt <= now || policy.expiresAt <= policy.issuedAt || policy.expiresAt - policy.issuedAt > 300000) throw new Error("Invalid policy scope, encoding or validity");
     if (policy.capabilities.length !== capabilities.length || new Set(policy.capabilities.map(c => c.id)).size !== capabilities.length) throw new Error("Missing or duplicate capabilities");
     if (policy.profile === "demo" && !policy.exit.emergencyDemoExit) throw new Error("Demo recovery required");
     return policy;

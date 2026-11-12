@@ -59,6 +59,16 @@ it("keeps missing details labeled Unknown and keeps the selected schedule after 
   expect(calls.confirmExam).not.toHaveBeenCalledWith(provider.enrollmentIds[20]);
 });
 
+it("links the selected schedule to its policy review using the schedule identity, not an enrollment", async () => {
+  replay();
+  await load();
+  render(<MemoryRouter><ConfirmExamRoute /></MemoryRouter>);
+  const user = userEvent.setup();
+  await user.click(screen.getAllByRole("radio")[20]);
+  const link = screen.getByRole("link", { name: /Review exam policy and device readiness/ });
+  expect(link).toHaveAttribute("href", `#/schedules/${provider.scheduleIds[20]}/policy`);
+});
+
 function controllerFor(api: Partial<TestDayPorts["api"]> = {}) {
   return createTestDayController({
     ports: {

@@ -295,6 +295,15 @@ function ChooseView({
         <ExamDetails {...detailsOf(selected)} />
       ) : null}
 
+      {selected?.scheduleId ? (
+        <p className="m-0 max-w-225 text-base">
+          <a className="font-medium underline underline-offset-4" href={`#/schedules/${encodeURIComponent(selected.scheduleId)}/policy`}>
+            Review exam policy and device readiness
+          </a>{" "}
+          for the selected exam. This review happens before any restriction starts.
+        </p>
+      ) : null}
+
       <p className="m-0 flex items-center gap-[0.625em] text-base text-info-foreground">
         <Info aria-hidden className="size-[1.375em] shrink-0" />
         {t.notYours}

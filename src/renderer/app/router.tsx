@@ -1,6 +1,7 @@
 import { createHashRouter, Navigate } from "react-router";
 import { ExamEntryRoute } from "./routes/ExamEntryRoute";
 import { PreflightRoute } from "./routes/PreflightRoute";
+import { SchedulePolicyRoute } from "./routes/SchedulePolicyRoute";
 import { DeviceCheckRoute } from "@/features/device-check";
 import { DesktopHomeDemoRoute } from "@/app/dev/demos/DesktopHomeDemoRoute";
 import { AssessmentPlayerDemoRoute } from "@/app/dev/demos/AssessmentPlayerDemoRoute";
@@ -22,6 +23,7 @@ import { EndedRoute } from "@/features/exam-day";
  */
 export const router = createHashRouter([
   { path: "/preflight/:sessionId?", element: <PreflightRoute /> },
+  { path: "/schedules/:scheduleId/policy", element: <SchedulePolicyRoute /> },
   { path: "/", element: <Navigate to={TEST_DAY_PATHS.signIn} replace /> },
   {
     element: <TestDayGuard />,

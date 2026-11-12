@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
-import type { PolicyScope, PreflightApi, PreflightResult, SignedPolicy } from "@shared/contracts/preflight";
-import { retrievePolicy } from "@/api/policy";
+import { isScheduleScope, type PolicyScope, type PreflightApi, type PreflightResult, type SignedPolicy } from "@shared/contracts/preflight";
+import { PolicyUnavailableError, retrievePolicy } from "@/api/policy";
+
+const refusals = {
+  ineligible: "You are not eligible to review this exam's policy right now. Check-in, room opening and exam time rules apply; ask your invigilator if this is unexpected.",
+  "not-found": "No enrollment was found for you in this exam schedule.",
+  unauthorized: "Your sign-in is no longer accepted for this schedule. Sign in again.",
+  unavailable: "The policy service is unavailable.",
+} as const;
 
 export function PreflightPanel({ scope, api = window.learnable?.preflight, retrieve = retrievePolicy, onEntry }: {
   scope: PolicyScope; api?: PreflightApi; retrieve?: (scope: PolicyScope) => Promise<SignedPolicy>;
@@ -12,16 +19,21 @@ export function PreflightPanel({ scope, api = window.learnable?.preflight, retri
   const [acknowledged, setAcknowledged] = useState(false);
   const [consumed, setConsumed] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const target = isScheduleScope(scope) ? scope.scheduleId : scope.examId;
   useEffect(() => {
     setResult(undefined); setAcknowledged(false); setConsumed(false);
-  }, [scope.examId, scope.candidateId]);
+  }, [target, scope.candidateId]);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
   async function prepare() {
     setBusy(true); setResult(undefined); setAcknowledged(false); setConsumed(false); setMessage("");
     try {
       if (!api) throw new Error("Desktop bridge unavailable");
       setResult(await api.prepare(scope, await retrieve(scope)));
-    } catch { setMessage("Policy verification failed or the service is unavailable. Entry is blocked. Retrieve a fresh staff-authorized policy to retry."); }
+    } catch (error) {
+      setMessage(error instanceof PolicyUnavailableError && error.kind !== "unavailable"
+        ? `${refusals[error.kind]} Entry is blocked.`
+        : "Policy verification failed or the service is unavailable. Entry is blocked. Retrieve a fresh staff-authorized policy to retry.");
+    }
     finally { setBusy(false); }
   }
   async function recheck() {
@@ -37,7 +49,7 @@ export function PreflightPanel({ scope, api = window.learnable?.preflight, retri
   }
   return <section aria-label="Signed policy and readiness" className="mx-auto max-w-4xl space-y-4 p-6 text-lg">
     <h1 className="text-3xl/snug font-medium">Exam policy and readiness</h1>
-    <p className="max-w-prose">Review runs outside lockdown. Exam: {scope.examId}. Candidate: {scope.candidateId}.</p>
+    <p className="max-w-prose">Review runs outside lockdown. {isScheduleScope(scope) ? `Schedule: ${scope.scheduleId}. Your enrollment is resolved by the service from your sign-in.` : `Exam: ${scope.examId}.`} Candidate: {scope.candidateId}.</p>
     <p className="max-w-prose">{onEntry ? "Entry applies reversible fullscreen window controls before requesting signed admission. Answering remains blocked until main verifies admission." : "This preview applies no restrictions."} Existing camera, speaker and gesture checks remain separate and keep their existing meaning.</p>
     <p className="max-w-prose">Entering the exam permanently clears whatever is on your clipboard right now when policy requires it. Copy anything you need first; it cannot be restored. Windows clipboard history, cloud clipboard and global settings are not changed and are not deleted. Copy and paste accommodations follow staff policy.</p>
     <p className="max-w-prose">The exam window asks Windows to exclude it from supported screenshots and screen recording. This does not stop photographs of your screen, external cameras or unsupported tools. Print, developer tools, page source and the context menu are unavailable.</p>

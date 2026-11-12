@@ -162,6 +162,8 @@ export function createLockdown(ports: {
       if (current.phase !== "Pre-flight") return state();
       if (!checked.eligible || checked.preflight.policy.profile !== "demo") throw new Error("Readiness or supported recovery unavailable");
       const policy = checked.preflight.policy;
+      // Backend schedule policies are review-only until protected admission binds schedule, enrollment and attempt.
+      if (policy.schemaVersion !== 1) throw new Error("Readiness or supported recovery unavailable");
       heldPolicy = policy;
       policyExpiresAt = policy.expiresAt;
       current = { ...current, lockdownId: randomUUID(), deviceChallenge: randomBytes(32).toString("hex"), policyChallenge: policy.challenge, examId: policy.examId, candidateId: policy.candidateId, policyId: policy.policyId, policyVersion: policy.version };
