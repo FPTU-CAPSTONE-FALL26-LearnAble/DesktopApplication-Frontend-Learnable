@@ -65,3 +65,63 @@ it.skipIf(!runnable)("answers a VM read with only documented marker kinds and a 
   for (const indicator of reading.indicators) expect(["firmware-vendor", "system-model", "guest-driver"]).toContain(indicator);
   console.info(`VM probe on this machine: ${JSON.stringify(reading)}`);
 });
+
+// Shortcut hook lifecycle against the real helper. These prove self-test, health and teardown without sending real shortcuts;
+// that physical Alt+Tab, Windows key and Alt+F4 are suppressed is recorded separately in manual Windows acceptance.
+it.skipIf(!runnable)("verifies the shortcut hook without leaving anything installed, then enforces and probes it healthy", async () => {
+  const checked = await source().openInput({ lifetimeMs: 20000, onLost() {} });
+  try {
+    expect(await checked.check()).toBe(true);
+    // A check removes its pass-through hook, so there is nothing left to probe.
+    expect((await checked.probe()).healthy).toBe(false);
+  } finally { checked.close(); }
+  const enforced = await source().openInput({ lifetimeMs: 20000, onLost() {} });
+  try {
+    expect(await enforced.enforce()).toBe(true);
+    for (let i = 0; i < 3; i++) expect(await enforced.probe()).toEqual({ healthy: true, events: [] });
+    // Reinstating the same hook is idempotent: still exactly one healthy hook.
+    expect(await enforced.enforce()).toBe(true);
+    expect((await enforced.probe()).healthy).toBe(true);
+  } finally { enforced.close(); }
+});
+
+function raw() {
+  const child = spawn(executable, [], { stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
+  started.push(child);
+  const secret = "b".repeat(64);
+  const lines: string[] = [];
+  let tail = "";
+  child.stdout!.on("data", d => { tail += d.toString(); const parts = tail.split("\n"); tail = parts.pop()!; lines.push(...parts.map(l => l.trim())); });
+  const exited = new Promise<number | null>(resolve => child.once("exit", code => resolve(code)));
+  const until = async (predicate: () => boolean, ms = 4000) => { for (let waited = 0; waited < ms && !predicate(); waited += 20) await wait(20); return predicate(); };
+  return { child, secret, lines, exited, until, send: (text: string) => child.stdin!.write(text + "\n") };
+}
+
+it.skipIf(!runnable)("removes the hook with the companion when the owning pipe closes", async () => {
+  const c = raw();
+  c.send(`ARM ${c.secret} ${process.pid} 60000`);
+  expect(await c.until(() => c.lines.includes(`READY ${c.secret}`))).toBe(true);
+  c.send(`INPUT ${c.secret} 1 enforce`);
+  expect(await c.until(() => c.lines.includes("INPUTREADY 1 ok"))).toBe(true);
+  c.child.stdin!.end();
+  expect(await Promise.race([c.exited, wait(3000).then(() => "still-running")])).toBe(70);
+});
+
+it.skipIf(!runnable)("removes an enforcing hook by itself when the owner stops probing", async () => {
+  const c = raw();
+  c.send(`ARM ${c.secret} ${process.pid} 60000`);
+  expect(await c.until(() => c.lines.includes(`READY ${c.secret}`))).toBe(true);
+  c.send(`INPUT ${c.secret} 1 enforce`);
+  expect(await c.until(() => c.lines.includes("INPUTREADY 1 ok"))).toBe(true);
+  // A hung main never probes again; the companion must not keep restricting keys until the lease ends.
+  expect(await Promise.race([c.exited, wait(9000).then(() => "still-running")])).toBe(72);
+}, 15000);
+
+it.skipIf(!runnable)("ends an enforcing companion with its lease", async () => {
+  const lostFlag = { lost: 0 };
+  const session = await source().openInput({ lifetimeMs: 1000, onLost: () => { lostFlag.lost++; } });
+  expect(await session.enforce()).toBe(true);
+  await wait(1800);
+  expect(lostFlag.lost).toBe(1);
+  await expect(session.probe()).rejects.toThrow();
+});

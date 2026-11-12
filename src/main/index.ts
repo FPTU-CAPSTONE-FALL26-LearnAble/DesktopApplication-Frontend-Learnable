@@ -27,6 +27,7 @@ import { createWindowsTopology } from "./displays/windows-topology";
 import { createProcessObserver } from "./processes/observer";
 import { createCompanionSource } from "./processes/companion";
 import { createVmObserver } from "./vm/observer";
+import { createInputObserver } from "./input/observer";
 declare const __POLICY_KEYS__: Record<string, string>;
 declare const __STAFF_KEYS__: Record<string, string>;
 startDesktopShell(() => {
@@ -40,6 +41,7 @@ startDesktopShell(() => {
   });
   const processes = createProcessObserver(companion, { pollMs: 2000 });
   const vm = createVmObserver(companion);
+  const input = createInputObserver(companion, { pollMs: 1000 });
   const preflight = createPreflight({
     keys: app.isPackaged ? {} : __POLICY_KEYS__,
     now: policyNow,
@@ -48,6 +50,7 @@ startDesktopShell(() => {
       "single-display": (await displays.assess()).observation,
       "forbidden-applications": (await processes.assess(policy)).observation,
       "vm-detection": (await vm.assess()).observation,
+      "input-restrictions": (await input.assess()).observation,
     }),
   });
   registerPreflightHandlers(preflight, getMainWindow, getRendererUrl(), () => lockdown.state().phase === "Idle");
@@ -71,6 +74,7 @@ startDesktopShell(() => {
     monotonicNow: () => Math.floor(uptime() * 1000),
     now: policyNow,
     processes: (policy, report, lifetimeMs) => processes.start(policy, report, lifetimeMs),
+    input: (_policy, handlers, lifetimeMs) => input.start(handlers, lifetimeMs),
     surfaces: async (policy, onFailure) => {
       const window = getMainWindow();
       if (!window) throw new Error("Exam window unavailable");

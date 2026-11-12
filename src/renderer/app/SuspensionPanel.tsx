@@ -8,6 +8,7 @@ const reasonText: Record<string, string> = {
   "forbidden-process-detected": "A forbidden application is running. Your answers are untouched; closing it alone does not resume the exam.",
   "process-inspection-unavailable": "Forbidden applications could not be checked, so answering is paused until the check works again.",
   "required-window-control-failed": "A required exam window control stopped working.",
+  "required-input-control-failed": "The keyboard controls that restrict switching applications stopped working. Your answers are untouched and answering is paused until staff resume the exam.",
   "deadline-expired": "The exam time has ended.",
   "submission-reconciliation": "The exam is already submitted and is being confirmed.",
 };
@@ -20,7 +21,7 @@ const failureText: Record<StaffFailure, string> = {
   "time-uncertain": "Trusted time is uncertain. Refresh service time, then present the code again.",
   "not-restored": "The device is not ready yet. Resolve the problem described above, then try again.",
 };
-const securityReasons = new Set(["second-display-attached", "forbidden-process-detected", "process-inspection-unavailable", "required-window-control-failed"]);
+const securityReasons = new Set(["second-display-attached", "forbidden-process-detected", "process-inspection-unavailable", "required-window-control-failed", "required-input-control-failed"]);
 
 /** Explains why answering is suspended and takes a staff-signed code to resume or end restrictions. */
 export function SuspensionPanel({ state, api = window.learnable?.lockdown }: { state: LockdownState; api?: LockdownApi }) {

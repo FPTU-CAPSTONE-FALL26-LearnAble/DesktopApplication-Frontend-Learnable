@@ -6,6 +6,7 @@ import type { BlockedKind, BlockedResource, SurfaceBlockedKind } from "@shared/c
 import type { ControlHealth } from "../surfaces/controls";
 import type { DisplaySummary } from "../displays/observer";
 import type { ProcessSummary } from "../processes/observer";
+import type { InputEvent, InputHandlers } from "../input/observer";
 import { redactUrl } from "../navigation/resource-policy";
 import { canonical, verifySignedDocument } from "../security/signed-document";
 import { createTrustedClock } from "../security/trusted-time";
@@ -17,7 +18,7 @@ export class LockdownError extends Error {
   constructor(readonly code: StaffFailure) { super(code); }
 }
 /** Observations a controlled demo source may raise. They are not a production command surface. */
-export const securityObservations = ["second-display-attached", "forbidden-process-detected", "process-inspection-unavailable"] as const;
+export const securityObservations = ["second-display-attached", "forbidden-process-detected", "process-inspection-unavailable", "required-input-control-failed"] as const;
 export type SecurityObservation = typeof securityObservations[number];
 type Kind = "security" | "deadline" | "submission";
 
@@ -30,6 +31,8 @@ export function createLockdown(ports: {
   surfaces?(policy: Policy, onFailure: (id: ControlHealth["id"]) => void): Promise<{ health: ControlHealth[]; undo(): void }>;
   /** Starts forbidden-application observation tied to the recovery lease; resolves to its release. */
   processes?(policy: Policy, report: (summary: ProcessSummary) => void, lifetimeMs: number): Promise<() => void>;
+  /** Applies the ordinary app-switching shortcut controls for the lease. `applied` is false when they could not be installed. */
+  input?(policy: Policy, handlers: InputHandlers, lifetimeMs: number): Promise<{ applied: boolean; stop(): void }>;
 }) {
   let current: LockdownState = { phase: "Idle", sequence: 0, lockdownId: null, deviceChallenge: null, policyChallenge: null, examId: null, candidateId: null, policyId: null, policyVersion: null, demoDeadline: null, admission: null, canAnswer: false, reason: null, suspensions: [], detectedApplications: [], staffChallenge: null };
   const suspensions = new Map<string, { kind: Kind; restored: boolean }>();
@@ -140,6 +143,26 @@ export function createLockdown(ports: {
         undo = () => { try { stop(); } catch { /* Companion release is best effort. */ } finally { prior?.(); } };
         if (current.phase !== "Arming") { undo(); undo = undefined; return state(); }
       }
+      if (ports.input) {
+        const requiredInput = policy.capabilities.some(c => c.id === "input-restrictions" && c.required);
+        const result = await ports.input(policy, {
+          failed: () => {
+            record("control.failed", { id: "input-restrictions" });
+            if (!requiredInput) return;
+            if (current.phase === "Active" || current.phase === "Suspended") suspend("required-input-control-failed", "security");
+            else if (current.phase === "Arming" || current.phase === "Admitting") release("required-input-control-failed");
+          },
+          restored: () => { if (["Active", "Suspended"].includes(current.phase)) observeSecurity("required-input-control-failed", false); },
+          blocked: event => observeInput(event),
+        }, Math.max(1000, (current.demoDeadline ?? 0) - ports.monotonicNow()));
+        const prior = undo;
+        // The hook lives and dies with the restriction lease; its release cannot block the remaining cleanup.
+        undo = () => { try { result.stop(); } catch { /* Hook release is best effort and repeatable. */ } finally { prior?.(); } };
+        if (current.phase !== "Arming") { undo(); undo = undefined; return state(); }
+        controls = [...controls, { id: "input-restrictions", required: requiredInput, status: result.applied ? "applied" : "failed", detail: result.applied ? "Ordinary app-switching shortcuts are blocked for this session." : "Shortcut controls could not be applied; ordinary application switching is not restricted." }];
+        record("control.status", { id: "input-restrictions", status: result.applied ? "applied" : "failed", required: String(requiredInput) });
+        if (!result.applied && requiredInput) throw new Error("Required shortcut control unavailable");
+      }
       // Displays can change while recovery and window controls were acquired; readiness is re-observed immediately before admission.
       if (!(await ports.preflight.recheck(policy))) throw new Error("Readiness changed while arming");
       if (current.phase !== "Arming") return state();
@@ -148,6 +171,20 @@ export function createLockdown(ports: {
       timer = setTimeout(() => release("admission-timeout"), 15000);
       return publish("Admitting");
     } catch { return release("entry-failed"); }
+  }
+  function blockedAction(kind: SurfaceBlockedKind) {
+    if (!["Arming", "Admitting", "Active", "Suspended"].includes(current.phase)) return;
+    const at = ports.monotonicNow();
+    if (kind === lastBlocked && at - lastBlockedAt < 1000) return;
+    lastBlocked = kind; lastBlockedAt = at;
+    record("surface.blocked", { kind });
+    const blocked = { id: ++blockedId, kind, label: "" };
+    for (const listener of blockedListeners) { try { listener(blocked); } catch { /* A UI observer cannot block enforcement. */ } }
+  }
+  /** Suppression is reported only when the companion confirmed it; deliberately permitted shortcuts are observations only. */
+  function observeInput(event: InputEvent) {
+    if (event.disposition === "observed") { if (["Arming", "Admitting", "Active", "Suspended"].includes(current.phase)) record("input.observed", { kind: event.kind, count: String(event.count) }); return; }
+    blockedAction(event.kind);
   }
   function observeSecurity(observation: SecurityObservation, present: boolean) {
     if (!securityObservations.includes(observation) || !["Active", "Suspended"].includes(current.phase)) return state();
@@ -218,15 +255,7 @@ export function createLockdown(ports: {
       for (const listener of blockedListeners) { try { listener(blocked); } catch { /* A UI observer cannot block enforcement. */ } }
     },
     /** Main-only: a restricted app action (clipboard, print, inspection) was refused. Carries no content. */
-    blockedAction(kind: SurfaceBlockedKind) {
-      if (!["Arming", "Admitting", "Active", "Suspended"].includes(current.phase)) return;
-      const at = ports.monotonicNow();
-      if (kind === lastBlocked && at - lastBlockedAt < 1000) return;
-      lastBlocked = kind; lastBlockedAt = at;
-      record("surface.blocked", { kind });
-      const blocked = { id: ++blockedId, kind, label: "" };
-      for (const listener of blockedListeners) { try { listener(blocked); } catch { /* A UI observer cannot block enforcement. */ } }
-    },
+    blockedAction,
     /** Runtime health of the clipboard, capture and browser-surface controls applied at arming. */
     controlHealth: () => controls.map(c => ({ ...c })),
     onBlocked(listener: (blocked: BlockedResource) => void) { blockedListeners.add(listener); return () => { blockedListeners.delete(listener); }; },

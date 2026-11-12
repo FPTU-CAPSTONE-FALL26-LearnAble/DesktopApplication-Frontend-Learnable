@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const blockedKinds = ["navigation", "redirect", "popup", "download", "frame", "request"] as const;
-export const surfaceBlockedKinds = ["clipboard-copy", "clipboard-cut", "clipboard-paste", "print", "developer-tools", "view-source", "reload", "context-menu"] as const;
+export const surfaceBlockedKinds = ["clipboard-copy", "clipboard-cut", "clipboard-paste", "print", "developer-tools", "view-source", "reload", "context-menu", "alt-tab", "alt-esc", "ctrl-esc", "windows-key", "windows-tab", "alt-f4"] as const;
 export type SurfaceBlockedKind = typeof surfaceBlockedKinds[number];
 export type BlockedKind = typeof blockedKinds[number] | SurfaceBlockedKind;
 /** Redacted: `label` is origin and path only, never credentials, query or fragment; empty for blocked app actions. */

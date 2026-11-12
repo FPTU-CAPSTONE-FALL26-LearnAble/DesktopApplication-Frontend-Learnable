@@ -100,3 +100,12 @@ it("reports clipboard clearing failure with the policy's required flag", async (
   const result = await applySurfaceControls(policy({}, ["clipboard-clear"]), t.ports);
   expect(result.health.find(h => h.id === "clipboard-clear")).toMatchObject({ status: "failed", required: true });
 });
+
+it("blocks an Alt+F4 that reaches the app, without touching other Alt navigation", async () => {
+  const t = setup(); await applySurfaceControls(policy({ allowCopy: true, allowPaste: true }), t.ports);
+  expect(t.key("F4", { alt: true })).toBe(true);
+  expect(t.ports.report).toHaveBeenCalledWith("alt-f4");
+  expect(t.key("F4")).toBe(false);
+  expect(t.key("ArrowLeft", { alt: true })).toBe(false);
+  expect(t.key("Tab")).toBe(false);
+});

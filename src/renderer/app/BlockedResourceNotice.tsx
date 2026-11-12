@@ -16,6 +16,12 @@ const text: Record<BlockedKind, string> = {
   "view-source": "Viewing page source is not available in this exam.",
   reload: "Reloading is not available during the exam, because it would end the protected session.",
   "context-menu": "The context menu is not available in this exam.",
+  "alt-tab": "Switching applications with Alt+Tab is blocked during this exam.",
+  "alt-esc": "Switching applications with Alt+Esc is blocked during this exam.",
+  "ctrl-esc": "The Start menu shortcut (Ctrl+Esc) is blocked during this exam.",
+  "windows-key": "The Windows key is blocked during this exam.",
+  "windows-tab": "Task View (Windows key + Tab) is blocked during this exam.",
+  "alt-f4": "Closing the window with Alt+F4 is blocked during this exam.",
 };
 
 /** Outside the router so it stays visible across routes. Shows redacted origin and path only. */

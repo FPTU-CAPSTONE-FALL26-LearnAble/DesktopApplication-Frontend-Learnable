@@ -1,7 +1,7 @@
 import type { Policy } from "@shared/contracts/preflight";
 import type { SurfaceBlockedKind } from "@shared/contracts/resources";
 
-export interface ControlHealth { id: "clipboard-clear" | "capture-exclusion" | "browser-surfaces" | "notifications"; required: boolean; status: "applied" | "failed" | "not-requested"; detail: string }
+export interface ControlHealth { id: "clipboard-clear" | "capture-exclusion" | "browser-surfaces" | "notifications" | "input-restrictions"; required: boolean; status: "applied" | "failed" | "not-requested"; detail: string }
 interface InputLike { type: string; key: string; control: boolean; shift: boolean; alt: boolean; meta: boolean }
 interface ContentsLike {
   on(event: string, listener: (...args: any[]) => void): unknown;
@@ -26,7 +26,10 @@ const printGuard = "@media print { html { display: none !important; } }";
 
 /** Shortcut routes that reach clipboard, print, inspection or reload. Navigation and screen-reader keys are never listed. */
 function classify(input: InputLike, clipboard: Policy["clipboard"]): SurfaceBlockedKind | undefined {
-  if (input.type !== "keyDown" || input.alt && !input.control) return undefined;
+  if (input.type !== "keyDown") return undefined;
+  // Delivered to the app only when the native hook is not holding it; closing is also refused by the window controls.
+  if (input.alt && !input.control && !input.shift && !input.meta && input.key === "F4") return "alt-f4";
+  if (input.alt && !input.control) return undefined;
   const key = input.key.length === 1 ? input.key.toLowerCase() : input.key, ctrl = input.control || input.meta;
   if (key === "F12" || ctrl && input.shift && ["i", "j", "c"].includes(key)) return "developer-tools";
   if (ctrl && key === "u") return "view-source";
