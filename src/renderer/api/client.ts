@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { tokenStore } from "@/lib/auth/tokenStore";
+import { PASSWORD_CHANGE_REQUIRED } from "@shared/contracts/auth";
 import { apiResponseEnvelopeSchema } from "@shared/contracts/http";
 
 /** Client HTTP của riêng desktop (§10 — mỗi repo tự sở hữu data layer). */
@@ -17,6 +18,12 @@ export type ApiError = (
 let authenticationRejected: ((token: string) => void) | undefined;
 export function onAuthenticationRejected(handler: (token: string) => void): void {
   authenticationRejected = handler;
+}
+
+let passwordChangeRequired: ((token: string) => void) | undefined;
+/** Called when the server refuses the saved sign-in because the account must change its password. */
+export function onPasswordChangeRequired(handler: (token: string) => void): void {
+  passwordChangeRequired = handler;
 }
 
 export class ApiFailure extends Error {
@@ -63,6 +70,7 @@ export async function request<T>(
     } catch { /* JWT challenges may have no response body. Preserve the HTTP status. */ }
     const kind = res.status === 401 ? "unauthorized" : res.status === 403 ? "forbidden"
       : res.status === 404 ? "not_found" : res.status === 400 ? "validation" : "server";
+    if (res.status === 403 && metadata.code === PASSWORD_CHANGE_REQUIRED && token && suppliedToken === undefined) passwordChangeRequired?.(token);
     throw new ApiFailure({ kind, status: res.status, ...metadata });
   }
 

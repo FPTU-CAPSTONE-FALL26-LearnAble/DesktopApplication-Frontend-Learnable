@@ -33,7 +33,7 @@ beforeEach(() => {
   savedToken = null;
   localStorage.clear();
   vi.stubGlobal("learnable", bridge);
-  useAuthStore.setState({ user: null });
+  useAuthStore.setState({ user: null, passwordChangeRequired: false });
   testDayStore.setState({ state: initialState });
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -75,6 +75,12 @@ describe("sign-in with provider responses and protected storage", () => {
     expect(useAuthStore.getState().user).toBeNull();
     expect(document.getElementById("signin-server-error")).toHaveFocus();
     expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("explains a password change the server required after an earlier sign-in", async () => {
+    useAuthStore.setState({ passwordChangeRequired: true });
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><SignInRoute /></MemoryRouter></QueryClientProvider>);
+    expect(document.getElementById("signin-server-error")).toHaveTextContent(testDay.signIn.errPasswordChange);
   });
 
   it("shows secure-storage failure and keeps pending answers without entering the flow", async () => {

@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { signIn, initializeAuth } from "./actions";
 import { useAuthStore } from "./store/authStore";
 
+const registered = vi.hoisted(() => ({ passwordChange: undefined as ((token: string) => void) | undefined }));
 const mocked = vi.hoisted(() => ({
   login: vi.fn(),
   currentUser: vi.fn(),
   tokens: { initialize: vi.fn(async () => {}), get: vi.fn(async (): Promise<string | null> => null), set: vi.fn(async (_token: string) => {}), clear: vi.fn(async () => {}) },
 }));
 vi.mock("@/api/auth", () => ({ login: mocked.login, currentUser: mocked.currentUser }));
+vi.mock("@/api/client", async (original) => ({ ...(await original<typeof import("@/api/client")>()), onPasswordChangeRequired: (handler: (token: string) => void) => { registered.passwordChange = handler; }, onAuthenticationRejected: vi.fn() }));
 vi.mock("@/lib/auth/tokenStore", () => ({ tokenStore: mocked.tokens }));
 const user = { id: "student", fullName: "Student", email: "s@example.com", role: "student" as const };
 beforeEach(() => { vi.clearAllMocks(); useAuthStore.setState({ user: null }); mocked.login.mockResolvedValue({ accessToken: "test-token" }); mocked.currentUser.mockResolvedValue(user); });
@@ -68,5 +70,28 @@ describe("authentication persistence ordering", () => {
     await vi.waitFor(() => expect(mocked.tokens.initialize).toHaveBeenCalled());
     finish(); await pending;
     expect(useAuthStore.getState().user).toBeNull();
+  });
+});
+
+describe("server requires a password change after sign-in", () => {
+  const handler = () => registered.passwordChange!;
+  it("clears the saved sign-in and flags the account so the sign-in screen can explain", async () => {
+    useAuthStore.setState({ user });
+    mocked.tokens.get.mockResolvedValueOnce("stored-token");
+    handler()("stored-token");
+    await vi.waitFor(() => expect(useAuthStore.getState().user).toBeNull());
+    expect(mocked.tokens.clear).toHaveBeenCalled();
+    expect(useAuthStore.getState().passwordChangeRequired).toBe(true);
+  });
+  it("ignores a stale token and resets the flag on the next sign-in attempt", async () => {
+    useAuthStore.setState({ user });
+    mocked.tokens.get.mockResolvedValueOnce("newer-token");
+    handler()("old-token");
+    await vi.waitFor(() => expect(mocked.tokens.get).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(useAuthStore.getState().user).toEqual(user);
+    useAuthStore.setState({ passwordChangeRequired: true });
+    await signIn({ email: user.email, password: "test" });
+    expect(useAuthStore.getState().passwordChangeRequired).toBe(false);
   });
 });

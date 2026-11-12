@@ -5,6 +5,8 @@ import { tokenStore } from "@/lib/auth/tokenStore";
 
 interface AuthState {
   user: User | null;
+  /** The server ended the saved sign-in because the account must change its password. */
+  passwordChangeRequired: boolean;
   setUser: (user: User) => void;
   logout: () => Promise<void>;
 }
@@ -12,6 +14,7 @@ interface AuthState {
 export const useAuthStore = create<AuthState>()(
     (set) => ({
       user: null,
+      passwordChangeRequired: false,
       setUser: (user) => set({ user }),
       logout: () => runAuthOperation(async () => {
         await tokenStore.clear();

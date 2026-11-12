@@ -6,7 +6,7 @@ import { z } from "zod";
 import { CircleAlert, X } from "lucide-react";
 import { ApiFailure } from "@/api/client";
 import { PASSWORD_CHANGE_REQUIRED } from "@shared/contracts/auth";
-import { signIn } from "@/features/auth";
+import { signIn, useAuthStore } from "@/features/auth";
 import { Input } from "@/shared/ui/primitives/input";
 import {
   InputGroup,
@@ -52,6 +52,7 @@ function messageFor(error: unknown): string {
 export function SignInRoute() {
   const flow = useTestDayState((s) => s);
   const loadFailed = flow.step === "loading" && flow.context.error === "load";
+  const passwordChangeRequired = useAuthStore((s) => s.passwordChangeRequired);
   const [showPassword, setShowPassword] = useState(false);
   const errorSummary = useRef<HTMLSpanElement>(null);
 
@@ -71,7 +72,7 @@ export function SignInRoute() {
   });
 
   const busy = mutation.isPending || flow.step === "loading";
-  const serverError = mutation.isError ? messageFor(mutation.error) : null;
+  const serverError = mutation.isError ? messageFor(mutation.error) : passwordChangeRequired ? t.errPasswordChange : null;
   useEffect(() => {
     // Wait until the error description is rendered before focusing it.
     if (serverError) errorSummary.current?.focus();
@@ -86,7 +87,7 @@ export function SignInRoute() {
 
   useTestDayScreen({
     pageTitle: t.pageTitle,
-    entry: `${t.title}. ${t.lead}`,
+    entry: passwordChangeRequired && !mutation.isError ? `${t.title}. ${t.errPasswordChange} ${t.lead}` : `${t.title}. ${t.lead}`,
     status,
     repeat: serverError
       ? `${serverError} ${t.passwordAgain}`
