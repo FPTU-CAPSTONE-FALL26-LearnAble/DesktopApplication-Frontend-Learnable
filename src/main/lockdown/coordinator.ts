@@ -172,19 +172,19 @@ export function createLockdown(ports: {
       return publish("Admitting");
     } catch { return release("entry-failed"); }
   }
-  function blockedAction(kind: SurfaceBlockedKind) {
+  function blockedAction(kind: SurfaceBlockedKind, count?: number) {
     if (!["Arming", "Admitting", "Active", "Suspended"].includes(current.phase)) return;
     const at = ports.monotonicNow();
     if (kind === lastBlocked && at - lastBlockedAt < 1000) return;
     lastBlocked = kind; lastBlockedAt = at;
-    record("surface.blocked", { kind });
+    record("surface.blocked", { kind, ...(count && { count: String(count) }) });
     const blocked = { id: ++blockedId, kind, label: "" };
     for (const listener of blockedListeners) { try { listener(blocked); } catch { /* A UI observer cannot block enforcement. */ } }
   }
   /** Suppression is reported only when the companion confirmed it; deliberately permitted shortcuts are observations only. */
   function observeInput(event: InputEvent) {
     if (event.disposition === "observed") { if (["Arming", "Admitting", "Active", "Suspended"].includes(current.phase)) record("input.observed", { kind: event.kind, count: String(event.count) }); return; }
-    blockedAction(event.kind);
+    blockedAction(event.kind, event.count);
   }
   function observeSecurity(observation: SecurityObservation, present: boolean) {
     if (!securityObservations.includes(observation) || !["Active", "Suspended"].includes(current.phase)) return state();

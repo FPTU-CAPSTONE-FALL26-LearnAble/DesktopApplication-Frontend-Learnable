@@ -159,6 +159,7 @@ class Companion {
     static Thread hookWorker;
     static volatile int hookMode;      // 0 none, 1 pass-through check, 2 enforcing
     static volatile int markerSeen;
+    static volatile bool winSwallowed;   // a Windows key press this hook swallowed; GetAsyncKeyState cannot see it
     static long lastPing;
 
     static bool Down(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
@@ -167,7 +168,7 @@ class Companion {
         bool alt = (flags & 0x20) != 0;
         bool ctrl = Down(0x11), shift = Down(0x10);
         if (vk == 0x5B || vk == 0x5C) return 3;                       // Windows key
-        if (vk == 0x09) { if (alt) return 0; if (Down(0x5B) || Down(0x5C)) return 4; return -1; }
+        if (vk == 0x09) { if (alt) return 0; if (winSwallowed || Down(0x5B) || Down(0x5C)) return 4; return -1; }
         if (vk == 0x1B) {
             if (alt) return 1;
             if (ctrl && shift) return 6;                              // Task Manager: left available, observed only
@@ -191,6 +192,12 @@ class Companion {
                 if (kind >= 0) {
                     int message = wParam.ToInt32();
                     bool down = message == 0x100 || message == 0x104;
+                    if (kind == 3) {
+                        // Only release a Windows key whose press we swallowed; one already held when the hook started is passed through.
+                        if (down) winSwallowed = true;
+                        else if (!winSwallowed) return CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
+                        else winSwallowed = false;
+                    }
                     if (down) Interlocked.Increment(ref InputCounts[kind]);
                     if (kind != 6) return (IntPtr)1;
                 }
