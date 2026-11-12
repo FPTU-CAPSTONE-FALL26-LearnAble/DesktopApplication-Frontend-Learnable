@@ -16,6 +16,21 @@ export const admissionSchema = z.object({
   issuedAt: z.number().int().nonnegative(), expiresAt: z.number().int().nonnegative(),
   serverTime: epoch, deadline: epoch, status: z.literal("Submitted").optional(),
 }).strict();
+/**
+ * Version 2: backend schedule admission. Names the schedule, enrollment, candidate, attempt and lockdown explicitly;
+ * the attempt is the one the backend committed or recovered before signing. Fixture admission is version 1.
+ */
+export const scheduleAdmissionSchema = z.object({
+  schemaVersion: z.literal(2), purpose: z.literal("exam-admission"),
+  scheduleId: z.string().uuid(), enrollmentId: z.string().uuid(), candidateId: z.string().uuid(),
+  attemptId: z.string().uuid(), lockdownId: z.string().uuid(),
+  deviceChallenge: z.string().regex(/^[a-f0-9]{64}$/), policyChallenge: z.string().regex(/^[a-f0-9]{64}$/),
+  policyId: id, policyVersion: z.number().int().positive(),
+  issuedAt: z.number().int().nonnegative(), expiresAt: z.number().int().nonnegative(),
+  serverTime: epoch, deadline: epoch, status: z.literal("Submitted").optional(),
+}).strict();
+export const anyAdmissionSchema = z.union([admissionSchema, scheduleAdmissionSchema]);
+export type ScheduleAdmission = z.infer<typeof scheduleAdmissionSchema>;
 export const submissionSchema = admissionSchema.omit({ purpose: true, serverTime: true, status: true }).extend({
   purpose: z.literal("exam-submission"), receiptId: id, status: z.literal("Submitted"),
   reason: z.enum(["Student", "Deadline"]), submittedAt: epoch, finalizedAt: epoch,
@@ -24,7 +39,11 @@ export const submissionSchema = admissionSchema.omit({ purpose: true, serverTime
 export const uiObservationSchema = sessionRequestSchema.extend({ observation: z.enum(["service-unreachable"]) }).strict();
 /** The agreed reconnection window before answering is suspended. */
 export const SERVICE_GRACE_MS = 30_000;
-export type Admission = z.infer<typeof admissionSchema>;
+/**
+ * Verified admission as main holds it. Version 2 evidence is normalized so that `examId` carries the schedule and
+ * `sessionId` the attempt for consumers that predate schedule admission; `scheduleId` and `enrollmentId` are explicit.
+ */
+export type Admission = Omit<z.infer<typeof admissionSchema>, "schemaVersion"> & { schemaVersion: 1 | 2; scheduleId?: string; enrollmentId?: string };
 /** Honest local security-logging status. Never a claim that the history is complete or tamper-proof. */
 export interface SecurityLoggingStatus {
   status: "recording" | "degraded";

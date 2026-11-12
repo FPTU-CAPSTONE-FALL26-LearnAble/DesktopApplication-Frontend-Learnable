@@ -5,8 +5,8 @@ import { serverClock } from "@/lib/time/serverClock";
 import { createTestDayController } from "./machine/controller";
 import type { TestDayPorts } from "./machine/types";
 import { resumeStore, testDayStore } from "./store/testDayStore";
-import { admitProtected } from "@/api/admission";
-import { openScheduleAttempt } from "@/api/attempt";
+import { admitProtected, admitScheduleProtected, setLockdownBinding } from "@/api/admission";
+import { openAdmittedAttempt } from "@/api/attempt";
 
 /** Real schedule discovery and authoritative status polling; signed admission stays required. */
 export const realTestDayPorts: TestDayPorts = {
@@ -15,20 +15,25 @@ export const realTestDayPorts: TestDayPorts = {
     if (!user) throw new Error("Sign in required");
     const selected = testDayStore.getState().state.context.enrollment;
     const scheduleId = selected?.scheduleId;
-    const current = scheduleId ? await window.learnable?.lockdown?.getState() : undefined;
+    const current = await window.learnable?.lockdown?.getState();
     const existing = current?.admission;
-    const reusable = existing && (current.phase === "Active" || current.phase === "Suspended")
-      && current.candidateId === user.id && current.examId === id
+    const live = current?.phase === "Active" || current?.phase === "Suspended";
+    if (scheduleId) {
+      // Backend schedule: signed evidence names the schedule, enrollment, candidate and attempt. Nothing here can start an attempt.
+      const reusable = existing && live && existing.schemaVersion === 2 && existing.scheduleId === scheduleId
+        && current.candidateId === user.id && existing.candidateId === user.id && existing.lockdownId === current.lockdownId;
+      if (!reusable && !preflightId) throw new Error("Review and acknowledge signed policy before entry");
+      // A failed ordinary read must not try to arm an already admitted desktop again.
+      const admitted = reusable ? existing : await admitScheduleProtected(preflightId!, scheduleId);
+      if (admitted.candidateId !== user.id) throw new Error("Admission scope mismatch");
+      setLockdownBinding(admitted.lockdownId);
+      return openAdmittedAttempt(admitted, selected?.examName);
+    }
+    const reusable = existing && live && current.candidateId === user.id && current.examId === id
       && existing.candidateId === user.id && existing.examId === id && existing.lockdownId === current.lockdownId;
     if (!reusable && !preflightId) throw new Error("Review and acknowledge signed policy before entry");
-    // A failed ordinary read must not try to arm an already admitted desktop again.
     const admission = reusable ? existing : await admitProtected(preflightId!);
     if (admission.examId !== id || admission.candidateId !== user.id) throw new Error("Admission scope mismatch");
-    if (scheduleId) {
-      // Signed evidence names the attempt explicitly. Never equate its session and attempt IDs.
-      return openScheduleAttempt(id, { recoverFirst: true, expectedAttemptId: admission.attemptId,
-        expectedDeadline: admission.deadline, examName: selected?.examName });
-    }
     return { sessionId: admission.sessionId, examName: testDayStore.getState().state.context.enrollment?.examName ?? id, durationMinutes: Math.ceil((admission.deadline - admission.serverTime) / 60000), endsAt: new Date(admission.deadline).toISOString(), serverTime: new Date(admission.serverTime).toISOString() };
   },
   api: { listTodaySchedules, getScheduleStatus, getEnrollmentStatus, reportDeviceCheck, startEnrollment, isNotStartable },

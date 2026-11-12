@@ -2,6 +2,7 @@ import { ApiFailure, request } from "./client";
 import { attemptSnapshotSchema, answerAcknowledgmentSchema, answerOperationStatusSchema, submissionRequestSchema, submissionResultSchema, submissionOperationStatusSchema } from "@shared/contracts/attempt";
 import type { AttemptSnapshot, AnswerOperation, SubmissionRequest, SubmissionResult } from "@shared/domain/attempt";
 import type { ExamSession } from "@shared/domain/exam";
+import type { Admission } from "@shared/contracts/lockdown";
 import { serverClock } from "@/lib/time/serverClock";
 
 export function validateSubmissionResult(attemptId: string, deadlineAt: string, body: SubmissionRequest, value: unknown): SubmissionResult {
@@ -91,4 +92,16 @@ export async function openScheduleAttempt(scheduleId: string, options: AttemptEn
   const snapshot = await getAttempt(located.attemptId);
   if (snapshot.examScheduleId !== scheduleId || Date.parse(snapshot.deadlineAt) !== Date.parse(located.deadlineAt)) throw new ApiFailure({ kind: "parse" });
   return { sessionId: snapshot.attemptId, examName: options.examName ?? "Unknown", durationMinutes: snapshot.durationMinutes, endsAt: snapshot.deadlineAt, serverTime: snapshot.serverNow, attempt: snapshot };
+}
+
+/**
+ * Opens the attempt a verified schedule admission names. Read-only by construction: it never starts an attempt, so a
+ * missing or mismatched snapshot is a refusal, not a prompt to create another attempt.
+ */
+export async function openAdmittedAttempt(admission: Admission, examName = "Unknown"): Promise<ExamSession> {
+  if (!admission.scheduleId || !admission.enrollmentId) throw new ApiFailure({ kind: "parse" });
+  const snapshot = await getAttempt(admission.attemptId);
+  if (snapshot.attemptId !== admission.attemptId || snapshot.examScheduleId !== admission.scheduleId
+    || snapshot.enrollmentId !== admission.enrollmentId || Date.parse(snapshot.deadlineAt) !== admission.deadline) throw new ApiFailure({ kind: "parse" });
+  return { sessionId: snapshot.attemptId, examName, durationMinutes: snapshot.durationMinutes, endsAt: snapshot.deadlineAt, serverTime: snapshot.serverNow, attempt: snapshot };
 }

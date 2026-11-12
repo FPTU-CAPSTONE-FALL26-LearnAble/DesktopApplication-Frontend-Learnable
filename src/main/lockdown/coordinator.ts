@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { admissionSchema, submissionSchema, SERVICE_GRACE_MS, type LockdownState } from "@shared/contracts/lockdown";
+import { anyAdmissionSchema, submissionSchema, SERVICE_GRACE_MS, type Admission, type LockdownState } from "@shared/contracts/lockdown";
 import { encodeStaffChallenge, sessionStatusSchema, staffAuthorizationSchema, STAFF_AUTHORIZATION_MAX_VALIDITY_MS, type StaffAuthorization, type StaffFailure } from "@shared/contracts/staff-authorization";
 import type { Policy } from "@shared/contracts/preflight";
 import type { BlockedKind, BlockedResource, SurfaceBlockedKind } from "@shared/contracts/resources";
@@ -23,6 +23,12 @@ export class LockdownError extends Error {
 export const securityObservations = ["second-display-attached", "forbidden-process-detected", "process-inspection-unavailable", "required-input-control-failed"] as const;
 export type SecurityObservation = typeof securityObservations[number];
 type Kind = "security" | "deadline" | "submission" | "connectivity";
+
+/** Version 2 evidence names the schedule and attempt explicitly; legacy fields are derived from them, never signed separately. */
+function normalizeAdmission(value: ReturnType<typeof anyAdmissionSchema.parse>): Admission {
+  if (value.schemaVersion === 1) return value;
+  return { ...value, examId: value.scheduleId, sessionId: value.attemptId };
+}
 
 /** Owns restrictions and verifies service evidence before changing them. */
 export function createLockdown(ports: {
@@ -162,11 +168,9 @@ export function createLockdown(ports: {
       if (current.phase !== "Pre-flight") return state();
       if (!checked.eligible || checked.preflight.policy.profile !== "demo") throw new Error("Readiness or supported recovery unavailable");
       const policy = checked.preflight.policy;
-      // Backend schedule policies are review-only until protected admission binds schedule, enrollment and attempt.
-      if (policy.schemaVersion !== 1) throw new Error("Readiness or supported recovery unavailable");
       heldPolicy = policy;
       policyExpiresAt = policy.expiresAt;
-      current = { ...current, lockdownId: randomUUID(), deviceChallenge: randomBytes(32).toString("hex"), policyChallenge: policy.challenge, examId: policy.examId, candidateId: policy.candidateId, policyId: policy.policyId, policyVersion: policy.version };
+      current = { ...current, lockdownId: randomUUID(), deviceChallenge: randomBytes(32).toString("hex"), policyChallenge: policy.challenge, examId: policy.schemaVersion === 2 ? policy.scheduleId : policy.examId, candidateId: policy.candidateId, policyId: policy.policyId, policyVersion: policy.version };
       publish("Arming");
       const recovery = await ports.demo.start();
       if (current.phase !== "Arming") return state();
@@ -330,7 +334,10 @@ export function createLockdown(ports: {
     presentAdmission(lockdownId: string, input: unknown) {
       if (lockdownId !== current.lockdownId || !["Admitting", "Active"].includes(current.phase)) throw new Error("Invalid admission transition");
       try {
-        const evidence = verifySignedDocument(input, ports.keys, "exam-admission", admissionSchema);
+        const evidence = normalizeAdmission(verifySignedDocument(input, ports.keys, "exam-admission", anyAdmissionSchema));
+        // Fixture and backend evidence are never interchangeable: the signed version must match the verified policy.
+        if (!heldPolicy || evidence.schemaVersion !== heldPolicy.schemaVersion) throw new Error("Evidence version does not match policy");
+        if (heldPolicy.schemaVersion === 2 && (evidence.scheduleId !== heldPolicy.scheduleId || evidence.enrollmentId !== heldPolicy.enrollmentId)) throw new Error("Wrong schedule or enrollment");
         const now = ports.now();
         if (evidence.policyChallenge !== current.policyChallenge) throw new Error("Wrong service policy challenge");
         if (current.phase === "Admitting" && now >= policyExpiresAt) throw new Error("Policy expired before admission");
