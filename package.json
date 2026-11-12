@@ -24,7 +24,8 @@
     "check:boundaries": "node scripts/check-boundaries.mjs",
     "test:contract:schedules": "node scripts/check-backend-contract.mjs schedules",
     "test:contract:entry": "node scripts/check-backend-contract.mjs entry",
-    "test:contract:attempt": "node scripts/check-backend-contract.mjs attempt"
+    "test:contract:attempt": "node scripts/check-backend-contract.mjs attempt",
+    "test:package-trust": "node scripts/verify-package-trust.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.2.5",
