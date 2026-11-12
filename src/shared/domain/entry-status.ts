@@ -20,3 +20,8 @@ export function permitsAdmission(status: EntryStatus): boolean {
     && ((status.state === "ReadyToStart" && status.canStartExam && status.canEnterWaitingRoom)
       || (status.state === "InProgress" && Boolean(status.attemptId)));
 }
+
+/** Review of rules and readiness runs outside lockdown, so it only needs the student to be admitted to the schedule at all. */
+export function permitsReview(status: EntryStatus): boolean {
+  return status.state === "WaitingForOpen" || status.state === "ReadyToStart" || status.state === "InProgress";
+}

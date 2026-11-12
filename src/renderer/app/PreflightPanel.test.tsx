@@ -14,7 +14,7 @@ function result(required = false): PreflightResult {
 it("explains policy, preserves unknown warnings, and permits a keyboard recheck only after acknowledgement", async () => {
   const user = userEvent.setup();
   const prepared = result();
-  const api = { prepare: vi.fn(async () => prepared), requestEntry: vi.fn(async () => ({ eligible: true, restrictionsEnabled: false as const, admissionAvailable: false as const, preflight: prepared })) };
+  const api = { prepare: vi.fn(async () => prepared), prepareSchedule: vi.fn(), requestEntry: vi.fn(async () => ({ eligible: true, restrictionsEnabled: false as const, admissionAvailable: false as const, preflight: prepared })) };
   const retrieve = vi.fn(async () => ({ keyId: "fixture", payload: "transport-only", signature: "signature" }));
   const { container } = render(<PreflightPanel scope={scope} api={api} retrieve={retrieve} />);
   expect(screen.getByText(/Forced recovery may lose unsaved edits/)).toBeVisible();
@@ -36,7 +36,7 @@ it("explains policy, preserves unknown warnings, and permits a keyboard recheck 
 });
 it("blocks unknown required checks and reports service verification failures accessibly", async () => {
   const user = userEvent.setup();
-  const api = { prepare: vi.fn(async () => result(true)), requestEntry: vi.fn() };
+  const api = { prepare: vi.fn(async () => result(true)), prepareSchedule: vi.fn(), requestEntry: vi.fn() };
   let unavailable = false;
   render(<PreflightPanel scope={scope} api={api} retrieve={async () => { if (unavailable) throw new Error("offline"); return { keyId: "fixture", payload: "transport", signature: "sig" }; }} />);
   await user.click(screen.getByRole("button", { name: /Retrieve signed policy/ }));

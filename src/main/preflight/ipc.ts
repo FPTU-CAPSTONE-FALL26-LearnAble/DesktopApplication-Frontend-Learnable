@@ -11,6 +11,12 @@ export function registerPreflightHandlers(preflight: ReturnType<typeof createPre
     if (args.length !== 2) throw new Error("Invalid pre-flight request");
     return preflight.prepare(args[0], args[1]);
   });
+  ipcMain.handle(PREFLIGHT_IPC.prepareSchedule, (event, ...args: unknown[]) => {
+    authorize(event);
+    if (!canPrepare()) throw new Error("Existing restriction session must be recovered");
+    if (args.length !== 1) throw new Error("Invalid schedule review request");
+    return preflight.prepareSchedule(args[0]);
+  });
   ipcMain.handle(PREFLIGHT_IPC.entry, (event, ...args: unknown[]) => {
     authorize(event);
     if (!canPrepare()) throw new Error("Existing restriction session must be recovered");

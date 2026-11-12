@@ -1,40 +1,24 @@
-import { envelopeSchema, isScheduleScope, type PolicyScope } from "@shared/contracts/preflight";
-import { tokenStore } from "@/lib/auth/tokenStore";
+import { envelopeSchema, type ExamScope } from "@shared/contracts/preflight";
 
-/** Why the service declined to hand out a policy. Carries no response body: refusals contain no policy evidence. */
+/**
+ * Isolated development fixture only. The desktop has no backend policy endpoint: real schedules are reviewed against a
+ * local policy that Electron main builds itself. Production builds never retrieve a policy document.
+ */
 export class PolicyUnavailableError extends Error {
-  constructor(readonly kind: "ineligible" | "not-found" | "unauthorized" | "unavailable") {
-    super(`Policy ${kind}`);
-    this.name = "PolicyUnavailableError";
-  }
-}
-
-function failure(status: number) {
-  if (status === 409) return new PolicyUnavailableError("ineligible");
-  if (status === 404) return new PolicyUnavailableError("not-found");
-  if (status === 401 || status === 403) return new PolicyUnavailableError("unauthorized");
-  return new PolicyUnavailableError("unavailable");
+  constructor() { super("Policy unavailable"); this.name = "PolicyUnavailableError"; }
 }
 
 /** HTTP transport only. Main verifies all authority. No caller-supplied issuer URL. */
-export async function retrievePolicy(scope: PolicyScope) {
-  const token = await tokenStore.get();
-  const base = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
-  // Schedule policies come from the authenticated backend. Candidate and enrollment are never sent: the backend resolves them from the sign-in.
-  const schedule = isScheduleScope(scope);
-  const fixture = !schedule && import.meta.env.DEV && import.meta.env.VITE_POLICY_FIXTURE === "true";
-  const url = schedule
-    ? `${base}/me/exam-schedules/${encodeURIComponent(scope.scheduleId)}/exam-policy`
-    : `${fixture ? "http://127.0.0.1:4319/policy" : `${base}/exam-policy`}?${new URLSearchParams(scope)}`;
+export async function retrievePolicy(scope: ExamScope) {
+  if (!(import.meta.env.DEV && import.meta.env.VITE_POLICY_FIXTURE === "true")) throw new PolicyUnavailableError();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10000);
   try {
     let response: Response;
     try {
-      response = await fetch(url, { signal: controller.signal, cache: "no-store", redirect: "error", headers: fixture ? {} : token ? { Authorization: `Bearer ${token}` } : {} });
-    } catch { throw new PolicyUnavailableError("unavailable"); }
-    if (!response.ok) { await response.body?.cancel(); throw failure(response.status); }
-    if (!response.body) throw new PolicyUnavailableError("unavailable");
+      response = await fetch(`http://127.0.0.1:4319/policy?${new URLSearchParams(scope)}`, { signal: controller.signal, cache: "no-store", redirect: "error" });
+    } catch { throw new PolicyUnavailableError(); }
+    if (!response.ok || !response.body) { await response.body?.cancel(); throw new PolicyUnavailableError(); }
     const reader = response.body.getReader();
     const decoder = new TextDecoder("utf-8", { fatal: true });
     let bytes = 0, text = "";

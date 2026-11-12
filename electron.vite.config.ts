@@ -1,13 +1,15 @@
-import { defineConfig } from "electron-vite";
+import { defineConfig, loadEnv } from "electron-vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
 import { readFileSync } from "node:fs";
 
-export default defineConfig(({ command }) => ({
+export default defineConfig(({ command, mode }) => ({
   main: {
     // Development trust is replaced with an empty literal in every production build.
     define: {
+      // Absolute HTTPS backend root for main-owned reads. A relative or insecure value leaves schedule review unavailable.
+      __API_BASE_URL__: JSON.stringify(loadEnv(mode, __dirname, "VITE_").VITE_API_BASE_URL ?? ""),
       __STAFF_KEYS__: JSON.stringify(command === "serve" ? { "staff-development-only": readFileSync(path.resolve(__dirname, "fixtures/staff-issuer/public.pem"), "utf8") } : {}),
       __POLICY_KEYS__: JSON.stringify(command === "serve" ? { "development-only": readFileSync(path.resolve(__dirname, "fixtures/policy-service/public.pem"), "utf8") } : {}),
     },

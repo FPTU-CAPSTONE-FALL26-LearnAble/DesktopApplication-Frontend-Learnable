@@ -1,7 +1,7 @@
 import { IPC, type LearnableApi } from "@shared/contracts/desktop-api";
 import { contextBridge, ipcRenderer } from "electron";
 import { DEMO_IPC } from "@shared/contracts/demo-recovery";
-import { PREFLIGHT_IPC, type PolicyScope, type SignedPolicy } from "@shared/contracts/preflight";
+import { PREFLIGHT_IPC, type ExamScope, type ScheduleScope, type SignedPolicy } from "@shared/contracts/preflight";
 import { RESOURCE_IPC, type BlockedResource, type ResourceApi } from "@shared/contracts/resources";
 import { LOCKDOWN_IPC, type LockdownApi, type LockdownState } from "@shared/contracts/lockdown";
 
@@ -55,7 +55,8 @@ const learnableApi = {
   lockdown,
   resources,
   preflight: {
-    prepare: (scope: PolicyScope, document: SignedPolicy) => ipcRenderer.invoke(PREFLIGHT_IPC.prepare, scope, document),
+    prepare: (scope: ExamScope, document: SignedPolicy) => ipcRenderer.invoke(PREFLIGHT_IPC.prepare, scope, document),
+    prepareSchedule: (scope: ScheduleScope) => ipcRenderer.invoke(PREFLIGHT_IPC.prepareSchedule, scope),
     requestEntry: (id: string) => ipcRenderer.invoke(PREFLIGHT_IPC.entry, id),
   },
   demo: {

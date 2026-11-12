@@ -1,0 +1,131 @@
+// @vitest-environment node
+import { expect, it, vi } from "vitest";
+import { capabilities, type Observation } from "@shared/contracts/preflight";
+import { createPreflight } from "./coordinator";
+import { createScheduleSource } from "./schedule-source";
+
+const scheduleId = "11111111-1111-4111-8111-111111111111";
+const enrollmentId = "22222222-2222-4222-8222-222222222222";
+const userId = "33333333-3333-4333-8333-333333333333";
+const base = "https://api.example.edu/api/v1";
+
+const entry = (state: string, overrides: Record<string, unknown> = {}) => ({
+  examScheduleId: scheduleId, enrollmentId, state, canEnterWaitingRoom: true, canStartExam: state === "ReadyToStart", scheduleStatus: "Open",
+  attendanceStatus: "Present", openedAt: null, attemptId: null, serverTime: "2031-03-09T08:00:00+00:00", messageCode: "OK", announcementText: "ok", ...overrides,
+});
+const me = { userId, universityId: "44444444-4444-4444-8444-444444444444", fullName: "Student", email: "s@example.edu", role: "Student", mustChangePassword: false };
+const envelope = (data: unknown) => new Response(JSON.stringify({ success: true, message: "", data, errors: null }), { status: 200 });
+const failure = (status: number) => new Response(JSON.stringify({ success: false, message: "no", data: null, errors: ["x"] }), { status });
+
+function host(options: { state?: string; entryOverrides?: Record<string, unknown>; entryResponse?: () => Response | Promise<Response>; meResponse?: () => Response; token?: string | null; baseUrl?: string; observe?: () => Promise<Partial<Record<typeof capabilities[number], Observation>>> } = {}) {
+  let now = 1_000_000;
+  const fetch = vi.fn(async (url: string) => {
+    if (url.endsWith("/entry-status")) return options.entryResponse ? options.entryResponse() : envelope(entry(options.state ?? "ReadyToStart", options.entryOverrides));
+    if (url.endsWith("/auth/me")) return options.meResponse ? options.meResponse() : envelope(me);
+    return failure(404);
+  });
+  const token = vi.fn(async () => options.token === undefined ? "student-token" : options.token);
+  const schedule = createScheduleSource({ baseUrl: options.baseUrl ?? base, token, fetch: fetch as unknown as typeof globalThis.fetch });
+  const preflight = createPreflight({ keys: {}, now: () => now, observe: options.observe ?? (async () => ({})), schedule });
+  return { preflight, fetch, token, setNow: (value: number) => { now = value; } };
+}
+const prepared = async (h: ReturnType<typeof host>) => {
+  const outcome = await h.preflight.prepareSchedule({ scheduleId });
+  if (!outcome.ok) throw new Error(`refused: ${outcome.reason}`);
+  return outcome.preflight;
+};
+
+it("reviews a schedule using the enrollment from the existing entry status, with a local main-owned policy", async () => {
+  const h = host();
+  const result = await prepared(h);
+  expect(result.policy).toMatchObject({
+    schemaVersion: 2, authority: "main-local", scheduleId, enrollmentId, candidateId: userId, profile: "student-owned",
+    navigation: { app: [], resources: [], api: [], media: [], authentication: [] }, forbiddenApplications: [],
+    clipboard: { clearOnEntry: true },
+  });
+  expect(result.policy.expiresAt - result.policy.issuedAt).toBeLessThanOrEqual(300_000);
+  // Only existing read endpoints are used, with the stored sign-in; no policy retrieval.
+  const urls = h.fetch.mock.calls.map(([url]) => url);
+  expect(urls.sort()).toEqual([`${base}/auth/me`, `${base}/me/exam-schedules/${scheduleId}/entry-status`].sort());
+  for (const [, init] of h.fetch.mock.calls as unknown as [string, RequestInit][]) expect((init.headers as Record<string, string>).Authorization).toBe("Bearer student-token");
+});
+
+it.each(["WaitingForOpen", "ReadyToStart", "InProgress"])("permits review in the %s state", async state => {
+  const result = await prepared(host({ state, entryOverrides: state === "InProgress" ? { attemptId: "55555555-5555-4555-8555-555555555555" } : {} }));
+  expect(result.policy).toMatchObject({ scheduleId, enrollmentId });
+});
+
+it.each(["NotCheckedIn", "Submitted", "CheckedOut", "Unavailable"])("refuses review in the %s state without building a policy", async state => {
+  expect(await host({ state }).preflight.prepareSchedule({ scheduleId })).toEqual({ ok: false, reason: "ineligible" });
+});
+
+it.each([
+  ["not found", () => failure(404), "not-found"],
+  ["unauthorized", () => failure(401), "unauthorized"],
+  ["forbidden", () => failure(403), "unauthorized"],
+  ["server error", () => failure(500), "unavailable"],
+  ["malformed body", () => new Response("<html>", { status: 200 }), "unavailable"],
+  ["a different schedule", () => envelope(entry("ReadyToStart", { examScheduleId: "99999999-9999-4999-8999-999999999999" })), "unavailable"],
+] as const)("maps an entry-status response of %s to a typed refusal", async (_name, entryResponse, reason) => {
+  expect(await host({ entryResponse }).preflight.prepareSchedule({ scheduleId })).toEqual({ ok: false, reason });
+});
+
+it("refuses without a stored sign-in, a network, a student identity or a secure endpoint", async () => {
+  expect(await host({ token: null }).preflight.prepareSchedule({ scheduleId })).toEqual({ ok: false, reason: "unauthorized" });
+  expect(await host({ entryResponse: () => { throw new Error("offline"); } }).preflight.prepareSchedule({ scheduleId })).toEqual({ ok: false, reason: "unavailable" });
+  expect(await host({ meResponse: () => envelope({ ...me, role: "Examiner" }) }).preflight.prepareSchedule({ scheduleId })).toEqual({ ok: false, reason: "unauthorized" });
+  const insecure = host({ baseUrl: "http://api.example.edu/api/v1" });
+  expect(await insecure.preflight.prepareSchedule({ scheduleId })).toEqual({ ok: false, reason: "unavailable" });
+  expect(insecure.fetch).not.toHaveBeenCalled();
+  expect(insecure.token).not.toHaveBeenCalled();
+});
+
+it("never accepts a renderer-supplied policy or extra scope fields", async () => {
+  const h = host();
+  await expect(h.preflight.prepareSchedule({ scheduleId, policy: { forbiddenApplications: [] } })).rejects.toThrow();
+  await expect(h.preflight.prepareSchedule({ scheduleId: "not-a-uuid" })).rejects.toThrow();
+  await expect(h.preflight.prepareSchedule({ examId: "exam-1", candidateId: "student-1" })).rejects.toThrow();
+  // A signed or unsigned policy document presented through the fixture path cannot name a schedule.
+  const forged = { keyId: "x", payload: JSON.stringify({ schemaVersion: 2, scheduleId }), signature: "A".repeat(86) + "==" };
+  await expect(h.preflight.prepare({ scheduleId }, forged)).rejects.toThrow();
+  expect(h.fetch).not.toHaveBeenCalled();
+});
+
+it("blocks entry until every required observation passes; optional gaps are warnings", async () => {
+  const pass: Observation = { status: "pass", detail: "native" };
+  const blocked = await prepared(host());
+  expect(blocked.ready).toBe(false);
+  expect(blocked.warnings.length).toBe(blocked.checks.filter(c => !c.required).length);
+  const required = ["input-restrictions", "single-display", "forbidden-applications", "clipboard-clear"];
+  const ready = await prepared(host({ observe: async () => Object.fromEntries(required.map(id => [id, pass])) }));
+  expect(ready.ready).toBe(true);
+  expect(ready.checks.filter(c => c.required).map(c => c.id).sort()).toEqual([...required].sort());
+  const optionalOnly = await prepared(host({ observe: async () => ({ "vm-detection": pass, "capture-exclusion": pass }) }));
+  expect(optionalOnly.ready).toBe(false);
+});
+
+it("reuses each pre-flight only once and keeps review free of restrictions", async () => {
+  const h = host();
+  const result = await prepared(h);
+  expect(await h.preflight.requestEntry(result.preflightId)).toMatchObject({ restrictionsEnabled: false, admissionAvailable: false });
+  await expect(h.preflight.requestEntry(result.preflightId)).rejects.toThrow();
+});
+
+it("denies entry once the local policy has expired and after a newer review supersedes it", async () => {
+  const h = host();
+  const first = await prepared(h);
+  h.setNow(first.expiresAt + 1);
+  await expect(h.preflight.requestEntry(first.preflightId)).rejects.toThrow();
+  const second = await prepared(host());
+  const h2 = host();
+  const a = await prepared(h2);
+  const b = await prepared(h2);
+  await expect(h2.preflight.requestEntry(a.preflightId)).rejects.toThrow();
+  expect(await h2.preflight.requestEntry(b.preflightId)).toMatchObject({ restrictionsEnabled: false });
+  expect(second.policy.challenge).not.toBe(first.policy.challenge);
+});
+
+it("denies a review whose policy expires while observations run", async () => {
+  const h = host({ observe: async () => { h.setNow(1_000_000 + 400_000); return {}; } });
+  await expect(h.preflight.prepareSchedule({ scheduleId })).resolves.toEqual({ ok: false, reason: "unavailable" });
+});

@@ -26,10 +26,6 @@ Entry reads retain attendance, entry state, schedule state, attempt identity, an
 
 Device readiness is local and never reports fabricated remote success. An in-progress attempt still requires local readiness and protected admission; its attempt ID is not treated as a legacy session ID. The ordinary attempt start/recovery adapter remains ticket 04. Existing main-process signature verification and independent demo recovery remain required; passing these tests does not establish protected production entry, native acceptance, or PostgreSQL behavior.
 
-## Schedule policy cases
-
-`policy.provider.json` is exported by `DesktopPolicyContract` through the same disposable host. It covers a checked-in student waiting for room opening, a ready student, not-checked-in and closed-schedule ineligibility, no enrollment, unknown schedule, anonymous and staff callers, and unavailable signing. It also carries the backend test-only Ed25519 public key, which the desktop contract tests (and only those) pin as trust. Run `npm run test:contract:policy` for a fresh export; regenerate the offline file with `LEARNABLE_POLICY_CONTRACT_OUTPUT` set to its absolute path. Do not hand-edit it.
-
 ## Protected admission cases
 
 `admission.provider.json` is exported by the backend `DesktopAdmissionContractTests` (admission, retry, read-only status, challenge reuse, changed payload, refused ordinary start and the route gate) through the disposable test host with test-only signing keys. Run `npm run test:contract:admission`; regenerate the offline fixture with `LEARNABLE_ADMISSION_CONTRACT_OUTPUT` set to its absolute path. It does not establish PostgreSQL behavior.

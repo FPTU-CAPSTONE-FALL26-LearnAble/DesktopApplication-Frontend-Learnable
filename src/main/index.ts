@@ -1,4 +1,4 @@
-import { app, clipboard, globalShortcut, session } from "electron";
+import { app, clipboard, globalShortcut, net, session } from "electron";
 import { createDemoRecovery } from "./demo-recovery/coordinator";
 import { registerDemoHandlers } from "./demo-recovery/ipc";
 import { launchWatchdog } from "./demo-recovery/watchdog";
@@ -10,6 +10,7 @@ import { createTokenVault } from "./secure-storage/tokenVault";
 import { registerTokenHandlers } from "./secure-storage/ipc";
 import { createPreflight } from "./preflight/coordinator";
 import { registerPreflightHandlers } from "./preflight/ipc";
+import { createScheduleSource } from "./preflight/schedule-source";
 import { createLockdown } from "./lockdown/coordinator";
 import { createAuditStore } from "./audit/store";
 import { createNodeAuditFiles } from "./audit/node-files";
@@ -32,6 +33,7 @@ import { createVmObserver } from "./vm/observer";
 import { createInputObserver } from "./input/observer";
 declare const __POLICY_KEYS__: Record<string, string>;
 declare const __STAFF_KEYS__: Record<string, string>;
+declare const __API_BASE_URL__: string;
 startDesktopShell(() => {
   const vault = createTokenVault({ filePath: path.join(app.getPath("userData"), "auth-token.enc") });
   registerTokenHandlers(vault, getMainWindow, getRendererUrl());
@@ -47,6 +49,8 @@ startDesktopShell(() => {
   const preflight = createPreflight({
     keys: app.isPackaged ? {} : __POLICY_KEYS__,
     now: policyNow,
+    // Main reads the existing backend itself with the stored sign-in; the renderer cannot supply or alter the result.
+    schedule: createScheduleSource({ baseUrl: __API_BASE_URL__, token: () => vault.read(), fetch: (input, init) => net.fetch(input as string, init) }),
     observe: async policy => ({
       ...observeSurfaceReadiness({ platform: process.platform, contentProtection: typeof getMainWindow()?.setContentProtection === "function", clipboardClear: typeof clipboard.clear === "function" }),
       "single-display": (await displays.assess()).observation,
