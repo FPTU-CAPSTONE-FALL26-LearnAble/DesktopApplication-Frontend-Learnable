@@ -13,7 +13,7 @@ export function PreflightRoute() {
   const { sessionId } = useParams<"sessionId">();
   const navigate = useNavigate();
   const restriction = useLockdown();
-  const [examId, setExamId] = useState("");
+  const [examId, setExamId] = useState(developmentIssuer ? "demo-exam" : "");
   const fixture = Boolean(developmentIssuer);
   const discovery = useQuery({
     queryKey: ["protected-demo-scope", user?.id],
