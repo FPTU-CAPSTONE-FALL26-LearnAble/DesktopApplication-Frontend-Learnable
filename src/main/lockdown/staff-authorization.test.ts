@@ -1,66 +1,34 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { randomBytes, randomUUID, sign } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
-import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
-import { capabilities, PREFLIGHT_IPC, type Observation, type Capability } from "@shared/contracts/preflight";
-import { LOCKDOWN_IPC, type LockdownResult, type LockdownState } from "@shared/contracts/lockdown";
+import type { IpcMainInvokeEvent } from "electron";
+import { LOCKDOWN_IPC, type LockdownResult } from "@shared/contracts/lockdown";
 import { decodeStaffChallenge, encodeStaffToken, decodeStaffToken } from "@shared/contracts/staff-authorization";
-import { createPreflight } from "../preflight/coordinator";
-import { registerPreflightHandlers } from "../preflight/ipc";
-import { createDemoRecovery } from "../demo-recovery/coordinator";
-import { createLockdown } from "./coordinator";
-import { registerLockdownHandlers } from "./ipc";
+import { createBridge, privateKey, signed } from "./test-bridge";
 
 const handlers = vi.hoisted(() => new Map<string, (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown>());
 vi.mock("electron", () => ({ ipcMain: { handle: (n: string, h: (e: IpcMainInvokeEvent, ...a: unknown[]) => unknown) => handlers.set(n, h), on() {} } }));
-const keys = { test: readFileSync("fixtures/policy-service/public.pem", "utf8") };
-const privateKey = readFileSync("fixtures/policy-service/private.pem", "utf8");
 const staffPublic = readFileSync("fixtures/staff-issuer/public.pem", "utf8");
 const staffKeys = { "staff-test": staffPublic, "staff-development-only": staffPublic };
 const staffPrivate = readFileSync("fixtures/staff-issuer/private.pem", "utf8");
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  if (value && typeof value === "object") return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${canonical((value as Record<string, unknown>)[k])}`).join(",")}}`;
-  return JSON.stringify(value);
-}
-function signed(value: unknown, purpose: string, keyId = "test", key = privateKey) {
-  const payload = canonical(value);
-  return { keyId, payload, signature: sign(null, Buffer.from(`LearnAble/${purpose}/v1\n${keyId}\n${payload}`), key).toString("base64") };
-}
 const staffSigned = (value: unknown, purpose = "staff-authorization", keyId = "staff-test", key = staffPrivate) => signed(value, purpose, keyId, key);
 
 async function session() {
+  const base = await createBridge(handlers, { staffKeys });
   const scope = { examId: "exam-1", candidateId: "student-1" };
-  const policy = { ...scope, schemaVersion: 1, purpose: "exam-policy", policyId: "policy-1", version: 1, issuedAt: 1000, expiresAt: 61000, challenge: "a".repeat(64), profile: "demo", navigation: { app: [], resources: [], api: [], media: [], authentication: [] }, capabilities: capabilities.map(id => ({ id, required: false })), forbiddenApplications: [], approvedAssistiveTools: ["nvda.exe"], clipboard: { clearOnEntry: false, allowCopy: true, allowPaste: true, accommodation: "" }, exit: { staffAuthorizationRequired: true, emergencyDemoExit: true, maxDemoSeconds: 300 } };
-  let now = 1000, wallSkew = 0, restricted = false, observed: Partial<Record<Capability, Observation>> = {};
-  const demo = createDemoRecovery({ now: () => now, registerEscape: () => true, unregisterEscape() {}, launch: async () => ({ release() {} }) });
-  const preflight = createPreflight({ keys, now: () => now + wallSkew, observe: async () => observed });
-  const signals = { fail: () => {} };
-  const lockdown = createLockdown({ preflight, demo, keys, staffKeys, now: () => now + wallSkew, monotonicNow: () => now, acquire: async failed => { signals.fail = failed; restricted = true; return () => { restricted = false; }; } });
-  const rendererUrl = "file:///app/index.html";
-  const frame = { url: `${rendererUrl}#/exam`, send: vi.fn() };
-  const contents = { mainFrame: frame, send: vi.fn(), isDestroyed: () => false };
-  const event = { sender: contents, senderFrame: frame } as unknown as IpcMainInvokeEvent;
-  const window = { isDestroyed: () => false, webContents: contents } as unknown as BrowserWindow;
-  registerPreflightHandlers(preflight, () => window, rendererUrl, () => lockdown.state().phase === "Idle");
-  registerLockdownHandlers(lockdown, () => window, rendererUrl);
-  const invoke = async (channel: string, ...args: unknown[]) => handlers.get(channel)!(event, ...args);
-  const prepared = await invoke(PREFLIGHT_IPC.prepare, scope, signed(policy, "exam-policy")) as { preflightId: string };
-  await invoke(LOCKDOWN_IPC.entry, { requestId: randomUUID(), preflightId: prepared.preflightId });
-  const state = () => invoke(LOCKDOWN_IPC.state) as Promise<LockdownState>;
-  const s = await state();
-  const admissionFields = { ...scope, schemaVersion: 1, purpose: "exam-admission", sessionId: "session-1", attemptId: "attempt-1", lockdownId: s.lockdownId, deviceChallenge: s.deviceChallenge, policyChallenge: s.policyChallenge, policyId: "policy-1", policyVersion: 1, issuedAt: 1000, expiresAt: 61000, serverTime: 1000, deadline: 1801000 };
-  await invoke(LOCKDOWN_IPC.admission, { requestId: randomUUID(), lockdownId: s.lockdownId, document: signed(admissionFields, "exam-admission") });
+  await base.enter();
+  const s = await base.state();
+  await base.invoke(LOCKDOWN_IPC.admission, { requestId: randomUUID(), lockdownId: s.lockdownId, document: base.evidence(s) });
+  let now = 1000;
   let counter = 0;
   const authorization = (override: Record<string, unknown> = {}) => ({ schemaVersion: 1, purpose: "staff-authorization", action: "resume", authorizationId: `auth-${++counter}`, nonce: randomBytes(16).toString("hex"), issuer: "staff-1", lockdownId: s.lockdownId, attemptId: "attempt-1", deviceChallenge: s.deviceChallenge, policyId: "policy-1", policyVersion: 1, reasons: ["second-display-attached"], issuedAt: now, expiresAt: now + 300000, ...override });
-  const send = (channel: string, document: unknown, lockdownId = s.lockdownId) => invoke(channel, { requestId: randomUUID(), lockdownId, document }) as Promise<LockdownResult>;
+  const send = (channel: string, document: unknown, lockdownId = s.lockdownId) => base.invoke(channel, { requestId: randomUUID(), lockdownId, document }) as Promise<LockdownResult>;
   const resume = (override: Record<string, unknown> = {}) => send(LOCKDOWN_IPC.resume, staffSigned(authorization(override)));
   const exit = (override: Record<string, unknown> = {}) => send(LOCKDOWN_IPC.staffExit, staffSigned(authorization({ action: "exit", reasons: [], ...override })));
   const status = (override: Record<string, unknown> = {}) => send(LOCKDOWN_IPC.status, signed({ ...scope, schemaVersion: 1, purpose: "exam-status", attemptId: "attempt-1", lockdownId: s.lockdownId, deviceChallenge: s.deviceChallenge, policyId: "policy-1", policyVersion: 1, attemptState: "Active", issuedAt: now, expiresAt: now + 60000, serverTime: now, deadline: 1801000, ...override }, "exam-status"));
-  return { s, state, invoke, send, resume, exit, status, authorization, lockdown, demo, signals, frame, event, restricted: () => restricted,
-    setNow: (n: number) => { now = n; }, skewWall: (ms: number) => { wallSkew = ms; }, observe: (value: typeof observed) => { observed = value; } };
+  return { ...base, s, send, resume, exit, status, authorization, setNow: (n: number) => { now = n; base.setNow(n); } };
 }
 
 it("keeps concurrent suspension reasons, preserves the attempt and publishes a bounded staff challenge", async () => {

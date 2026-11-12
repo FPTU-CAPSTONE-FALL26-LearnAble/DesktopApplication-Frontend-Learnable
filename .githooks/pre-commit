@@ -1,0 +1,3 @@
+#!/bin/sh
+# Fast guardrail; the full suite runs via "npm run check" and CI.
+npm run typecheck && npm run check:boundaries

@@ -13,6 +13,8 @@
     "dev:kiosk": "electron-vite dev -- --kiosk",
     "build": "npm run build:watchdog && electron-vite build",
     "typecheck": "tsc -b",
+    "check": "npm run typecheck && npm run check:boundaries && npm test",
+    "prepare": "git config core.hooksPath .githooks || exit 0",
     "test": "vitest run",
     "test:contract:auth": "node scripts/check-auth-contract.mjs",
     "test:contract": "node scripts/check-backend-contract.mjs all",
