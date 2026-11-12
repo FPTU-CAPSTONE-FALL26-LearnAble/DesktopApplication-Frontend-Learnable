@@ -102,6 +102,6 @@ export async function openAdmittedAttempt(admission: Admission, examName = "Unkn
   if (!admission.scheduleId || !admission.enrollmentId) throw new ApiFailure({ kind: "parse" });
   const snapshot = await getAttempt(admission.attemptId);
   if (snapshot.attemptId !== admission.attemptId || snapshot.examScheduleId !== admission.scheduleId
-    || snapshot.enrollmentId !== admission.enrollmentId || Date.parse(snapshot.deadlineAt) !== admission.deadline) throw new ApiFailure({ kind: "parse" });
+    || snapshot.enrollmentId !== admission.enrollmentId || Date.parse(snapshot.deadlineAt) < admission.deadline) throw new ApiFailure({ kind: "parse" });
   return { sessionId: snapshot.attemptId, examName, durationMinutes: snapshot.durationMinutes, endsAt: snapshot.deadlineAt, serverTime: snapshot.serverNow, attempt: snapshot };
 }

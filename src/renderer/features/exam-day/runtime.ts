@@ -51,6 +51,7 @@ export const retryProtectedEntry = (preflightId: string) => testDayController.re
 
 useAuthStore.subscribe((state, previous) => {
   if (previous.user !== null && state.user === null) testDayController.signOut();
+  if (previous.user !== null && state.user === null) setLockdownBinding(null);
 });
 
 /** Đăng xuất hẳn: xóa token + người dùng, đưa luồng về TD-01. */

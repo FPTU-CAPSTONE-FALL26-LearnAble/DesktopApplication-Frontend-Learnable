@@ -107,7 +107,7 @@ it("opens only the admitted attempt with read requests and rejects a mismatched 
   const session = await openAdmittedAttempt(admitted, "Exam");
   expect(session.sessionId).toBe(admitted.attemptId);
   expect(fetcher.mock.calls.every(([, init]) => (init?.method ?? "GET") === "GET")).toBe(true);
-  for (const wrong of [{ attemptId: crypto.randomUUID() }, { examScheduleId: crypto.randomUUID() }, { deadlineAt: "2031-01-01T02:00:00.000Z" }, { enrollmentId: crypto.randomUUID() }]) {
+  for (const wrong of [{ attemptId: crypto.randomUUID() }, { examScheduleId: crypto.randomUUID() }, { deadlineAt: "2000-01-01T02:00:00.000Z" }, { enrollmentId: crypto.randomUUID() }]) {
     vi.stubGlobal("fetch", respond({ ...base, ...wrong }));
     await expect(openAdmittedAttempt(admitted, "Exam")).rejects.toBeInstanceOf(ApiFailure);
   }
