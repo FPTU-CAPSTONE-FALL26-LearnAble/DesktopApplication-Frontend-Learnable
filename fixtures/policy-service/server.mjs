@@ -120,6 +120,8 @@ const server = createServer((req, res) => {
   }
   if (req.method === "POST" && url.pathname === "/exam-session-status") {
     return receive(req, res, ({ attemptId, statusChallenge, ...binding }) => {
+      // The status schema is strict and does not carry the policy challenge; it stays only in the lookup fingerprint.
+      const { policyChallenge: _policyChallenge, ...statusFields } = binding;
       // Development outage switch: the service is unreachable to the client for a bounded time.
       if (Date.now() < outageUntil) return res.writeHead(503).end();
       if (typeof statusChallenge !== "string" || !/^[a-f0-9]{64}$/.test(statusChallenge)) return res.writeHead(400).end();
@@ -129,7 +131,7 @@ const server = createServer((req, res) => {
       checkDeadline(original.attempt, now);
       const { deadline, receipt, cancelled } = original.attempt;
       // The signed status echoes the client's one-use challenge, so it cannot be reused for any other request.
-      json(res, document({ schemaVersion: 1, purpose: "exam-status", ...binding, attemptId, challenge: statusChallenge,
+      json(res, document({ schemaVersion: 1, purpose: "exam-status", ...statusFields, attemptId, challenge: statusChallenge,
         attemptState: cancelled ? "Cancelled" : receipt ? "Submitted" : "Active",
         deadline, issuedAt: now, expiresAt: now + 60000, serverTime: now }, "exam-status"));
     });

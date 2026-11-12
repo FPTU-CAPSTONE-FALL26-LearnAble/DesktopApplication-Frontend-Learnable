@@ -36,7 +36,7 @@ try {
 ${statusEnvelope.keyId}
 ${statusEnvelope.payload}`), publicKey, Buffer.from(statusEnvelope.signature, 'base64')));
   const status = JSON.parse(statusEnvelope.payload);
-  assert.equal(status.challenge, statusBinding.statusChallenge); assert.equal(status.attemptState, 'Active'); assert.equal(status.deadline, first.deadline);
+  assert.deepEqual(Object.keys(status).sort(), ['attemptId','attemptState','candidateId','challenge','deadline','deviceChallenge','examId','expiresAt','issuedAt','lockdownId','policyId','policyVersion','purpose','schemaVersion','serverTime']); assert.equal(status.challenge, statusBinding.statusChallenge); assert.equal(status.attemptState, 'Active'); assert.equal(status.deadline, first.deadline);
   assert.equal((await fetch(`${endpoint}/dev/outage?seconds=1`, { method: 'POST' })).status, 200);
   assert.equal((await post('exam-session-status', statusBinding)).status, 503);
   await fetch(`${endpoint}/dev/outage?seconds=0`, { method: 'POST' });
