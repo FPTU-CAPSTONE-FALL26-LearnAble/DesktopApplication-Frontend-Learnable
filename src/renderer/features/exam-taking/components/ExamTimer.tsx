@@ -11,17 +11,20 @@ export function ExamTimer({ remainingMs }: { remainingMs: number }) {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   const critical = totalSeconds <= 5 * 60;
+  // The accessibility tree changes once a minute, never every second: a name or text change under a screen
+  // reader's reading position interrupts its speech. The ticking clock is visual only.
+  const spokenMinutes = Math.max(1, Math.ceil(totalSeconds / 60));
 
   return (
     <p
-      aria-label={`${vi.exam.timerLabel}: ${minutes} minutes ${seconds} seconds`}
       className={cn(
         "flex items-center gap-2 rounded-md px-3 py-1 font-semibold tabular-nums text-lg",
         critical && "bg-warning text-warning-foreground",
       )}
     >
       <Clock aria-hidden className="size-5" />
-      {String(minutes).padStart(2, "0")}:{String(seconds).padStart(2, "0")}
+      <span className="sr-only">{`${vi.exam.timerLabel}: about ${spokenMinutes} ${spokenMinutes === 1 ? "minute" : "minutes"}`}</span>
+      <span aria-hidden>{String(minutes).padStart(2, "0")}:{String(seconds).padStart(2, "0")}</span>
     </p>
   );
 }

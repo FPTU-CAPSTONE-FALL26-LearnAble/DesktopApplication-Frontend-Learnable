@@ -244,13 +244,13 @@ describe("ExamRoute (SCR-23)", () => {
 
   it("hides and restores only the visible countdown", async () => {
     renderAt("sess-1", session); await screen.findByText("candidate - Actual student"); const user = userEvent.setup();
-    expect(screen.getByLabelText(/Time remaining/)).toBeInTheDocument();
+    expect(screen.getByText(/Time remaining/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Open options" }));
     await user.click(screen.getByRole("button", { name: copy.exam.player.toggleRemainingTime }));
-    expect(screen.queryByLabelText(/Time remaining/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Time remaining/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Open options" }));
     await user.click(screen.getByRole("button", { name: copy.exam.player.toggleRemainingTime }));
-    expect(screen.getByLabelText(/Time remaining/)).toBeInTheDocument();
+    expect(screen.getByText(/Time remaining/)).toBeInTheDocument();
   });
 
   it("routes gestures through Contents, Question and Review and suppresses them in overlays", async () => {
@@ -275,7 +275,7 @@ describe("ExamRoute (SCR-23)", () => {
     await screen.findByText("candidate - Actual student");
     await user.click(screen.getByRole("button", { name: "Open options" }));
     await user.click(screen.getByRole("button", { name: copy.exam.player.toggleRemainingTime }));
-    expect(screen.queryByLabelText(/Time remaining/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Time remaining/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Open options" }));
     clock.mockReturnValue(now + 60_001);
     expect(await screen.findByRole("heading", { name: copy.announce.examSubmitted }, { timeout: 2500 })).toBeInTheDocument();
