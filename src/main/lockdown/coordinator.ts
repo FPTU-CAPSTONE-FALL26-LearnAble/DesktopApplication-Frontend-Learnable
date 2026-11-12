@@ -363,6 +363,9 @@ export function createLockdown(ports: {
       record("display.changed", { logical: String(summary.logical ?? "unknown"), physical: String(summary.physical ?? "unknown"), verdict: summary.verdict });
       if (summary.verdict === "forbidden") return observeSecurity("second-display-attached", true);
       if (summary.verdict === "compliant") return observeSecurity("second-display-attached", false);
+      // A single logical display with incomplete physical coverage no longer shows the extra display. Restoring only lets
+      // staff try to resume; readiness is still rechecked, so a required single-display check that cannot be verified still blocks.
+      if (summary.verdict === "uncertain" && summary.logical === 1) return observeSecurity("second-display-attached", false);
       return state();
     },
     /** Main-only: acts on a forbidden-application assessment from the companion; there is no renderer or IPC route to it. */

@@ -131,3 +131,13 @@ it("keeps the emergency exit available while suspended for a display", async () 
   expect(await b.invoke(LOCKDOWN_IPC.exit, { requestId: randomUUID(), lockdownId: s.lockdownId })).toMatchObject({ ok: true, state: { phase: "Released", reason: "emergency-exit" } });
   expect(b.restricted()).toBe(false);
 });
+
+it("marks a removed display restored even when topology coverage is incomplete, as on the shipped Windows provider", async () => {
+  const b = await setup({ required: false, src: source({ physical: undefined }) });
+  await admit(b);
+  b.src.change({ logical: 2 }); await settle();
+  expect((await b.state()).suspensions).toEqual(["second-display-attached"]);
+  b.src.change({ logical: 1 }); await settle();
+  expect(b.lockdown.observations().map(o => o.type)).toContain("second-display-attached:restored");
+  expect(await b.state()).toMatchObject({ phase: "Suspended", canAnswer: false });
+});
