@@ -80,7 +80,10 @@ startDesktopShell(() => {
     monotonicNow: () => Math.floor(uptime() * 1000),
     now: policyNow,
     processes: (policy, report, lifetimeMs) => processes.start(policy, report, lifetimeMs),
-    input: (_policy, handlers, lifetimeMs) => input.start(handlers, lifetimeMs),
+    // Development A/B switch for screen-reader diagnosis: skips the native keyboard hook and its once-a-second probe.
+    // Never honoured in a packaged build; the shortcut control then reports as not applied.
+    input: (_policy, handlers, lifetimeMs) => !app.isPackaged && process.env.LEARNABLE_DEBUG_NO_INPUT_HOOK === "1"
+      ? Promise.resolve({ applied: false, stop() {} }) : input.start(handlers, lifetimeMs),
     surfaces: async (policy, onFailure) => {
       const window = getMainWindow();
       if (!window) throw new Error("Exam window unavailable");
