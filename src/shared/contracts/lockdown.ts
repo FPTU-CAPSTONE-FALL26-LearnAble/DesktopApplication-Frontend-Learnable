@@ -28,6 +28,8 @@ export interface LockdownState {
   demoDeadline: number | null; admission: Admission | null; canAnswer: boolean; reason: string | null;
   /** Every concurrent reason answering is suspended. `reason` is the first. */
   suspensions: string[];
+  /** Policy-listed forbidden applications currently verified as running. Never other applications. */
+  detectedApplications: string[];
   /** Bounded challenge a staff tool signs against; present only while admitted and restricted. */
   staffChallenge: string | null;
 }

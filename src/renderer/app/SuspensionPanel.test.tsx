@@ -8,7 +8,7 @@ import { SuspensionPanel } from "./SuspensionPanel";
 afterEach(cleanup);
 const envelope = { keyId: "staff-test", payload: "{}", signature: `${"A".repeat(86)}==` };
 const token = encodeStaffToken(envelope);
-const base: LockdownState = { phase: "Suspended", sequence: 6, lockdownId: "00000000-0000-4000-8000-000000000001", deviceChallenge: "a".repeat(64), policyChallenge: "b".repeat(64), examId: "exam", candidateId: "candidate", policyId: "policy", policyVersion: 1, demoDeadline: 300000, admission: null, canAnswer: false, reason: "second-display-attached", suspensions: ["second-display-attached", "deadline-expired"], staffChallenge: "LA-CHAL1.example" };
+const base: LockdownState = { phase: "Suspended", sequence: 6, lockdownId: "00000000-0000-4000-8000-000000000001", deviceChallenge: "a".repeat(64), policyChallenge: "b".repeat(64), examId: "exam", candidateId: "candidate", policyId: "policy", policyVersion: 1, demoDeadline: 300000, admission: null, canAnswer: false, reason: "second-display-attached", suspensions: ["second-display-attached", "deadline-expired"], detectedApplications: [], staffChallenge: "LA-CHAL1.example" };
 function api(result: LockdownResult) {
   return { requestResume: vi.fn(async () => result), requestStaffExit: vi.fn(async () => result) } as unknown as LockdownApi & { requestResume: ReturnType<typeof vi.fn>; requestStaffExit: ReturnType<typeof vi.fn> };
 }
@@ -21,6 +21,22 @@ it("explains every concurrent reason, preserves the deadline message and offers 
   expect(screen.getByText("The exam time has ended.")).toBeVisible();
   expect(screen.getByLabelText("Staff challenge code")).toHaveValue("LA-CHAL1.example");
   expect(screen.getByLabelText("Staff authorization code")).toBeVisible();
+});
+
+it("names the forbidden applications to close, says the app will not close them, and does not resume on closing alone", () => {
+  const detected = { ...base, reason: "forbidden-process-detected", suspensions: ["forbidden-process-detected"], detectedApplications: ["game.exe", "chat.exe"] };
+  render(<SuspensionPanel state={detected} api={api({ ok: true, state: base })} />);
+  expect(screen.getByText(/Close game\.exe, chat\.exe yourself/)).toBeVisible();
+  expect(screen.getByText(/will not close/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Resume answering" })).toBeDisabled();
+});
+
+it("explains an unavailable application check as a recoverable security reason", async () => {
+  const unavailable = { ...base, reason: "process-inspection-unavailable", suspensions: ["process-inspection-unavailable"] };
+  render(<SuspensionPanel state={unavailable} api={api({ ok: true, state: base })} />);
+  expect(screen.getByText(/could not be checked/)).toBeVisible();
+  await userEvent.type(screen.getByLabelText("Staff authorization code"), token);
+  expect(screen.getByRole("button", { name: "Resume answering" })).toBeEnabled();
 });
 
 it("renders nothing while answering is active", () => {

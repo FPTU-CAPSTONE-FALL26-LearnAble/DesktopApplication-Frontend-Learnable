@@ -24,6 +24,8 @@ import { configurePermissions } from "./desktop-shell/permissions";
 import { applySurfaceControls } from "./surfaces/controls";
 import { observeSurfaceReadiness } from "./surfaces/readiness";
 import { createWindowsTopology } from "./displays/windows-topology";
+import { createProcessObserver } from "./processes/observer";
+import { createCompanionSource } from "./processes/companion";
 declare const __POLICY_KEYS__: Record<string, string>;
 declare const __STAFF_KEYS__: Record<string, string>;
 startDesktopShell(() => {
@@ -31,12 +33,17 @@ startDesktopShell(() => {
   registerTokenHandlers(vault, getMainWindow, getRendererUrl());
   const policyNow = () => Math.ceil(performance.timeOrigin + performance.now());
   const displays = createDisplayObserver(createElectronDisplaySource(createWindowsTopology()), { pollMs: 5000 });
+  // Fixed install location only: never derived from policy, renderer input or the environment.
+  const processes = createProcessObserver(createCompanionSource({
+    executable: () => app.isPackaged ? path.join(process.resourcesPath, "companion/LearnAble.ExamCompanion.exe") : path.join(app.getAppPath(), "out/companion/LearnAble.ExamCompanion.exe"),
+  }), { pollMs: 2000 });
   const preflight = createPreflight({
     keys: app.isPackaged ? {} : __POLICY_KEYS__,
     now: policyNow,
-    observe: async () => ({
+    observe: async policy => ({
       ...observeSurfaceReadiness({ platform: process.platform, contentProtection: typeof getMainWindow()?.setContentProtection === "function", clipboardClear: typeof clipboard.clear === "function" }),
       "single-display": (await displays.assess()).observation,
+      "forbidden-applications": (await processes.assess(policy)).observation,
     }),
   });
   registerPreflightHandlers(preflight, getMainWindow, getRendererUrl(), () => lockdown.state().phase === "Idle");
@@ -59,6 +66,7 @@ startDesktopShell(() => {
     preflight, demo, keys: app.isPackaged ? {} : __POLICY_KEYS__, staffKeys: app.isPackaged ? {} : __STAFF_KEYS__,
     monotonicNow: () => Math.floor(uptime() * 1000),
     now: policyNow,
+    processes: (policy, report, lifetimeMs) => processes.start(policy, report, lifetimeMs),
     surfaces: async (policy, onFailure) => {
       const window = getMainWindow();
       if (!window) throw new Error("Exam window unavailable");

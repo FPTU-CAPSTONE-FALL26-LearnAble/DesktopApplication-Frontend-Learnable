@@ -9,6 +9,8 @@ files:
 extraResources:
   - from: out/watchdog
     to: watchdog
+  - from: out/companion
+    to: companion
 win:
   target:
     - nsis

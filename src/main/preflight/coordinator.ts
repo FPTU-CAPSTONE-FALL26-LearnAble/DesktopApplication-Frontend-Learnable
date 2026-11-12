@@ -5,7 +5,7 @@ import { verifySignedDocument } from "../security/signed-document";
 
 export function createPreflight(ports: {
   keys: Readonly<Record<string, string>>; now(): number;
-  observe(): Promise<Partial<Record<Capability, Observation>>>;
+  observe(policy: Policy): Promise<Partial<Record<Capability, Observation>>>;
 }) {
   let current: { result: PreflightResult; consumed: boolean } | undefined;
   let generation = 0;
@@ -20,7 +20,7 @@ export function createPreflight(ports: {
     return policy;
   }
   async function evaluate(policy: Policy, preflightId: string): Promise<PreflightResult> {
-    const observations = await ports.observe();
+    const observations = await ports.observe(policy);
     const checks = policy.capabilities.map(c => {
       const observation = observations[c.id] ?? { status: "unknown" as const, detail: "Unavailable: not implemented. Coverage has not been verified." };
       const forbidden = observation.forbidden === true;

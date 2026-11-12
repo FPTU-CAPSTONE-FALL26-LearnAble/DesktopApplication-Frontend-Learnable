@@ -5,7 +5,8 @@ import { refreshServiceTime } from "@/api/admission";
 
 const reasonText: Record<string, string> = {
   "second-display-attached": "An extra display was detected (including a mirrored, docked, wireless or virtual one). Disconnect it so only one display is active. Your answers are untouched and removing it alone does not resume the exam.",
-  "forbidden-process-detected": "A forbidden application was detected.",
+  "forbidden-process-detected": "A forbidden application is running. Your answers are untouched; closing it alone does not resume the exam.",
+  "process-inspection-unavailable": "Forbidden applications could not be checked, so answering is paused until the check works again.",
   "required-window-control-failed": "A required exam window control stopped working.",
   "deadline-expired": "The exam time has ended.",
   "submission-reconciliation": "The exam is already submitted and is being confirmed.",
@@ -19,7 +20,7 @@ const failureText: Record<StaffFailure, string> = {
   "time-uncertain": "Trusted time is uncertain. Refresh service time, then present the code again.",
   "not-restored": "The device is not ready yet. Resolve the problem described above, then try again.",
 };
-const securityReasons = new Set(["second-display-attached", "forbidden-process-detected", "required-window-control-failed"]);
+const securityReasons = new Set(["second-display-attached", "forbidden-process-detected", "process-inspection-unavailable", "required-window-control-failed"]);
 
 /** Explains why answering is suspended and takes a staff-signed code to resume or end restrictions. */
 export function SuspensionPanel({ state, api = window.learnable?.lockdown }: { state: LockdownState; api?: LockdownApi }) {
@@ -73,6 +74,7 @@ export function SuspensionPanel({ state, api = window.learnable?.lockdown }: { s
     <h2 id={`${field}-title`} className="font-semibold">Answering is suspended</h2>
     <p role="alert" className="max-w-prose">Your answers are saved and the exam clock keeps running to the original deadline.</p>
     <ul className="list-disc pl-6">{reasons.map(reason => <li key={reason}>{reasonText[reason] ?? "A required exam condition changed."}</li>)}</ul>
+    {reasons.includes("forbidden-process-detected") && state.detectedApplications.length > 0 && <p className="max-w-prose font-medium">Close {state.detectedApplications.join(", ")} yourself. The exam app will not close it for you, and your other applications are left alone.</p>}
     {canResume && <p className="max-w-prose">Fix the problem, then ask staff to resume your exam. Staff need the challenge code below on their own device.</p>}
     {state.staffChallenge && <>
       <label htmlFor={challengeField} className="block font-medium">Staff challenge code</label>

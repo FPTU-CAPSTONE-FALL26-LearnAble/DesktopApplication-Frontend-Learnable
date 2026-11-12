@@ -5,6 +5,7 @@ import type { Policy } from "@shared/contracts/preflight";
 import type { BlockedKind, BlockedResource, SurfaceBlockedKind } from "@shared/contracts/resources";
 import type { ControlHealth } from "../surfaces/controls";
 import type { DisplaySummary } from "../displays/observer";
+import type { ProcessSummary } from "../processes/observer";
 import { redactUrl } from "../navigation/resource-policy";
 import { canonical, verifySignedDocument } from "../security/signed-document";
 import { createTrustedClock } from "../security/trusted-time";
@@ -16,7 +17,7 @@ export class LockdownError extends Error {
   constructor(readonly code: StaffFailure) { super(code); }
 }
 /** Observations a controlled demo source may raise. They are not a production command surface. */
-export const securityObservations = ["second-display-attached", "forbidden-process-detected"] as const;
+export const securityObservations = ["second-display-attached", "forbidden-process-detected", "process-inspection-unavailable"] as const;
 export type SecurityObservation = typeof securityObservations[number];
 type Kind = "security" | "deadline" | "submission";
 
@@ -27,8 +28,10 @@ export function createLockdown(ports: {
   acquire(onFailure: () => void, onFocus: (focused: boolean) => void, signal: AbortSignal): Promise<() => void>;
   /** Clipboard, capture and browser-surface controls for the verified policy; reversible, absent when unsupported. */
   surfaces?(policy: Policy, onFailure: (id: ControlHealth["id"]) => void): Promise<{ health: ControlHealth[]; undo(): void }>;
+  /** Starts forbidden-application observation tied to the recovery lease; resolves to its release. */
+  processes?(policy: Policy, report: (summary: ProcessSummary) => void, lifetimeMs: number): Promise<() => void>;
 }) {
-  let current: LockdownState = { phase: "Idle", sequence: 0, lockdownId: null, deviceChallenge: null, policyChallenge: null, examId: null, candidateId: null, policyId: null, policyVersion: null, demoDeadline: null, admission: null, canAnswer: false, reason: null, suspensions: [], staffChallenge: null };
+  let current: LockdownState = { phase: "Idle", sequence: 0, lockdownId: null, deviceChallenge: null, policyChallenge: null, examId: null, candidateId: null, policyId: null, policyVersion: null, demoDeadline: null, admission: null, canAnswer: false, reason: null, suspensions: [], detectedApplications: [], staffChallenge: null };
   const suspensions = new Map<string, { kind: Kind; restored: boolean }>();
   const clock = createTrustedClock({ wallNow: () => ports.now(), monotonicNow: () => ports.monotonicNow() });
   const consumed = new Set<string>();
@@ -39,6 +42,8 @@ export function createLockdown(ports: {
   let verifiedReceiptId: string | undefined;
   /** Latest confirmed display verdict, held so a display attached before answering opens is not lost. */
   let displayForbidden = false;
+  /** Latest forbidden-application verdicts, held for the same reason. `unverifiable` only counts when the capability is required. */
+  let processForbidden = false, processUnverifiable = false;
   let controls: ControlHealth[] = [];
   let entry: { id: string; pending: Promise<LockdownState> } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -75,7 +80,8 @@ export function createLockdown(ports: {
   function release(reason: string) {
     if (["Idle", "Released", "Releasing"].includes(current.phase)) return state();
     suspensions.clear();
-    displayForbidden = false;
+    displayForbidden = false; processForbidden = false; processUnverifiable = false;
+    current.detectedApplications = [];
     publish("Releasing", reason);
     controls = [];
     clearTimeout(timer);
@@ -127,6 +133,13 @@ export function createLockdown(ports: {
         for (const c of controls) record("control.status", { id: c.id, status: c.status, required: String(c.required) });
         if (controls.some(c => c.required && c.status === "failed")) throw new Error("Required control unavailable");
       }
+      if (ports.processes) {
+        const stop = await ports.processes(policy, summary => observeProcesses(summary), Math.max(1000, (current.demoDeadline ?? 0) - ports.monotonicNow()));
+        const prior = undo;
+        // The companion lives and dies with the restriction lease; its release cannot block the remaining cleanup.
+        undo = () => { try { stop(); } catch { /* Companion release is best effort. */ } finally { prior?.(); } };
+        if (current.phase !== "Arming") { undo(); undo = undefined; return state(); }
+      }
       // Displays can change while recovery and window controls were acquired; readiness is re-observed immediately before admission.
       if (!(await ports.preflight.recheck(policy))) throw new Error("Readiness changed while arming");
       if (current.phase !== "Arming") return state();
@@ -143,6 +156,18 @@ export function createLockdown(ports: {
     if (!held || held.restored) return state();
     suspensions.set(observation, { ...held, restored: true });
     return publish(current.phase, current.reason, `${observation}:restored`);
+  }
+  function observeProcesses(summary: ProcessSummary) {
+    if (!["Arming", "Admitting", "Active", "Suspended"].includes(current.phase)) return state();
+    const required = heldPolicy?.capabilities.some(c => c.id === "forbidden-applications" && c.required) === true;
+    processForbidden = summary.verdict === "forbidden";
+    processUnverifiable = required && (summary.verdict === "uncertain" || summary.verdict === "failed");
+    if (summary.verdict === "forbidden" || summary.verdict === "compliant") current.detectedApplications = [...summary.applications];
+    record("process.changed", { verdict: summary.verdict, count: String(summary.applications.length), ...(summary.applications.length && { applications: summary.applications.join(",") }) });
+    if (summary.verdict === "forbidden") { observeSecurity("process-inspection-unavailable", false); return observeSecurity("forbidden-process-detected", true); }
+    if (summary.verdict === "compliant") { observeSecurity("process-inspection-unavailable", false); return observeSecurity("forbidden-process-detected", false); }
+    // An unverified or failed inspection leaves a verified match in place and only stops a required capability.
+    return processUnverifiable ? observeSecurity("process-inspection-unavailable", true) : state();
   }
   function denied(code: StaffFailure) {
     record(`staff-authorization-denied:${code}`);
@@ -230,7 +255,10 @@ export function createLockdown(ports: {
         if (!clock.anchor(evidence.serverTime)) throw new Error("Service time moved backwards");
         if (evidence.status === "Submitted") return suspend("submission-reconciliation", "submission");
         timer = setTimeout(() => { if (current.phase === "Active" || current.phase === "Suspended") suspend("deadline-expired", "deadline"); }, Math.min(2147483647, evidence.deadline - now));
+        if (processForbidden) suspend("forbidden-process-detected", "security");
+        if (processUnverifiable) suspend("process-inspection-unavailable", "security");
         if (displayForbidden) return suspend("second-display-attached", "security");
+        if (suspensions.size) return publish("Suspended", [...suspensions.keys()][0], "admitted-suspended");
         return publish("Active");
       } catch {
         // Invalid evidence never authorizes answering or leaves pre-admission controls held.
@@ -276,6 +304,8 @@ export function createLockdown(ports: {
       if (summary.verdict === "compliant") return observeSecurity("second-display-attached", false);
       return state();
     },
+    /** Main-only: acts on a forbidden-application assessment from the companion; there is no renderer or IPC route to it. */
+    observeProcesses,
     /** Re-anchors trusted time from fresh signed status. It cannot extend or reopen the attempt. */
     presentSessionStatus(lockdownId: string, input: unknown) {
       const admission = current.admission;
