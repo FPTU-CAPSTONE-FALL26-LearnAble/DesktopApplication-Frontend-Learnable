@@ -131,6 +131,30 @@ describe("live player with durable attempt services", () => {
     expect(presentSubmission).toHaveBeenCalledTimes(admission ? 2 : 0);
   });
 
+  it("emergency release during a hung save keeps the durable answer unsynced and never claims saved or submitted", async () => {
+    const admission = signedAdmission(Date.parse(session.endsAt));
+    const presentSubmission = vi.fn();
+    Object.assign(window.learnable!, { lockdown: { presentSubmission } });
+    api.saveAnswer.mockImplementation(() => new Promise(() => { /* The service never answers. */ }));
+    const view = mountAttempt(admission); await openQuestion();
+    await userEvent.click(screen.getByRole("radio", { name: "ArrayList" }));
+    await waitFor(() => expect(api.saveAnswer).toHaveBeenCalledOnce());
+    await waitFor(async () => expect(await readAnswers()).toMatchObject([{ optionId: "server-list", synced: 0 }]));
+    announcements.mockClear();
+    // Main released controls for emergency exit: the renderer only loses answering authority.
+    view.setAllowed(false);
+    expect(await screen.findByText("Answering suspended. Saved work and the original exam deadline are retained.")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "HashSet" })).toBeDisabled();
+    expect(screen.queryByText(copy.exam.saveStatus.saved)).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: copy.announce.examSubmitted })).not.toBeInTheDocument();
+    expect(announcements.mock.calls.some(([message]) => message === copy.announce.saved || message === copy.announce.examSubmitted)).toBe(false);
+    expect(await readAnswers()).toMatchObject([{ optionId: "server-list", synced: 0 }]);
+    expect(await createProtectedAttemptStorage("student", session.sessionId).readSubmission!()).not.toMatchObject({ status: "submitted" });
+    expect(api.submitExam).not.toHaveBeenCalled(); expect(presentSubmission).not.toHaveBeenCalled();
+    view.unmount();
+    expect(await readAnswers()).toMatchObject([{ optionId: "server-list", synced: 0 }]);
+  });
+
   it("persists expiry before an unavailable status check can reconcile the outcome", async () => {
     api.getExamSession.mockRejectedValue(new ApiFailure({ kind: "network" }));
     mountAttempt(signedAdmission(Date.now() - 1000));
