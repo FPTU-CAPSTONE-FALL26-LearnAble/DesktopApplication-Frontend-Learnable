@@ -3,6 +3,7 @@ import { admissionSchema, submissionSchema, type LockdownState } from "@shared/c
 import { encodeStaffChallenge, sessionStatusSchema, staffAuthorizationSchema, STAFF_AUTHORIZATION_MAX_VALIDITY_MS, type StaffAuthorization, type StaffFailure } from "@shared/contracts/staff-authorization";
 import type { Policy } from "@shared/contracts/preflight";
 import type { BlockedKind, BlockedResource } from "@shared/contracts/resources";
+import type { DisplaySummary } from "../displays/observer";
 import { redactUrl } from "../navigation/resource-policy";
 import { canonical, verifySignedDocument } from "../security/signed-document";
 import { createTrustedClock } from "../security/trusted-time";
@@ -33,6 +34,8 @@ export function createLockdown(ports: {
   let acquisition: AbortController | undefined;
   let policyExpiresAt = 0;
   let verifiedReceiptId: string | undefined;
+  /** Latest confirmed display verdict, held so a display attached before answering opens is not lost. */
+  let displayForbidden = false;
   let entry: { id: string; pending: Promise<LockdownState> } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<(state: LockdownState) => void>();
@@ -68,6 +71,7 @@ export function createLockdown(ports: {
   function release(reason: string) {
     if (["Idle", "Released", "Releasing"].includes(current.phase)) return state();
     suspensions.clear();
+    displayForbidden = false;
     publish("Releasing", reason);
     clearTimeout(timer);
     try { acquisition?.abort(); undo?.(); } finally {
@@ -105,11 +109,22 @@ export function createLockdown(ports: {
       }, acquisition.signal);
       if (current.phase !== "Arming") { acquired(); return state(); }
       undo = acquired;
+      // Displays can change while recovery and window controls were acquired; readiness is re-observed immediately before admission.
+      if (!(await ports.preflight.recheck(policy))) throw new Error("Readiness changed while arming");
+      if (current.phase !== "Arming") return state();
       if (ports.now() >= policy.expiresAt || ports.demo.state().phase !== "active") throw new Error("Arming expired");
       // A renderer or service that never finishes cannot hold the window indefinitely.
       timer = setTimeout(() => release("admission-timeout"), 15000);
       return publish("Admitting");
     } catch { return release("entry-failed"); }
+  }
+  function observeSecurity(observation: SecurityObservation, present: boolean) {
+    if (!securityObservations.includes(observation) || !["Active", "Suspended"].includes(current.phase)) return state();
+    if (present) return suspend(observation, "security");
+    const held = suspensions.get(observation);
+    if (!held || held.restored) return state();
+    suspensions.set(observation, { ...held, restored: true });
+    return publish(current.phase, current.reason, `${observation}:restored`);
   }
   function denied(code: StaffFailure) {
     record(`staff-authorization-denied:${code}`);
@@ -181,6 +196,7 @@ export function createLockdown(ports: {
         if (!clock.anchor(evidence.serverTime)) throw new Error("Service time moved backwards");
         if (evidence.status === "Submitted") return suspend("submission-reconciliation", "submission");
         timer = setTimeout(() => { if (current.phase === "Active" || current.phase === "Suspended") suspend("deadline-expired", "deadline"); }, Math.min(2147483647, evidence.deadline - now));
+        if (displayForbidden) return suspend("second-display-attached", "security");
         return publish("Active");
       } catch {
         // Invalid evidence never authorizes answering or leaves pre-admission controls held.
@@ -216,13 +232,15 @@ export function createLockdown(ports: {
       return release("admission-unconfirmed-reconcile-required");
     },
     /** Main-only entry for controlled demo observations; there is no renderer or IPC route to it. */
-    observe(observation: SecurityObservation, present: boolean) {
-      if (!securityObservations.includes(observation) || !["Active", "Suspended"].includes(current.phase)) return state();
-      if (present) return suspend(observation, "security");
-      const held = suspensions.get(observation);
-      if (!held || held.restored) return state();
-      suspensions.set(observation, { ...held, restored: true });
-      return publish(current.phase, current.reason, `${observation}:restored`);
+    observe: observeSecurity,
+    /** Main-only: acts on a display assessment. Only a confirmed forbidden display suspends; uncertain or failed readings are recorded, not punished. */
+    observeDisplays(summary: DisplaySummary) {
+      if (!["Arming", "Admitting", "Active", "Suspended"].includes(current.phase)) return state();
+      displayForbidden = summary.verdict === "forbidden";
+      record("display.changed", { logical: String(summary.logical ?? "unknown"), physical: String(summary.physical ?? "unknown"), verdict: summary.verdict });
+      if (summary.verdict === "forbidden") return observeSecurity("second-display-attached", true);
+      if (summary.verdict === "compliant") return observeSecurity("second-display-attached", false);
+      return state();
     },
     /** Re-anchors trusted time from fresh signed status. It cannot extend or reopen the attempt. */
     presentSessionStatus(lockdownId: string, input: unknown) {

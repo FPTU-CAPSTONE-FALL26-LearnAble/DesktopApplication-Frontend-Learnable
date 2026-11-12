@@ -18,16 +18,20 @@ import { createResourcePolicy, type NavigationRules } from "./navigation/resourc
 import { createResourceViews, closeViewsWithRestriction } from "./navigation/resource-views";
 import { createViewFactory } from "./navigation/view-factory";
 import { registerResourceHandlers } from "./navigation/ipc";
+import { createDisplayObserver } from "./displays/observer";
+import { createElectronDisplaySource } from "./displays/electron-source";
+import { createWindowsTopology } from "./displays/windows-topology";
 declare const __POLICY_KEYS__: Record<string, string>;
 declare const __STAFF_KEYS__: Record<string, string>;
 startDesktopShell(() => {
   const vault = createTokenVault({ filePath: path.join(app.getPath("userData"), "auth-token.enc") });
   registerTokenHandlers(vault, getMainWindow, getRendererUrl());
   const policyNow = () => Math.ceil(performance.timeOrigin + performance.now());
+  const displays = createDisplayObserver(createElectronDisplaySource(createWindowsTopology()), { pollMs: 5000 });
   const preflight = createPreflight({
     keys: app.isPackaged ? {} : __POLICY_KEYS__,
     now: policyNow,
-    observe: async () => ({}),
+    observe: async () => ({ "single-display": (await displays.assess()).observation }),
   });
   registerPreflightHandlers(preflight, getMainWindow, getRendererUrl(), () => lockdown.state().phase === "Idle");
   const shortcut = "Control+Alt+Shift+F12";
@@ -56,6 +60,12 @@ startDesktopShell(() => {
     },
   });
   registerLockdownHandlers(lockdown, getMainWindow, getRendererUrl());
+  // Displays are watched for the whole restriction session; a forbidden attachment suspends answering in the coordinator.
+  let stopDisplays: (() => void) | undefined;
+  lockdown.onState(value => {
+    if (value.phase === "Arming" && !stopDisplays) stopDisplays = displays.watch(summary => lockdown.observeDisplays(summary));
+    else if (["Idle", "Released"].includes(value.phase) && stopDisplays) { stopDisplays(); stopDisplays = undefined; }
+  });
   // Explicit development-only demo observation: first press raises a simulated second display, the next restores it.
   if (!app.isPackaged) {
     let attached = false;

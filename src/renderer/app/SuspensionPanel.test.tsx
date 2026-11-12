@@ -17,7 +17,7 @@ it("explains every concurrent reason, preserves the deadline message and offers 
   render(<SuspensionPanel state={base} api={api({ ok: true, state: base })} />);
   expect(screen.getByRole("heading", { name: "Answering is suspended" })).toBeVisible();
   expect(screen.getByRole("alert")).toHaveTextContent("original deadline");
-  expect(screen.getByText("A second display was detected.")).toBeVisible();
+  expect(screen.getByText(/An extra display was detected/)).toBeVisible();
   expect(screen.getByText("The exam time has ended.")).toBeVisible();
   expect(screen.getByLabelText("Staff challenge code")).toHaveValue("LA-CHAL1.example");
   expect(screen.getByLabelText("Staff authorization code")).toBeVisible();

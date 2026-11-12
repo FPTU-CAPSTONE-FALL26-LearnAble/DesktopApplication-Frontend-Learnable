@@ -4,7 +4,7 @@ import { decodeStaffToken, MAX_STAFF_TOKEN_LENGTH, type StaffFailure } from "@sh
 import { refreshServiceTime } from "@/api/admission";
 
 const reasonText: Record<string, string> = {
-  "second-display-attached": "A second display was detected.",
+  "second-display-attached": "An extra display was detected (including a mirrored, docked, wireless or virtual one). Disconnect it so only one display is active. Your answers are untouched and removing it alone does not resume the exam.",
   "forbidden-process-detected": "A forbidden application was detected.",
   "required-window-control-failed": "A required exam window control stopped working.",
   "deadline-expired": "The exam time has ended.",
