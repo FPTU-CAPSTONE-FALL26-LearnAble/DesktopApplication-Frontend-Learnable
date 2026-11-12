@@ -56,6 +56,8 @@ export function registerLockdownHandlers(lockdown: ReturnType<typeof createLockd
   register(LOCKDOWN_IPC.staffExit, value => signedDocumentRequestSchema.parse(value), ({ lockdownId, document }) => lockdown.requestStaffExit(lockdownId, document), 8, 60_000);
   register(LOCKDOWN_IPC.failed, value => sessionRequestSchema.parse(value), ({ lockdownId }) => lockdown.admissionFailed(lockdownId));
   register(LOCKDOWN_IPC.reconcile, value => sessionRequestSchema.parse(value), ({ lockdownId }) => lockdown.reconcileAttempt(lockdownId), 30, 60_000);
+  // Main reads the receipt itself; its own budget keeps retries from starving status or emergency exit.
+  register(LOCKDOWN_IPC.confirmSubmission, value => sessionRequestSchema.parse(value), ({ lockdownId }) => lockdown.confirmSubmission(lockdownId), 30, 60_000);
   register(LOCKDOWN_IPC.exit, value => {
     const request = sessionRequestSchema.parse(value);
     if (request.lockdownId !== lockdown.state().lockdownId) throw new Error("Denied");

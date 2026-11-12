@@ -132,3 +132,27 @@ it("reads an attempt snapshot for reconciliation without ever starting one", asy
   expect(await h.source.attempt(scheduleId)).toMatchObject({ attemptId, enrollmentId, deadline: Date.parse("2031-03-09T09:30:00+00:00") });
   expect(h.starts()).toBe(0);
 });
+
+const receipt = { receiptId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", attemptId, status: "Submitted", reason: "Student", submittedAt: "2031-03-09T08:50:00+00:00", finalizedAt: "2031-03-09T08:50:01+00:00", deadlineAt, answerRevisions: [{ attemptQuestionId: "77777777-7777-4777-8777-777777777777", revision: 1 }], answerDigest: "a".repeat(64), digestVersion: 1 };
+
+it("reads the persisted receipt and the signed-in candidate with read-only calls only", async () => {
+  const answered = { attemptQuestionId: "77777777-7777-4777-8777-777777777777", answer: { kind: "Single", selectedOptionIds: ["88888888-8888-4888-8888-888888888888"], text: null }, revision: 1, lastOperationId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", serverSavedAt: serverNow };
+  const h = host({ lookup: [ok({ status: "Submitted", receipt, answers: [answered] })] });
+  expect(await h.source.receipt(scheduleId)).toMatchObject({ attemptId, enrollmentId, candidateId: userId, status: "Submitted", receipt: { receiptId: receipt.receiptId, reason: "Student" } });
+  expect(h.starts()).toBe(0);
+  expect(h.calls.every(c => c.startsWith("GET "))).toBe(true);
+});
+
+it("reports an attempt that has no receipt yet and never starts one when it is absent", async () => {
+  expect(await host({ lookup: [ok()] }).source.receipt(scheduleId)).toMatchObject({ status: "Active", receipt: null });
+  const missing = host({ lookup: [() => failure(404)] });
+  expect((await rejected(missing.source.receipt(scheduleId))).reason).toBe("not-found");
+  expect(missing.starts()).toBe(0);
+});
+
+it("refuses a receipt read for another schedule or without a stored sign-in", async () => {
+  expect((await rejected(host({ lookup: [ok({ examScheduleId: "99999999-9999-4999-8999-999999999999" })] }).source.receipt(scheduleId))).reason).toBe("mismatch");
+  const h = host({ token: null });
+  expect((await rejected(h.source.receipt(scheduleId))).reason).toBe("unauthorized");
+  expect(h.fetch).not.toHaveBeenCalled();
+});

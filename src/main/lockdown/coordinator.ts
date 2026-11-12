@@ -126,7 +126,7 @@ export function createLockdown(ports: {
     controls = [];
     clearTimeout(timer); clearTimeout(graceTimer);
     current = { ...current, statusChallenge: null, graceEndsAt: null };
-    try { admitting?.abort(); acquisition?.abort(); undo?.(); } finally {
+    try { admitting?.abort(); receiptRead?.abort(); acquisition?.abort(); undo?.(); } finally {
       undo = undefined;
       try {
         if (reason === "verified-submission") ports.demo.closeLease();
@@ -161,6 +161,8 @@ export function createLockdown(ports: {
     if (value.phase === "released") release(value.reason ?? "recovery"); });
   async function arm(preflightId: string) {
     began = ports.monotonicNow();
+    // An accepted receipt belongs to one lockdown; a later entry starts clean.
+    verifiedReceiptId = undefined;
     publish("Pre-flight");
     try {
       const checked = await ports.preflight.requestEntry(preflightId);
@@ -276,6 +278,31 @@ export function createLockdown(ports: {
     if (displayForbidden) return suspend("second-display-attached", "security");
     if (suspensions.size) return publish("Suspended", [...suspensions.keys()][0], "admitted-suspended");
     return publish("Active");
+  }
+  let confirming: Promise<LockdownState> | undefined;
+  /** Cancels main's in-flight receipt read when the lockdown ends, so a hung read never outlives release. */
+  let receiptRead: AbortController | undefined;
+  async function readReceipt(admission: Admission): Promise<LockdownState> {
+    const reading = new AbortController();
+    receiptRead = reading;
+    let read;
+    try { read = await ports.admission!.receipt(admission.scheduleId!, reading.signal); } finally { if (receiptRead === reading) receiptRead = undefined; }
+    // Release or a replaced admission while the read was in flight: the outcome already recorded stands.
+    if (current.admission !== admission || !["Active", "Suspended"].includes(current.phase)) return state();
+    const receipt = read.receipt;
+    const deadline = receipt ? Date.parse(receipt.deadlineAt) : NaN, submittedAt = receipt ? Date.parse(receipt.submittedAt) : NaN, finalizedAt = receipt ? Date.parse(receipt.finalizedAt) : NaN;
+    if (read.status !== "Submitted" || !receipt) { record("submission.unfinished"); throw new LockdownError("invalid-state"); }
+    if (read.scheduleId !== admission.scheduleId || read.enrollmentId !== admission.enrollmentId || read.candidateId !== admission.candidateId
+      || read.attemptId !== admission.attemptId || receipt.attemptId !== admission.attemptId || receipt.status !== "Submitted"
+      || deadline !== read.deadline || !(deadline >= admission.deadline) || !(submittedAt <= finalizedAt)
+      || (receipt.reason === "Deadline" ? submittedAt !== deadline : !(submittedAt <= deadline))) {
+      record("submission.rejected");
+      throw new LockdownError("wrong-binding");
+    }
+    if (verifiedReceiptId && verifiedReceiptId !== receipt.receiptId) { record("submission.rejected"); throw new LockdownError("wrong-binding"); }
+    verifiedReceiptId = receipt.receiptId;
+    record("submission.receipt-verified", { reason: receipt.reason });
+    return release("verified-submission");
   }
   function blockedAction(kind: SurfaceBlockedKind, count?: number) {
     if (!["Arming", "Admitting", "Active", "Suspended"].includes(current.phase)) return;
@@ -393,6 +420,8 @@ export function createLockdown(ports: {
     },
     presentSubmission(lockdownId: string, input: unknown) {
       const admission = current.admission;
+      // A schedule admission is released only by a receipt main fetched itself (`confirmSubmission`); nothing relayed counts.
+      if (admission?.schemaVersion === 2) throw new Error("Signed evidence cannot release a schedule");
       if (!admission || lockdownId !== current.lockdownId ||
         (!["Active", "Suspended"].includes(current.phase) && current.reason !== "verified-submission")) {
         throw new Error("Invalid submission transition");
@@ -413,6 +442,20 @@ export function createLockdown(ports: {
       }
       verifiedReceiptId = receipt.receiptId;
       return release("verified-submission");
+    },
+    /**
+     * Releases a schedule admission once main itself reads a finished attempt whose persisted receipt matches the admitted
+     * schedule, enrollment, candidate and attempt. The receipt is unsigned: its authority is the authenticated HTTPS
+     * read (ADR 0008). It never submits and never touches the answer journal; the renderer supplies only the request.
+     */
+    async confirmSubmission(lockdownId: string) {
+      const admission = current.admission;
+      if (!admission?.scheduleId || admission.schemaVersion !== 2 || !ports.admission || lockdownId !== current.lockdownId) throw new LockdownError("invalid-state");
+      // Repeated release (including after the lockdown ended this way) is answered from what is already recorded.
+      if (verifiedReceiptId && current.reason === "verified-submission") return state();
+      if (!["Active", "Suspended"].includes(current.phase)) throw new LockdownError("invalid-state");
+      confirming ??= readReceipt(admission).finally(() => { confirming = undefined; });
+      return confirming;
     },
     /**
      * Main re-reads the admitted attempt itself. Only the same schedule, enrollment and attempt is accepted; a later

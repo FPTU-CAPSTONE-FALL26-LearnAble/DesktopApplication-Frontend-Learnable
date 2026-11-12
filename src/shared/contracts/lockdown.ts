@@ -83,7 +83,12 @@ export interface LockdownApi {
   admissionFailed(request: z.infer<typeof sessionRequestSchema>): Promise<LockdownResult>;
   /** Main re-reads the admitted attempt itself and accepts only the same attempt, with an unchanged or later deadline. */
   reconcileAttempt(request: z.infer<typeof sessionRequestSchema>): Promise<LockdownResult>;
+  /**
+   * Asks main to fetch the attempt's persisted receipt itself and release if it matches the admission. The request
+   * carries no receipt: anything the renderer could relay is ignored by construction.
+   */
+  confirmSubmission(request: z.infer<typeof sessionRequestSchema>): Promise<LockdownResult>;
   emergencyExit(request: z.infer<typeof sessionRequestSchema>): Promise<LockdownResult>;
   onState(listener: (state: LockdownState) => void): () => void;
 }
-export const LOCKDOWN_IPC = { state: "lockdown:get-state", entry: "lockdown:enter", admission: "lockdown:present-admission", submission: "lockdown:present-submission", failed: "lockdown:admission-failed", reconcile: "lockdown:reconcile-attempt", status: "lockdown:present-session-status", observation: "lockdown:report-observation", resume: "lockdown:request-resume", staffExit: "lockdown:request-staff-exit", exit: "lockdown:emergency-exit", subscribe: "lockdown:subscribe", unsubscribe: "lockdown:unsubscribe", changed: "lockdown:state" } as const;
+export const LOCKDOWN_IPC = { state: "lockdown:get-state", entry: "lockdown:enter", admission: "lockdown:present-admission", submission: "lockdown:present-submission", failed: "lockdown:admission-failed", reconcile: "lockdown:reconcile-attempt", confirmSubmission: "lockdown:confirm-submission", status: "lockdown:present-session-status", observation: "lockdown:report-observation", resume: "lockdown:request-resume", staffExit: "lockdown:request-staff-exit", exit: "lockdown:emergency-exit", subscribe: "lockdown:subscribe", unsubscribe: "lockdown:unsubscribe", changed: "lockdown:state" } as const;

@@ -2,6 +2,7 @@ import { attemptSnapshotSchema } from "@shared/contracts/attempt";
 import { currentUserSchema } from "@shared/contracts/auth";
 import { entryStatusSchema } from "@shared/contracts/entry-status";
 import { permitsAdmission } from "@shared/domain/entry-status";
+import type { AttemptReceipt } from "@shared/domain/attempt";
 import { BackendError, createBackendClient, type BackendPorts } from "../preflight/backend-client";
 import { refusalOf } from "../preflight/schedule-source";
 
@@ -17,13 +18,21 @@ export interface AttemptIdentity {
   deadline: number; serverTime: number; status: "Active" | "Submitted";
 }
 export interface AdmittedAttempt extends AttemptIdentity { candidateId: string }
+/** What main read when it asked for the attempt's outcome. `receipt` is the backend's persisted, unsigned receipt. */
+export interface AttemptReceiptRead extends AttemptIdentity { candidateId: string; receipt: AttemptReceipt | null }
 export interface AdmissionSource {
   /** Looks up the schedule's attempt read-only and starts it at most once. Concurrent calls share one outcome. */
   admit(scheduleId: string, signal?: AbortSignal): Promise<AdmittedAttempt>;
   /** Read-only lookup of the schedule's current attempt; can never start one. */
   attempt(scheduleId: string, signal?: AbortSignal): Promise<AttemptIdentity>;
+  /**
+   * Read-only: the schedule's attempt with its persisted receipt and the signed-in candidate. Authority is the
+   * authenticated HTTPS read, not a signature (the backend does not sign receipts). Never submits or starts anything.
+   */
+  receipt(scheduleId: string, signal?: AbortSignal): Promise<AttemptReceiptRead>;
 }
 
+type Read = AttemptIdentity & { receipt: AttemptReceipt | null };
 const SMALL = 65_536, SNAPSHOT = 8 * 1024 * 1024, LOOKUPS = 3;
 
 /**
@@ -43,15 +52,15 @@ export function createAdmissionSource(ports: BackendPorts & { retryDelayMs?: num
     if (!token) throw new AdmissionRefused("unauthorized");
     return token;
   }
-  function identity(scheduleId: string, data: unknown): AttemptIdentity {
+  function identity(scheduleId: string, data: unknown): Read {
     const parsed = attemptSnapshotSchema.safeParse(data);
     if (!parsed.success) throw new AdmissionRefused("unavailable");
     const s = parsed.data;
     if (s.examScheduleId.toLowerCase() !== scheduleId.toLowerCase() || s.status === "Cancelled") throw new AdmissionRefused("mismatch");
-    return { scheduleId, enrollmentId: s.enrollmentId, attemptId: s.attemptId, deadline: Date.parse(s.deadlineAt), serverTime: Date.parse(s.serverNow), status: s.status };
+    return { scheduleId, enrollmentId: s.enrollmentId, attemptId: s.attemptId, deadline: Date.parse(s.deadlineAt), serverTime: Date.parse(s.serverNow), status: s.status, receipt: s.receipt };
   }
   /** One read-only lookup. `null` is a definitive absence; anything unclear is an error, never an absence. */
-  async function lookup(scheduleId: string, token: string, signal?: AbortSignal): Promise<AttemptIdentity | null> {
+  async function lookup(scheduleId: string, token: string, signal?: AbortSignal): Promise<Read | null> {
     for (let attempt = 1; ; attempt++) {
       try { return identity(scheduleId, await client.call("GET", route(scheduleId), token, SNAPSHOT, signal)); }
       catch (error) {
@@ -90,7 +99,8 @@ export function createAdmissionSource(ports: BackendPorts & { retryDelayMs?: num
       }
     }
     if (found.enrollmentId !== status.data.enrollmentId || (status.data.attemptId && status.data.attemptId !== found.attemptId)) throw new AdmissionRefused("mismatch");
-    return { ...found, candidateId: me.data.userId };
+    const { receipt: _receipt, ...attempt } = found;
+    return { ...attempt, candidateId: me.data.userId };
   }
   return {
     admit(scheduleId, signal) {
@@ -104,7 +114,19 @@ export function createAdmissionSource(ports: BackendPorts & { retryDelayMs?: num
     async attempt(scheduleId, signal) {
       const found = await lookup(scheduleId, await signedIn(), signal);
       if (!found) throw new AdmissionRefused("not-found");
-      return found;
+      const { receipt: _receipt, ...attempt } = found;
+      return attempt;
+    },
+    async receipt(scheduleId, signal) {
+      const token = await signedIn();
+      const [found, meData] = await Promise.all([
+        lookup(scheduleId, token, signal),
+        client.call("GET", "/auth/me", token, SMALL, signal).catch(error => { throw new AdmissionRefused(refusalOf(error)); }),
+      ]);
+      const me = currentUserSchema.safeParse(meData);
+      if (!found) throw new AdmissionRefused("not-found");
+      if (!me.success || me.data.role !== "Student") throw new AdmissionRefused("unauthorized");
+      return { ...found, candidateId: me.data.userId };
     },
   };
 }

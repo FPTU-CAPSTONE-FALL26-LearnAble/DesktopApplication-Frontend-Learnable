@@ -17,7 +17,7 @@ const admitted = (overrides: Partial<AdmittedAttempt> = {}): AdmittedAttempt => 
 const ready: Observation = { status: "pass", detail: "ok" };
 /** A fake of the main-owned admission source: scripted outcomes, no evidence to present. */
 function source(admit: (signal?: AbortSignal) => Promise<AdmittedAttempt>, attempt: () => Promise<AttemptIdentity> = async () => admitted()): AdmissionSource & { admit: ReturnType<typeof vi.fn> } {
-  return { admit: vi.fn((_scheduleId: string, signal?: AbortSignal) => admit(signal)), attempt: vi.fn(attempt) };
+  return { admit: vi.fn((_scheduleId: string, signal?: AbortSignal) => admit(signal)), attempt: vi.fn(attempt), receipt: vi.fn(async () => { throw new AdmissionRefused("unavailable"); }) };
 }
 const bridge = (admission: AdmissionSource, options: Parameters<typeof createBridge>[1] = {}) => createBridge(handlers, { schedule: { identity, admission }, observe: async () => Object.fromEntries(capabilities.map(id => [id, ready])), ...options });
 

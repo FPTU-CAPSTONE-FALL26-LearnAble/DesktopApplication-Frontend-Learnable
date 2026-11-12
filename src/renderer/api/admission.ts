@@ -86,6 +86,13 @@ export async function refreshServiceTime(state: LockdownState, api = window.lear
 export async function verifyProtectedSubmission(admission: Admission, signal: AbortSignal, demoSession: boolean,
   api = window.learnable?.lockdown, transport = requestEvidence) {
   if (!api) throw new Error("Desktop bridge unavailable");
+  if (admission.schemaVersion === 2) {
+    // A schedule admission has no signed receipt to broker: main fetches the persisted receipt itself and decides.
+    signal.throwIfAborted();
+    const confirmed = await api.confirmSubmission({ requestId: crypto.randomUUID(), lockdownId: admission.lockdownId });
+    if (!confirmed.ok || confirmed.state.reason !== "verified-submission") throw new Error("Submission receipt not confirmed");
+    return;
+  }
   const document = await transport("exam-submission-status", { ...evidenceBinding(admission), attemptId: admission.attemptId },
     demoSession ? developmentIssuer : undefined);
   signal.throwIfAborted();
