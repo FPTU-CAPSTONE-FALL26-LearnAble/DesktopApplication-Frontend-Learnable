@@ -8,6 +8,14 @@ const text: Record<BlockedKind, string> = {
   download: "A download was blocked.",
   frame: "An embedded page that is not approved was blocked.",
   request: "A connection that is not approved for this exam was blocked.",
+  "clipboard-copy": "Copying is not permitted in this exam.",
+  "clipboard-cut": "Cutting is not permitted in this exam.",
+  "clipboard-paste": "Pasting is not permitted in this exam.",
+  print: "Printing and saving the page are not permitted in this exam.",
+  "developer-tools": "Developer tools are not available in this exam.",
+  "view-source": "Viewing page source is not available in this exam.",
+  reload: "Reloading is not available during the exam, because it would end the protected session.",
+  "context-menu": "The context menu is not available in this exam.",
 };
 
 /** Outside the router so it stays visible across routes. Shows redacted origin and path only. */
@@ -17,7 +25,7 @@ export function BlockedResourceNotice({ api = window.learnable?.resources }: { a
   if (!blocked) return null;
   return <section aria-label="Blocked resource" className="border-b border-amber-500 bg-amber-50 px-4 py-3 text-xl text-slate-950">
     <p role="status">{text[blocked.kind]} Your exam and answers are not affected.</p>
-    <p>Blocked address: <code>{blocked.label}</code></p>
+    {blocked.label && <p>Blocked address: <code>{blocked.label}</code></p>}
     <button type="button" className="mt-2 min-h-11 rounded border border-slate-950 px-4 py-2" onClick={() => setBlocked(undefined)}>Dismiss</button>
   </section>;
 }

@@ -2,7 +2,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { admissionSchema, submissionSchema, type LockdownState } from "@shared/contracts/lockdown";
 import { encodeStaffChallenge, sessionStatusSchema, staffAuthorizationSchema, STAFF_AUTHORIZATION_MAX_VALIDITY_MS, type StaffAuthorization, type StaffFailure } from "@shared/contracts/staff-authorization";
 import type { Policy } from "@shared/contracts/preflight";
-import type { BlockedKind, BlockedResource } from "@shared/contracts/resources";
+import type { BlockedKind, BlockedResource, SurfaceBlockedKind } from "@shared/contracts/resources";
+import type { ControlHealth } from "../surfaces/controls";
 import type { DisplaySummary } from "../displays/observer";
 import { redactUrl } from "../navigation/resource-policy";
 import { canonical, verifySignedDocument } from "../security/signed-document";
@@ -24,6 +25,8 @@ export function createLockdown(ports: {
   preflight: ReturnType<typeof createPreflight>; demo: ReturnType<typeof createDemoRecovery>;
   keys: Readonly<Record<string, string>>; staffKeys?: Readonly<Record<string, string>>; now(): number; monotonicNow(): number;
   acquire(onFailure: () => void, onFocus: (focused: boolean) => void, signal: AbortSignal): Promise<() => void>;
+  /** Clipboard, capture and browser-surface controls for the verified policy; reversible, absent when unsupported. */
+  surfaces?(policy: Policy, onFailure: (id: ControlHealth["id"]) => void): Promise<{ health: ControlHealth[]; undo(): void }>;
 }) {
   let current: LockdownState = { phase: "Idle", sequence: 0, lockdownId: null, deviceChallenge: null, policyChallenge: null, examId: null, candidateId: null, policyId: null, policyVersion: null, demoDeadline: null, admission: null, canAnswer: false, reason: null, suspensions: [], staffChallenge: null };
   const suspensions = new Map<string, { kind: Kind; restored: boolean }>();
@@ -36,6 +39,7 @@ export function createLockdown(ports: {
   let verifiedReceiptId: string | undefined;
   /** Latest confirmed display verdict, held so a display attached before answering opens is not lost. */
   let displayForbidden = false;
+  let controls: ControlHealth[] = [];
   let entry: { id: string; pending: Promise<LockdownState> } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<(state: LockdownState) => void>();
@@ -73,6 +77,7 @@ export function createLockdown(ports: {
     suspensions.clear();
     displayForbidden = false;
     publish("Releasing", reason);
+    controls = [];
     clearTimeout(timer);
     try { acquisition?.abort(); undo?.(); } finally {
       undo = undefined;
@@ -109,6 +114,19 @@ export function createLockdown(ports: {
       }, acquisition.signal);
       if (current.phase !== "Arming") { acquired(); return state(); }
       undo = acquired;
+      if (ports.surfaces) {
+        const applied = await ports.surfaces(policy, id => {
+          record("control.failed", { id });
+          if (current.phase === "Active" || current.phase === "Suspended") suspend("required-surface-control-failed", "security");
+          else if (current.phase === "Arming" || current.phase === "Admitting") release("required-surface-control-failed");
+        });
+        if (current.phase !== "Arming") { applied.undo(); return state(); }
+        const prior = undo;
+        undo = () => { try { applied.undo(); } catch { /* Surface cleanup cannot block window-control release or recovery. */ } finally { prior?.(); } };
+        controls = applied.health;
+        for (const c of controls) record("control.status", { id: c.id, status: c.status, required: String(c.required) });
+        if (controls.some(c => c.required && c.status === "failed")) throw new Error("Required control unavailable");
+      }
       // Displays can change while recovery and window controls were acquired; readiness is re-observed immediately before admission.
       if (!(await ports.preflight.recheck(policy))) throw new Error("Readiness changed while arming");
       if (current.phase !== "Arming") return state();
@@ -160,6 +178,10 @@ export function createLockdown(ports: {
     navigation() {
       return heldPolicy && ["Arming", "Admitting", "Active", "Suspended", "Releasing"].includes(current.phase) ? heldPolicy.navigation : undefined;
     },
+    /** Verified clipboard accommodation, locked for the restriction session; undefined when unrestricted. */
+    clipboard() {
+      return heldPolicy && ["Arming", "Admitting", "Active", "Suspended", "Releasing"].includes(current.phase) ? heldPolicy.clipboard : undefined;
+    },
     /** Main-only: records a confirmed block with a redacted URL and tells subscribed UI. Repeats within a second are coalesced. */
     blocked(kind: BlockedKind, url: string) {
       if (!heldPolicy || !["Arming", "Admitting", "Active", "Suspended", "Releasing"].includes(current.phase)) return;
@@ -170,6 +192,18 @@ export function createLockdown(ports: {
       const blocked = { id: ++blockedId, kind, label };
       for (const listener of blockedListeners) { try { listener(blocked); } catch { /* A UI observer cannot block enforcement. */ } }
     },
+    /** Main-only: a restricted app action (clipboard, print, inspection) was refused. Carries no content. */
+    blockedAction(kind: SurfaceBlockedKind) {
+      if (!["Arming", "Admitting", "Active", "Suspended"].includes(current.phase)) return;
+      const at = ports.monotonicNow();
+      if (kind === lastBlocked && at - lastBlockedAt < 1000) return;
+      lastBlocked = kind; lastBlockedAt = at;
+      record("surface.blocked", { kind });
+      const blocked = { id: ++blockedId, kind, label: "" };
+      for (const listener of blockedListeners) { try { listener(blocked); } catch { /* A UI observer cannot block enforcement. */ } }
+    },
+    /** Runtime health of the clipboard, capture and browser-surface controls applied at arming. */
+    controlHealth: () => controls.map(c => ({ ...c })),
     onBlocked(listener: (blocked: BlockedResource) => void) { blockedListeners.add(listener); return () => { blockedListeners.delete(listener); }; },
     requestEntry(preflightId: string) {
       if (entry) {

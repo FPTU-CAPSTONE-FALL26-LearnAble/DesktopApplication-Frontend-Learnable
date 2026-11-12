@@ -18,6 +18,9 @@ it("explains policy, preserves unknown warnings, and permits a keyboard recheck 
   const retrieve = vi.fn(async () => ({ keyId: "fixture", payload: "transport-only", signature: "signature" }));
   const { container } = render(<PreflightPanel scope={scope} api={api} retrieve={retrieve} />);
   expect(screen.getByText(/Forced recovery may lose unsaved edits/)).toBeVisible();
+  expect(screen.getByText(/permanently clears whatever is on your clipboard/)).toBeVisible();
+  expect(screen.getByText(/does not stop photographs/)).toBeVisible();
+  expect(screen.getByText(/Do Not Disturb/)).toBeVisible();
   await user.tab(); await user.keyboard("{Enter}");
   expect(await screen.findByText("input-restrictions: unknown")).toBeVisible();
   expect(screen.getByText("Reduced-protection warnings")).toBeVisible();

@@ -1,4 +1,4 @@
-import { app, globalShortcut, session } from "electron";
+import { app, clipboard, globalShortcut, session } from "electron";
 import { createDemoRecovery } from "./demo-recovery/coordinator";
 import { registerDemoHandlers } from "./demo-recovery/ipc";
 import { launchWatchdog } from "./demo-recovery/watchdog";
@@ -20,6 +20,9 @@ import { createViewFactory } from "./navigation/view-factory";
 import { registerResourceHandlers } from "./navigation/ipc";
 import { createDisplayObserver } from "./displays/observer";
 import { createElectronDisplaySource } from "./displays/electron-source";
+import { configurePermissions } from "./desktop-shell/permissions";
+import { applySurfaceControls } from "./surfaces/controls";
+import { observeSurfaceReadiness } from "./surfaces/readiness";
 import { createWindowsTopology } from "./displays/windows-topology";
 declare const __POLICY_KEYS__: Record<string, string>;
 declare const __STAFF_KEYS__: Record<string, string>;
@@ -31,7 +34,10 @@ startDesktopShell(() => {
   const preflight = createPreflight({
     keys: app.isPackaged ? {} : __POLICY_KEYS__,
     now: policyNow,
-    observe: async () => ({ "single-display": (await displays.assess()).observation }),
+    observe: async () => ({
+      ...observeSurfaceReadiness({ platform: process.platform, contentProtection: typeof getMainWindow()?.setContentProtection === "function", clipboardClear: typeof clipboard.clear === "function" }),
+      "single-display": (await displays.assess()).observation,
+    }),
   });
   registerPreflightHandlers(preflight, getMainWindow, getRendererUrl(), () => lockdown.state().phase === "Idle");
   const shortcut = "Control+Alt+Shift+F12";
@@ -53,6 +59,14 @@ startDesktopShell(() => {
     preflight, demo, keys: app.isPackaged ? {} : __POLICY_KEYS__, staffKeys: app.isPackaged ? {} : __STAFF_KEYS__,
     monotonicNow: () => Math.floor(uptime() * 1000),
     now: policyNow,
+    surfaces: async (policy, onFailure) => {
+      const window = getMainWindow();
+      if (!window) throw new Error("Exam window unavailable");
+      return applySurfaceControls(policy, {
+        clipboard, window, contents: window.webContents, report: kind => lockdown.blockedAction(kind), onFailure, packaged: app.isPackaged,
+        debugSwitches: () => ["remote-debugging-port", "remote-debugging-pipe", "inspect", "inspect-brk"].filter(name => app.commandLine.hasSwitch(name)),
+      });
+    },
     acquire: async (failed, focused, signal) => {
       const window = getMainWindow();
       if (!window) throw new Error("Exam window unavailable");
@@ -81,6 +95,8 @@ startDesktopShell(() => {
     if (cached?.rules !== rules) cached = { rules, policy: createResourcePolicy(rules, { appUrl: getRendererUrl(), allowLoopbackHttp: !app.isPackaged }) };
     return cached.policy;
   };
+  // Web clipboard permissions follow the verified policy while restricted; notifications are never granted.
+  configurePermissions(() => lockdown.clipboard());
   const report = (kind: Parameters<typeof lockdown.blocked>[0], url: string) => lockdown.blocked(kind, url);
   guardSession(session.defaultSession, { context: "app", restricted, policy: resourcePolicy, report });
   const views = createResourceViews({

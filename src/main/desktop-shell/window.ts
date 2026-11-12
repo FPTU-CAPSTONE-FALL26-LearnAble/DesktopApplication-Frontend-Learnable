@@ -44,7 +44,7 @@ export function createWindow(kiosk: boolean): void {
   // Kiosk dev không có menu → mất F12; giữ F12 bật/tắt DevTools khi chưa đóng gói.
   if (kiosk && !app.isPackaged) {
     mainWindow.webContents.on("before-input-event", (event, input) => {
-      if (input.type === "keyDown" && input.key === "F12") {
+      if (input.type === "keyDown" && input.key === "F12" && !restrictionGuard.active()) {
         mainWindow?.webContents.toggleDevTools();
         event.preventDefault();
       }

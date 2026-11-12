@@ -24,6 +24,13 @@ it("renders nothing until something is blocked, then announces it accessibly wit
   await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
   expect(container).toBeEmptyDOMElement();
 });
+it("announces a blocked app action without an address", () => {
+  const t = setup();
+  render(<BlockedResourceNotice api={t.api} />);
+  t.emit({ id: 2, kind: "clipboard-paste", label: "" });
+  expect(screen.getByRole("status")).toHaveTextContent("Pasting is not permitted");
+  expect(screen.queryByText(/Blocked address/)).toBeNull();
+});
 it("unsubscribes on unmount", () => {
   const t = setup();
   render(<BlockedResourceNotice api={t.api} />).unmount();

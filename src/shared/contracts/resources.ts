@@ -1,8 +1,10 @@
 import { z } from "zod";
 
 export const blockedKinds = ["navigation", "redirect", "popup", "download", "frame", "request"] as const;
-export type BlockedKind = typeof blockedKinds[number];
-/** Redacted: `label` is origin and path only, never credentials, query or fragment. */
+export const surfaceBlockedKinds = ["clipboard-copy", "clipboard-cut", "clipboard-paste", "print", "developer-tools", "view-source", "reload", "context-menu"] as const;
+export type SurfaceBlockedKind = typeof surfaceBlockedKinds[number];
+export type BlockedKind = typeof blockedKinds[number] | SurfaceBlockedKind;
+/** Redacted: `label` is origin and path only, never credentials, query or fragment; empty for blocked app actions. */
 export interface BlockedResource { id: number; kind: BlockedKind; label: string }
 export const openResourceSchema = z.object({ requestId: z.string().uuid(), lockdownId: z.string().uuid(), url: z.string().min(1).max(2048) }).strict();
 export const closeResourceSchema = z.object({ requestId: z.string().uuid(), lockdownId: z.string().uuid() }).strict();
