@@ -1,20 +1,24 @@
 import { createRendererAuthorizer } from "../security/authorize-renderer";
 import { ipcMain, type BrowserWindow } from "electron";
 import { signedDocumentRequestSchema, entrySchema, LOCKDOWN_IPC, sessionRequestSchema, type LockdownResult } from "@shared/contracts/lockdown";
-import type { createLockdown } from "./coordinator";
+import { createHash } from "node:crypto";
+import { LockdownError, type createLockdown } from "./coordinator";
 
 export function registerLockdownHandlers(lockdown: ReturnType<typeof createLockdown>, getWindow: () => BrowserWindow | null, rendererUrl: string) {
   const authorize = createRendererAuthorizer(getWindow, rendererUrl);
   // Bound each operation independently so receipt failures cannot starve emergency release.
   const requests = new Map<string, { fingerprint: string; result: Promise<LockdownResult> }>();
-  function register<T extends { requestId: string }>(channel: string, parse: (value: unknown) => T, action: (value: T) => unknown, limit = 128) {
+  /** `windowMs` turns the budget into a rolling window so staff can retry after a typing error. */
+  function register<T extends { requestId: string }>(channel: string, parse: (value: unknown) => T, action: (value: T) => unknown, limit = 128, windowMs?: number) {
     let admitted = 0;
+    const stamps: number[] = [];
     ipcMain.handle(channel, async (event, ...args: unknown[]): Promise<LockdownResult> => {
       try {
         authorize(event);
         if (args.length !== 1) throw new Error("Denied");
         const value = parse(args[0]);
-        const fingerprint = JSON.stringify([channel, value]);
+        // Hashed so credential-bearing payloads are not retained in the request cache.
+        const fingerprint = createHash("sha256").update(JSON.stringify([channel, value])).digest("hex");
         const prior = requests.get(value.requestId);
         if (prior) {
           if (prior.fingerprint !== fingerprint) throw new Error("Denied");
@@ -24,9 +28,18 @@ export function registerLockdownHandlers(lockdown: ReturnType<typeof createLockd
           if (!original.ok) return original;
           return { ok: true, state: lockdown.state() };
         }
-        if (admitted >= limit) throw new Error("Denied");
-        admitted++;
-        const result = Promise.resolve().then(() => action(value)).then((): LockdownResult => ({ ok: true, state: lockdown.state() }), (): LockdownResult => ({ ok: false, error: "UNAVAILABLE", retryable: false }));
+        if (windowMs) {
+          const cutoff = Date.now() - windowMs;
+          while (stamps.length && stamps[0] <= cutoff) stamps.shift();
+          if (stamps.length >= limit) throw new Error("Denied");
+          stamps.push(Date.now());
+        } else {
+          if (admitted >= limit) throw new Error("Denied");
+          admitted++;
+        }
+        const result = Promise.resolve().then(() => action(value)).then((): LockdownResult => ({ ok: true, state: lockdown.state() }), (error): LockdownResult => error instanceof LockdownError
+          ? { ok: false, error: "DENIED", retryable: error.code === "not-restored" || error.code === "time-uncertain", detail: error.code }
+          : { ok: false, error: "UNAVAILABLE", retryable: false });
         requests.set(value.requestId, { fingerprint, result });
         return result;
       } catch { return { ok: false, error: "DENIED", retryable: false }; }
@@ -35,6 +48,10 @@ export function registerLockdownHandlers(lockdown: ReturnType<typeof createLockd
   register(LOCKDOWN_IPC.entry, value => entrySchema.parse(value), ({ preflightId }) => lockdown.requestEntry(preflightId));
   register(LOCKDOWN_IPC.admission, value => signedDocumentRequestSchema.parse(value), ({ lockdownId, document }) => lockdown.presentAdmission(lockdownId, document));
   register(LOCKDOWN_IPC.submission, value => signedDocumentRequestSchema.parse(value), ({ lockdownId, document }) => lockdown.presentSubmission(lockdownId, document), 32);
+  // Staff operations get small rolling budgets that never share capacity with emergency exit.
+  register(LOCKDOWN_IPC.status, value => signedDocumentRequestSchema.parse(value), ({ lockdownId, document }) => lockdown.presentSessionStatus(lockdownId, document), 8, 60_000);
+  register(LOCKDOWN_IPC.resume, value => signedDocumentRequestSchema.parse(value), ({ lockdownId, document }) => lockdown.requestResume(lockdownId, document), 8, 60_000);
+  register(LOCKDOWN_IPC.staffExit, value => signedDocumentRequestSchema.parse(value), ({ lockdownId, document }) => lockdown.requestStaffExit(lockdownId, document), 8, 60_000);
   register(LOCKDOWN_IPC.failed, value => sessionRequestSchema.parse(value), ({ lockdownId }) => lockdown.admissionFailed(lockdownId));
   register(LOCKDOWN_IPC.exit, value => {
     const request = sessionRequestSchema.parse(value);

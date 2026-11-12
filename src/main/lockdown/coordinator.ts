@@ -1,16 +1,32 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { admissionSchema, submissionSchema, type LockdownState } from "@shared/contracts/lockdown";
+import { encodeStaffChallenge, sessionStatusSchema, staffAuthorizationSchema, STAFF_AUTHORIZATION_MAX_VALIDITY_MS, type StaffAuthorization, type StaffFailure } from "@shared/contracts/staff-authorization";
+import type { Policy } from "@shared/contracts/preflight";
 import { canonical, verifySignedDocument } from "../security/signed-document";
+import { createTrustedClock } from "../security/trusted-time";
 import type { createPreflight } from "../preflight/coordinator";
 import type { createDemoRecovery } from "../demo-recovery/coordinator";
+
+/** Failure safe to return to the renderer; never carries document content. */
+export class LockdownError extends Error {
+  constructor(readonly code: StaffFailure) { super(code); }
+}
+/** Observations a controlled demo source may raise. They are not a production command surface. */
+export const securityObservations = ["second-display-attached", "forbidden-process-detected"] as const;
+export type SecurityObservation = typeof securityObservations[number];
+type Kind = "security" | "deadline" | "submission";
 
 /** Owns restrictions and verifies service evidence before changing them. */
 export function createLockdown(ports: {
   preflight: ReturnType<typeof createPreflight>; demo: ReturnType<typeof createDemoRecovery>;
-  keys: Readonly<Record<string, string>>; now(): number; monotonicNow(): number;
+  keys: Readonly<Record<string, string>>; staffKeys?: Readonly<Record<string, string>>; now(): number; monotonicNow(): number;
   acquire(onFailure: () => void, onFocus: (focused: boolean) => void, signal: AbortSignal): Promise<() => void>;
 }) {
-  let current: LockdownState = { phase: "Idle", sequence: 0, lockdownId: null, deviceChallenge: null, policyChallenge: null, examId: null, candidateId: null, policyId: null, policyVersion: null, demoDeadline: null, admission: null, canAnswer: false, reason: null };
+  let current: LockdownState = { phase: "Idle", sequence: 0, lockdownId: null, deviceChallenge: null, policyChallenge: null, examId: null, candidateId: null, policyId: null, policyVersion: null, demoDeadline: null, admission: null, canAnswer: false, reason: null, suspensions: [], staffChallenge: null };
+  const suspensions = new Map<string, { kind: Kind; restored: boolean }>();
+  const clock = createTrustedClock({ wallNow: () => ports.now(), monotonicNow: () => ports.monotonicNow() });
+  const consumed = new Set<string>();
+  let heldPolicy: Policy | undefined;
   let undo: (() => void) | undefined;
   let acquisition: AbortController | undefined;
   let policyExpiresAt = 0;
@@ -21,15 +37,33 @@ export function createLockdown(ports: {
   let began = ports.monotonicNow();
   const observations: { type: string; sequence: number; utc: number; elapsedMs: number; source: "main" }[] = [];
   const state = (): LockdownState => structuredClone(current);
-  function publish(phase: LockdownState["phase"], reason: string | null = null, observation = reason ?? phase) {
-    current = { ...current, phase, reason, canAnswer: phase === "Active", sequence: current.sequence + 1 };
-    observations.push({ type: observation, sequence: current.sequence, utc: ports.now(), elapsedMs: Math.max(0, ports.monotonicNow() - began), source: "main" });
+  function record(type: string) {
+    observations.push({ type, sequence: current.sequence, utc: ports.now(), elapsedMs: Math.max(0, ports.monotonicNow() - began), source: "main" });
     if (observations.length > 128) observations.shift();
+  }
+  function challenge() {
+    const a = current.admission;
+    if (!a || !["Active", "Suspended"].includes(current.phase) || !current.lockdownId) return null;
+    const reasons = [...suspensions].filter(([, v]) => v.kind === "security").map(([k]) => k);
+    return encodeStaffChallenge({ v: 1, lockdownId: current.lockdownId, attemptId: a.attemptId, deviceChallenge: a.deviceChallenge, policyId: a.policyId, policyVersion: a.policyVersion, reasons });
+  }
+  function publish(phase: LockdownState["phase"], reason: string | null = null, observation = reason ?? phase) {
+    const held = phase === "Suspended" || phase === "Active" ? [...suspensions.keys()] : [];
+    current = { ...current, phase, reason, canAnswer: phase === "Active", sequence: current.sequence + 1, suspensions: held };
+    current.staffChallenge = challenge();
+    record(observation);
     for (const listener of listeners) { try { listener(state()); } catch { /* An observer cannot block release. */ } }
     return state();
   }
+  /** Adds an independent reason to stop answering; work and the original deadline are untouched. */
+  function suspend(reason: string, kind: Kind, restored = false) {
+    const prior = suspensions.get(reason);
+    suspensions.set(reason, { kind, restored });
+    return publish("Suspended", [...suspensions.keys()][0], prior ? `${reason}:repeated` : reason);
+  }
   function release(reason: string) {
     if (["Idle", "Released", "Releasing"].includes(current.phase)) return state();
+    suspensions.clear();
     publish("Releasing", reason);
     clearTimeout(timer);
     try { acquisition?.abort(); undo?.(); } finally {
@@ -50,6 +84,7 @@ export function createLockdown(ports: {
       if (current.phase !== "Pre-flight") return state();
       if (!checked.eligible || checked.preflight.policy.profile !== "demo") throw new Error("Readiness or supported recovery unavailable");
       const policy = checked.preflight.policy;
+      heldPolicy = policy;
       policyExpiresAt = policy.expiresAt;
       current = { ...current, lockdownId: randomUUID(), deviceChallenge: randomBytes(32).toString("hex"), policyChallenge: policy.challenge, examId: policy.examId, candidateId: policy.candidateId, policyId: policy.policyId, policyVersion: policy.version };
       publish("Arming");
@@ -59,8 +94,8 @@ export function createLockdown(ports: {
       current.demoDeadline = recovery.deadline;
       acquisition = new AbortController();
       const acquired = await ports.acquire(() => {
-        if (current.phase === "Active") publish("Suspended", "required-window-control-failed");
-        else if (current.phase !== "Suspended") release("required-window-control-failed");
+        if (current.phase === "Active" || current.phase === "Suspended") suspend("required-window-control-failed", "security");
+        else release("required-window-control-failed");
       }, focused => {
         if (["Active", "Suspended", "Admitting"].includes(current.phase)) publish(current.phase, current.reason, focused ? "focus-restored" : "focus-lost-observation");
       }, acquisition.signal);
@@ -71,6 +106,32 @@ export function createLockdown(ports: {
       timer = setTimeout(() => release("admission-timeout"), 15000);
       return publish("Admitting");
     } catch { return release("entry-failed"); }
+  }
+  function denied(code: StaffFailure) {
+    record(`staff-authorization-denied:${code}`);
+    return new LockdownError(code);
+  }
+  /** Verifies scope and validity without consuming the credential. */
+  function authorize(input: unknown, action: "resume" | "exit", lockdownId: string): StaffAuthorization {
+    const admission = current.admission;
+    if (!admission) throw denied("invalid-state");
+    let value: StaffAuthorization;
+    try { value = verifySignedDocument(input, ports.staffKeys ?? {}, "staff-authorization", staffAuthorizationSchema); }
+    catch { throw denied("invalid-authorization"); }
+    if (value.action !== action || (action === "exit" && value.reasons.length) || (action === "resume" && !value.reasons.length)
+      || value.lockdownId !== lockdownId || value.attemptId !== admission.attemptId || value.deviceChallenge !== admission.deviceChallenge
+      || value.policyId !== admission.policyId || value.policyVersion !== admission.policyVersion
+      || value.expiresAt <= value.issuedAt || value.expiresAt - value.issuedAt > STAFF_AUTHORIZATION_MAX_VALIDITY_MS) throw denied("wrong-binding");
+    const trusted = clock.now();
+    if (trusted === null) throw denied("time-uncertain");
+    if (value.issuedAt > trusted + 5000 || value.expiresAt <= trusted) throw denied("expired");
+    if (consumed.has(`id:${value.authorizationId}`) || consumed.has(`nonce:${value.nonce}`)) throw denied("replayed");
+    return value;
+  }
+  /** Synchronous check-and-record so concurrent presentations cannot both succeed. */
+  function consume(value: StaffAuthorization) {
+    if (consumed.has(`id:${value.authorizationId}`) || consumed.has(`nonce:${value.nonce}`)) throw denied("replayed");
+    consumed.add(`id:${value.authorizationId}`); consumed.add(`nonce:${value.nonce}`);
   }
   return {
     state,
@@ -97,8 +158,10 @@ export function createLockdown(ports: {
         if (current.admission && canonical(current.admission) !== canonical(evidence)) throw new Error("Attempt cannot be replaced");
         current.admission = evidence;
         clearTimeout(timer);
-        if (evidence.status === "Submitted") return publish("Suspended", "submission-reconciliation");
-        timer = setTimeout(() => { if (current.phase === "Active") publish("Suspended", "deadline-expired"); }, Math.min(2147483647, evidence.deadline - now));
+        // Signed server time starts the monotonic anchor that time-limited staff authority relies on.
+        if (!clock.anchor(evidence.serverTime)) throw new Error("Service time moved backwards");
+        if (evidence.status === "Submitted") return suspend("submission-reconciliation", "submission");
+        timer = setTimeout(() => { if (current.phase === "Active" || current.phase === "Suspended") suspend("deadline-expired", "deadline"); }, Math.min(2147483647, evidence.deadline - now));
         return publish("Active");
       } catch {
         // Invalid evidence never authorizes answering or leaves pre-admission controls held.
@@ -132,6 +195,59 @@ export function createLockdown(ports: {
     admissionFailed(lockdownId: string) {
       if (lockdownId !== current.lockdownId || current.phase !== "Admitting") throw new Error("Invalid failure transition");
       return release("admission-unconfirmed-reconcile-required");
+    },
+    /** Main-only entry for controlled demo observations; there is no renderer or IPC route to it. */
+    observe(observation: SecurityObservation, present: boolean) {
+      if (!securityObservations.includes(observation) || !["Active", "Suspended"].includes(current.phase)) return state();
+      if (present) return suspend(observation, "security");
+      const held = suspensions.get(observation);
+      if (!held || held.restored) return state();
+      suspensions.set(observation, { ...held, restored: true });
+      return publish(current.phase, current.reason, `${observation}:restored`);
+    },
+    /** Re-anchors trusted time from fresh signed status. It cannot extend or reopen the attempt. */
+    presentSessionStatus(lockdownId: string, input: unknown) {
+      const admission = current.admission;
+      if (!admission || lockdownId !== current.lockdownId || !["Active", "Suspended"].includes(current.phase)) throw new LockdownError("invalid-state");
+      let status;
+      try { status = verifySignedDocument(input, ports.keys, "exam-status", sessionStatusSchema); }
+      catch { throw denied("invalid-authorization"); }
+      const now = ports.now();
+      const same = (["examId", "candidateId", "attemptId", "deviceChallenge", "policyId", "policyVersion"] as const).every(f => status[f] === admission[f]);
+      if (!same || status.lockdownId !== lockdownId || status.deadline !== admission.deadline || status.attemptState !== "Active"
+        || status.issuedAt > now || status.expiresAt <= now || status.expiresAt <= status.issuedAt || status.expiresAt - status.issuedAt > 120000
+        || status.serverTime < status.issuedAt || status.serverTime > status.expiresAt) throw denied("wrong-binding");
+      if (!clock.anchor(status.serverTime)) throw denied("expired");
+      record("service-time-anchored");
+      return state();
+    },
+    /** Clears only the authorized, restored security reasons. Deadline and submission reasons stay. */
+    async requestResume(lockdownId: string, input: unknown) {
+      const check = () => {
+        if (lockdownId !== current.lockdownId || current.phase !== "Suspended") throw denied("invalid-state");
+        const authorization = authorize(input, "resume", lockdownId);
+        const held = new Set([...suspensions].filter(([, v]) => v.kind === "security").map(([k]) => k));
+        const targets = authorization.reasons.filter(reason => held.has(reason));
+        if (!targets.length || authorization.reasons.some(reason => !held.has(reason))) throw denied("wrong-binding");
+        if (targets.some(reason => !suspensions.get(reason)!.restored)) throw denied("not-restored");
+        return { authorization, targets };
+      };
+      check();
+      // Restored readiness is observed first so an unready device does not burn the credential.
+      if (!heldPolicy || !(await ports.preflight.recheck(heldPolicy))) throw denied("not-restored");
+      const { authorization, targets } = check();
+      consume(authorization);
+      for (const reason of targets) suspensions.delete(reason);
+      const trusted = clock.now();
+      if (trusted !== null && current.admission && trusted >= current.admission.deadline) suspensions.set("deadline-expired", { kind: "deadline", restored: false });
+      record("staff-resume");
+      return suspensions.size ? publish("Suspended", [...suspensions.keys()][0], "security-reasons-cleared") : publish("Active", null, "resumed");
+    },
+    /** Ends restrictions only. It never asserts submission or touches the saved attempt. */
+    requestStaffExit(lockdownId: string, input: unknown) {
+      if (lockdownId !== current.lockdownId || !["Active", "Suspended"].includes(current.phase)) throw denied("invalid-state");
+      consume(authorize(input, "exit", lockdownId));
+      return release("staff-exit");
     },
     emergencyExit(lockdownId: string) {
       if (lockdownId !== current.lockdownId) throw new Error("Invalid session");

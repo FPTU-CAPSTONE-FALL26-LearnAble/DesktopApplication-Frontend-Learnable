@@ -1,0 +1,82 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { LockdownApi, LockdownResult, LockdownState } from "@shared/contracts/lockdown";
+import { encodeStaffToken } from "@shared/contracts/staff-authorization";
+import { SuspensionPanel } from "./SuspensionPanel";
+
+afterEach(cleanup);
+const envelope = { keyId: "staff-test", payload: "{}", signature: `${"A".repeat(86)}==` };
+const token = encodeStaffToken(envelope);
+const base: LockdownState = { phase: "Suspended", sequence: 6, lockdownId: "00000000-0000-4000-8000-000000000001", deviceChallenge: "a".repeat(64), policyChallenge: "b".repeat(64), examId: "exam", candidateId: "candidate", policyId: "policy", policyVersion: 1, demoDeadline: 300000, admission: null, canAnswer: false, reason: "second-display-attached", suspensions: ["second-display-attached", "deadline-expired"], staffChallenge: "LA-CHAL1.example" };
+function api(result: LockdownResult) {
+  return { requestResume: vi.fn(async () => result), requestStaffExit: vi.fn(async () => result) } as unknown as LockdownApi & { requestResume: ReturnType<typeof vi.fn>; requestStaffExit: ReturnType<typeof vi.fn> };
+}
+
+it("explains every concurrent reason, preserves the deadline message and offers the staff challenge", () => {
+  render(<SuspensionPanel state={base} api={api({ ok: true, state: base })} />);
+  expect(screen.getByRole("heading", { name: "Answering is suspended" })).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent("original deadline");
+  expect(screen.getByText("A second display was detected.")).toBeVisible();
+  expect(screen.getByText("The exam time has ended.")).toBeVisible();
+  expect(screen.getByLabelText("Staff challenge code")).toHaveValue("LA-CHAL1.example");
+  expect(screen.getByLabelText("Staff authorization code")).toBeVisible();
+});
+
+it("renders nothing while answering is active", () => {
+  const { container } = render(<SuspensionPanel state={{ ...base, phase: "Active", suspensions: [], reason: null }} api={api({ ok: true, state: base })} />);
+  expect(container).toBeEmptyDOMElement();
+});
+
+it("submits a pasted code to resume and announces a partial result without claiming full resumption", async () => {
+  const bridge = api({ ok: true, state: base });
+  render(<SuspensionPanel state={base} api={bridge} />);
+  await userEvent.type(screen.getByLabelText("Staff authorization code"), token);
+  await userEvent.click(screen.getByRole("button", { name: "Resume answering" }));
+  expect(bridge.requestResume).toHaveBeenCalledWith({ requestId: expect.any(String), lockdownId: base.lockdownId, document: envelope });
+  expect(await screen.findByRole("status")).toHaveTextContent("Answering stays suspended");
+  expect(screen.getByLabelText("Staff authorization code")).toHaveValue("");
+});
+
+it("announces a staff exit without claiming submission", async () => {
+  const bridge = api({ ok: true, state: { ...base, phase: "Released", reason: "staff-exit" } });
+  render(<SuspensionPanel state={base} api={bridge} />);
+  await userEvent.type(screen.getByLabelText("Staff authorization code"), token);
+  await userEvent.click(screen.getByRole("button", { name: "End restrictions (staff exit)" }));
+  expect(bridge.requestStaffExit).toHaveBeenCalledOnce();
+  expect(await screen.findByRole("status")).toHaveTextContent("not submitted");
+});
+
+it("rejects malformed input locally and reports bridge denials without echoing the code", async () => {
+  const bridge = api({ ok: false, error: "DENIED", retryable: false, detail: "replayed" });
+  render(<SuspensionPanel state={base} api={bridge} />);
+  const input = screen.getByLabelText("Staff authorization code");
+  await userEvent.type(input, "not a token");
+  await userEvent.click(screen.getByRole("button", { name: "Resume answering" }));
+  expect(await screen.findByText("That code is not a valid staff authorization for this device.")).toBeVisible();
+  expect(bridge.requestResume).not.toHaveBeenCalled();
+  await userEvent.clear(input);
+  await userEvent.type(input, token);
+  await userEvent.click(screen.getByRole("button", { name: "Resume answering" }));
+  await waitFor(() => expect(screen.getByText("That authorization was already used. Ask staff for a new one.")).toBeVisible());
+  expect(document.body.textContent).not.toContain(envelope.signature);
+});
+
+it("offers a service-time refresh when trusted time is uncertain", async () => {
+  render(<SuspensionPanel state={base} api={api({ ok: false, error: "DENIED", retryable: true, detail: "time-uncertain" })} />);
+  await userEvent.type(screen.getByLabelText("Staff authorization code"), token);
+  await userEvent.click(screen.getByRole("button", { name: "Resume answering" }));
+  expect(await screen.findByRole("button", { name: "Refresh service time" })).toBeVisible();
+});
+
+it("disables resume when only non-security reasons remain but still allows staff exit", async () => {
+  render(<SuspensionPanel state={{ ...base, reason: "deadline-expired", suspensions: ["deadline-expired"] }} api={api({ ok: true, state: base })} />);
+  await userEvent.type(screen.getByLabelText("Staff authorization code"), token);
+  expect(screen.getByRole("button", { name: "Resume answering" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "End restrictions (staff exit)" })).toBeEnabled();
+});
+
+it("shows a non-submission notice after staff exit", () => {
+  render(<SuspensionPanel state={{ ...base, phase: "Released", reason: "staff-exit", suspensions: [] }} api={api({ ok: true, state: base })} />);
+  expect(screen.getByRole("status")).toHaveTextContent("not submitted");
+});

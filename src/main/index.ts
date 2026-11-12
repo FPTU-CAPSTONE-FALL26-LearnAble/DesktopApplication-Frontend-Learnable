@@ -14,6 +14,7 @@ import { createLockdown } from "./lockdown/coordinator";
 import { registerLockdownHandlers } from "./lockdown/ipc";
 import { acquireWindowControls } from "./lockdown/window-controls";
 declare const __POLICY_KEYS__: Record<string, string>;
+declare const __STAFF_KEYS__: Record<string, string>;
 startDesktopShell(() => {
   const vault = createTokenVault({ filePath: path.join(app.getPath("userData"), "auth-token.enc") });
   registerTokenHandlers(vault, getMainWindow, getRendererUrl());
@@ -40,7 +41,7 @@ startDesktopShell(() => {
   });
   registerDemoHandlers(demo, getMainWindow, getRendererUrl());
   const lockdown = createLockdown({
-    preflight, demo, keys: app.isPackaged ? {} : __POLICY_KEYS__,
+    preflight, demo, keys: app.isPackaged ? {} : __POLICY_KEYS__, staffKeys: app.isPackaged ? {} : __STAFF_KEYS__,
     monotonicNow: () => Math.floor(uptime() * 1000),
     now: policyNow,
     acquire: async (failed, focused, signal) => {
@@ -50,6 +51,12 @@ startDesktopShell(() => {
     },
   });
   registerLockdownHandlers(lockdown, getMainWindow, getRendererUrl());
+  // Explicit development-only demo observation: first press raises a simulated second display, the next restores it.
+  if (!app.isPackaged) {
+    let attached = false;
+    globalShortcut.register("Control+Alt+Shift+F11", () => { attached = !attached; lockdown.observe("second-display-attached", attached); });
+    app.on("will-quit", () => globalShortcut.unregister("Control+Alt+Shift+F11"));
+  }
   setRestrictionGuard({
     active: () => !["Idle", "Pre-flight", "Released"].includes(lockdown.state().phase),
     documentLost: () => { const id = lockdown.state().lockdownId; if (id) lockdown.emergencyExit(id); },

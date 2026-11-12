@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { envelopeSchema, type SignedPolicy } from "./preflight";
+import type { StaffFailure } from "./staff-authorization";
 
 const id = z.string().min(1).max(128).regex(/^[a-zA-Z0-9_.:-]+$/);
 export const entrySchema = z.object({ requestId: z.string().uuid(), preflightId: z.string().uuid() }).strict();
@@ -25,15 +26,22 @@ export interface LockdownState {
   sequence: number; lockdownId: string | null; deviceChallenge: string | null; policyChallenge: string | null;
   examId: string | null; candidateId: string | null; policyId: string | null; policyVersion: number | null;
   demoDeadline: number | null; admission: Admission | null; canAnswer: boolean; reason: string | null;
+  /** Every concurrent reason answering is suspended. `reason` is the first. */
+  suspensions: string[];
+  /** Bounded challenge a staff tool signs against; present only while admitted and restricted. */
+  staffChallenge: string | null;
 }
-export type LockdownResult = { ok: true; state: LockdownState } | { ok: false; error: "DENIED" | "UNAVAILABLE"; retryable: boolean };
+export type LockdownResult = { ok: true; state: LockdownState } | { ok: false; error: "DENIED" | "UNAVAILABLE"; retryable: boolean; detail?: StaffFailure };
 export interface LockdownApi {
   getState(): Promise<LockdownState>;
   requestEntry(request: z.infer<typeof entrySchema>): Promise<LockdownResult>;
   presentAdmission(request: z.infer<typeof sessionRequestSchema> & { document: SignedPolicy }): Promise<LockdownResult>;
   presentSubmission(request: z.infer<typeof signedDocumentRequestSchema>): Promise<LockdownResult>;
+  presentSessionStatus(request: z.infer<typeof signedDocumentRequestSchema>): Promise<LockdownResult>;
+  requestResume(request: z.infer<typeof signedDocumentRequestSchema>): Promise<LockdownResult>;
+  requestStaffExit(request: z.infer<typeof signedDocumentRequestSchema>): Promise<LockdownResult>;
   admissionFailed(request: z.infer<typeof sessionRequestSchema>): Promise<LockdownResult>;
   emergencyExit(request: z.infer<typeof sessionRequestSchema>): Promise<LockdownResult>;
   onState(listener: (state: LockdownState) => void): () => void;
 }
-export const LOCKDOWN_IPC = { state: "lockdown:get-state", entry: "lockdown:enter", admission: "lockdown:present-admission", submission: "lockdown:present-submission", failed: "lockdown:admission-failed", exit: "lockdown:emergency-exit", subscribe: "lockdown:subscribe", unsubscribe: "lockdown:unsubscribe", changed: "lockdown:state" } as const;
+export const LOCKDOWN_IPC = { state: "lockdown:get-state", entry: "lockdown:enter", admission: "lockdown:present-admission", submission: "lockdown:present-submission", failed: "lockdown:admission-failed", status: "lockdown:present-session-status", resume: "lockdown:request-resume", staffExit: "lockdown:request-staff-exit", exit: "lockdown:emergency-exit", subscribe: "lockdown:subscribe", unsubscribe: "lockdown:unsubscribe", changed: "lockdown:state" } as const;

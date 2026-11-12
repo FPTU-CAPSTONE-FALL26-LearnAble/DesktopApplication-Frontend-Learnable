@@ -29,6 +29,8 @@ export function createPreflight(ports: {
     return { preflightId, policy, checks, ready: checks.every(c => !c.forbidden && (!c.required || c.status === "pass")), warnings: checks.filter(c => !c.required && c.status !== "pass").map(c => `${c.id}: ${c.status} — reduced protection`), expiresAt: policy.expiresAt };
   }
   return {
+    /** Re-observe readiness for an already verified policy without consuming a pre-flight. */
+    async recheck(policy: Policy) { return (await evaluate(policy, "recheck")).ready; },
     async prepare(scope: unknown, input: unknown) {
       // Invalid or failed refreshes cannot leave stale readiness available.
       current = undefined;

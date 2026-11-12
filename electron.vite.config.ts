@@ -7,7 +7,10 @@ import { readFileSync } from "node:fs";
 export default defineConfig(({ command }) => ({
   main: {
     // Development trust is replaced with an empty literal in every production build.
-    define: { __POLICY_KEYS__: JSON.stringify(command === "serve" ? { "development-only": readFileSync(path.resolve(__dirname, "fixtures/policy-service/public.pem"), "utf8") } : {}) },
+    define: {
+      __STAFF_KEYS__: JSON.stringify(command === "serve" ? { "staff-development-only": readFileSync(path.resolve(__dirname, "fixtures/staff-issuer/public.pem"), "utf8") } : {}),
+      __POLICY_KEYS__: JSON.stringify(command === "serve" ? { "development-only": readFileSync(path.resolve(__dirname, "fixtures/policy-service/public.pem"), "utf8") } : {}),
+    },
     resolve: { alias: { "@shared": path.resolve(__dirname, "src/shared") } },
     build: { outDir: "out/main" },
   },

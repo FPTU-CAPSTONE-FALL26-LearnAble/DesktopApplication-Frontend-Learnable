@@ -13,6 +13,9 @@ const lockdown: LockdownApi = {
   requestEntry: request => ipcRenderer.invoke(LOCKDOWN_IPC.entry, request),
   presentAdmission: request => ipcRenderer.invoke(LOCKDOWN_IPC.admission, request),
   presentSubmission: request => ipcRenderer.invoke(LOCKDOWN_IPC.submission, request),
+  presentSessionStatus: request => ipcRenderer.invoke(LOCKDOWN_IPC.status, request),
+  requestResume: request => ipcRenderer.invoke(LOCKDOWN_IPC.resume, request),
+  requestStaffExit: request => ipcRenderer.invoke(LOCKDOWN_IPC.staffExit, request),
   admissionFailed: request => ipcRenderer.invoke(LOCKDOWN_IPC.failed, request),
   emergencyExit: request => ipcRenderer.invoke(LOCKDOWN_IPC.exit, request),
   onState(listener) {

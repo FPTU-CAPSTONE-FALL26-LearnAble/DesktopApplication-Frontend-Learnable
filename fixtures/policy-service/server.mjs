@@ -90,6 +90,17 @@ const server = createServer((req, res) => {
         sessionId, deadline, ...receipt, issuedAt, expiresAt: issuedAt + 60000 }, "exam-submission"));
     });
   }
+  if (req.method === "POST" && url.pathname === "/exam-session-status") {
+    return receive(req, res, ({ attemptId, ...binding }) => {
+      const original = requests.get(binding.lockdownId);
+      if (!original || original.fingerprint !== canonical(binding) || original.attempt.attemptId !== attemptId) return res.writeHead(404).end();
+      const now = Date.now();
+      checkDeadline(original.attempt, now);
+      const { deadline, receipt } = original.attempt;
+      json(res, document({ schemaVersion: 1, purpose: "exam-status", ...binding, attemptId, attemptState: receipt ? "Submitted" : "Active",
+        deadline, issuedAt: now, expiresAt: now + 60000, serverTime: now }, "exam-status"));
+    });
+  }
   if (req.method === "POST" && ["/exam-admission", "/exam-admission-status", "/exam-admission-recover"].includes(url.pathname)) {
     return receive(req, res, binding => {
         if (Object.keys(binding).sort().join(",") !== "candidateId,deviceChallenge,examId,lockdownId,policyChallenge,policyId,policyVersion" || ![binding.examId, binding.candidateId].every(v => typeof v === "string" && /^[a-zA-Z0-9_.:-]{1,128}$/.test(v)) || !/^[a-f0-9-]{36}$/.test(binding.lockdownId) || !/^[a-f0-9]{64}$/.test(binding.deviceChallenge) || binding.policyId !== "development-demo" || binding.policyVersion !== 1) throw new Error("Bad binding");

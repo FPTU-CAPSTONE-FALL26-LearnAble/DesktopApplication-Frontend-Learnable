@@ -14,7 +14,7 @@ export function getDevelopmentAttemptScope(candidateId: string) {
 }
 
 /** HTTP transports evidence; main alone decides whether it establishes admission. */
-type EvidencePath = "exam-admission" | "exam-admission-recover" | "exam-admission-status" | "exam-submission-status";
+type EvidencePath = "exam-admission" | "exam-admission-recover" | "exam-admission-status" | "exam-submission-status" | "exam-session-status";
 async function requestEvidence(path: EvidencePath, binding: unknown, issuer?: string): Promise<SignedPolicy> {
   const endpoint = issuer ?? import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
   const token = issuer ? null : await tokenStore.get();
@@ -42,6 +42,15 @@ function evidenceBinding({ lockdownId, deviceChallenge, policyChallenge, examId,
 }
 function evidence(state: LockdownState, reconcile: boolean, recover = false) {
   return requestEvidence(reconcile ? "exam-admission-status" : recover ? "exam-admission-recover" : "exam-admission", evidenceBinding(state), developmentIssuer);
+}
+
+/** Fetches fresh signed service time/status. Main alone decides whether it re-anchors trusted time. */
+export async function refreshServiceTime(state: LockdownState, api = window.learnable?.lockdown, transport = requestEvidence) {
+  if (!api || !state.admission || !state.lockdownId) throw new Error("No admitted attempt");
+  const { admission } = state;
+  const document = await transport("exam-session-status", { ...evidenceBinding(admission), attemptId: admission.attemptId }, developmentIssuer);
+  const result = await api.presentSessionStatus({ requestId: crypto.randomUUID(), lockdownId: state.lockdownId, document });
+  if (!result.ok) throw new Error("Service status rejected");
 }
 
 export async function verifyProtectedSubmission(admission: Admission, signal: AbortSignal, demoSession: boolean,

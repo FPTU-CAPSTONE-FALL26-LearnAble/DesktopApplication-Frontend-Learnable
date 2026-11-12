@@ -1,0 +1,91 @@
+import { useEffect, useId, useRef, useState } from "react";
+import type { LockdownApi, LockdownResult, LockdownState } from "@shared/contracts/lockdown";
+import { decodeStaffToken, MAX_STAFF_TOKEN_LENGTH, type StaffFailure } from "@shared/contracts/staff-authorization";
+import { refreshServiceTime } from "@/api/admission";
+
+const reasonText: Record<string, string> = {
+  "second-display-attached": "A second display was detected.",
+  "forbidden-process-detected": "A forbidden application was detected.",
+  "required-window-control-failed": "A required exam window control stopped working.",
+  "deadline-expired": "The exam time has ended.",
+  "submission-reconciliation": "The exam is already submitted and is being confirmed.",
+};
+const failureText: Record<StaffFailure, string> = {
+  "invalid-state": "Staff authorization is not available in the current state.",
+  "invalid-authorization": "That code is not a valid staff authorization for this device.",
+  "wrong-binding": "That authorization was issued for a different exam session, purpose or condition.",
+  expired: "That authorization has expired or is not yet valid. Ask staff for a new one.",
+  replayed: "That authorization was already used. Ask staff for a new one.",
+  "time-uncertain": "Trusted time is uncertain. Refresh service time, then present the code again.",
+  "not-restored": "The device is not ready yet. Resolve the problem described above, then try again.",
+};
+const securityReasons = new Set(["second-display-attached", "forbidden-process-detected", "required-window-control-failed"]);
+
+/** Explains why answering is suspended and takes a staff-signed code to resume or end restrictions. */
+export function SuspensionPanel({ state, api = window.learnable?.lockdown }: { state: LockdownState; api?: LockdownApi }) {
+  const [token, setToken] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ kind: "status" | "alert"; text: string }>();
+  const [timeUncertain, setTimeUncertain] = useState(false);
+  const field = useId();
+  const challengeField = useId();
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  if (state.phase === "Released" && state.reason === "staff-exit") {
+    return <section aria-label="Staff exit" className="border-b border-amber-500 bg-amber-50 px-4 py-3 text-xl text-slate-950">
+      <p role="status">Staff ended exam restrictions. This exam was not submitted. Your saved answers and the original deadline are kept. Recover the same attempt before editing again.</p>
+    </section>;
+  }
+  if (state.phase !== "Suspended" || !state.lockdownId) return null;
+  const lockdownId = state.lockdownId;
+  const reasons = state.suspensions.length ? state.suspensions : state.reason ? [state.reason] : [];
+  const canResume = reasons.some(reason => securityReasons.has(reason));
+  async function submit(action: "resume" | "exit") {
+    if (!api) return;
+    let document;
+    try { document = decodeStaffToken(token); }
+    catch { setMessage({ kind: "alert", text: failureText["invalid-authorization"] }); return; }
+    setBusy(true); setMessage(undefined);
+    let result: LockdownResult;
+    try {
+      const request = { requestId: crypto.randomUUID(), lockdownId, document };
+      result = await (action === "resume" ? api.requestResume(request) : api.requestStaffExit(request));
+    } catch { result = { ok: false, error: "UNAVAILABLE", retryable: true }; }
+    if (!mounted.current) return;
+    setBusy(false);
+    if (result.ok) {
+      setToken(""); setTimeUncertain(false);
+      setMessage({ kind: "status", text: action === "exit" ? "Staff exit accepted. Restrictions ended. The exam was not submitted."
+        : result.state.phase === "Active" ? "Staff resume accepted. You can continue answering. The original deadline still applies."
+          : "Staff resume accepted for the authorized reasons. Answering stays suspended for the remaining reasons." });
+    } else {
+      setTimeUncertain(result.detail === "time-uncertain");
+      setMessage({ kind: "alert", text: result.detail ? failureText[result.detail] : "Staff authorization could not be checked. Try again or use emergency recovery." });
+    }
+  }
+  async function refresh() {
+    setBusy(true);
+    try { await refreshServiceTime(state); if (mounted.current) { setTimeUncertain(false); setMessage({ kind: "status", text: "Service time refreshed. Present the staff authorization again." }); } }
+    catch { if (mounted.current) setMessage({ kind: "alert", text: "Service time could not be refreshed. Check the connection and try again." }); }
+    finally { if (mounted.current) setBusy(false); }
+  }
+  return <section aria-labelledby={`${field}-title`} className="border-b border-red-700 bg-red-50 px-4 py-3 text-xl text-slate-950">
+    <h2 id={`${field}-title`} className="font-semibold">Answering is suspended</h2>
+    <p role="alert" className="max-w-prose">Your answers are saved and the exam clock keeps running to the original deadline.</p>
+    <ul className="list-disc pl-6">{reasons.map(reason => <li key={reason}>{reasonText[reason] ?? "A required exam condition changed."}</li>)}</ul>
+    {canResume && <p className="max-w-prose">Fix the problem, then ask staff to resume your exam. Staff need the challenge code below on their own device.</p>}
+    {state.staffChallenge && <>
+      <label htmlFor={challengeField} className="block font-medium">Staff challenge code</label>
+      <textarea id={challengeField} readOnly rows={3} value={state.staffChallenge} className="w-full max-w-prose rounded border border-current bg-white p-2 font-mono text-base" onFocus={event => event.currentTarget.select()} />
+    </>}
+    <label htmlFor={field} className="mt-3 block font-medium">Staff authorization code</label>
+    <textarea id={field} rows={3} maxLength={MAX_STAFF_TOKEN_LENGTH} value={token} onChange={event => setToken(event.target.value)} autoComplete="off" spellCheck={false} className="w-full max-w-prose rounded border border-current bg-white p-2 font-mono text-base" />
+    <div className="mt-2 flex flex-wrap gap-2">
+      <button type="button" className="min-h-10 rounded bg-slate-900 px-4 text-lg font-semibold text-white disabled:opacity-60" disabled={busy || !token.trim() || !canResume} onClick={() => void submit("resume")}>Resume answering</button>
+      <button type="button" className="min-h-10 rounded border border-current px-4 text-lg disabled:opacity-60" disabled={busy || !token.trim()} onClick={() => void submit("exit")}>End restrictions (staff exit)</button>
+      {timeUncertain && <button type="button" className="min-h-10 rounded border border-current px-4 text-lg disabled:opacity-60" disabled={busy} onClick={() => void refresh()}>Refresh service time</button>}
+    </div>
+    {message && <p role={message.kind === "alert" ? "alert" : "status"} className="max-w-prose">{message.text}</p>}
+    <p className="max-w-prose text-base">Staff exit ends restrictions but does not submit the exam. In a demo, Ctrl+Alt+Shift+F12 or the emergency button still works without a code.</p>
+  </section>;
+}
