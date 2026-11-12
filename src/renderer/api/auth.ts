@@ -1,9 +1,7 @@
 /** API-01 — POST /auth/login (endpoint duy nhất trùng với learnable-web) */
 import { ApiFailure, request } from "./client";
-import { currentUserSchema, loginResponseSchema, type LoginResponse } from "@shared/contracts/auth";
+import { PASSWORD_CHANGE_REQUIRED, currentUserSchema, loginResponseSchema, type LoginResponse } from "@shared/contracts/auth";
 import type { User } from "@shared/domain/auth";
-/** Backend code for an account that must change its password before using protected APIs. */
-export const PASSWORD_CHANGE_REQUIRED = "PASSWORD_CHANGE_REQUIRED";
 const passwordChangeRequired = () => new ApiFailure({ kind: "forbidden", status: 403, code: PASSWORD_CHANGE_REQUIRED });
 
 export async function login(body: { identifier: string; password: string }): Promise<LoginResponse> {

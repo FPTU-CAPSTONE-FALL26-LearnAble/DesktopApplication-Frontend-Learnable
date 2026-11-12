@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-11-06T04:12:00.2424087Z",
+  "capturedAt": "2026-11-12T16:20:28.4100755Z",
   "cases": [
     {
       "name": "Student-email",
@@ -15,12 +15,12 @@
           "success": true,
           "message": "Login successful",
           "data": {
+            "mustChangePassword": false,
             "role": "Student",
             "universityId": "10101010-0000-0000-0000-000000000001",
-            "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6IjJjMzAxOGQ4LTNiYWUtNDNjZS1hOTU1LTRkYzJiNTVlMDVhMCIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJDb250cmFjdCBTdHVkZW50IiwiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvZW1haWxhZGRyZXNzIjoiZGVza3RvcC1jb250cmFjdC1TdHVkZW50QGV4YW1wbGUudGVzdCIsImh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vd3MvMjAwOC8wNi9pZGVudGl0eS9jbGFpbXMvcm9sZSI6IlN0dWRlbnQiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6IjIxZjVhYWI5LWViZmEtNGUxOC05MzBiLTJmNzkxNmU0ZmExOSIsImV4cCI6MTc5Mzk0MTkxOCwiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.HL_r8PWMCVEsQTFKkcEE4zzp6YnZlVsdzHsvDfL6Pjk",
-            "refreshToken": "MOzGyANQC1qdGAy7l+Z6e6FFDGSfyYYz/+xAOv/f9iOMBb5e8RV0nkUryK/3Qe+wVsHS/zIxU8PnVGj17JZqvw==",
-            "accessTokenExpiresAt": "2026-11-06T05:11:58.2716755Z",
-            "mustChangePassword": false
+            "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6ImM2ZjRlYzNlLTA3ODgtNDIzNC05OTRmLTE2ZDQxZTc3ZjE3MiIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJDb250cmFjdCBTdHVkZW50IiwiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvZW1haWxhZGRyZXNzIjoiZGVza3RvcC1jb250cmFjdC1TdHVkZW50QGV4YW1wbGUudGVzdCIsImh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vd3MvMjAwOC8wNi9pZGVudGl0eS9jbGFpbXMvcm9sZSI6IlN0dWRlbnQiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwic2VjdXJpdHlfdmVyc2lvbiI6IjAiLCJtdXN0X2NoYW5nZV9wYXNzd29yZCI6ImZhbHNlIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6ImZiZTE0OWI2LTQ1ZmEtNDA2My1hNzRiLThiYjY4N2U4YWQ4ZSIsImV4cCI6MTc5NDUwNDAyNiwiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.Fq_2D2TICw_RGQNfgKTU3nouIQlKkuwCS4ISyEp5XIo",
+            "refreshToken": "l5BGBDyS4J\u002BpKLMTlsF9bpap69sMrDpG2y8FnFWnP8dGcGvne3filnEOIsJ8SFgyUgwG5pMA7\u002Br1zdKEE3P5cw==",
+            "accessTokenExpiresAt": "2026-11-12T17:20:26.6393728Z"
           },
           "errors": null
         }
@@ -28,18 +28,18 @@
       "me": {
         "method": "GET",
         "path": "/auth/me",
-        "authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6IjJjMzAxOGQ4LTNiYWUtNDNjZS1hOTU1LTRkYzJiNTVlMDVhMCIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJDb250cmFjdCBTdHVkZW50IiwiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvZW1haWxhZGRyZXNzIjoiZGVza3RvcC1jb250cmFjdC1TdHVkZW50QGV4YW1wbGUudGVzdCIsImh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vd3MvMjAwOC8wNi9pZGVudGl0eS9jbGFpbXMvcm9sZSI6IlN0dWRlbnQiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6IjIxZjVhYWI5LWViZmEtNGUxOC05MzBiLTJmNzkxNmU0ZmExOSIsImV4cCI6MTc5Mzk0MTkxOCwiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.HL_r8PWMCVEsQTFKkcEE4zzp6YnZlVsdzHsvDfL6Pjk",
+        "authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6ImM2ZjRlYzNlLTA3ODgtNDIzNC05OTRmLTE2ZDQxZTc3ZjE3MiIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJDb250cmFjdCBTdHVkZW50IiwiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvZW1haWxhZGRyZXNzIjoiZGVza3RvcC1jb250cmFjdC1TdHVkZW50QGV4YW1wbGUudGVzdCIsImh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vd3MvMjAwOC8wNi9pZGVudGl0eS9jbGFpbXMvcm9sZSI6IlN0dWRlbnQiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwic2VjdXJpdHlfdmVyc2lvbiI6IjAiLCJtdXN0X2NoYW5nZV9wYXNzd29yZCI6ImZhbHNlIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6ImZiZTE0OWI2LTQ1ZmEtNDA2My1hNzRiLThiYjY4N2U4YWQ4ZSIsImV4cCI6MTc5NDUwNDAyNiwiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.Fq_2D2TICw_RGQNfgKTU3nouIQlKkuwCS4ISyEp5XIo",
         "status": 200,
         "response": {
           "success": true,
           "message": "Request processed successfully",
           "data": {
             "universityId": "10101010-0000-0000-0000-000000000001",
-            "userId": "2c3018d8-3bae-43ce-a955-4dc2b55e05a0",
+            "userId": "c6f4ec3e-0788-4234-994f-16d41e77f172",
             "fullName": "Contract Student",
             "email": "desktop-contract-Student@example.test",
-            "role": "Student",
-            "mustChangePassword": false
+            "mustChangePassword": false,
+            "role": "Student"
           },
           "errors": null
         }
@@ -59,12 +59,12 @@
           "success": true,
           "message": "Login successful",
           "data": {
+            "mustChangePassword": false,
             "role": "Student",
             "universityId": "10101010-0000-0000-0000-000000000001",
-            "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6IjJjMzAxOGQ4LTNiYWUtNDNjZS1hOTU1LTRkYzJiNTVlMDVhMCIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJDb250cmFjdCBTdHVkZW50IiwiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvZW1haWxhZGRyZXNzIjoiZGVza3RvcC1jb250cmFjdC1TdHVkZW50QGV4YW1wbGUudGVzdCIsImh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vd3MvMjAwOC8wNi9pZGVudGl0eS9jbGFpbXMvcm9sZSI6IlN0dWRlbnQiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6IjEyMjcwMWVkLTMxNGYtNDhhOC04ZmQ2LTZmOTdlOTAyMDNjOSIsImV4cCI6MTc5Mzk0MTkxOSwiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.7gbSSkzoEGWAo7qLrayWCNEdCjJsY7MRMAziKf_woW4",
-            "refreshToken": "cO6ySJhZ5Yfj08DZEh0e+sutfN5zog2g00RYLyld5np3uiPBrRq0DGhlUau5JJOfhmeJ+oV1QTwyVpDv6qsbug==",
-            "accessTokenExpiresAt": "2026-11-06T05:11:59.0299192Z",
-            "mustChangePassword": false
+            "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6ImM2ZjRlYzNlLTA3ODgtNDIzNC05OTRmLTE2ZDQxZTc3ZjE3MiIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJDb250cmFjdCBTdHVkZW50IiwiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvZW1haWxhZGRyZXNzIjoiZGVza3RvcC1jb250cmFjdC1TdHVkZW50QGV4YW1wbGUudGVzdCIsImh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vd3MvMjAwOC8wNi9pZGVudGl0eS9jbGFpbXMvcm9sZSI6IlN0dWRlbnQiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwic2VjdXJpdHlfdmVyc2lvbiI6IjAiLCJtdXN0X2NoYW5nZV9wYXNzd29yZCI6ImZhbHNlIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6IjRkOTE4MGM4LTQ4MDEtNDUxMy05MzJhLWUwZDI0YmU2MDU5NCIsImV4cCI6MTc5NDUwNDAyNywiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.KTmmhEeA6QbfgFbFGHGYjgdJbZhRpexZ4BTW02vcUhQ",
+            "refreshToken": "pDGPNDFC47v2fleMcvstiBrc4MoQ1X0YP\u002BFjj5zlKJgLoDvowsZoxgGFDi2y6pGgO0zr5dhvmhYYZZnNMpVGrg==",
+            "accessTokenExpiresAt": "2026-11-12T17:20:27.4516581Z"
           },
           "errors": null
         }
@@ -72,18 +72,18 @@
       "me": {
         "method": "GET",
         "path": "/auth/me",
-        "authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6IjJjMzAxOGQ4LTNiYWUtNDNjZS1hOTU1LTRkYzJiNTVlMDVhMCIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJDb250cmFjdCBTdHVkZW50IiwiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvZW1haWxhZGRyZXNzIjoiZGVza3RvcC1jb250cmFjdC1TdHVkZW50QGV4YW1wbGUudGVzdCIsImh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vd3MvMjAwOC8wNi9pZGVudGl0eS9jbGFpbXMvcm9sZSI6IlN0dWRlbnQiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6IjEyMjcwMWVkLTMxNGYtNDhhOC04ZmQ2LTZmOTdlOTAyMDNjOSIsImV4cCI6MTc5Mzk0MTkxOSwiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.7gbSSkzoEGWAo7qLrayWCNEdCjJsY7MRMAziKf_woW4",
+        "authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6ImM2ZjRlYzNlLTA3ODgtNDIzNC05OTRmLTE2ZDQxZTc3ZjE3MiIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJDb250cmFjdCBTdHVkZW50IiwiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvZW1haWxhZGRyZXNzIjoiZGVza3RvcC1jb250cmFjdC1TdHVkZW50QGV4YW1wbGUudGVzdCIsImh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vd3MvMjAwOC8wNi9pZGVudGl0eS9jbGFpbXMvcm9sZSI6IlN0dWRlbnQiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwic2VjdXJpdHlfdmVyc2lvbiI6IjAiLCJtdXN0X2NoYW5nZV9wYXNzd29yZCI6ImZhbHNlIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6IjRkOTE4MGM4LTQ4MDEtNDUxMy05MzJhLWUwZDI0YmU2MDU5NCIsImV4cCI6MTc5NDUwNDAyNywiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.KTmmhEeA6QbfgFbFGHGYjgdJbZhRpexZ4BTW02vcUhQ",
         "status": 200,
         "response": {
           "success": true,
           "message": "Request processed successfully",
           "data": {
             "universityId": "10101010-0000-0000-0000-000000000001",
-            "userId": "2c3018d8-3bae-43ce-a955-4dc2b55e05a0",
+            "userId": "c6f4ec3e-0788-4234-994f-16d41e77f172",
             "fullName": "Contract Student",
             "email": "desktop-contract-Student@example.test",
-            "role": "Student",
-            "mustChangePassword": false
+            "mustChangePassword": false,
+            "role": "Student"
           },
           "errors": null
         }
@@ -103,12 +103,12 @@
           "success": true,
           "message": "Login successful",
           "data": {
+            "mustChangePassword": false,
             "role": "Lecturer",
             "universityId": "10101010-0000-0000-0000-000000000001",
-            "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6IjU2ODU5ZWRhLThiYTEtNDBlNi05Y2ZlLTI3MDFlMTk5NThiYyIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJDb250cmFjdCBMZWN0dXJlciIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL2VtYWlsYWRkcmVzcyI6ImRlc2t0b3AtY29udHJhY3QtTGVjdHVyZXJAZXhhbXBsZS50ZXN0IiwiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIjoiTGVjdHVyZXIiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6IjNiZjg5MjI0LTVhOTktNDUyZS1iYzg2LWRjMGYyNzRkYjUwMCIsImV4cCI6MTc5Mzk0MTkxOSwiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.jXmPEdIrutg6VD7_a9t_3ucs4KqSf8CFPxpzijeuxWU",
-            "refreshToken": "9x+HwTplrDUPn2+ofwdaX3p5G1z0sEnWjuoWmm+5nog2+DZFsY4rmA5FDPEcTEI+sAWWUGlU6KjhCnJCZhFu0A==",
-            "accessTokenExpiresAt": "2026-11-06T05:11:59.9839827Z",
-            "mustChangePassword": false
+            "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6ImMwMzliYjJkLWU0ZWItNGUwYi05NjRmLTgwNzFkY2I5OTFhOCIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJDb250cmFjdCBMZWN0dXJlciIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL2VtYWlsYWRkcmVzcyI6ImRlc2t0b3AtY29udHJhY3QtTGVjdHVyZXJAZXhhbXBsZS50ZXN0IiwiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIjoiTGVjdHVyZXIiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwic2VjdXJpdHlfdmVyc2lvbiI6IjAiLCJtdXN0X2NoYW5nZV9wYXNzd29yZCI6ImZhbHNlIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6IjE1MGRhMmNhLTFjMmEtNDU5ZS1iMjBmLTAwYWY1NTk5M2Q2MyIsImV4cCI6MTc5NDUwNDAyOCwiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.xP925TyCy4Dn166z_jQR8oXhgGwfbVmQRoBX2CufCRI",
+            "refreshToken": "q3boM8m4cZUQ\u002BntgCVEp9LBX9PJTCOMHqD6t\u002Bkc3HcoznVpRObs\u002BHq5hurTQny/VCT0Whz0lqsLwWb/aS1BH8Q==",
+            "accessTokenExpiresAt": "2026-11-12T17:20:28.1617934Z"
           },
           "errors": null
         }
@@ -116,18 +116,18 @@
       "me": {
         "method": "GET",
         "path": "/auth/me",
-        "authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6IjU2ODU5ZWRhLThiYTEtNDBlNi05Y2ZlLTI3MDFlMTk5NThiYyIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJDb250cmFjdCBMZWN0dXJlciIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL2VtYWlsYWRkcmVzcyI6ImRlc2t0b3AtY29udHJhY3QtTGVjdHVyZXJAZXhhbXBsZS50ZXN0IiwiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIjoiTGVjdHVyZXIiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6IjNiZjg5MjI0LTVhOTktNDUyZS1iYzg2LWRjMGYyNzRkYjUwMCIsImV4cCI6MTc5Mzk0MTkxOSwiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.jXmPEdIrutg6VD7_a9t_3ucs4KqSf8CFPxpzijeuxWU",
+        "authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6ImMwMzliYjJkLWU0ZWItNGUwYi05NjRmLTgwNzFkY2I5OTFhOCIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJDb250cmFjdCBMZWN0dXJlciIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL2VtYWlsYWRkcmVzcyI6ImRlc2t0b3AtY29udHJhY3QtTGVjdHVyZXJAZXhhbXBsZS50ZXN0IiwiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIjoiTGVjdHVyZXIiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwic2VjdXJpdHlfdmVyc2lvbiI6IjAiLCJtdXN0X2NoYW5nZV9wYXNzd29yZCI6ImZhbHNlIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6IjE1MGRhMmNhLTFjMmEtNDU5ZS1iMjBmLTAwYWY1NTk5M2Q2MyIsImV4cCI6MTc5NDUwNDAyOCwiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.xP925TyCy4Dn166z_jQR8oXhgGwfbVmQRoBX2CufCRI",
         "status": 200,
         "response": {
           "success": true,
           "message": "Request processed successfully",
           "data": {
             "universityId": "10101010-0000-0000-0000-000000000001",
-            "userId": "56859eda-8ba1-40e6-9cfe-2701e19958bc",
+            "userId": "c039bb2d-e4eb-4e0b-964f-8071dcb991a8",
             "fullName": "Contract Lecturer",
             "email": "desktop-contract-Lecturer@example.test",
-            "role": "Lecturer",
-            "mustChangePassword": false
+            "mustChangePassword": false,
+            "role": "Lecturer"
           },
           "errors": null
         }
@@ -147,12 +147,12 @@
           "success": true,
           "message": "Login successful",
           "data": {
+            "mustChangePassword": false,
             "role": "Lecturer",
             "universityId": "10101010-0000-0000-0000-000000000001",
-            "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6IjU2ODU5ZWRhLThiYTEtNDBlNi05Y2ZlLTI3MDFlMTk5NThiYyIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJDb250cmFjdCBMZWN0dXJlciIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL2VtYWlsYWRkcmVzcyI6ImRlc2t0b3AtY29udHJhY3QtTGVjdHVyZXJAZXhhbXBsZS50ZXN0IiwiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIjoiTGVjdHVyZXIiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6IjA0MDMzMzJkLTFjMWItNDNjOS05MmM1LTliNzZhMmU0YjRkOSIsImV4cCI6MTc5Mzk0MTkyMCwiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.x1Nj3IPVGirCNX4mbHTOWNW5hyPxBBQZsq0mPod7Hxg",
-            "refreshToken": "MVMxQZDdJ5y4rR7HcDvrheAMXg6aYeRaeKadA3FEFBqb1dfTZuXbSmE48cdNmuu5LdCYTEtRqihEaOM6HnHkWg==",
-            "accessTokenExpiresAt": "2026-11-06T05:12:00.187617Z",
-            "mustChangePassword": false
+            "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6ImMwMzliYjJkLWU0ZWItNGUwYi05NjRmLTgwNzFkY2I5OTFhOCIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJDb250cmFjdCBMZWN0dXJlciIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL2VtYWlsYWRkcmVzcyI6ImRlc2t0b3AtY29udHJhY3QtTGVjdHVyZXJAZXhhbXBsZS50ZXN0IiwiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIjoiTGVjdHVyZXIiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwic2VjdXJpdHlfdmVyc2lvbiI6IjAiLCJtdXN0X2NoYW5nZV9wYXNzd29yZCI6ImZhbHNlIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6IjFjOWQ5MGY0LTgzYzctNDJlZi05M2NlLWFmOGVhODVjMTc1YiIsImV4cCI6MTc5NDUwNDAyOCwiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.oEUwtTLqYYAXULoPMAtyX_XOwh_kWpIV1glCQ2XkcMQ",
+            "refreshToken": "7LAFjiFJC0SNqmJkE8KuxjE/N\u002BMIiBXAFOk5K9YxKo3Zg6XUs90V7BDfNT8WfAIpH6xGc48dDJRHH5lt7zhKrg==",
+            "accessTokenExpiresAt": "2026-11-12T17:20:28.3767256Z"
           },
           "errors": null
         }
@@ -160,18 +160,18 @@
       "me": {
         "method": "GET",
         "path": "/auth/me",
-        "authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6IjU2ODU5ZWRhLThiYTEtNDBlNi05Y2ZlLTI3MDFlMTk5NThiYyIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJDb250cmFjdCBMZWN0dXJlciIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL2VtYWlsYWRkcmVzcyI6ImRlc2t0b3AtY29udHJhY3QtTGVjdHVyZXJAZXhhbXBsZS50ZXN0IiwiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIjoiTGVjdHVyZXIiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6IjA0MDMzMzJkLTFjMWItNDNjOS05MmM1LTliNzZhMmU0YjRkOSIsImV4cCI6MTc5Mzk0MTkyMCwiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.x1Nj3IPVGirCNX4mbHTOWNW5hyPxBBQZsq0mPod7Hxg",
+        "authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6ImMwMzliYjJkLWU0ZWItNGUwYi05NjRmLTgwNzFkY2I5OTFhOCIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJDb250cmFjdCBMZWN0dXJlciIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL2VtYWlsYWRkcmVzcyI6ImRlc2t0b3AtY29udHJhY3QtTGVjdHVyZXJAZXhhbXBsZS50ZXN0IiwiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIjoiTGVjdHVyZXIiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwic2VjdXJpdHlfdmVyc2lvbiI6IjAiLCJtdXN0X2NoYW5nZV9wYXNzd29yZCI6ImZhbHNlIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6IjFjOWQ5MGY0LTgzYzctNDJlZi05M2NlLWFmOGVhODVjMTc1YiIsImV4cCI6MTc5NDUwNDAyOCwiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.oEUwtTLqYYAXULoPMAtyX_XOwh_kWpIV1glCQ2XkcMQ",
         "status": 200,
         "response": {
           "success": true,
           "message": "Request processed successfully",
           "data": {
             "universityId": "10101010-0000-0000-0000-000000000001",
-            "userId": "56859eda-8ba1-40e6-9cfe-2701e19958bc",
+            "userId": "c039bb2d-e4eb-4e0b-964f-8071dcb991a8",
             "fullName": "Contract Lecturer",
             "email": "desktop-contract-Lecturer@example.test",
-            "role": "Lecturer",
-            "mustChangePassword": false
+            "mustChangePassword": false,
+            "role": "Lecturer"
           },
           "errors": null
         }
@@ -188,7 +188,7 @@
         "password": "wrong"
       },
       "status": 401,
-      "response": "{\"success\":false,\"message\":\"Invalid email or password\",\"data\":null,\"errors\":null}"
+      "response": "{\u0022success\u0022:false,\u0022message\u0022:\u0022Invalid email or password\u0022,\u0022data\u0022:null,\u0022errors\u0022:null}"
     },
     {
       "name": "validation",
@@ -199,7 +199,7 @@
         "password": ""
       },
       "status": 400,
-      "response": "{\"success\":false,\"message\":\"Validation failed\",\"data\":null,\"errors\":[\"Password: 'Password' must not be empty.\",\"Identifier: 'Identifier' must not be empty.\"]}"
+      "response": "{\u0022success\u0022:false,\u0022message\u0022:\u0022Validation failed\u0022,\u0022data\u0022:null,\u0022errors\u0022:[\u0022Password: \u0027Password\u0027 must not be empty.\u0022,\u0022Identifier: \u0027Identifier\u0027 must not be empty.\u0022]}"
     },
     {
       "name": "anonymous-me",
@@ -221,7 +221,7 @@
       "name": "expired-me",
       "method": "GET",
       "path": "/auth/me",
-      "authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6Ijk3ZTVkMTNkLTY0NjctNGMyNC04ZjNiLTI3OTk1MDY0MTllMSIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJFeHBpcmVkIHN0dWRlbnQiLCJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiOiJleHBpcmVkQGV4YW1wbGUudGVzdCIsImh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vd3MvMjAwOC8wNi9pZGVudGl0eS9jbGFpbXMvcm9sZSI6IlN0dWRlbnQiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6IjNhODYyMDQ5LWE4NDgtNDlmZS1iOTY5LTUxOWUxODgxMTYyNCIsImV4cCI6MTc5MzkzNDcyMCwiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.gHW1Hsiao2C74Rv8LeEsQXLz7S2B3isAJktxxl_x080",
+      "authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6IjAxZWUwMmYyLTk1ZjAtNDJkMS05M2Y1LWY2NzgzYzQ1YmM2MCIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJFeHBpcmVkIHN0dWRlbnQiLCJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiOiJleHBpcmVkQGV4YW1wbGUudGVzdCIsImh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vd3MvMjAwOC8wNi9pZGVudGl0eS9jbGFpbXMvcm9sZSI6IlN0dWRlbnQiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwic2VjdXJpdHlfdmVyc2lvbiI6IjAiLCJtdXN0X2NoYW5nZV9wYXNzd29yZCI6ImZhbHNlIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6IjZhZjMwMmNlLWJhMmQtNDlhNy05YzVkLTIyZDczNmZhZmRhMSIsImV4cCI6MTc5NDQ5NjgyOCwiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.Zw20Sq6Aykof3csze8-4rjyz-MKTO_qDTSWON5EktPE",
       "status": 401,
       "response": ""
     }

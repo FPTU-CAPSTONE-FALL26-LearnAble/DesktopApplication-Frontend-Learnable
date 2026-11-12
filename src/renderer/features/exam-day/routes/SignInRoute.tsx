@@ -4,8 +4,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { z } from "zod";
 import { CircleAlert, X } from "lucide-react";
-import { PASSWORD_CHANGE_REQUIRED } from "@/api/auth";
 import { ApiFailure } from "@/api/client";
+import { PASSWORD_CHANGE_REQUIRED } from "@shared/contracts/auth";
 import { signIn } from "@/features/auth";
 import { Input } from "@/shared/ui/primitives/input";
 import {
