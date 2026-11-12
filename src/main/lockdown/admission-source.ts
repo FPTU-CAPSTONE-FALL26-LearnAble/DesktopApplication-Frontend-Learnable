@@ -15,9 +15,10 @@ export class AdmissionRefused extends Error {
 export interface AttemptIdentity {
   scheduleId: string; enrollmentId: string; attemptId: string;
   /** Epoch milliseconds from the backend deadline. */
-  deadline: number; serverTime: number; status: "Active" | "Submitted";
+  deadline: number; serverTime: number; status: "Active" | "Submitted" | "Cancelled";
 }
-export interface AdmittedAttempt extends AttemptIdentity { candidateId: string }
+/** Only a live or finished attempt can be admitted; a cancelled one is refused. */
+export interface AdmittedAttempt extends AttemptIdentity { candidateId: string; status: "Active" | "Submitted" }
 /** What main read when it asked for the attempt's outcome. `receipt` is the backend's persisted, unsigned receipt. */
 export interface AttemptReceiptRead extends AttemptIdentity { candidateId: string; receipt: AttemptReceipt | null }
 export interface AdmissionSource {
@@ -52,17 +53,17 @@ export function createAdmissionSource(ports: BackendPorts & { retryDelayMs?: num
     if (!token) throw new AdmissionRefused("unauthorized");
     return token;
   }
-  function identity(scheduleId: string, data: unknown): Read {
+  function identity(scheduleId: string, data: unknown, allowCancelled = false): Read {
     const parsed = attemptSnapshotSchema.safeParse(data);
     if (!parsed.success) throw new AdmissionRefused("unavailable");
     const s = parsed.data;
-    if (s.examScheduleId.toLowerCase() !== scheduleId.toLowerCase() || s.status === "Cancelled") throw new AdmissionRefused("mismatch");
+    if (s.examScheduleId.toLowerCase() !== scheduleId.toLowerCase() || (s.status === "Cancelled" && !allowCancelled)) throw new AdmissionRefused("mismatch");
     return { scheduleId, enrollmentId: s.enrollmentId, attemptId: s.attemptId, deadline: Date.parse(s.deadlineAt), serverTime: Date.parse(s.serverNow), status: s.status, receipt: s.receipt };
   }
   /** One read-only lookup. `null` is a definitive absence; anything unclear is an error, never an absence. */
-  async function lookup(scheduleId: string, token: string, signal?: AbortSignal): Promise<Read | null> {
+  async function lookup(scheduleId: string, token: string, signal?: AbortSignal, allowCancelled = false): Promise<Read | null> {
     for (let attempt = 1; ; attempt++) {
-      try { return identity(scheduleId, await client.call("GET", route(scheduleId), token, SNAPSHOT, signal)); }
+      try { return identity(scheduleId, await client.call("GET", route(scheduleId), token, SNAPSHOT, signal), allowCancelled); }
       catch (error) {
         if (error instanceof BackendError && error.kind === "http" && error.status === 404) return null;
         if (error instanceof AdmissionRefused) throw error;
@@ -100,7 +101,7 @@ export function createAdmissionSource(ports: BackendPorts & { retryDelayMs?: num
     }
     if (found.enrollmentId !== status.data.enrollmentId || (status.data.attemptId && status.data.attemptId !== found.attemptId)) throw new AdmissionRefused("mismatch");
     const { receipt: _receipt, ...attempt } = found;
-    return { ...attempt, candidateId: me.data.userId };
+    return { ...attempt, status: attempt.status === "Submitted" ? "Submitted" : "Active", candidateId: me.data.userId };
   }
   return {
     admit(scheduleId, signal) {
@@ -112,7 +113,8 @@ export function createAdmissionSource(ports: BackendPorts & { retryDelayMs?: num
       return pending;
     },
     async attempt(scheduleId, signal) {
-      const found = await lookup(scheduleId, await signedIn(), signal);
+      // A cancelled attempt is reported, not refused, so the lockdown can end as an interruption.
+      const found = await lookup(scheduleId, await signedIn(), signal, true);
       if (!found) throw new AdmissionRefused("not-found");
       const { receipt: _receipt, ...attempt } = found;
       return attempt;

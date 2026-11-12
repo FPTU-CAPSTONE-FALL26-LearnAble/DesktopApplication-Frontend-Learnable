@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { admissionSchema, submissionSchema, SERVICE_GRACE_MS, type Admission, type LockdownState } from "@shared/contracts/lockdown";
 import { encodeStaffChallenge, sessionStatusSchema, staffAuthorizationSchema, STAFF_AUTHORIZATION_MAX_VALIDITY_MS, type StaffAuthorization, type StaffFailure } from "@shared/contracts/staff-authorization";
 import type { Policy, SchedulePolicy } from "@shared/contracts/preflight";
-import { AdmissionRefused, type AdmissionSource } from "./admission-source";
+import { AdmissionRefused, type AdmissionSource, type AttemptIdentity } from "./admission-source";
 import type { BlockedKind, BlockedResource, SurfaceBlockedKind } from "@shared/contracts/resources";
 import type { ControlHealth } from "../surfaces/controls";
 import type { DisplaySummary } from "../displays/observer";
@@ -38,6 +38,8 @@ export function createLockdown(ports: {
   input?(policy: Policy, handlers: InputHandlers, lifetimeMs: number): Promise<{ applied: boolean; stop(): void }>;
   /** Main's own authenticated attempt lookup and start for a real schedule. Absent in fixture-only builds. */
   admission?: AdmissionSource;
+  /** How often main asks the backend for the admitted attempt; defaults to 10 seconds. */
+  pollMs?: number;
   /** Private bounded local audit. Optional so that no logging failure or absence can affect restrictions or release. */
   audit?: Pick<ReturnType<typeof createAuditStore>, "append" | "status">;
   /** Best-effort delivery of the local audit. `notify` must return immediately; nothing here ever waits for it. */
@@ -76,6 +78,11 @@ export function createLockdown(ports: {
   /** Runs from the last verified service contact; its expiry is the end of the reconnection window. */
   let graceTimer: ReturnType<typeof setTimeout> | undefined;
   let graceEndsAt = 0;
+  /** Main's own periodic read of the admitted attempt; the only source of service contact for a schedule admission. */
+  let pollTimer: ReturnType<typeof setTimeout> | undefined;
+  let polling: AbortController | undefined;
+  /** Serializes every attempt read so a poll and a renderer-requested reconcile never interleave. */
+  let applying: Promise<unknown> = Promise.resolve();
   const listeners = new Set<(state: LockdownState) => void>();
   let began = ports.monotonicNow();
   const observations: { type: string; sequence: number; utc: number; elapsedMs: number; source: "main"; metadata?: Record<string, string> }[] = [];
@@ -124,7 +131,7 @@ export function createLockdown(ports: {
     current.detectedApplications = [];
     publish("Releasing", reason);
     controls = [];
-    clearTimeout(timer); clearTimeout(graceTimer);
+    clearTimeout(timer); clearTimeout(graceTimer); stopPolling();
     current = { ...current, statusChallenge: null, graceEndsAt: null };
     try { admitting?.abort(); receiptRead?.abort(); acquisition?.abort(); undo?.(); } finally {
       undo = undefined;
@@ -154,6 +161,77 @@ export function createLockdown(ports: {
   function setTimers(deadline: number) {
     clearTimeout(timer);
     timer = setTimeout(() => { if (current.phase === "Active" || current.phase === "Suspended") suspend("deadline-expired", "deadline"); }, Math.max(0, Math.min(2147483647, deadline - ports.now())));
+  }
+  function stopPolling() { clearTimeout(pollTimer); pollTimer = undefined; polling?.abort(); polling = undefined; }
+  /**
+   * Main asks the backend for the admitted attempt on a fixed cadence. A response main itself received is service
+   * contact; a failure is not, and the 30-second window then runs out on its own. The renderer plays no part.
+   */
+  function startPolling(admission: Admission) {
+    stopPolling();
+    const controller = polling = new AbortController();
+    const next = () => {
+      pollTimer = setTimeout(async () => {
+        if (controller.signal.aborted) return;
+        try { await reconcile(admission, controller.signal); } catch { /* No contact: the reconnection window keeps running. */ }
+        if (!controller.signal.aborted) next();
+      }, ports.pollMs ?? 10_000);
+    };
+    next();
+  }
+  /** Reads the attempt in main and applies it. Runs one at a time. */
+  function reconcile(admission: Admission, signal?: AbortSignal): Promise<LockdownState> {
+    const run = async () => {
+      if (!ports.admission || current.admission !== admission || !["Active", "Suspended"].includes(current.phase)) throw new LockdownError("invalid-state");
+      const attempt = await ports.admission.attempt(admission.scheduleId!, signal);
+      if (current.admission !== admission || !["Active", "Suspended"].includes(current.phase)) throw new LockdownError("invalid-state");
+      return applyAttempt(admission, attempt);
+    };
+    const result = applying.then(run, run);
+    applying = result.catch(() => undefined);
+    return result;
+  }
+  /**
+   * Applies an attempt main itself just read. Only the admitted schedule, enrollment and attempt count; a later deadline
+   * is an examiner extension, an earlier one or stale service time is refused and is not service contact. It clears only
+   * the connectivity (and an extended deadline) reason; security reasons are never cleared here.
+   */
+  async function applyAttempt(admission: Admission, attempt: AttemptIdentity): Promise<LockdownState> {
+    if (attempt.scheduleId !== admission.scheduleId || attempt.enrollmentId !== admission.enrollmentId || attempt.attemptId !== admission.attemptId || attempt.deadline < admission.deadline) {
+      record("attempt.reconcile-rejected");
+      throw new LockdownError("wrong-binding");
+    }
+    if (!clock.anchor(attempt.serverTime)) { record("attempt.reconcile-rejected"); throw new LockdownError("expired"); }
+    if (attempt.status === "Cancelled") return release("attempt-cancelled");
+    if (attempt.status === "Submitted") {
+      if (suspensions.has("submission-reconciliation")) return state();
+      clearTimeout(graceTimer); suspensions.delete("service-disconnected");
+      current = { ...current, connectivity: "connected", graceEndsAt: null };
+      return suspend("submission-reconciliation", "submission");
+    }
+    // Time is only ever granted by an active attempt that still has time on the service's own clock.
+    const extended = attempt.deadline > admission.deadline && attempt.serverTime < attempt.deadline;
+    const reconnecting = suspensions.has("service-disconnected");
+    // Readiness is rechecked before service loss is forgiven; nothing is cleared for an unready device.
+    if (reconnecting && (!heldPolicy || !(await ports.preflight.recheck(heldPolicy)))) {
+      record("connectivity.restore-blocked-not-ready");
+      return state();
+    }
+    if (current.admission !== admission || !["Active", "Suspended"].includes(current.phase) || suspensions.has("submission-reconciliation")) return state();
+    if (extended) {
+      current.admission = { ...admission, deadline: attempt.deadline };
+      setTimers(attempt.deadline);
+      suspensions.delete("deadline-expired");
+      record("deadline-extended");
+    }
+    armGrace();
+    const wasLost = reconnecting || current.connectivity !== "connected";
+    suspensions.delete("service-disconnected");
+    current = { ...current, connectivity: "connected", graceEndsAt: null };
+    if (!extended && !wasLost) return state();
+    if (wasLost) record("connectivity.restored");
+    if (!suspensions.size) return publish("Active", null, extended ? "deadline-extended" : "resumed:connectivity");
+    return publish("Suspended", [...suspensions.keys()][0], extended ? "deadline-extended" : "connectivity-cleared");
   }
   ports.demo.onState(value => {
     // Recovery lifecycle, attributed to the watchdog only when it is what ended the lease.
@@ -271,8 +349,9 @@ export function createLockdown(ports: {
     issueStatusChallenge();
     if (evidence.status === "Submitted") return suspend("submission-reconciliation", "submission");
     setTimers(evidence.deadline);
-    // Without signed status there is no verified contact to measure; connectivity supervision returns with signed status (ticket 20).
-    if (evidence.schemaVersion === 1) armGrace();
+    // The window runs from the last verified contact: signed status for the fixture, main's own attempt read for a schedule.
+    armGrace();
+    if (evidence.schemaVersion === 2) startPolling(evidence);
     if (processForbidden) suspend("forbidden-process-detected", "security");
     if (processUnverifiable) suspend("process-inspection-unavailable", "security");
     if (displayForbidden) return suspend("second-display-attached", "security");
@@ -464,18 +543,7 @@ export function createLockdown(ports: {
     async reconcileAttempt(lockdownId: string) {
       const admission = current.admission;
       if (!admission?.scheduleId || !ports.admission || lockdownId !== current.lockdownId || !["Active", "Suspended"].includes(current.phase)) throw new LockdownError("invalid-state");
-      const attempt = await ports.admission.attempt(admission.scheduleId);
-      if (current.admission !== admission) throw new LockdownError("invalid-state");
-      if (attempt.scheduleId !== admission.scheduleId || attempt.enrollmentId !== admission.enrollmentId || attempt.attemptId !== admission.attemptId || attempt.deadline < admission.deadline) {
-        record("attempt.reconcile-rejected");
-        throw new LockdownError("wrong-binding");
-      }
-      if (attempt.deadline === admission.deadline) return state();
-      current.admission = { ...admission, deadline: attempt.deadline };
-      setTimers(attempt.deadline);
-      record("deadline-extended");
-      if (attempt.serverTime < attempt.deadline) suspensions.delete("deadline-expired");
-      return suspensions.size ? publish("Suspended", [...suspensions.keys()][0], "deadline-extended") : publish("Active", null, "deadline-extended");
+      return reconcile(admission);
     },
     admissionFailed(lockdownId: string) {
       if (lockdownId !== current.lockdownId || current.phase !== "Admitting") throw new Error("Invalid failure transition");
