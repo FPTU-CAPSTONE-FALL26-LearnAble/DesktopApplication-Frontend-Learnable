@@ -13,6 +13,13 @@ export function getDevelopmentAttemptScope(candidateId: string) {
     { baseUrl: developmentIssuer, token: null, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000) });
 }
 
+export async function resetDevelopmentAttempt(candidateId: string) {
+  if (!developmentIssuer) throw new Error("Development issuer disabled");
+  const response = await fetch(`${developmentIssuer}/reset-demo-attempt?${new URLSearchParams({ candidateId })}`,
+    { method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5000) });
+  if (!response.ok) throw new Error("Reset failed");
+}
+
 /** HTTP transports evidence; main alone decides whether it establishes admission. */
 type EvidencePath = "exam-admission" | "exam-admission-recover" | "exam-admission-status" | "exam-submission-status" | "exam-session-status";
 async function requestEvidence(path: EvidencePath, binding: unknown, issuer?: string): Promise<SignedPolicy> {

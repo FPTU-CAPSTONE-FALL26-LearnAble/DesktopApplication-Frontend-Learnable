@@ -5,7 +5,7 @@ import { PreflightPanel } from "../PreflightPanel";
 import { Navigate, useNavigate, useParams } from "react-router";
 import { useLockdown } from "../useLockdown";
 import { SuspensionPanel } from "../SuspensionPanel";
-import { admitProtected, developmentIssuer, getDevelopmentAttemptScope } from "@/api/admission";
+import { admitProtected, developmentIssuer, getDevelopmentAttemptScope, resetDevelopmentAttempt } from "@/api/admission";
 import { ExamRoute } from "@/features/exam-taking";
 
 export function PreflightRoute() {
@@ -41,6 +41,7 @@ export function PreflightRoute() {
   return <main>
     <div className="p-6"><a href="#/">Return to exam preparation</a><label className="ml-4">Selected exam ID <input id="exam-policy-scope" className="min-h-10 rounded border px-2" value={selectedExam} readOnly={Boolean(rememberedExam)} maxLength={128} onChange={e => setExamId(e.target.value)} /></label></div>
     {fixture && <p className="max-w-prose px-6">Development issuer. Use synthetic answers only. {rememberedExam ? "Review fresh policy to recover your existing demo attempt." : "Select an exam ID to start a protected demo."}</p>}
+    {fixture && rememberedExam && restriction?.phase === "Idle" && <p className="px-6"><button type="button" className="min-h-10 rounded border px-4" onClick={() => void resetDevelopmentAttempt(user.id).then(() => discovery.refetch())}>Reset demo attempt (development only)</button> Forgets the previous demo attempt, including a submitted one, so the demo can be repeated.</p>}
     {fixture && discovery.isError && <p role="alert">Unable to locate your demo attempt. <button onClick={() => void discovery.refetch()}>Retry recovery lookup</button></p>}
     {fixture && discovery.isFetching && <p role="status">Looking for an existing demo attempt…</p>}
     {selectedExam && (!fixture || discovery.isSuccess) && <PreflightPanel key={`${user.id}:${selectedExam}`} scope={{ examId: selectedExam, candidateId: user.id }} onEntry={enter} />}

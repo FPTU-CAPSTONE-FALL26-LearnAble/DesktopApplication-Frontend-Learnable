@@ -70,6 +70,18 @@ const server = createServer((req, res) => {
   if (req.method === "GET" && url.pathname === "/exam-demo-attempt") {
     return json(res, { examId: candidateExams.get(url.searchParams.get("candidateId")) ?? null });
   }
+  if (req.method === "POST" && url.pathname === "/reset-demo-attempt") {
+    // Development convenience: forget one candidate's demo attempt so the demo can be repeated.
+    const candidateId = url.searchParams.get("candidateId");
+    if (!candidateId || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(candidateId)) return res.writeHead(400).end();
+    candidateExams.delete(candidateId);
+    for (const [scope, attempt] of attempts) {
+      if (JSON.parse(scope)[1] !== candidateId) continue;
+      attempts.delete(scope); sessions.delete(attempt.sessionId);
+      for (const [id, request] of requests) if (request.attempt === attempt) requests.delete(id);
+    }
+    return json(res, { ok: true });
+  }
   const sessionPath = /^\/exam-sessions\/([a-f0-9-]{36})(?:\/(questions|answers|submit))?$/.exec(url.pathname);
   if (sessionPath) {
     const attempt = sessions.get(sessionPath[1]);
