@@ -24,6 +24,10 @@ export const sessionStatusSchema = z.object({
   schemaVersion: z.literal(1), purpose: z.literal("exam-status"),
   examId: id, candidateId: id, attemptId: id, lockdownId: uuid, deviceChallenge: hex64, policyId: id,
   policyVersion: z.number().int().positive(), attemptState: z.enum(["Active", "Submitted", "Cancelled"]),
+  /** One-use challenge issued by main in `LockdownState.statusChallenge`; evidence signed over any other value is rejected. */
+  challenge: hex64,
+  /** The service withdrew the protected binding for this lockdown. */
+  revoked: z.boolean().optional(),
   issuedAt: z.number().int().nonnegative(), expiresAt: z.number().int().nonnegative(),
   serverTime: z.number().int().nonnegative(), deadline: z.number().int().nonnegative(),
 }).strict();

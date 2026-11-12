@@ -28,6 +28,21 @@ try {
     assert.equal(response.attemptId, first.attemptId); assert.equal(response.sessionId, first.sessionId); assert.equal(response.deadline, first.deadline);
   }
   assert.equal((await post('exam-admission', { ...binding, candidateId: 'other' })).status, 409);
+  // Signed session status echoes the caller's one-use challenge and reflects development outage and extension controls.
+  const statusBinding = { ...binding, attemptId: first.attemptId, statusChallenge: randomBytes(32).toString('hex') };
+  assert.equal((await post('exam-session-status', { ...statusBinding, statusChallenge: 'short' })).status, 400);
+  const statusEnvelope = await (await post('exam-session-status', statusBinding)).json();
+  assert(verify(null, Buffer.from(`LearnAble/exam-status/v1
+${statusEnvelope.keyId}
+${statusEnvelope.payload}`), publicKey, Buffer.from(statusEnvelope.signature, 'base64')));
+  const status = JSON.parse(statusEnvelope.payload);
+  assert.equal(status.challenge, statusBinding.statusChallenge); assert.equal(status.attemptState, 'Active'); assert.equal(status.deadline, first.deadline);
+  assert.equal((await fetch(`${endpoint}/dev/outage?seconds=1`, { method: 'POST' })).status, 200);
+  assert.equal((await post('exam-session-status', statusBinding)).status, 503);
+  await fetch(`${endpoint}/dev/outage?seconds=0`, { method: 'POST' });
+  assert.equal((await fetch(`${endpoint}/dev/extend-attempt?candidateId=${scope.candidateId}&minutes=5`, { method: 'POST' })).status, 200);
+  const extended = JSON.parse((await (await post('exam-session-status', statusBinding)).json()).payload);
+  assert.equal(extended.deadline, first.deadline + 300000);
   const receiptBinding = { ...binding, attemptId: first.attemptId };
   assert.equal((await post('exam-submission-status', receiptBinding)).status, 404);
   const submit = async () => (await fetch(`${endpoint}/exam-sessions/${first.sessionId}/submit`, {
@@ -47,7 +62,7 @@ try {
   const terminalBinding = { ...binding, policyChallenge: terminalPolicy.challenge, lockdownId: randomUUID(), deviceChallenge: randomBytes(32).toString('hex') };
   const terminal = JSON.parse((await (await post('exam-admission-recover', terminalBinding)).json()).payload);
   assert.equal(terminal.status, 'Submitted');
-  assert.equal(terminal.deadline, first.deadline);
+  assert.equal(terminal.deadline, extended.deadline);
   const rebound = JSON.parse((await (await post('exam-submission-status', { ...terminalBinding, attemptId: first.attemptId })).json()).payload);
   assert.equal(rebound.receiptId, receipt.receiptId);
   assert.equal(rebound.lockdownId, terminalBinding.lockdownId);

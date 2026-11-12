@@ -6,6 +6,7 @@ import { useLockdown } from "../useLockdown";
 import { ProtectedEntryPanel } from "../ProtectedEntryPanel";
 import { admitProtected } from "@/api/admission";
 import { SuspensionPanel } from "../SuspensionPanel";
+import { ServiceConnectivity } from "../ServiceConnectivity";
 /** App composition owns the handoff between independent features. */
 export function ExamEntryRoute() {
   const { sessionId } = useParams<"sessionId">();
@@ -21,5 +22,5 @@ export function ExamEntryRoute() {
     </main>;
   }
   const matches = session?.sessionId === sessionId;
-  return <><SuspensionPanel state={restriction} /><ExamRoute admission={restriction.admission} backendAttempt={backendAttempt} candidateId={user?.id} candidateName={user?.fullName} onExit={restriction.phase === "Released" ? signOutAll : undefined} knownSession={matches ? session ?? undefined : undefined} deviceResult={matches ? deviceResult : null} answeringAllowed={restriction.canAnswer} authoritativeDeadline={restriction.admission.deadline} /></>;
+  return <><ServiceConnectivity state={restriction} /><SuspensionPanel state={restriction} /><ExamRoute admission={restriction.admission} backendAttempt={backendAttempt} candidateId={user?.id} candidateName={user?.fullName} onExit={restriction.phase === "Released" ? signOutAll : undefined} knownSession={matches ? session ?? undefined : undefined} deviceResult={matches ? deviceResult : null} answeringAllowed={restriction.canAnswer} authoritativeDeadline={restriction.admission.deadline} /></>;
 }

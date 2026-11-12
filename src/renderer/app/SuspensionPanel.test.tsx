@@ -8,7 +8,7 @@ import { SuspensionPanel } from "./SuspensionPanel";
 afterEach(cleanup);
 const envelope = { keyId: "staff-test", payload: "{}", signature: `${"A".repeat(86)}==` };
 const token = encodeStaffToken(envelope);
-const base: LockdownState = { phase: "Suspended", sequence: 6, lockdownId: "00000000-0000-4000-8000-000000000001", deviceChallenge: "a".repeat(64), policyChallenge: "b".repeat(64), examId: "exam", candidateId: "candidate", policyId: "policy", policyVersion: 1, demoDeadline: 300000, admission: null, canAnswer: false, reason: "second-display-attached", suspensions: ["second-display-attached", "deadline-expired"], detectedApplications: [], staffChallenge: "LA-CHAL1.example" };
+const base: LockdownState = { phase: "Suspended", sequence: 6, lockdownId: "00000000-0000-4000-8000-000000000001", deviceChallenge: "a".repeat(64), policyChallenge: "b".repeat(64), examId: "exam", candidateId: "candidate", policyId: "policy", policyVersion: 1, demoDeadline: 300000, admission: null, canAnswer: false, reason: "second-display-attached", suspensions: ["second-display-attached", "deadline-expired"], detectedApplications: [], staffChallenge: "LA-CHAL1.example", connectivity: "connected", statusChallenge: null, graceEndsAt: null };
 function api(result: LockdownResult) {
   return { requestResume: vi.fn(async () => result), requestStaffExit: vi.fn(async () => result) } as unknown as LockdownApi & { requestResume: ReturnType<typeof vi.fn>; requestStaffExit: ReturnType<typeof vi.fn> };
 }

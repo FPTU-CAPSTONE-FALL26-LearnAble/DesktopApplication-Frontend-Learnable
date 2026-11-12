@@ -20,3 +20,7 @@ Keep the fixture process running through a desktop restart. It holds synthetic a
 - `npm run build:watchdog` followed by `node scripts/verify-submission-restart.mjs` launches disposable Windows Electron sessions using loopback ports 4319 and 5173. It exercises a pending save and durable submission intent, forced process termination, restart, a lost submit response, verified release and terminal recovery. The acceptance harness uses an isolated profile under `out/`.
 
 Production requires an authenticated issuer that binds the actual schedule, enrollment, candidate, attempt and policy, signs the backend's persisted receipts, and issues fresh authorized status. Production trust remains empty. The fixture uses a publicly available development key and synthetic data. It provides no production signing or staff authorization.
+
+## Signed session status and connectivity
+
+`POST /exam-session-status` signs the attempt state, deadline and the caller's one-use `statusChallenge`. For disconnection exercises use `POST /dev/outage?seconds=45` (503s), `POST /dev/extend-attempt?candidateId=<id>&minutes=5` and `POST /dev/cancel-attempt?candidateId=<id>`. See `docs/SESSION_STATUS_CONTRACT.md`.

@@ -1,6 +1,6 @@
 import { createRendererAuthorizer } from "../security/authorize-renderer";
 import { ipcMain, type BrowserWindow } from "electron";
-import { signedDocumentRequestSchema, entrySchema, LOCKDOWN_IPC, sessionRequestSchema, type LockdownResult } from "@shared/contracts/lockdown";
+import { signedDocumentRequestSchema, entrySchema, uiObservationSchema, LOCKDOWN_IPC, sessionRequestSchema, type LockdownResult } from "@shared/contracts/lockdown";
 import { createHash } from "node:crypto";
 import { LockdownError, type createLockdown } from "./coordinator";
 
@@ -48,8 +48,10 @@ export function registerLockdownHandlers(lockdown: ReturnType<typeof createLockd
   register(LOCKDOWN_IPC.entry, value => entrySchema.parse(value), ({ preflightId }) => lockdown.requestEntry(preflightId));
   register(LOCKDOWN_IPC.admission, value => signedDocumentRequestSchema.parse(value), ({ lockdownId, document }) => lockdown.presentAdmission(lockdownId, document));
   register(LOCKDOWN_IPC.submission, value => signedDocumentRequestSchema.parse(value), ({ lockdownId, document }) => lockdown.presentSubmission(lockdownId, document), 32);
-  // Staff operations get small rolling budgets that never share capacity with emergency exit.
-  register(LOCKDOWN_IPC.status, value => signedDocumentRequestSchema.parse(value), ({ lockdownId, document }) => lockdown.presentSessionStatus(lockdownId, document), 8, 60_000);
+  // Status, resume and exit get rolling budgets (status is polled for connectivity) that never share capacity with emergency exit.
+  register(LOCKDOWN_IPC.status, value => signedDocumentRequestSchema.parse(value), ({ lockdownId, document }) => lockdown.presentSessionStatus(lockdownId, document), 30, 60_000);
+  // Renderer-sourced hints get their own budget so they can neither starve status nor emergency exit.
+  register(LOCKDOWN_IPC.observation, value => uiObservationSchema.parse(value), ({ lockdownId, observation }) => lockdown.reportObservation(lockdownId, observation), 30, 60_000);
   register(LOCKDOWN_IPC.resume, value => signedDocumentRequestSchema.parse(value), ({ lockdownId, document }) => lockdown.requestResume(lockdownId, document), 8, 60_000);
   register(LOCKDOWN_IPC.staffExit, value => signedDocumentRequestSchema.parse(value), ({ lockdownId, document }) => lockdown.requestStaffExit(lockdownId, document), 8, 60_000);
   register(LOCKDOWN_IPC.failed, value => sessionRequestSchema.parse(value), ({ lockdownId }) => lockdown.admissionFailed(lockdownId));

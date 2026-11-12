@@ -20,6 +20,10 @@ export const submissionSchema = admissionSchema.omit({ purpose: true, serverTime
   purpose: z.literal("exam-submission"), receiptId: id, status: z.literal("Submitted"),
   reason: z.enum(["Student", "Deadline"]), submittedAt: epoch, finalizedAt: epoch,
 }).strict();
+/** Observations the renderer may report. They are evidence of nothing but a failed request and can never authorize a transition. */
+export const uiObservationSchema = sessionRequestSchema.extend({ observation: z.enum(["service-unreachable"]) }).strict();
+/** The agreed reconnection window before answering is suspended. */
+export const SERVICE_GRACE_MS = 30_000;
 export type Admission = z.infer<typeof admissionSchema>;
 /** Honest local security-logging status. Never a claim that the history is complete or tamper-proof. */
 export interface SecurityLoggingStatus {
@@ -52,6 +56,12 @@ export interface LockdownState {
   detectedApplications: string[];
   /** Bounded challenge a staff tool signs against; present only while admitted and restricted. */
   staffChallenge: string | null;
+  /** Exam-service reachability as measured by verified signed status, not by browser online flags. */
+  connectivity: "connected" | "interrupted" | "disconnected";
+  /** Main-owned one-use challenge the next signed session status must carry. Present only while admitted and restricted. */
+  statusChallenge: string | null;
+  /** Wall-clock time when the reconnection window ends; present only while the connection is interrupted. */
+  graceEndsAt: number | null;
   /** Absent when no local audit is configured. */
   securityLogging?: SecurityLoggingStatus;
 }
@@ -62,10 +72,11 @@ export interface LockdownApi {
   presentAdmission(request: z.infer<typeof sessionRequestSchema> & { document: SignedPolicy }): Promise<LockdownResult>;
   presentSubmission(request: z.infer<typeof signedDocumentRequestSchema>): Promise<LockdownResult>;
   presentSessionStatus(request: z.infer<typeof signedDocumentRequestSchema>): Promise<LockdownResult>;
+  reportObservation(request: z.infer<typeof uiObservationSchema>): Promise<LockdownResult>;
   requestResume(request: z.infer<typeof signedDocumentRequestSchema>): Promise<LockdownResult>;
   requestStaffExit(request: z.infer<typeof signedDocumentRequestSchema>): Promise<LockdownResult>;
   admissionFailed(request: z.infer<typeof sessionRequestSchema>): Promise<LockdownResult>;
   emergencyExit(request: z.infer<typeof sessionRequestSchema>): Promise<LockdownResult>;
   onState(listener: (state: LockdownState) => void): () => void;
 }
-export const LOCKDOWN_IPC = { state: "lockdown:get-state", entry: "lockdown:enter", admission: "lockdown:present-admission", submission: "lockdown:present-submission", failed: "lockdown:admission-failed", status: "lockdown:present-session-status", resume: "lockdown:request-resume", staffExit: "lockdown:request-staff-exit", exit: "lockdown:emergency-exit", subscribe: "lockdown:subscribe", unsubscribe: "lockdown:unsubscribe", changed: "lockdown:state" } as const;
+export const LOCKDOWN_IPC = { state: "lockdown:get-state", entry: "lockdown:enter", admission: "lockdown:present-admission", submission: "lockdown:present-submission", failed: "lockdown:admission-failed", status: "lockdown:present-session-status", observation: "lockdown:report-observation", resume: "lockdown:request-resume", staffExit: "lockdown:request-staff-exit", exit: "lockdown:emergency-exit", subscribe: "lockdown:subscribe", unsubscribe: "lockdown:unsubscribe", changed: "lockdown:state" } as const;

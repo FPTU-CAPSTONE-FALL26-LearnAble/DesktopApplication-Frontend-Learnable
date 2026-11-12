@@ -1,0 +1,49 @@
+import { useEffect, useRef, useState } from "react";
+import type { LockdownApi, LockdownState } from "@shared/contracts/lockdown";
+import { pollServiceStatus, requestEvidence } from "@/api/admission";
+
+/** Normal cadence, and a quicker one while trying to restore service. */
+export const STATUS_POLL_MS = 10_000, STATUS_RETRY_MS = 3_000;
+
+const messages = {
+  interrupted: "The connection to the exam service was interrupted. You can keep answering for a short time. Your answers are saved on this device and will be sent when the service is reachable.",
+  disconnected: "Answering is paused because the exam service cannot be reached. Your answers are saved on this device and the exam clock keeps running. Answering resumes automatically once the service is verified. You do not need staff to resume.",
+  restored: "The exam service connection was restored.",
+} as const;
+
+/**
+ * Measures exam-service reachability by asking for signed status, never by trusting the browser's online flag, and
+ * announces connection changes once each. The countdown is deliberately not announced. Main decides what the evidence means.
+ */
+export function ServiceConnectivity({ state, api = window.learnable?.lockdown, transport = requestEvidence }: {
+  state: LockdownState; api?: LockdownApi; transport?: typeof requestEvidence;
+}) {
+  const latest = useRef(state);
+  latest.current = state;
+  const live = state.admission !== null && state.lockdownId !== null && ["Active", "Suspended"].includes(state.phase) && !state.suspensions.includes("submission-reconciliation");
+  const [restored, setRestored] = useState(false);
+  const previous = useRef(state.connectivity);
+  useEffect(() => {
+    if (previous.current !== "connected" && state.connectivity === "connected" && live) setRestored(true);
+    else if (state.connectivity !== "connected" || !live) setRestored(false);
+    previous.current = state.connectivity;
+  }, [state.connectivity, live]);
+  useEffect(() => {
+    if (!api || !live) return;
+    let stopped = false, timer: ReturnType<typeof setTimeout> | undefined, healthy = true;
+    const schedule = () => {
+      // A failed or rejected poll (including one that lost a race for the challenge) is retried quickly inside the window.
+      const delay = healthy && latest.current.connectivity === "connected" ? STATUS_POLL_MS : STATUS_RETRY_MS;
+      timer = setTimeout(async () => {
+        const current = latest.current;
+        // One request at a time; a challenge main has not issued yet simply waits for the next state.
+        if (current.statusChallenge) { try { healthy = await pollServiceStatus(current, api, transport) === "verified"; } catch { healthy = false; } }
+        if (!stopped) schedule();
+      }, delay);
+    };
+    schedule();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [api, transport, live]);
+  const text = !live ? "" : state.connectivity === "connected" ? (restored ? messages.restored : "") : messages[state.connectivity];
+  return <div role="status" aria-live="polite" aria-atomic="true" className={text ? "border-b border-amber-500 bg-amber-50 px-4 py-2 text-xl text-slate-950" : "sr-only"}>{text}</div>;
+}

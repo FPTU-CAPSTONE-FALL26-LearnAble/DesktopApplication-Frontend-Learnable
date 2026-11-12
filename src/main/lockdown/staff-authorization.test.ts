@@ -27,7 +27,7 @@ async function session() {
   const send = (channel: string, document: unknown, lockdownId = s.lockdownId) => base.invoke(channel, { requestId: randomUUID(), lockdownId, document }) as Promise<LockdownResult>;
   const resume = (override: Record<string, unknown> = {}) => send(LOCKDOWN_IPC.resume, staffSigned(authorization(override)));
   const exit = (override: Record<string, unknown> = {}) => send(LOCKDOWN_IPC.staffExit, staffSigned(authorization({ action: "exit", reasons: [], ...override })));
-  const status = (override: Record<string, unknown> = {}) => send(LOCKDOWN_IPC.status, signed({ ...scope, schemaVersion: 1, purpose: "exam-status", attemptId: "attempt-1", lockdownId: s.lockdownId, deviceChallenge: s.deviceChallenge, policyId: "policy-1", policyVersion: 1, attemptState: "Active", issuedAt: now, expiresAt: now + 60000, serverTime: now, deadline: 1801000, ...override }, "exam-status"));
+  const status = async (override: Record<string, unknown> = {}) => send(LOCKDOWN_IPC.status, signed({ challenge: (await base.state()).statusChallenge, ...scope, schemaVersion: 1, purpose: "exam-status", attemptId: "attempt-1", lockdownId: s.lockdownId, deviceChallenge: s.deviceChallenge, policyId: "policy-1", policyVersion: 1, attemptState: "Active", issuedAt: now, expiresAt: now + 60000, serverTime: now, deadline: 1801000, ...override }, "exam-status"));
   return { ...base, s, send, resume, exit, status, authorization, setNow: (n: number) => { now = n; base.setNow(n); } };
 }
 
@@ -157,8 +157,8 @@ it("does not let resume reopen expired work", async () => {
     b.lockdown.observe("second-display-attached", false);
     b.setNow(1801000);
     await vi.advanceTimersByTimeAsync(1801000);
-    expect(await b.state()).toMatchObject({ phase: "Suspended", suspensions: ["second-display-attached", "deadline-expired"] });
-    expect(await b.resume({ issuedAt: 1801000, expiresAt: 1801000 + 60000 })).toMatchObject({ ok: true, state: { phase: "Suspended", canAnswer: false, suspensions: ["deadline-expired"], admission: { deadline: 1801000 } } });
+    expect(await b.state()).toMatchObject({ phase: "Suspended", suspensions: ["second-display-attached", "service-disconnected", "deadline-expired"] });
+    expect(await b.resume({ issuedAt: 1801000, expiresAt: 1801000 + 60000 })).toMatchObject({ ok: true, state: { phase: "Suspended", canAnswer: false, suspensions: ["service-disconnected", "deadline-expired"], admission: { deadline: 1801000 } } });
   } finally { vi.useRealTimers(); }
 });
 
@@ -178,15 +178,16 @@ it("requires fresh signed service time after the clock changes, then accepts off
   expect(await b.send(LOCKDOWN_IPC.resume, document)).toMatchObject({ ok: true, state: { phase: "Active" } });
 });
 
-it("rejects stale, regressing or time-extending service status", async () => {
+it("rejects stale, regressing, wrong-challenge or shortened service status", async () => {
   const b = await session();
   b.setNow(100000);
   expect(await b.status({ serverTime: 90000, issuedAt: 90000, expiresAt: 150000 })).toMatchObject({ ok: false, detail: "expired" });
-  expect(await b.status({ deadline: 9999999 })).toMatchObject({ ok: false, detail: "wrong-binding" });
-  expect(await b.status({ attemptState: "Submitted" })).toMatchObject({ ok: false });
+  expect(await b.status({ deadline: 1000 })).toMatchObject({ ok: false, detail: "wrong-binding" });
+  expect(await b.status({ challenge: "f".repeat(64) })).toMatchObject({ ok: false, detail: "wrong-binding" });
   expect(await b.status({ attemptId: "attempt-2" })).toMatchObject({ ok: false });
   expect(await b.status()).toMatchObject({ ok: true });
   expect((await b.state()).admission!.deadline).toBe(1801000);
+  expect(await b.status({ attemptState: "Submitted" })).toMatchObject({ ok: true, state: { phase: "Suspended", suspensions: ["submission-reconciliation"] } });
 });
 
 it("requires time anchoring after a monotonic regression and still allows demo emergency exit with no credential", async () => {

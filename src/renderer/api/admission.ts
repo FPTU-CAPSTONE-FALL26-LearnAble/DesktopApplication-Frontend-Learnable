@@ -20,15 +20,20 @@ export async function resetDevelopmentAttempt(candidateId: string) {
   if (!response.ok) throw new Error("Reset failed");
 }
 
+/** The exam service gave no usable answer (network failure, timeout or a server fault), as opposed to refusing to issue evidence. */
+export class ServiceUnreachableError extends Error {}
 /** HTTP transports evidence; main alone decides whether it establishes admission. */
-type EvidencePath = "exam-admission" | "exam-admission-recover" | "exam-admission-status" | "exam-submission-status" | "exam-session-status";
-async function requestEvidence(path: EvidencePath, binding: unknown, issuer?: string): Promise<SignedPolicy> {
+export type EvidencePath = "exam-admission" | "exam-admission-recover" | "exam-admission-status" | "exam-submission-status" | "exam-session-status";
+export async function requestEvidence(path: EvidencePath, binding: unknown, issuer?: string): Promise<SignedPolicy> {
   const endpoint = issuer ?? import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
   const token = issuer ? null : await tokenStore.get();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5000);
   try {
-    const response = await fetch(`${endpoint}/${path}`, { method: "POST", cache: "no-store", redirect: "error", signal: controller.signal, headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(binding) });
+    let response: Response;
+    try { response = await fetch(`${endpoint}/${path}`, { method: "POST", cache: "no-store", redirect: "error", signal: controller.signal, headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(binding) }); }
+    catch { throw new ServiceUnreachableError("Exam service unreachable"); }
+    if (response.status >= 500) throw new ServiceUnreachableError("Exam service unavailable");
     if (!response.ok || !response.body) throw new Error("Signed evidence unavailable");
     const reader = response.body.getReader();
     const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -51,13 +56,31 @@ function evidence(state: LockdownState, reconcile: boolean, recover = false) {
   return requestEvidence(reconcile ? "exam-admission-status" : recover ? "exam-admission-recover" : "exam-admission", evidenceBinding(state), developmentIssuer);
 }
 
-/** Fetches fresh signed service time/status. Main alone decides whether it re-anchors trusted time. */
+export type ServicePoll = "verified" | "unreachable" | "rejected";
+/**
+ * Asks the exam service for signed status over the main-owned challenge. Reachability is what this request measured,
+ * never the browser's online flag. Main alone decides whether the evidence establishes contact; a failed request is
+ * reported to main only as a hint that can start an interruption notice.
+ */
+export async function pollServiceStatus(state: LockdownState, api = window.learnable?.lockdown, transport = requestEvidence): Promise<ServicePoll> {
+  if (!api || !state.admission || !state.lockdownId || !state.statusChallenge) throw new Error("No admitted attempt");
+  const { admission, lockdownId, statusChallenge } = state;
+  let document: SignedPolicy;
+  try { document = await transport("exam-session-status", { ...evidenceBinding(admission), attemptId: admission.attemptId, statusChallenge }, developmentIssuer); }
+  catch (error) {
+    if (!(error instanceof ServiceUnreachableError)) return "rejected";
+    try { await api.reportObservation({ requestId: crypto.randomUUID(), lockdownId, observation: "service-unreachable" }); } catch { /* The hint is advisory; main's own window still applies. */ }
+    return "unreachable";
+  }
+  try {
+    const result = await api.presentSessionStatus({ requestId: crypto.randomUUID(), lockdownId, document });
+    return result.ok ? "verified" : "rejected";
+  } catch { return "rejected"; }
+}
+
+/** Fetches fresh signed service time/status for staff authorization. Main alone decides whether it re-anchors trusted time. */
 export async function refreshServiceTime(state: LockdownState, api = window.learnable?.lockdown, transport = requestEvidence) {
-  if (!api || !state.admission || !state.lockdownId) throw new Error("No admitted attempt");
-  const { admission } = state;
-  const document = await transport("exam-session-status", { ...evidenceBinding(admission), attemptId: admission.attemptId }, developmentIssuer);
-  const result = await api.presentSessionStatus({ requestId: crypto.randomUUID(), lockdownId: state.lockdownId, document });
-  if (!result.ok) throw new Error("Service status rejected");
+  if (await pollServiceStatus(state, api, transport) !== "verified") throw new Error("Service status rejected");
 }
 
 export async function verifyProtectedSubmission(admission: Admission, signal: AbortSignal, demoSession: boolean,

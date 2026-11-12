@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { admissionSchema, submissionSchema, type LockdownState } from "@shared/contracts/lockdown";
+import { admissionSchema, submissionSchema, SERVICE_GRACE_MS, type LockdownState } from "@shared/contracts/lockdown";
 import { encodeStaffChallenge, sessionStatusSchema, staffAuthorizationSchema, STAFF_AUTHORIZATION_MAX_VALIDITY_MS, type StaffAuthorization, type StaffFailure } from "@shared/contracts/staff-authorization";
 import type { Policy } from "@shared/contracts/preflight";
 import type { BlockedKind, BlockedResource, SurfaceBlockedKind } from "@shared/contracts/resources";
@@ -22,7 +22,7 @@ export class LockdownError extends Error {
 /** Observations a controlled demo source may raise. They are not a production command surface. */
 export const securityObservations = ["second-display-attached", "forbidden-process-detected", "process-inspection-unavailable", "required-input-control-failed"] as const;
 export type SecurityObservation = typeof securityObservations[number];
-type Kind = "security" | "deadline" | "submission";
+type Kind = "security" | "deadline" | "submission" | "connectivity";
 
 /** Owns restrictions and verifies service evidence before changing them. */
 export function createLockdown(ports: {
@@ -40,7 +40,7 @@ export function createLockdown(ports: {
   /** Best-effort delivery of the local audit. `notify` must return immediately; nothing here ever waits for it. */
   upload?: { notify(): void; status(): AuditUploadStatus; onChange(listener: () => void): () => void };
 }) {
-  let current: LockdownState = { phase: "Idle", sequence: 0, lockdownId: null, deviceChallenge: null, policyChallenge: null, examId: null, candidateId: null, policyId: null, policyVersion: null, demoDeadline: null, admission: null, canAnswer: false, reason: null, suspensions: [], detectedApplications: [], staffChallenge: null };
+  let current: LockdownState = { phase: "Idle", sequence: 0, lockdownId: null, deviceChallenge: null, policyChallenge: null, examId: null, candidateId: null, policyId: null, policyVersion: null, demoDeadline: null, admission: null, canAnswer: false, reason: null, suspensions: [], detectedApplications: [], staffChallenge: null, connectivity: "connected", statusChallenge: null, graceEndsAt: null };
   function loggingStatus(): SecurityLoggingStatus | undefined {
     if (!ports.audit) return undefined;
     try { return { ...ports.audit.status(), ...(ports.upload && { upload: ports.upload.status() }) }; } catch { return current.securityLogging; }
@@ -68,6 +68,9 @@ export function createLockdown(ports: {
   let controls: ControlHealth[] = [];
   let entry: { id: string; pending: Promise<LockdownState> } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Runs from the last verified service contact; its expiry is the end of the reconnection window. */
+  let graceTimer: ReturnType<typeof setTimeout> | undefined;
+  let graceEndsAt = 0;
   const listeners = new Set<(state: LockdownState) => void>();
   let began = ports.monotonicNow();
   const observations: { type: string; sequence: number; utc: number; elapsedMs: number; source: "main"; metadata?: Record<string, string> }[] = [];
@@ -116,7 +119,8 @@ export function createLockdown(ports: {
     current.detectedApplications = [];
     publish("Releasing", reason);
     controls = [];
-    clearTimeout(timer);
+    clearTimeout(timer); clearTimeout(graceTimer);
+    current = { ...current, statusChallenge: null, graceEndsAt: null };
     try { acquisition?.abort(); undo?.(); } finally {
       undo = undefined;
       try {
@@ -125,6 +129,26 @@ export function createLockdown(ports: {
       } finally { publish("Released", reason, "Released"); }
     }
     return state();
+  }
+  /** Fresh one-use challenge; whatever evidence was collected against an earlier one can no longer establish contact. */
+  function issueStatusChallenge() { current.statusChallenge = randomBytes(32).toString("hex"); }
+  function connectivityLost() {
+    if (!current.admission || !["Active", "Suspended"].includes(current.phase)) return;
+    // Evidence gathered during the window must not be able to reconnect afterwards.
+    issueStatusChallenge();
+    current.connectivity = "disconnected"; current.graceEndsAt = null;
+    record("connectivity.lost");
+    suspend("service-disconnected", "connectivity");
+  }
+  /** Contact is only ever measured from verified signed service evidence. */
+  function armGrace() {
+    clearTimeout(graceTimer);
+    graceEndsAt = ports.now() + SERVICE_GRACE_MS;
+    graceTimer = setTimeout(connectivityLost, SERVICE_GRACE_MS);
+  }
+  function setTimers(deadline: number) {
+    clearTimeout(timer);
+    timer = setTimeout(() => { if (current.phase === "Active" || current.phase === "Suspended") suspend("deadline-expired", "deadline"); }, Math.max(0, Math.min(2147483647, deadline - ports.now())));
   }
   ports.demo.onState(value => {
     // Recovery lifecycle, attributed to the watchdog only when it is what ended the lease.
@@ -314,8 +338,10 @@ export function createLockdown(ports: {
         clearTimeout(timer);
         // Signed server time starts the monotonic anchor that time-limited staff authority relies on.
         if (!clock.anchor(evidence.serverTime)) throw new Error("Service time moved backwards");
+        issueStatusChallenge();
         if (evidence.status === "Submitted") return suspend("submission-reconciliation", "submission");
-        timer = setTimeout(() => { if (current.phase === "Active" || current.phase === "Suspended") suspend("deadline-expired", "deadline"); }, Math.min(2147483647, evidence.deadline - now));
+        setTimers(evidence.deadline);
+        armGrace();
         if (processForbidden) suspend("forbidden-process-detected", "security");
         if (processUnverifiable) suspend("process-inspection-unavailable", "security");
         if (displayForbidden) return suspend("second-display-attached", "security");
@@ -370,8 +396,22 @@ export function createLockdown(ports: {
     },
     /** Main-only: acts on a forbidden-application assessment from the companion; there is no renderer or IPC route to it. */
     observeProcesses,
-    /** Re-anchors trusted time from fresh signed status. It cannot extend or reopen the attempt. */
-    presentSessionStatus(lockdownId: string, input: unknown) {
+    /** A renderer hint that the service did not answer. It can start an interruption notice, never end one. */
+    reportObservation(lockdownId: string, observation: "service-unreachable") {
+      if (observation !== "service-unreachable" || lockdownId !== current.lockdownId || !current.admission || !["Active", "Suspended"].includes(current.phase)) throw new LockdownError("invalid-state");
+      if (current.connectivity === "connected" && !suspensions.has("submission-reconciliation")) {
+        record("connectivity.interrupted", undefined, "renderer");
+        current = { ...current, connectivity: "interrupted", graceEndsAt, sequence: current.sequence + 1 };
+        for (const listener of listeners) { try { listener(state()); } catch { /* An observer cannot block enforcement. */ } }
+      }
+      return state();
+    },
+    /**
+     * Verifies fresh signed status against the main-owned challenge. This is the only way service contact is established:
+     * it re-anchors trusted time and the reconnection window, applies a signed deadline extension, and clears only the
+     * connectivity (and an extended deadline) reason. Security reasons and backend-terminal outcomes are never cleared.
+     */
+    async presentSessionStatus(lockdownId: string, input: unknown) {
       const admission = current.admission;
       if (!admission || lockdownId !== current.lockdownId || !["Active", "Suspended"].includes(current.phase)) throw new LockdownError("invalid-state");
       let status;
@@ -379,12 +419,42 @@ export function createLockdown(ports: {
       catch { throw denied("invalid-authorization"); }
       const now = ports.now();
       const same = (["examId", "candidateId", "attemptId", "deviceChallenge", "policyId", "policyVersion"] as const).every(f => status[f] === admission[f]);
-      if (!same || status.lockdownId !== lockdownId || status.deadline !== admission.deadline || status.attemptState !== "Active"
+      if (!same || status.lockdownId !== lockdownId || status.challenge !== current.statusChallenge || status.deadline < admission.deadline
         || status.issuedAt > now || status.expiresAt <= now || status.expiresAt <= status.issuedAt || status.expiresAt - status.issuedAt > 120000
         || status.serverTime < status.issuedAt || status.serverTime > status.expiresAt) throw denied("wrong-binding");
       if (!clock.anchor(status.serverTime)) throw denied("expired");
+      // One use: anything signed over this challenge, including a duplicate, is now stale.
+      issueStatusChallenge();
       record("service-time-anchored");
-      return state();
+      if (status.revoked) return release("binding-revoked");
+      if (status.attemptState === "Cancelled") return release("attempt-cancelled");
+      if (status.attemptState === "Submitted") {
+        clearTimeout(graceTimer); suspensions.delete("service-disconnected");
+        current = { ...current, connectivity: "connected", graceEndsAt: null };
+        return suspend("submission-reconciliation", "submission");
+      }
+      // Active. A longer deadline is a service-signed extension; the client never chooses time.
+      const extended = status.deadline > admission.deadline;
+      if (extended) {
+        current.admission = { ...admission, deadline: status.deadline };
+        setTimers(status.deadline);
+        record("deadline-extended");
+      }
+      const reconnecting = suspensions.has("service-disconnected");
+      // Readiness is rechecked before service loss is forgiven; nothing is cleared for an unready device.
+      if (reconnecting && (!heldPolicy || !(await ports.preflight.recheck(heldPolicy)))) {
+        record("connectivity.restore-blocked-not-ready");
+        return state();
+      }
+      if (!["Active", "Suspended"].includes(current.phase) || suspensions.has("submission-reconciliation")) return state();
+      armGrace();
+      const wasLost = reconnecting || current.connectivity !== "connected";
+      current = { ...current, connectivity: "connected", graceEndsAt: null };
+      suspensions.delete("service-disconnected");
+      if (extended && status.serverTime < status.deadline) suspensions.delete("deadline-expired");
+      if (wasLost) record("connectivity.restored");
+      if (!suspensions.size) return publish("Active", null, wasLost ? "resumed:connectivity" : "service-status");
+      return publish("Suspended", [...suspensions.keys()][0], "connectivity-cleared");
     },
     /** Clears only the authorized, restored security reasons. Deadline and submission reasons stay. */
     async requestResume(lockdownId: string, input: unknown) {

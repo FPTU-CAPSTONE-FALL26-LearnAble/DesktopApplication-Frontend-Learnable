@@ -10,6 +10,7 @@ function canonical(value) {
 }
 const capabilities = ["input-restrictions", "single-display", "vm-detection", "forbidden-applications", "capture-exclusion", "clipboard-clear"];
 const policies = new Map(), attempts = new Map(), sessions = new Map(), requests = new Map(), candidateExams = new Map();
+let outageUntil = 0;
 const duration = Number(process.env.POLICY_FIXTURE_ATTEMPT_MS ?? 1800000);
 const question = { id: "demo-question", kind: "single", stem: "Which device is used to type text?", options: [
   { id: "monitor", letter: "A", text: "Monitor" }, { id: "keyboard", letter: "B", text: "Keyboard" },
@@ -70,6 +71,21 @@ const server = createServer((req, res) => {
   if (req.method === "GET" && url.pathname === "/exam-demo-attempt") {
     return json(res, { examId: candidateExams.get(url.searchParams.get("candidateId")) ?? null });
   }
+  // Development-only scenario controls. They exist so outage, extension and cancellation can be exercised on demand.
+  if (req.method === "POST" && url.pathname === "/dev/outage") {
+    const seconds = Number(url.searchParams.get("seconds"));
+    if (!Number.isFinite(seconds) || seconds < 0 || seconds > 600) return res.writeHead(400).end();
+    outageUntil = Date.now() + seconds * 1000;
+    return json(res, { outageUntil });
+  }
+  if (req.method === "POST" && ["/dev/extend-attempt", "/dev/cancel-attempt"].includes(url.pathname)) {
+    const candidateId = url.searchParams.get("candidateId"), minutes = Number(url.searchParams.get("minutes") ?? 0);
+    const attempt = [...attempts].find(([scope]) => JSON.parse(scope)[1] === candidateId)?.[1];
+    if (!attempt || !Number.isFinite(minutes) || minutes < 0 || minutes > 240) return res.writeHead(404).end();
+    if (url.pathname === "/dev/cancel-attempt") attempt.cancelled = true;
+    else if (!attempt.receipt) attempt.deadline += minutes * 60000;
+    return json(res, { deadline: attempt.deadline });
+  }
   if (req.method === "POST" && url.pathname === "/reset-demo-attempt") {
     // Development convenience: forget one candidate's demo attempt so the demo can be repeated.
     const candidateId = url.searchParams.get("candidateId");
@@ -103,13 +119,18 @@ const server = createServer((req, res) => {
     });
   }
   if (req.method === "POST" && url.pathname === "/exam-session-status") {
-    return receive(req, res, ({ attemptId, ...binding }) => {
+    return receive(req, res, ({ attemptId, statusChallenge, ...binding }) => {
+      // Development outage switch: the service is unreachable to the client for a bounded time.
+      if (Date.now() < outageUntil) return res.writeHead(503).end();
+      if (typeof statusChallenge !== "string" || !/^[a-f0-9]{64}$/.test(statusChallenge)) return res.writeHead(400).end();
       const original = requests.get(binding.lockdownId);
       if (!original || original.fingerprint !== canonical(binding) || original.attempt.attemptId !== attemptId) return res.writeHead(404).end();
       const now = Date.now();
       checkDeadline(original.attempt, now);
-      const { deadline, receipt } = original.attempt;
-      json(res, document({ schemaVersion: 1, purpose: "exam-status", ...binding, attemptId, attemptState: receipt ? "Submitted" : "Active",
+      const { deadline, receipt, cancelled } = original.attempt;
+      // The signed status echoes the client's one-use challenge, so it cannot be reused for any other request.
+      json(res, document({ schemaVersion: 1, purpose: "exam-status", ...binding, attemptId, challenge: statusChallenge,
+        attemptState: cancelled ? "Cancelled" : receipt ? "Submitted" : "Active",
         deadline, issuedAt: now, expiresAt: now + 60000, serverTime: now }, "exam-status"));
     });
   }

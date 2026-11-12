@@ -5,6 +5,7 @@ import { PreflightPanel } from "../PreflightPanel";
 import { Navigate, useNavigate, useParams } from "react-router";
 import { useLockdown } from "../useLockdown";
 import { SuspensionPanel } from "../SuspensionPanel";
+import { ServiceConnectivity } from "../ServiceConnectivity";
 import { admitProtected, developmentIssuer, getDevelopmentAttemptScope, resetDevelopmentAttempt } from "@/api/admission";
 import { ExamRoute } from "@/features/exam-taking";
 
@@ -29,7 +30,7 @@ export function PreflightRoute() {
     if (admission.sessionId !== sessionId && restriction.phase !== "Released") {
       return <Navigate to={`/preflight/${encodeURIComponent(admission.sessionId)}`} replace />;
     }
-    if (admission.sessionId === sessionId) return <><SuspensionPanel state={restriction} /><ExamRoute demoSession admission={admission} candidateId={user.id} candidateName={user.fullName}
+    if (admission.sessionId === sessionId) return <><ServiceConnectivity state={restriction} /><SuspensionPanel state={restriction} /><ExamRoute demoSession admission={admission} candidateId={user.id} candidateName={user.fullName}
       knownSession={{ sessionId, examName: "Protected development exam", endsAt: new Date(admission.deadline).toISOString(),
         durationMinutes: Math.max(0, Math.ceil((admission.deadline - admission.serverTime) / 60000)) }}
       authoritativeDeadline={admission.deadline} answeringAllowed={restriction.canAnswer} /></>;

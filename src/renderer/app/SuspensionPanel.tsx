@@ -9,6 +9,7 @@ const reasonText: Record<string, string> = {
   "process-inspection-unavailable": "Forbidden applications could not be checked, so answering is paused until the check works again.",
   "required-window-control-failed": "A required exam window control stopped working.",
   "required-input-control-failed": "The keyboard controls that restrict switching applications stopped working. Your answers are untouched and answering is paused until staff resume the exam.",
+  "service-disconnected": "The exam service could not be reached for 30 seconds. Your answers are saved on this device. Answering resumes automatically once the service is verified again; no staff action is needed for this reason alone.",
   "deadline-expired": "The exam time has ended.",
   "submission-reconciliation": "The exam is already submitted and is being confirmed.",
 };
