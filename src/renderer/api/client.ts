@@ -35,13 +35,6 @@ export class ApiFailure extends Error {
 
 const BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 
-let lockdownBinding: string | null = null;
-/**
- * The admitted lockdown identity the backend requires on a protected schedule's attempt routes. It is an identifier
- * bound server-side to this sign-in and attempt, not a secret; it is sent only to the exam API.
- */
-export function setLockdownBinding(lockdownId: string | null): void { lockdownBinding = lockdownId; }
-
 export async function request<T>(
   path: string,
   schema: z.ZodType<T>,
@@ -59,7 +52,6 @@ export async function request<T>(
       headers: {
         ...(json !== undefined ? { "Content-Type": "application/json" } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(lockdownBinding && baseUrl === BASE_URL ? { "X-Lockdown-Id": lockdownBinding } : {}),
         ...rest.headers,
       },
       body: json !== undefined ? JSON.stringify(json) : rest.body,

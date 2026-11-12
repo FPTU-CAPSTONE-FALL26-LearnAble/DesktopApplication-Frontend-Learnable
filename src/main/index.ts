@@ -12,6 +12,7 @@ import { createPreflight } from "./preflight/coordinator";
 import { registerPreflightHandlers } from "./preflight/ipc";
 import { createScheduleSource } from "./preflight/schedule-source";
 import { createLockdown } from "./lockdown/coordinator";
+import { createAdmissionSource } from "./lockdown/admission-source";
 import { createAuditStore } from "./audit/store";
 import { createNodeAuditFiles } from "./audit/node-files";
 import { registerLockdownHandlers } from "./lockdown/ipc";
@@ -80,6 +81,8 @@ startDesktopShell(() => {
   try { audit = createAuditStore(createNodeAuditFiles(path.join(app.getPath("userData"), "security-audit")), { now: policyNow, monotonicNow: () => Math.floor(uptime() * 1000) }); } catch { audit = undefined; }
   const lockdown = createLockdown({
     audit,
+    // Same stored sign-in and API root as the schedule review (ADR 0006): main admits the student to the attempt itself.
+    admission: createAdmissionSource({ baseUrl: __API_BASE_URL__, token: () => vault.read(), fetch: (input, init) => net.fetch(input as string, init) }),
     preflight, demo, keys: app.isPackaged ? {} : __POLICY_KEYS__, staffKeys: app.isPackaged ? {} : __STAFF_KEYS__,
     monotonicNow: () => Math.floor(uptime() * 1000),
     now: policyNow,

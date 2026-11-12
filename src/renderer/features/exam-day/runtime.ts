@@ -5,7 +5,7 @@ import { serverClock } from "@/lib/time/serverClock";
 import { createTestDayController } from "./machine/controller";
 import type { TestDayPorts } from "./machine/types";
 import { resumeStore, testDayStore } from "./store/testDayStore";
-import { admitProtected, admitScheduleProtected, setLockdownBinding } from "@/api/admission";
+import { admitProtected, admitSchedule } from "@/api/admission";
 import { openAdmittedAttempt } from "@/api/attempt";
 
 /** Real schedule discovery and authoritative status polling; signed admission stays required. */
@@ -19,15 +19,18 @@ export const realTestDayPorts: TestDayPorts = {
     const existing = current?.admission;
     const live = current?.phase === "Active" || current?.phase === "Suspended";
     if (scheduleId) {
-      // Backend schedule: signed evidence names the schedule, enrollment, candidate and attempt. Nothing here can start an attempt.
+      // Backend schedule: main admitted the student to the attempt itself. Nothing in the renderer can start an attempt.
       const reusable = existing && live && existing.schemaVersion === 2 && existing.scheduleId === scheduleId
         && current.candidateId === user.id && existing.candidateId === user.id && existing.lockdownId === current.lockdownId;
-      if (!reusable && !preflightId) throw new Error("Review and acknowledge signed policy before entry");
+      if (!reusable && !preflightId) throw new Error("Review and acknowledge the exam rules before entry");
       // A failed ordinary read must not try to arm an already admitted desktop again.
-      const admitted = reusable ? existing : await admitScheduleProtected(preflightId!, scheduleId);
+      const admitted = reusable ? existing : await admitSchedule(preflightId!, scheduleId);
       if (admitted.candidateId !== user.id) throw new Error("Admission scope mismatch");
-      setLockdownBinding(admitted.lockdownId);
-      return openAdmittedAttempt(admitted, selected?.examName);
+      const session = await openAdmittedAttempt(admitted, selected?.examName);
+      // Main re-reads the attempt itself: it refuses a different attempt and accepts a later deadline only as an extension.
+      const checked = await window.learnable?.lockdown?.reconcileAttempt({ requestId: crypto.randomUUID(), lockdownId: admitted.lockdownId });
+      if (!checked?.ok) throw new Error("Attempt could not be reconciled with the admission");
+      return session;
     }
     const reusable = existing && live && current.candidateId === user.id && current.examId === id
       && existing.candidateId === user.id && existing.examId === id && existing.lockdownId === current.lockdownId;
@@ -51,7 +54,6 @@ export const retryProtectedEntry = (preflightId: string) => testDayController.re
 
 useAuthStore.subscribe((state, previous) => {
   if (previous.user !== null && state.user === null) testDayController.signOut();
-  if (previous.user !== null && state.user === null) setLockdownBinding(null);
 });
 
 /** Đăng xuất hẳn: xóa token + người dùng, đưa luồng về TD-01. */

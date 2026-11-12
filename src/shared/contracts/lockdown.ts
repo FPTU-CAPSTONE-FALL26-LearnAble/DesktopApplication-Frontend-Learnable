@@ -16,21 +16,6 @@ export const admissionSchema = z.object({
   issuedAt: z.number().int().nonnegative(), expiresAt: z.number().int().nonnegative(),
   serverTime: epoch, deadline: epoch, status: z.literal("Submitted").optional(),
 }).strict();
-/**
- * Version 2: backend schedule admission. Names the schedule, enrollment, candidate, attempt and lockdown explicitly;
- * the attempt is the one the backend committed or recovered before signing. Fixture admission is version 1.
- */
-export const scheduleAdmissionSchema = z.object({
-  schemaVersion: z.literal(2), purpose: z.literal("exam-admission"),
-  scheduleId: z.string().uuid(), enrollmentId: z.string().uuid(), candidateId: z.string().uuid(),
-  attemptId: z.string().uuid(), lockdownId: z.string().uuid(),
-  deviceChallenge: z.string().regex(/^[a-f0-9]{64}$/), policyChallenge: z.string().regex(/^[a-f0-9]{64}$/),
-  policyId: id, policyVersion: z.number().int().positive(),
-  issuedAt: z.number().int().nonnegative(), expiresAt: z.number().int().nonnegative(),
-  serverTime: epoch, deadline: epoch, status: z.literal("Submitted").optional(),
-}).strict();
-export const anyAdmissionSchema = z.union([admissionSchema, scheduleAdmissionSchema]);
-export type ScheduleAdmission = z.infer<typeof scheduleAdmissionSchema>;
 export const submissionSchema = admissionSchema.omit({ purpose: true, serverTime: true, status: true }).extend({
   purpose: z.literal("exam-submission"), receiptId: id, status: z.literal("Submitted"),
   reason: z.enum(["Student", "Deadline"]), submittedAt: epoch, finalizedAt: epoch,
@@ -40,8 +25,9 @@ export const uiObservationSchema = sessionRequestSchema.extend({ observation: z.
 /** The agreed reconnection window before answering is suspended. */
 export const SERVICE_GRACE_MS = 30_000;
 /**
- * Verified admission as main holds it. Version 2 evidence is normalized so that `examId` carries the schedule and
- * `sessionId` the attempt for consumers that predate schedule admission; `scheduleId` and `enrollmentId` are explicit.
+ * Admission as main holds it. Version 1 is signed fixture evidence. Version 2 is built by main itself from its own
+ * authenticated reads (ADR 0006): `examId` carries the schedule and `sessionId` the attempt for consumers that predate
+ * schedule admission; `scheduleId` and `enrollmentId` are explicit. The renderer can never present either.
  */
 export type Admission = Omit<z.infer<typeof admissionSchema>, "schemaVersion"> & { schemaVersion: 1 | 2; scheduleId?: string; enrollmentId?: string };
 /** Honest local security-logging status. Never a claim that the history is complete or tamper-proof. */
@@ -95,7 +81,9 @@ export interface LockdownApi {
   requestResume(request: z.infer<typeof signedDocumentRequestSchema>): Promise<LockdownResult>;
   requestStaffExit(request: z.infer<typeof signedDocumentRequestSchema>): Promise<LockdownResult>;
   admissionFailed(request: z.infer<typeof sessionRequestSchema>): Promise<LockdownResult>;
+  /** Main re-reads the admitted attempt itself and accepts only the same attempt, with an unchanged or later deadline. */
+  reconcileAttempt(request: z.infer<typeof sessionRequestSchema>): Promise<LockdownResult>;
   emergencyExit(request: z.infer<typeof sessionRequestSchema>): Promise<LockdownResult>;
   onState(listener: (state: LockdownState) => void): () => void;
 }
-export const LOCKDOWN_IPC = { state: "lockdown:get-state", entry: "lockdown:enter", admission: "lockdown:present-admission", submission: "lockdown:present-submission", failed: "lockdown:admission-failed", status: "lockdown:present-session-status", observation: "lockdown:report-observation", resume: "lockdown:request-resume", staffExit: "lockdown:request-staff-exit", exit: "lockdown:emergency-exit", subscribe: "lockdown:subscribe", unsubscribe: "lockdown:unsubscribe", changed: "lockdown:state" } as const;
+export const LOCKDOWN_IPC = { state: "lockdown:get-state", entry: "lockdown:enter", admission: "lockdown:present-admission", submission: "lockdown:present-submission", failed: "lockdown:admission-failed", reconcile: "lockdown:reconcile-attempt", status: "lockdown:present-session-status", observation: "lockdown:report-observation", resume: "lockdown:request-resume", staffExit: "lockdown:request-staff-exit", exit: "lockdown:emergency-exit", subscribe: "lockdown:subscribe", unsubscribe: "lockdown:unsubscribe", changed: "lockdown:state" } as const;

@@ -1,7 +1,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { anyAdmissionSchema, submissionSchema, SERVICE_GRACE_MS, type Admission, type LockdownState } from "@shared/contracts/lockdown";
+import { admissionSchema, submissionSchema, SERVICE_GRACE_MS, type Admission, type LockdownState } from "@shared/contracts/lockdown";
 import { encodeStaffChallenge, sessionStatusSchema, staffAuthorizationSchema, STAFF_AUTHORIZATION_MAX_VALIDITY_MS, type StaffAuthorization, type StaffFailure } from "@shared/contracts/staff-authorization";
-import type { Policy } from "@shared/contracts/preflight";
+import type { Policy, SchedulePolicy } from "@shared/contracts/preflight";
+import { AdmissionRefused, type AdmissionSource } from "./admission-source";
 import type { BlockedKind, BlockedResource, SurfaceBlockedKind } from "@shared/contracts/resources";
 import type { ControlHealth } from "../surfaces/controls";
 import type { DisplaySummary } from "../displays/observer";
@@ -24,12 +25,6 @@ export const securityObservations = ["second-display-attached", "forbidden-proce
 export type SecurityObservation = typeof securityObservations[number];
 type Kind = "security" | "deadline" | "submission" | "connectivity";
 
-/** Version 2 evidence names the schedule and attempt explicitly; legacy fields are derived from them, never signed separately. */
-function normalizeAdmission(value: ReturnType<typeof anyAdmissionSchema.parse>): Admission {
-  if (value.schemaVersion === 1) return value;
-  return { ...value, examId: value.scheduleId, sessionId: value.attemptId };
-}
-
 /** Owns restrictions and verifies service evidence before changing them. */
 export function createLockdown(ports: {
   preflight: ReturnType<typeof createPreflight>; demo: ReturnType<typeof createDemoRecovery>;
@@ -41,6 +36,8 @@ export function createLockdown(ports: {
   processes?(policy: Policy, report: (summary: ProcessSummary) => void, lifetimeMs: number): Promise<() => void>;
   /** Applies the ordinary app-switching shortcut controls for the lease. `applied` is false when they could not be installed. */
   input?(policy: Policy, handlers: InputHandlers, lifetimeMs: number): Promise<{ applied: boolean; stop(): void }>;
+  /** Main's own authenticated attempt lookup and start for a real schedule. Absent in fixture-only builds. */
+  admission?: AdmissionSource;
   /** Private bounded local audit. Optional so that no logging failure or absence can affect restrictions or release. */
   audit?: Pick<ReturnType<typeof createAuditStore>, "append" | "status">;
   /** Best-effort delivery of the local audit. `notify` must return immediately; nothing here ever waits for it. */
@@ -65,6 +62,8 @@ export function createLockdown(ports: {
   let heldPolicy: Policy | undefined;
   let undo: (() => void) | undefined;
   let acquisition: AbortController | undefined;
+  /** Cancels main's in-flight admission when the lockdown ends or the admission bound passes. */
+  let admitting: AbortController | undefined;
   let policyExpiresAt = 0;
   let verifiedReceiptId: string | undefined;
   /** Latest confirmed display verdict, held so a display attached before answering opens is not lost. */
@@ -127,7 +126,7 @@ export function createLockdown(ports: {
     controls = [];
     clearTimeout(timer); clearTimeout(graceTimer);
     current = { ...current, statusChallenge: null, graceEndsAt: null };
-    try { acquisition?.abort(); undo?.(); } finally {
+    try { admitting?.abort(); acquisition?.abort(); undo?.(); } finally {
       undo = undefined;
       try {
         if (reason === "verified-submission") ports.demo.closeLease();
@@ -230,9 +229,53 @@ export function createLockdown(ports: {
       if (current.phase !== "Arming") return state();
       if (ports.now() >= policy.expiresAt || ports.demo.state().phase !== "active") throw new Error("Arming expired");
       // A renderer or service that never finishes cannot hold the window indefinitely.
-      timer = setTimeout(() => release("admission-timeout"), 15000);
-      return publish("Admitting");
+      admitting = new AbortController();
+      const bound = admitting;
+      timer = setTimeout(() => { bound.abort(); release("admission-timeout"); }, 15000);
+      publish("Admitting");
+      // A real schedule is admitted by main alone; the renderer only asks to enter and receives the resulting state.
+      return policy.schemaVersion === 2 ? await admitSchedule(policy, bound.signal) : state();
     } catch { return release("entry-failed"); }
+  }
+  /** Main's admission: it looks up or starts the attempt itself and builds the record. Anything unconfirmed rolls the controls back. */
+  async function admitSchedule(policy: SchedulePolicy, signal: AbortSignal) {
+    try {
+      if (!ports.admission) throw new Error("Admission unavailable");
+      const attempt = await ports.admission.admit(policy.scheduleId, signal);
+      if (current.phase !== "Admitting") return state();
+      const now = ports.now();
+      if (attempt.scheduleId !== policy.scheduleId || attempt.enrollmentId !== policy.enrollmentId || attempt.candidateId !== policy.candidateId
+        || (attempt.status !== "Submitted" && (attempt.deadline <= attempt.serverTime || attempt.deadline <= now))) throw new Error("Admission does not match the reviewed schedule");
+      const admission: Admission = {
+        schemaVersion: 2, purpose: "exam-admission", examId: attempt.scheduleId, sessionId: attempt.attemptId, scheduleId: attempt.scheduleId, enrollmentId: attempt.enrollmentId,
+        candidateId: attempt.candidateId, attemptId: attempt.attemptId, lockdownId: current.lockdownId!, deviceChallenge: current.deviceChallenge!, policyChallenge: policy.challenge,
+        policyId: policy.policyId, policyVersion: policy.version, issuedAt: now, expiresAt: Math.max(attempt.deadline, now + 1), serverTime: attempt.serverTime, deadline: attempt.deadline,
+        ...(attempt.status === "Submitted" && { status: "Submitted" as const }),
+      };
+      return completeAdmission(admission);
+    } catch (error) {
+      // A definitive refusal is not an unconfirmed admission; only an unclear outcome asks to reconcile the same attempt.
+      const refused = error instanceof AdmissionRefused && ["ineligible", "unauthorized", "mismatch"].includes(error.reason);
+      return current.phase === "Admitting" ? release(refused ? "admission-refused" : "admission-unconfirmed-reconcile-required") : state();
+    }
+  }
+  /** Shared tail of admission once evidence (signed fixture or main-built) has been checked. */
+  function completeAdmission(evidence: Admission) {
+    if (current.admission && canonical(current.admission) !== canonical(evidence)) throw new Error("Attempt cannot be replaced");
+    current.admission = evidence;
+    clearTimeout(timer);
+    // Service time starts the monotonic anchor that time-limited staff authority relies on.
+    if (!clock.anchor(evidence.serverTime)) throw new Error("Service time moved backwards");
+    issueStatusChallenge();
+    if (evidence.status === "Submitted") return suspend("submission-reconciliation", "submission");
+    setTimers(evidence.deadline);
+    // Without signed status there is no verified contact to measure; connectivity supervision returns with signed status (ticket 20).
+    if (evidence.schemaVersion === 1) armGrace();
+    if (processForbidden) suspend("forbidden-process-detected", "security");
+    if (processUnverifiable) suspend("process-inspection-unavailable", "security");
+    if (displayForbidden) return suspend("second-display-attached", "security");
+    if (suspensions.size) return publish("Suspended", [...suspensions.keys()][0], "admitted-suspended");
+    return publish("Active");
   }
   function blockedAction(kind: SurfaceBlockedKind, count?: number) {
     if (!["Arming", "Admitting", "Active", "Suspended"].includes(current.phase)) return;
@@ -334,28 +377,14 @@ export function createLockdown(ports: {
     presentAdmission(lockdownId: string, input: unknown) {
       if (lockdownId !== current.lockdownId || !["Admitting", "Active"].includes(current.phase)) throw new Error("Invalid admission transition");
       try {
-        const evidence = normalizeAdmission(verifySignedDocument(input, ports.keys, "exam-admission", anyAdmissionSchema));
-        // Fixture and backend evidence are never interchangeable: the signed version must match the verified policy.
-        if (!heldPolicy || evidence.schemaVersion !== heldPolicy.schemaVersion) throw new Error("Evidence version does not match policy");
-        if (heldPolicy.schemaVersion === 2 && (evidence.scheduleId !== heldPolicy.scheduleId || evidence.enrollmentId !== heldPolicy.enrollmentId)) throw new Error("Wrong schedule or enrollment");
+        const evidence = verifySignedDocument(input, ports.keys, "exam-admission", admissionSchema);
+        // Only the isolated fixture is admitted by signed evidence. A real schedule is admitted by main alone.
+        if (!heldPolicy || heldPolicy.schemaVersion !== 1) throw new Error("Signed evidence cannot admit a schedule");
         const now = ports.now();
         if (evidence.policyChallenge !== current.policyChallenge) throw new Error("Wrong service policy challenge");
         if (current.phase === "Admitting" && now >= policyExpiresAt) throw new Error("Policy expired before admission");
         if (evidence.examId !== current.examId || evidence.candidateId !== current.candidateId || evidence.policyId !== current.policyId || evidence.policyVersion !== current.policyVersion || evidence.lockdownId !== lockdownId || evidence.deviceChallenge !== current.deviceChallenge || evidence.issuedAt > now || evidence.expiresAt <= now || evidence.expiresAt <= evidence.issuedAt || evidence.expiresAt - evidence.issuedAt > 120000 || evidence.serverTime < evidence.issuedAt || evidence.serverTime > evidence.expiresAt || (evidence.status !== "Submitted" && (evidence.deadline <= evidence.serverTime || evidence.deadline <= now))) throw new Error("Invalid evidence binding or time");
-        if (current.admission && canonical(current.admission) !== canonical(evidence)) throw new Error("Attempt cannot be replaced");
-        current.admission = evidence;
-        clearTimeout(timer);
-        // Signed server time starts the monotonic anchor that time-limited staff authority relies on.
-        if (!clock.anchor(evidence.serverTime)) throw new Error("Service time moved backwards");
-        issueStatusChallenge();
-        if (evidence.status === "Submitted") return suspend("submission-reconciliation", "submission");
-        setTimers(evidence.deadline);
-        armGrace();
-        if (processForbidden) suspend("forbidden-process-detected", "security");
-        if (processUnverifiable) suspend("process-inspection-unavailable", "security");
-        if (displayForbidden) return suspend("second-display-attached", "security");
-        if (suspensions.size) return publish("Suspended", [...suspensions.keys()][0], "admitted-suspended");
-        return publish("Active");
+        return completeAdmission(evidence);
       } catch {
         // Invalid evidence never authorizes answering or leaves pre-admission controls held.
         if (current.phase === "Admitting") release("admission-rejected");
@@ -384,6 +413,26 @@ export function createLockdown(ports: {
       }
       verifiedReceiptId = receipt.receiptId;
       return release("verified-submission");
+    },
+    /**
+     * Main re-reads the admitted attempt itself. Only the same schedule, enrollment and attempt is accepted; a later
+     * deadline is an examiner extension, an earlier one is refused. The renderer supplies nothing but the request.
+     */
+    async reconcileAttempt(lockdownId: string) {
+      const admission = current.admission;
+      if (!admission?.scheduleId || !ports.admission || lockdownId !== current.lockdownId || !["Active", "Suspended"].includes(current.phase)) throw new LockdownError("invalid-state");
+      const attempt = await ports.admission.attempt(admission.scheduleId);
+      if (current.admission !== admission) throw new LockdownError("invalid-state");
+      if (attempt.scheduleId !== admission.scheduleId || attempt.enrollmentId !== admission.enrollmentId || attempt.attemptId !== admission.attemptId || attempt.deadline < admission.deadline) {
+        record("attempt.reconcile-rejected");
+        throw new LockdownError("wrong-binding");
+      }
+      if (attempt.deadline === admission.deadline) return state();
+      current.admission = { ...admission, deadline: attempt.deadline };
+      setTimers(attempt.deadline);
+      record("deadline-extended");
+      if (attempt.serverTime < attempt.deadline) suspensions.delete("deadline-expired");
+      return suspensions.size ? publish("Suspended", [...suspensions.keys()][0], "deadline-extended") : publish("Active", null, "deadline-extended");
     },
     admissionFailed(lockdownId: string) {
       if (lockdownId !== current.lockdownId || current.phase !== "Admitting") throw new Error("Invalid failure transition");

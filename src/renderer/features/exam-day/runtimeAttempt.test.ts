@@ -18,7 +18,8 @@ it("recovers a failed snapshot read using main's existing schedule admission wit
   const mainState: LockdownState = { phase: "Active", sequence: 5, lockdownId: "owned", deviceChallenge: "challenge", policyChallenge: "policy", examId: scheduleId, candidateId: "student", policyId: "policy", policyVersion: 1, demoDeadline: null, canAnswer: true, reason: null, suspensions: [], detectedApplications: [], staffChallenge: null, connectivity: "connected", statusChallenge: null, graceEndsAt: null,
     admission: { schemaVersion: 2, purpose: "exam-admission", scheduleId, enrollmentId: snapshot.enrollmentId, sessionId: snapshot.attemptId, attemptId: snapshot.attemptId, examId: scheduleId, candidateId: "student", lockdownId: "owned", deviceChallenge: "challenge", policyChallenge: "policy", policyId: "policy", policyVersion: 1, issuedAt: 0, expiresAt: 60000, serverTime: Date.parse(snapshot.serverNow), deadline: Date.parse(snapshot.deadlineAt) } };
   const requestEntry = vi.fn();
-  window.learnable = { lockdown: { getState: async () => mainState, requestEntry } } as unknown as NonNullable<Window["learnable"]>;
+  const reconcileAttempt = vi.fn(async () => ({ ok: true as const, state: mainState }));
+  window.learnable = { lockdown: { getState: async () => mainState, requestEntry, reconcileAttempt } } as unknown as NonNullable<Window["learnable"]>;
   const fetcher = vi.fn().mockRejectedValueOnce(new TypeError("lost snapshot read"))
     .mockImplementation(async () => new Response(wire.response));
   vi.stubGlobal("fetch", fetcher);
@@ -32,7 +33,8 @@ it("recovers a failed snapshot read using main's existing schedule admission wit
     [`/api/v1/exam-attempts/${snapshot.attemptId}`, "GET"],
     [`/api/v1/exam-attempts/${snapshot.attemptId}`, "GET"],
   ]);
-  expect(fetcher.mock.calls[1][1].headers).toMatchObject({ "X-Lockdown-Id": "owned" });
+  // Main re-reads the admitted attempt itself before the session is accepted.
+  expect(reconcileAttempt).toHaveBeenCalledWith(expect.objectContaining({ lockdownId: "owned" }));
   mainState.candidateId = "another-student";
   await expect(realTestDayPorts.protectedAdmission!(scheduleId)).rejects.toThrow();
   expect(fetcher).toHaveBeenCalledTimes(2);

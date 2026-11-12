@@ -12,6 +12,8 @@ import { createVmObserver, type VmSource } from "../vm/observer";
 import { createInputObserver, type InputSource } from "../input/observer";
 import { createLockdown } from "./coordinator";
 import { registerLockdownHandlers } from "./ipc";
+import type { AdmissionSource } from "./admission-source";
+import type { ScheduleIdentity } from "../preflight/schedule-source";
 
 export const keys = { test: readFileSync("fixtures/policy-service/public.pem", "utf8") };
 export const privateKey = readFileSync("fixtures/policy-service/private.pem", "utf8");
@@ -25,7 +27,7 @@ export function signed(value: unknown, purpose: string, keyId = "test", key = pr
   return { keyId, payload, signature: sign(null, Buffer.from(`LearnAble/${purpose}/v1\n${keyId}\n${payload}`), key).toString("base64") };
 }
 /** Real lockdown, preflight and demo coordinators behind the registered IPC handlers; only OS controls are faked. */
-export async function createBridge(handlers: Map<string, (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown>, options: { acquireFails?: boolean; recoveryFails?: boolean; rendererUrl?: string; navigation?: Record<string, string[]>; staffKeys?: Record<string, string>; required?: Capability[]; observe?: () => Promise<Partial<Record<Capability, Observation>>>; surfaces?: Parameters<typeof createLockdown>[0]["surfaces"]; clipboard?: Record<string, unknown>; forbiddenApplications?: string[]; approvedAssistiveTools?: string[]; processes?: ProcessSource; vm?: VmSource; input?: InputSource; audit?: Parameters<typeof createLockdown>[0]["audit"]; upload?: Parameters<typeof createLockdown>[0]["upload"]; profile?: "demo" | "student-owned" } = {}) {
+export async function createBridge(handlers: Map<string, (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown>, options: { acquireFails?: boolean; recoveryFails?: boolean; rendererUrl?: string; navigation?: Record<string, string[]>; staffKeys?: Record<string, string>; required?: Capability[]; observe?: () => Promise<Partial<Record<Capability, Observation>>>; surfaces?: Parameters<typeof createLockdown>[0]["surfaces"]; clipboard?: Record<string, unknown>; forbiddenApplications?: string[]; approvedAssistiveTools?: string[]; processes?: ProcessSource; vm?: VmSource; input?: InputSource; audit?: Parameters<typeof createLockdown>[0]["audit"]; upload?: Parameters<typeof createLockdown>[0]["upload"]; profile?: "demo" | "student-owned"; schedule?: { identity: ScheduleIdentity; admission: AdmissionSource } } = {}) {
   const scope = { examId: "exam-1", candidateId: "student-1" };
   const policy = { ...scope, schemaVersion: 1, purpose: "exam-policy", policyId: "policy-1", version: 1, issuedAt: 1000, expiresAt: 61000, challenge: "a".repeat(64), profile: options.profile ?? "demo", navigation: { app: [], resources: [], api: [], media: [], authentication: [], ...options.navigation }, capabilities: capabilities.map(id => ({ id, required: options.required?.includes(id) ?? false })), forbiddenApplications: options.forbiddenApplications ?? [], approvedAssistiveTools: options.approvedAssistiveTools ?? ["nvda.exe"], clipboard: { clearOnEntry: false, allowCopy: true, allowPaste: true, accommodation: "", ...options.clipboard }, exit: { staffAuthorizationRequired: true, emergencyDemoExit: true, maxDemoSeconds: 300 } };
   let now = 1000, wallSkew = 0, restricted = false, observed: Partial<Record<Capability, Observation>> = {};
@@ -34,9 +36,9 @@ export async function createBridge(handlers: Map<string, (e: IpcMainInvokeEvent,
   const input = options.input && createInputObserver(options.input, { pollMs: 5 });
   const vm = options.vm && createVmObserver(options.vm);
   const base = options.observe ?? (async () => observed);
-  const preflight = createPreflight({ keys, now: () => now + wallSkew, observe: async p => ({ ...await base(), ...(processes && { "forbidden-applications": (await processes.assess(p)).observation }), ...(vm && { "vm-detection": (await vm.assess()).observation }), ...(input && { "input-restrictions": (await input.assess()).observation }) }) });
+  const preflight = createPreflight({ keys, now: () => now + wallSkew, ...(options.schedule && { schedule: { read: async () => options.schedule!.identity }, scheduleProfile: options.profile ?? "demo" }), observe: async p => ({ ...await base(), ...(processes && { "forbidden-applications": (await processes.assess(p)).observation }), ...(vm && { "vm-detection": (await vm.assess()).observation }), ...(input && { "input-restrictions": (await input.assess()).observation }) }) });
   const signals = { fail: () => {}, focus: (_focused: boolean) => {} };
-  const lockdown = createLockdown({ audit: options.audit, upload: options.upload, preflight, demo, keys, staffKeys: options.staffKeys, now: () => now + wallSkew, monotonicNow: () => now, surfaces: options.surfaces, processes: processes && ((p, report, lifetimeMs) => processes.start(p, report, lifetimeMs)), input: input && ((_p, handlers, lifetimeMs) => input.start(handlers, lifetimeMs)), acquire: async (failed, focused) => { if (options.acquireFails) throw new Error("Window acquisition failed"); signals.fail = failed; signals.focus = focused; restricted = true; return () => { restricted = false; }; } });
+  const lockdown = createLockdown({ admission: options.schedule?.admission, audit: options.audit, upload: options.upload, preflight, demo, keys, staffKeys: options.staffKeys, now: () => now + wallSkew, monotonicNow: () => now, surfaces: options.surfaces, processes: processes && ((p, report, lifetimeMs) => processes.start(p, report, lifetimeMs)), input: input && ((_p, handlers, lifetimeMs) => input.start(handlers, lifetimeMs)), acquire: async (failed, focused) => { if (options.acquireFails) throw new Error("Window acquisition failed"); signals.fail = failed; signals.focus = focused; restricted = true; return () => { restricted = false; }; } });
   const rendererUrl = options.rendererUrl ?? "file:///app/index.html";
   const frame = { url: `${rendererUrl}#/exam`, send: vi.fn() };
   const contents = { mainFrame: frame, send: vi.fn(), isDestroyed: () => false };
@@ -45,7 +47,8 @@ export async function createBridge(handlers: Map<string, (e: IpcMainInvokeEvent,
   registerPreflightHandlers(preflight, () => window, rendererUrl, () => lockdown.state().phase === "Idle");
   registerLockdownHandlers(lockdown, () => window, rendererUrl);
   const invoke = async (channel: string, ...args: unknown[]) => handlers.get(channel)!(event, ...args);
-  const prepared = await invoke(PREFLIGHT_IPC.prepare, scope, signed(policy, "exam-policy")) as { preflightId: string };
+  const reviewed = options.schedule && await invoke(PREFLIGHT_IPC.prepareSchedule, { scheduleId: options.schedule.identity.scheduleId }) as { ok: boolean; preflight: { preflightId: string } };
+  const prepared = reviewed ? reviewed.preflight : await invoke(PREFLIGHT_IPC.prepare, scope, signed(policy, "exam-policy")) as { preflightId: string };
   const request = { requestId: randomUUID(), preflightId: prepared.preflightId };
   const enter = () => invoke(LOCKDOWN_IPC.entry, request) as Promise<LockdownResult>;
   const state = () => invoke(LOCKDOWN_IPC.state) as Promise<LockdownState>;

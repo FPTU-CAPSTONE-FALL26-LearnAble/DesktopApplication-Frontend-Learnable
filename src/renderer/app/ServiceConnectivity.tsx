@@ -29,7 +29,8 @@ export function ServiceConnectivity({ state, api = window.learnable?.lockdown, t
     previous.current = state.connectivity;
   }, [state.connectivity, live]);
   useEffect(() => {
-    if (!api || !live) return;
+    // Main-built (version 2) admissions carry no signed status to poll; supervision returns with signed status (ticket 20).
+    if (!api || !live || state.admission?.schemaVersion !== 1) return;
     let stopped = false, timer: ReturnType<typeof setTimeout> | undefined, healthy = true;
     const schedule = () => {
       // A failed or rejected poll (including one that lost a race for the challenge) is retried quickly inside the window.

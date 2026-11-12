@@ -1,0 +1,110 @@
+import { attemptSnapshotSchema } from "@shared/contracts/attempt";
+import { currentUserSchema } from "@shared/contracts/auth";
+import { entryStatusSchema } from "@shared/contracts/entry-status";
+import { permitsAdmission } from "@shared/domain/entry-status";
+import { BackendError, createBackendClient, type BackendPorts } from "../preflight/backend-client";
+import { refusalOf } from "../preflight/schedule-source";
+
+export type AdmissionRefusal = "ineligible" | "not-found" | "unauthorized" | "unavailable" | "mismatch";
+/** Why admission was not confirmed. Carries no response body. */
+export class AdmissionRefused extends Error {
+  constructor(readonly reason: AdmissionRefusal) { super(`Admission ${reason}`); this.name = "AdmissionRefused"; }
+}
+/** The attempt the existing backend started or returned, as main read it. Never supplied by the renderer. */
+export interface AttemptIdentity {
+  scheduleId: string; enrollmentId: string; attemptId: string;
+  /** Epoch milliseconds from the backend deadline. */
+  deadline: number; serverTime: number; status: "Active" | "Submitted";
+}
+export interface AdmittedAttempt extends AttemptIdentity { candidateId: string }
+export interface AdmissionSource {
+  /** Looks up the schedule's attempt read-only and starts it at most once. Concurrent calls share one outcome. */
+  admit(scheduleId: string, signal?: AbortSignal): Promise<AdmittedAttempt>;
+  /** Read-only lookup of the schedule's current attempt; can never start one. */
+  attempt(scheduleId: string, signal?: AbortSignal): Promise<AttemptIdentity>;
+}
+
+const SMALL = 65_536, SNAPSHOT = 8 * 1024 * 1024, LOOKUPS = 3;
+
+/**
+ * Main's admission to an attempt, using the stored sign-in (ADR 0006). The attempt route is the same one an ordinary
+ * client uses; the only difference is that creation is attempted at most once per admission and an ambiguous
+ * failure is only ever answered with a read-only lookup. There is no fallback to an ordinary start.
+ */
+export function createAdmissionSource(ports: BackendPorts & { retryDelayMs?: number }): AdmissionSource {
+  const client = createBackendClient(ports);
+  const inFlight = new Map<string, Promise<AdmittedAttempt>>();
+  const pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+  const route = (scheduleId: string) => `/me/exam-schedules/${encodeURIComponent(scheduleId)}/attempt`;
+
+  async function signedIn(): Promise<string> {
+    let token: string | null;
+    try { token = await client.token(); } catch { throw new AdmissionRefused("unavailable"); }
+    if (!token) throw new AdmissionRefused("unauthorized");
+    return token;
+  }
+  function identity(scheduleId: string, data: unknown): AttemptIdentity {
+    const parsed = attemptSnapshotSchema.safeParse(data);
+    if (!parsed.success) throw new AdmissionRefused("unavailable");
+    const s = parsed.data;
+    if (s.examScheduleId.toLowerCase() !== scheduleId.toLowerCase() || s.status === "Cancelled") throw new AdmissionRefused("mismatch");
+    return { scheduleId, enrollmentId: s.enrollmentId, attemptId: s.attemptId, deadline: Date.parse(s.deadlineAt), serverTime: Date.parse(s.serverNow), status: s.status };
+  }
+  /** One read-only lookup. `null` is a definitive absence; anything unclear is an error, never an absence. */
+  async function lookup(scheduleId: string, token: string, signal?: AbortSignal): Promise<AttemptIdentity | null> {
+    for (let attempt = 1; ; attempt++) {
+      try { return identity(scheduleId, await client.call("GET", route(scheduleId), token, SNAPSHOT, signal)); }
+      catch (error) {
+        if (error instanceof BackendError && error.kind === "http" && error.status === 404) return null;
+        if (error instanceof AdmissionRefused) throw error;
+        const reason = refusalOf(error);
+        if (reason !== "unavailable" || signal?.aborted || attempt >= LOOKUPS) throw new AdmissionRefused(reason);
+        await pause(ports.retryDelayMs ?? 300);
+      }
+    }
+  }
+  async function run(scheduleId: string, signal?: AbortSignal): Promise<AdmittedAttempt> {
+    const token = await signedIn();
+    const [statusData, meData] = await Promise.all([
+      client.call("GET", `/me/exam-schedules/${encodeURIComponent(scheduleId)}/entry-status`, token, SMALL, signal),
+      client.call("GET", "/auth/me", token, SMALL, signal),
+    ]).catch(error => { throw new AdmissionRefused(refusalOf(error)); });
+    const status = entryStatusSchema.safeParse(statusData), me = currentUserSchema.safeParse(meData);
+    if (!status.success || !me.success || status.data.examScheduleId.toLowerCase() !== scheduleId.toLowerCase()) throw new AdmissionRefused("unavailable");
+    if (me.data.role !== "Student" || me.data.mustChangePassword) throw new AdmissionRefused("unauthorized");
+    // Room, attendance, seat, camera-policy and timing rules stay with the existing start route; this only mirrors its entry decision.
+    if (!permitsAdmission(status.data)) throw new AdmissionRefused("ineligible");
+
+    let found = await lookup(scheduleId, token, signal);
+    if (!found) {
+      try { found = identity(scheduleId, await client.call("POST", route(scheduleId), token, SNAPSHOT, signal)); }
+      catch (error) {
+        if (error instanceof AdmissionRefused) throw error;
+        if (!(error instanceof BackendError) || error.kind === "config") throw new AdmissionRefused("unavailable");
+        // The start route enforces room, attendance, seat, camera-policy and timing rules; its definitive refusal means not eligible.
+        // A 409 means another request won the race to create it, so the attempt exists and is looked up, never started again.
+        if (error.kind === "http" && error.status !== 409) throw new AdmissionRefused(error.status === 401 ? "unauthorized" : error.status === 404 ? "unavailable" : "ineligible");
+        // Creation may have committed. From here on only a lookup is allowed.
+        found = await lookup(scheduleId, token, signal);
+        if (!found) throw new AdmissionRefused("unavailable");
+      }
+    }
+    if (found.enrollmentId !== status.data.enrollmentId || (status.data.attemptId && status.data.attemptId !== found.attemptId)) throw new AdmissionRefused("mismatch");
+    return { ...found, candidateId: me.data.userId };
+  }
+  return {
+    admit(scheduleId, signal) {
+      const key = scheduleId.toLowerCase();
+      const existing = inFlight.get(key);
+      if (existing) return existing;
+      const pending = run(scheduleId, signal).finally(() => { inFlight.delete(key); });
+      inFlight.set(key, pending);
+      return pending;
+    },
+    async attempt(scheduleId, signal) {
+      const found = await lookup(scheduleId, await signedIn(), signal);
+      if (!found) throw new AdmissionRefused("not-found");
+      return found;
+    },
+  };
+}

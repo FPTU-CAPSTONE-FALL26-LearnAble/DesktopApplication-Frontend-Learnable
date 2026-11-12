@@ -25,7 +25,3 @@ Run `npm run test:contract:entry` to export fresh cases and exercise the HTTP ad
 Entry reads retain attendance, entry state, schedule state, attempt identity, and stable message codes separately. Production polls the selected schedule every five seconds after each completed read, without the provisional enrollment WebSocket. A failed read removes eligibility and exposes retry. Selection changes, sign-out and disposal abort pending reads; generation checks ignore late responses even if transport cancellation is ignored. Retry catch-up owns the same polling lifecycle.
 
 Device readiness is local and never reports fabricated remote success. An in-progress attempt still requires local readiness and protected admission; its attempt ID is not treated as a legacy session ID. The ordinary attempt start/recovery adapter remains ticket 04. Existing main-process signature verification and independent demo recovery remain required; passing these tests does not establish protected production entry, native acceptance, or PostgreSQL behavior.
-
-## Protected admission cases
-
-`admission.provider.json` is exported by the backend `DesktopAdmissionContractTests` (admission, retry, read-only status, challenge reuse, changed payload, refused ordinary start and the route gate) through the disposable test host with test-only signing keys. Run `npm run test:contract:admission`; regenerate the offline fixture with `LEARNABLE_ADMISSION_CONTRACT_OUTPUT` set to its absolute path. It does not establish PostgreSQL behavior.
