@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { LockdownApi, LockdownResult, LockdownState } from "@shared/contracts/lockdown";
+import type { AuditUploadStatus, LockdownApi, LockdownResult, LockdownState } from "@shared/contracts/lockdown";
 import { decodeStaffToken, MAX_STAFF_TOKEN_LENGTH, type StaffFailure } from "@shared/contracts/staff-authorization";
 import { refreshServiceTime } from "@/api/admission";
 
@@ -22,6 +22,17 @@ const failureText: Record<StaffFailure, string> = {
   "not-restored": "The device is not ready yet. Resolve the problem described above, then try again.",
 };
 const securityReasons = new Set(["second-display-attached", "forbidden-process-detected", "process-inspection-unavailable", "required-window-control-failed", "required-input-control-failed"]);
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** Counts only. Never implies the service holds a complete record, and never ties answering or leaving to delivery. */
+function uploadText(u: AuditUploadStatus): string {
+  const parts = [u.acknowledgedEvents > 0 ? `${plural(u.acknowledgedEvents, "security event has", "security events have")} been received by the exam service.` : "No security events have been confirmed by the exam service yet."];
+  if (u.unacknowledgedEvents > 0) parts.push(u.state === "retrying" ? `${plural(u.unacknowledgedEvents, "event is", "events are")} waiting to be sent and will be retried. Your answers, saving, and leaving the exam are not affected.` : `${plural(u.unacknowledgedEvents, "event is", "events are")} waiting to be sent.`);
+  if (u.lostBeforeUpload > 0) parts.push(`${plural(u.lostBeforeUpload, "event was", "events were")} removed from this device before they were sent.`);
+  if (u.undeliverableEvents > 0) parts.push(`${plural(u.undeliverableEvents, "event", "events")} could not be delivered.`);
+  if (u.lostBeforeUpload > 0 || u.undeliverableEvents > 0) parts.push("The record held by the service is not a complete record.");
+  return parts.join(" ");
+}
 
 /** Explains why answering is suspended and takes a staff-signed code to resume or end restrictions. */
 export function SuspensionPanel({ state, api = window.learnable?.lockdown }: { state: LockdownState; api?: LockdownApi }) {
@@ -93,6 +104,7 @@ export function SuspensionPanel({ state, api = window.learnable?.lockdown }: { s
       : state.securityLogging.droppedEvents > 0
         ? `Security logging is on. Older local events (${state.securityLogging.droppedEvents}) were removed to respect the local size and age limits, so this device's log is not a complete history.`
         : "Security logging is on. The local log is private to this device, limited in size and age, and can be changed by an administrator."}</p>}
+    {state.securityLogging?.upload && <p role="status" className="max-w-prose text-base" data-testid="security-upload">{uploadText(state.securityLogging.upload)}</p>}
     {message && <p role={message.kind === "alert" ? "alert" : "status"} className="max-w-prose">{message.text}</p>}
     <p className="max-w-prose text-base">Staff exit ends restrictions but does not submit the exam. In a demo, Ctrl+Alt+Shift+F12 or the emergency button still works without a code.</p>
   </section>;

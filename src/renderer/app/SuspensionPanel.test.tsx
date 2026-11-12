@@ -105,3 +105,14 @@ it("states local security logging honestly, including degradation and removed ev
   rerender(<SuspensionPanel state={{ ...base, securityLogging: { status: "degraded", unrecordedEvents: 2, droppedEvents: 0 } }} api={api({ ok: true, state: base })} />);
   expect(screen.getByTestId("security-logging")).toHaveTextContent(/degraded: 2 recent security events were not saved/);
 });
+
+it("describes upload recovery without implying a complete record and without audit contents", () => {
+  const logging = (upload: NonNullable<LockdownState["securityLogging"]>["upload"]): LockdownState => ({ ...base, securityLogging: { status: "recording", unrecordedEvents: 0, droppedEvents: 0, upload } });
+  const none = { acknowledgedEvents: 0, unacknowledgedEvents: 0, lostBeforeUpload: 0, undeliverableEvents: 0 };
+  const { rerender } = render(<SuspensionPanel state={logging({ ...none, state: "up-to-date", acknowledgedEvents: 12 })} api={api({ ok: true, state: base })} />);
+  expect(screen.getByTestId("security-upload")).toHaveTextContent(/12 security events have been received by the exam service/);
+  rerender(<SuspensionPanel state={logging({ ...none, state: "retrying", unacknowledgedEvents: 4 })} api={api({ ok: true, state: base })} />);
+  expect(screen.getByTestId("security-upload")).toHaveTextContent(/4 events are waiting to be sent and will be retried.*answers, saving, and leaving the exam are not affected/);
+  rerender(<SuspensionPanel state={logging({ ...none, state: "pending", acknowledgedEvents: 2, lostBeforeUpload: 5, undeliverableEvents: 1 })} api={api({ ok: true, state: base })} />);
+  expect(screen.getByTestId("security-upload")).toHaveTextContent(/5 events were removed from this device before they were sent.*1 event could not be delivered.*not a complete record/);
+});

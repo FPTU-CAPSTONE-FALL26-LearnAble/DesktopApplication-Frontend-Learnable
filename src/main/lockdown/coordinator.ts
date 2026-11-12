@@ -12,6 +12,7 @@ import { canonical, verifySignedDocument } from "../security/signed-document";
 import { createTrustedClock } from "../security/trusted-time";
 import type { createPreflight } from "../preflight/coordinator";
 import type { createDemoRecovery } from "../demo-recovery/coordinator";
+import type { AuditUploadStatus, SecurityLoggingStatus } from "@shared/contracts/lockdown";
 import type { AuditInput, AuditSource, createAuditStore } from "../audit/store";
 
 /** Failure safe to return to the renderer; never carries document content. */
@@ -36,9 +37,22 @@ export function createLockdown(ports: {
   input?(policy: Policy, handlers: InputHandlers, lifetimeMs: number): Promise<{ applied: boolean; stop(): void }>;
   /** Private bounded local audit. Optional so that no logging failure or absence can affect restrictions or release. */
   audit?: Pick<ReturnType<typeof createAuditStore>, "append" | "status">;
+  /** Best-effort delivery of the local audit. `notify` must return immediately; nothing here ever waits for it. */
+  upload?: { notify(): void; status(): AuditUploadStatus; onChange(listener: () => void): () => void };
 }) {
   let current: LockdownState = { phase: "Idle", sequence: 0, lockdownId: null, deviceChallenge: null, policyChallenge: null, examId: null, candidateId: null, policyId: null, policyVersion: null, demoDeadline: null, admission: null, canAnswer: false, reason: null, suspensions: [], detectedApplications: [], staffChallenge: null };
-  if (ports.audit) { try { current.securityLogging = ports.audit.status(); } catch { /* Status is advisory. */ } }
+  function loggingStatus(): SecurityLoggingStatus | undefined {
+    if (!ports.audit) return undefined;
+    try { return { ...ports.audit.status(), ...(ports.upload && { upload: ports.upload.status() }) }; } catch { return current.securityLogging; }
+  }
+  if (ports.audit) current.securityLogging = loggingStatus();
+  ports.upload?.onChange(() => {
+    // Upload progress is advisory status only: it republishes state but is never a lockdown observation or a gate.
+    try {
+      current = { ...current, securityLogging: loggingStatus(), sequence: current.sequence + 1 };
+      for (const listener of listeners) { try { listener(state()); } catch { /* An observer cannot block anything. */ } }
+    } catch { /* Status is advisory. */ }
+  });
   const suspensions = new Map<string, { kind: Kind; restored: boolean }>();
   const clock = createTrustedClock({ wallNow: () => ports.now(), monotonicNow: () => ports.monotonicNow() });
   const consumed = new Set<string>();
@@ -66,7 +80,8 @@ export function createLockdown(ports: {
     try {
       const a = current.admission;
       ports.audit?.append({ lockdownId: current.lockdownId, sessionId: a?.sessionId ?? null, attemptId: a?.attemptId ?? null, policyId: current.policyId, policyVersion: current.policyVersion, source: sourceOf(input.type), ...input });
-      if (ports.audit) current.securityLogging = ports.audit.status();
+      if (ports.audit) current.securityLogging = loggingStatus();
+      try { ports.upload?.notify(); } catch { /* Delivery is never part of enforcement or release. */ }
     } catch { /* Audit failure never blocks enforcement or release. */ }
   }
   function record(type: string, metadata?: Record<string, string>, source?: AuditSource) {
