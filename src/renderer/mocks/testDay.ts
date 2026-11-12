@@ -6,7 +6,7 @@ import type { EntryStatus } from "@shared/domain/entry-status";
 import { demoQuestions } from "./examQuestions";
 
 /** Development-only ordinary HTTP simulation. No device, signing, socket or proctoring authority. */
-export const MOCK_SCENARIOS = ["one", "several", "none", "late", "checkedIn", "inProgress", "startFails"] as const;
+export const MOCK_SCENARIOS = ["one", "several", "none", "late", "checkedIn", "inProgress", "startFails", "open"] as const;
 export type MockScenario = (typeof MOCK_SCENARIOS)[number];
 const BASE = "/api/v1";
 const MINUTE = 60_000;
@@ -22,7 +22,8 @@ interface MockState { scenario: MockScenario; schedules: MockSchedule[]; operati
 let state: MockState | undefined;
 export function readMockScenario(): MockScenario {
   const value = new URLSearchParams(location.search).get("scenario") ?? localStorage.getItem("learnable.mock.scenario");
-  return MOCK_SCENARIOS.includes(value as MockScenario) ? value as MockScenario : "one";
+  // Interactive development defaults to an always-open exam; tests keep the deterministic "one" scenario.
+  return MOCK_SCENARIOS.includes(value as MockScenario) ? value as MockScenario : import.meta.env.MODE === "test" ? "one" : "open";
 }
 function persist() { localStorage.setItem(storageKey, JSON.stringify(state)); }
 export function resetTestDayMock(scenario: MockScenario = readMockScenario(), now = Date.now()) {
@@ -32,9 +33,11 @@ export function resetTestDayMock(scenario: MockScenario = readMockScenario(), no
   });
   const schedules = scenario === "several" ? [make(1), make(2), make(3, now + 5 * 60 * MINUTE, null)]
     : scenario === "none" ? [make(9, now - 20 * MINUTE, null)]
+    : scenario === "open" ? [make(1, now - MINUTE, now - 2 * MINUTE)]
     : [make(1, scenario === "late" ? now - 75 * MINUTE : scenario === "inProgress" ? now - 20 * MINUTE : now + 40_000,
       scenario === "checkedIn" || scenario === "inProgress" ? now - MINUTE : scenario === "late" ? now + 3_000 : now + 8_000)];
   state = { scenario, schedules, operations: {} };
+  if (scenario === "open") schedules[0].openedAt = iso(now);
   if (scenario === "late" || scenario === "inProgress") schedules[0].openedAt = iso(now - 20 * MINUTE);
   if (scenario === "inProgress") schedules[0].attempt = createAttempt(schedules[0], now - 20 * MINUTE);
   persist();
@@ -45,6 +48,10 @@ function current(): MockState {
     const saved = localStorage.getItem(storageKey);
     if (saved) state = JSON.parse(saved) as MockState;
   }
+  // The open-exam scenario exists so a presenter always finds an enterable exam: renew it once its entry window has closed.
+  if (state?.scenario === "open" && !state.schedules[0]?.attempt
+    && Date.now() >= state.schedules[0].startsAt + 8 * MINUTE) return resetTestDayMock("open");
+  if (state && readMockScenario() !== state.scenario && new URLSearchParams(location.search).has("scenario")) return resetTestDayMock();
   return state ?? resetTestDayMock();
 }
 function createAttempt(schedule: MockSchedule, now = Date.now()): AttemptSnapshot {

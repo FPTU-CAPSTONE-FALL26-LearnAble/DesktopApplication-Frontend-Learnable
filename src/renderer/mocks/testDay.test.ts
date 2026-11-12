@@ -109,3 +109,15 @@ it("rechecks persisted mock schedules across the cutoff without resetting storag
     expect(localStorage.getItem("learnable.mock.http.v2")).toBe(persisted);
   } finally { vi.useRealTimers(); }
 });
+
+it("offers an already-open exam that renews after its entry window closes", async () => {
+  resetTestDayMock("open");
+  const [schedule] = await listTodaySchedules();
+  expect(await getScheduleStatus(schedule.scheduleId)).toMatchObject({ state: "ReadyToStart", canStartExam: true });
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(Date.now() + 30 * 60_000);
+    const [renewed] = await listTodaySchedules();
+    expect(await getScheduleStatus(renewed.scheduleId)).toMatchObject({ state: "ReadyToStart", canStartExam: true });
+  } finally { vi.useRealTimers(); }
+});
