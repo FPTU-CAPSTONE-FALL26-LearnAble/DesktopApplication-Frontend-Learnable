@@ -5,13 +5,19 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 using System.Threading;
 
-// Standard-user companion. It only answers "is one of these policy-listed executables running?".
+// Standard-user companion. It only answers "is one of these policy-listed executables running?" and "are documented VM markers present?".
 // No hooks, terminate/kill, command lines, window titles, file or network access, shell changes or arbitrary commands.
 // Protocol (ASCII lines on inherited pipes, each <= 256 chars, authenticated by a per-launch secret):
 //   ARM <secret> <mainPid> <lifetimeMs>   FORBID <secret> <n> <name.exe>   SCAN <secret> <n>   RELEASE <secret> 0
+//   VM <secret> <n>
 // Replies: READY <secret> | MATCH <n> <name.exe> <verified|unverified> | DONE <n>
+//          VMSIGNAL <n> <firmware-vendor|system-model|guest-driver> | VMDONE <n> <complete|incomplete>
+// VM markers are coarse heuristics read from standard-user-readable registry keys (firmware strings, guest driver
+// services). Only the marker kind is reported, never the underlying strings. No CPUID/hypervisor-bit probe is used
+// because a Windows host with virtualization-based security also sets it.
 class Companion {
     [StructLayout(LayoutKind.Sequential)] struct BasicInfo {
         public IntPtr Reserved1, Peb, Reserved2a, Reserved2b, Pid, ParentPid;
@@ -79,6 +85,43 @@ class Companion {
         foreach (var match in result) Write("MATCH " + n + " " + match.Key + " " + match.Value);
         Write("DONE " + n);
     }
+    static readonly string[] VendorMarkers = { "vmware", "virtualbox", "innotek", "qemu", "xen", "parallels", "bochs", "kvm", "bhyve" };
+    static readonly string[] ModelMarkers = { "virtual machine", "virtualbox", "vmware", "kvm", "qemu", "hvm domu", "parallels", "standard pc (q35", "standard pc (i440fx" };
+    // Guest-side only: host-side components such as VMware's vmci or VirtualBox's VBoxDrv exist on physical machines that merely run VMs.
+    static readonly string[] GuestDrivers = { "VBoxGuest", "VBoxSF", "VBoxMouse", "VBoxVideo", "vmhgfs", "vmmouse", "vmtools", "VMTools", "vm3dmp", "vioscsi", "viostor", "netkvm", "xenbus", "prl_tg", "prl_fs" };
+    static bool Contains(string value, string[] markers) {
+        // Whole-word match so short tokens such as "xen" or "kvm" do not fire inside unrelated OEM strings.
+        foreach (string marker in markers) if (Regex.IsMatch(value, "(?<![A-Za-z0-9])" + Regex.Escape(marker) + "(?![A-Za-z0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) return true;
+        return false;
+    }
+    // Reads one firmware string; returns null when it cannot be read, which makes the whole check incomplete.
+    static string Firmware(RegistryKey bios, string name) {
+        try { object value = bios == null ? null : bios.GetValue(name); return value as string; } catch { return null; }
+    }
+    static void VmCheck(int n) {
+        bool complete = true;
+        var found = new List<string>();
+        try {
+            using (RegistryKey bios = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\BIOS")) {
+                string vendor = Firmware(bios, "SystemManufacturer"), biosVendor = Firmware(bios, "BIOSVendor"), model = Firmware(bios, "SystemProductName");
+                if (vendor == null && biosVendor == null) complete = false;
+                else if ((vendor != null && Contains(vendor, VendorMarkers)) || (biosVendor != null && Contains(biosVendor, VendorMarkers))) found.Add("firmware-vendor");
+                // Microsoft's manufacturer string alone is also used by physical Surface devices, so only the model counts.
+                if (model == null) complete = false;
+                else if (Contains(model, ModelMarkers)) found.Add("system-model");
+            }
+        } catch { complete = false; }
+        try {
+            using (RegistryKey services = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services")) {
+                if (services == null) complete = false;
+                else foreach (string driver in GuestDrivers) {
+                    using (RegistryKey key = services.OpenSubKey(driver)) { if (key != null) { found.Add("guest-driver"); break; } }
+                }
+            }
+        } catch { complete = false; }
+        foreach (string kind in found) Write("VMSIGNAL " + n + " " + kind);
+        Write("VMDONE " + n + " " + (complete ? "complete" : "incomplete"));
+    }
     static void Main() {
         // The lease: the companion ends by itself even if main never releases it.
         Timer lease = null;
@@ -111,6 +154,8 @@ class Companion {
                     Names.Add(message[3]);
                 } else if (message[0] == "SCAN" && message.Length == 3) {
                     Scan(n);
+                } else if (message[0] == "VM" && message.Length == 3) {
+                    VmCheck(n);
                 } else throw new Exception();
             }
         } catch { Environment.Exit(70); }

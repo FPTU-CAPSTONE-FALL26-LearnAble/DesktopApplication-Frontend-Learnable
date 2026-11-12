@@ -8,6 +8,7 @@ import { createPreflight } from "../preflight/coordinator";
 import { registerPreflightHandlers } from "../preflight/ipc";
 import { createDemoRecovery } from "../demo-recovery/coordinator";
 import { createProcessObserver, type ProcessSource } from "../processes/observer";
+import { createVmObserver, type VmSource } from "../vm/observer";
 import { createLockdown } from "./coordinator";
 import { registerLockdownHandlers } from "./ipc";
 
@@ -23,14 +24,15 @@ export function signed(value: unknown, purpose: string, keyId = "test", key = pr
   return { keyId, payload, signature: sign(null, Buffer.from(`LearnAble/${purpose}/v1\n${keyId}\n${payload}`), key).toString("base64") };
 }
 /** Real lockdown, preflight and demo coordinators behind the registered IPC handlers; only OS controls are faked. */
-export async function createBridge(handlers: Map<string, (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown>, options: { acquireFails?: boolean; recoveryFails?: boolean; rendererUrl?: string; navigation?: Record<string, string[]>; staffKeys?: Record<string, string>; required?: Capability[]; observe?: () => Promise<Partial<Record<Capability, Observation>>>; surfaces?: Parameters<typeof createLockdown>[0]["surfaces"]; clipboard?: Record<string, unknown>; forbiddenApplications?: string[]; approvedAssistiveTools?: string[]; processes?: ProcessSource } = {}) {
+export async function createBridge(handlers: Map<string, (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown>, options: { acquireFails?: boolean; recoveryFails?: boolean; rendererUrl?: string; navigation?: Record<string, string[]>; staffKeys?: Record<string, string>; required?: Capability[]; observe?: () => Promise<Partial<Record<Capability, Observation>>>; surfaces?: Parameters<typeof createLockdown>[0]["surfaces"]; clipboard?: Record<string, unknown>; forbiddenApplications?: string[]; approvedAssistiveTools?: string[]; processes?: ProcessSource; vm?: VmSource } = {}) {
   const scope = { examId: "exam-1", candidateId: "student-1" };
   const policy = { ...scope, schemaVersion: 1, purpose: "exam-policy", policyId: "policy-1", version: 1, issuedAt: 1000, expiresAt: 61000, challenge: "a".repeat(64), profile: "demo", navigation: { app: [], resources: [], api: [], media: [], authentication: [], ...options.navigation }, capabilities: capabilities.map(id => ({ id, required: options.required?.includes(id) ?? false })), forbiddenApplications: options.forbiddenApplications ?? [], approvedAssistiveTools: options.approvedAssistiveTools ?? ["nvda.exe"], clipboard: { clearOnEntry: false, allowCopy: true, allowPaste: true, accommodation: "", ...options.clipboard }, exit: { staffAuthorizationRequired: true, emergencyDemoExit: true, maxDemoSeconds: 300 } };
   let now = 1000, wallSkew = 0, restricted = false, observed: Partial<Record<Capability, Observation>> = {};
   const demo = createDemoRecovery({ now: () => now, registerEscape: () => !options.recoveryFails, unregisterEscape() {}, launch: async () => ({ release() {} }) });
   const processes = options.processes && createProcessObserver(options.processes, { pollMs: 5 });
+  const vm = options.vm && createVmObserver(options.vm);
   const base = options.observe ?? (async () => observed);
-  const preflight = createPreflight({ keys, now: () => now + wallSkew, observe: async p => ({ ...await base(), ...(processes && { "forbidden-applications": (await processes.assess(p)).observation }) }) });
+  const preflight = createPreflight({ keys, now: () => now + wallSkew, observe: async p => ({ ...await base(), ...(processes && { "forbidden-applications": (await processes.assess(p)).observation }), ...(vm && { "vm-detection": (await vm.assess()).observation }) }) });
   const signals = { fail: () => {}, focus: (_focused: boolean) => {} };
   const lockdown = createLockdown({ preflight, demo, keys, staffKeys: options.staffKeys, now: () => now + wallSkew, monotonicNow: () => now, surfaces: options.surfaces, processes: processes && ((p, report, lifetimeMs) => processes.start(p, report, lifetimeMs)), acquire: async (failed, focused) => { if (options.acquireFails) throw new Error("Window acquisition failed"); signals.fail = failed; signals.focus = focused; restricted = true; return () => { restricted = false; }; } });
   const rendererUrl = options.rendererUrl ?? "file:///app/index.html";

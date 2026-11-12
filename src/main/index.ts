@@ -26,6 +26,7 @@ import { observeSurfaceReadiness } from "./surfaces/readiness";
 import { createWindowsTopology } from "./displays/windows-topology";
 import { createProcessObserver } from "./processes/observer";
 import { createCompanionSource } from "./processes/companion";
+import { createVmObserver } from "./vm/observer";
 declare const __POLICY_KEYS__: Record<string, string>;
 declare const __STAFF_KEYS__: Record<string, string>;
 startDesktopShell(() => {
@@ -34,9 +35,11 @@ startDesktopShell(() => {
   const policyNow = () => Math.ceil(performance.timeOrigin + performance.now());
   const displays = createDisplayObserver(createElectronDisplaySource(createWindowsTopology()), { pollMs: 5000 });
   // Fixed install location only: never derived from policy, renderer input or the environment.
-  const processes = createProcessObserver(createCompanionSource({
+  const companion = createCompanionSource({
     executable: () => app.isPackaged ? path.join(process.resourcesPath, "companion/LearnAble.ExamCompanion.exe") : path.join(app.getAppPath(), "out/companion/LearnAble.ExamCompanion.exe"),
-  }), { pollMs: 2000 });
+  });
+  const processes = createProcessObserver(companion, { pollMs: 2000 });
+  const vm = createVmObserver(companion);
   const preflight = createPreflight({
     keys: app.isPackaged ? {} : __POLICY_KEYS__,
     now: policyNow,
@@ -44,6 +47,7 @@ startDesktopShell(() => {
       ...observeSurfaceReadiness({ platform: process.platform, contentProtection: typeof getMainWindow()?.setContentProtection === "function", clipboardClear: typeof clipboard.clear === "function" }),
       "single-display": (await displays.assess()).observation,
       "forbidden-applications": (await processes.assess(policy)).observation,
+      "vm-detection": (await vm.assess()).observation,
     }),
   });
   registerPreflightHandlers(preflight, getMainWindow, getRendererUrl(), () => lockdown.state().phase === "Idle");

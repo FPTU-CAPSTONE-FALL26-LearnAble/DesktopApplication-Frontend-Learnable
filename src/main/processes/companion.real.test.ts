@@ -57,3 +57,11 @@ it.skipIf(!runnable)("refuses to serve a client that is not its launching parent
   expect(output).not.toContain("READY");
   expect(child.exitCode).toBe(70);
 });
+
+it.skipIf(!runnable)("answers a VM read with only documented marker kinds and a completeness flag", async () => {
+  const reading = await source().read();
+  // The environment decides whether markers exist; the shape and vocabulary are what is guaranteed.
+  expect(typeof reading.complete).toBe("boolean");
+  for (const indicator of reading.indicators) expect(["firmware-vendor", "system-model", "guest-driver"]).toContain(indicator);
+  console.info(`VM probe on this machine: ${JSON.stringify(reading)}`);
+});

@@ -93,3 +93,39 @@ it("refuses to launch for names it could not pass safely, so no arbitrary text r
   }
   expect(s.spawned).toEqual([]);
 });
+
+it("reads VM markers once over the authenticated channel and releases the companion", async () => {
+  const s = setup();
+  const reading = s.source.read();
+  await tick(); s.say(`READY ${secret}`); await tick();
+  expect(s.received).toEqual([`ARM ${secret} 4242 10000`, `VM ${secret} 1`]);
+  s.say("VMSIGNAL 1 firmware-vendor"); s.say("VMSIGNAL 1 firmware-vendor"); s.say("VMDONE 1 complete");
+  expect(await reading).toEqual({ indicators: ["firmware-vendor"], complete: true });
+  await tick();
+  expect(s.received.at(-1)).toBe(`RELEASE ${secret} 0`);
+});
+
+it("reports an incomplete VM read as incomplete", async () => {
+  const s = setup();
+  const reading = s.source.read();
+  await tick(); s.say(`READY ${secret}`); await tick();
+  s.say("VMDONE 1 incomplete");
+  expect(await reading).toEqual({ indicators: [], complete: false });
+});
+
+it("fails a VM read on undocumented indicators, wrong sequence or process messages", async () => {
+  for (const bad of ["VMSIGNAL 1 serial-number", "VMSIGNAL 2 guest-driver", "VMDONE 2 complete", "MATCH 1 game.exe verified", "VMDONE 1 maybe"]) {
+    const s = setup();
+    const reading = s.source.read();
+    await tick(); s.say(`READY ${secret}`); await tick();
+    s.say(bad);
+    await expect(reading).rejects.toThrow();
+  }
+});
+
+it("fails a VM read when the companion does not authenticate", async () => {
+  const s = setup();
+  const reading = s.source.read();
+  await tick(); s.say(`READY ${"d".repeat(64)}`);
+  await expect(reading).rejects.toThrow();
+});
