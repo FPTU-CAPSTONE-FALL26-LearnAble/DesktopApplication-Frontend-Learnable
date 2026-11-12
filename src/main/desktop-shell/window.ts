@@ -1,9 +1,13 @@
 import { BrowserWindow, app, shell } from "electron";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import type { BlockedKind } from "@shared/contracts/resources";
+import { guardContents } from "../navigation/enforcement";
+import { createResourcePolicy, type ResourcePolicy } from "../navigation/resource-policy";
 let mainWindow: BrowserWindow | null = null;
-let restrictionGuard = { active: () => false, documentLost: () => {} };
-export function setRestrictionGuard(guard: typeof restrictionGuard) { restrictionGuard = guard; }
+interface RestrictionGuard { active(): boolean; documentLost(): void; policy?(): ResourcePolicy; report?(kind: BlockedKind, url: string): void }
+let restrictionGuard: RestrictionGuard = { active: () => false, documentLost: () => {} };
+export function setRestrictionGuard(guard: RestrictionGuard) { restrictionGuard = guard; }
 export function getMainWindow(): BrowserWindow | null { return mainWindow; }
 export function createWindow(kiosk: boolean): void {
   mainWindow = new BrowserWindow({
@@ -28,7 +32,8 @@ export function createWindow(kiosk: boolean): void {
   // link, location.href…). Đổi route hash không đi qua will-navigate.
   const appUrl = process.env.ELECTRON_RENDERER_URL;
   mainWindow.webContents.on("will-navigate", (event, url) => {
-    if (restrictionGuard.active()) { event.preventDefault(); return; }
+    // Restricted navigation is cancelled and reported by the navigation guard below.
+    if (restrictionGuard.active()) return;
     const inApp = appUrl ? url.startsWith(appUrl) : url.startsWith("file://");
     if (!inApp) event.preventDefault();
   });
@@ -48,11 +53,15 @@ export function createWindow(kiosk: boolean): void {
 
   mainWindow.on("ready-to-show", () => mainWindow?.show());
 
-  // Link ngoài (hướng dẫn cài giọng đọc…) mở bằng trình duyệt hệ thống, không mở trong app
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (restrictionGuard.active()) return { action: "deny" };
-    if (url.startsWith("https://")) shell.openExternal(url);
-    return { action: "deny" };
+  // Restricted: navigation, redirects, frames and popups are denied and reported; the system browser never opens.
+  // Link ngoài (hướng dẫn cài giọng đọc…) chỉ mở bằng trình duyệt hệ thống khi KHÔNG bị hạn chế.
+  const emptyPolicy = createResourcePolicy({ app: [], resources: [], api: [], media: [], authentication: [] }, { appUrl: getRendererUrl() });
+  guardContents(mainWindow.webContents, {
+    context: "app",
+    restricted: () => restrictionGuard.active(),
+    policy: () => restrictionGuard.policy?.() ?? emptyPolicy,
+    report: (kind, url) => restrictionGuard.report?.(kind, url),
+    unrestrictedPopup: url => { if (url.startsWith("https://")) shell.openExternal(url); },
   });
 
   if (process.env.ELECTRON_RENDERER_URL) {

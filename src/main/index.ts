@@ -1,4 +1,4 @@
-import { app, globalShortcut } from "electron";
+import { app, globalShortcut, session } from "electron";
 import { createDemoRecovery } from "./demo-recovery/coordinator";
 import { registerDemoHandlers } from "./demo-recovery/ipc";
 import { launchWatchdog } from "./demo-recovery/watchdog";
@@ -13,6 +13,11 @@ import { registerPreflightHandlers } from "./preflight/ipc";
 import { createLockdown } from "./lockdown/coordinator";
 import { registerLockdownHandlers } from "./lockdown/ipc";
 import { acquireWindowControls } from "./lockdown/window-controls";
+import { guardSession } from "./navigation/enforcement";
+import { createResourcePolicy, type NavigationRules } from "./navigation/resource-policy";
+import { createResourceViews, closeViewsWithRestriction } from "./navigation/resource-views";
+import { createViewFactory } from "./navigation/view-factory";
+import { registerResourceHandlers } from "./navigation/ipc";
 declare const __POLICY_KEYS__: Record<string, string>;
 declare const __STAFF_KEYS__: Record<string, string>;
 startDesktopShell(() => {
@@ -57,9 +62,34 @@ startDesktopShell(() => {
     globalShortcut.register("Control+Alt+Shift+F11", () => { attached = !attached; lockdown.observe("second-display-attached", attached); });
     app.on("will-quit", () => globalShortcut.unregister("Control+Alt+Shift+F11"));
   }
+  // The verified policy's rules are locked for the restriction session and consulted per request in main.
+  const restricted = () => !["Idle", "Pre-flight", "Released"].includes(lockdown.state().phase);
+  const empty: NavigationRules = { app: [], resources: [], api: [], media: [], authentication: [] };
+  let cached: { rules: NavigationRules; policy: ReturnType<typeof createResourcePolicy> } | undefined;
+  const resourcePolicy = () => {
+    const rules = lockdown.navigation() ?? empty;
+    if (cached?.rules !== rules) cached = { rules, policy: createResourcePolicy(rules, { appUrl: getRendererUrl(), allowLoopbackHttp: !app.isPackaged }) };
+    return cached.policy;
+  };
+  const report = (kind: Parameters<typeof lockdown.blocked>[0], url: string) => lockdown.blocked(kind, url);
+  guardSession(session.defaultSession, { context: "app", restricted, policy: resourcePolicy, report });
+  const views = createResourceViews({
+    canOpen: () => lockdown.state().phase === "Active",
+    policy: resourcePolicy,
+    report,
+    create: () => {
+      const window = getMainWindow();
+      if (!window) throw new Error("Exam window unavailable");
+      return createViewFactory({ host: window, policy: resourcePolicy, report, onEscape: () => { views.close(); window.webContents.focus(); } })();
+    },
+  });
+  closeViewsWithRestriction(lockdown, views);
+  registerResourceHandlers(lockdown, views, getMainWindow, getRendererUrl());
   setRestrictionGuard({
-    active: () => !["Idle", "Pre-flight", "Released"].includes(lockdown.state().phase),
+    active: restricted,
     documentLost: () => { const id = lockdown.state().lockdownId; if (id) lockdown.emergencyExit(id); },
+    policy: resourcePolicy,
+    report,
   });
   app.on("before-quit", () => demo.exit(demo.state().sessionId));
 });

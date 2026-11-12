@@ -5,6 +5,7 @@ import { Toaster } from "@/shared/ui/primitives/sonner";
 import { applyA11ySettings } from "@/features/a11y-profile";
 import { startReadAloud } from "@/features/a11y-profile";
 import { DemoRecoveryPanel } from "./DemoRecoveryPanel";
+import { BlockedResourceNotice } from "./BlockedResourceNotice";
 
 /**
  * Kênh nói duy nhất là aria-live (NVDA đọc). Theo cảnh báo §8.2: KHÔNG chồng
@@ -37,6 +38,7 @@ export function Providers({ children }: { children: ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <LiveRegion />
       <DemoRecoveryPanel />
+      <BlockedResourceNotice />
       {children}
       <Toaster />
     </QueryClientProvider>

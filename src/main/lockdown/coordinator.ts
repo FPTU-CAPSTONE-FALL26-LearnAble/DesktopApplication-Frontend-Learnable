@@ -2,6 +2,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { admissionSchema, submissionSchema, type LockdownState } from "@shared/contracts/lockdown";
 import { encodeStaffChallenge, sessionStatusSchema, staffAuthorizationSchema, STAFF_AUTHORIZATION_MAX_VALIDITY_MS, type StaffAuthorization, type StaffFailure } from "@shared/contracts/staff-authorization";
 import type { Policy } from "@shared/contracts/preflight";
+import type { BlockedKind, BlockedResource } from "@shared/contracts/resources";
+import { redactUrl } from "../navigation/resource-policy";
 import { canonical, verifySignedDocument } from "../security/signed-document";
 import { createTrustedClock } from "../security/trusted-time";
 import type { createPreflight } from "../preflight/coordinator";
@@ -35,10 +37,12 @@ export function createLockdown(ports: {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<(state: LockdownState) => void>();
   let began = ports.monotonicNow();
-  const observations: { type: string; sequence: number; utc: number; elapsedMs: number; source: "main" }[] = [];
+  const observations: { type: string; sequence: number; utc: number; elapsedMs: number; source: "main"; metadata?: Record<string, string> }[] = [];
+  const blockedListeners = new Set<(blocked: BlockedResource) => void>();
+  let blockedId = 0, lastBlocked = "", lastBlockedAt = -Infinity;
   const state = (): LockdownState => structuredClone(current);
-  function record(type: string) {
-    observations.push({ type, sequence: current.sequence, utc: ports.now(), elapsedMs: Math.max(0, ports.monotonicNow() - began), source: "main" });
+  function record(type: string, metadata?: Record<string, string>) {
+    observations.push({ type, sequence: current.sequence, utc: ports.now(), elapsedMs: Math.max(0, ports.monotonicNow() - began), source: "main", ...(metadata && { metadata }) });
     if (observations.length > 128) observations.shift();
   }
   function challenge() {
@@ -136,7 +140,22 @@ export function createLockdown(ports: {
   return {
     state,
     onState(listener: (state: LockdownState) => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    observations: () => observations.map(o => ({ ...o })),
+    observations: () => observations.map(o => ({ ...o, ...(o.metadata && { metadata: { ...o.metadata } }) })),
+    /** Verified navigation rules, locked for the whole restriction session; undefined when unrestricted. */
+    navigation() {
+      return heldPolicy && ["Arming", "Admitting", "Active", "Suspended", "Releasing"].includes(current.phase) ? heldPolicy.navigation : undefined;
+    },
+    /** Main-only: records a confirmed block with a redacted URL and tells subscribed UI. Repeats within a second are coalesced. */
+    blocked(kind: BlockedKind, url: string) {
+      if (!heldPolicy || !["Arming", "Admitting", "Active", "Suspended", "Releasing"].includes(current.phase)) return;
+      const label = redactUrl(url), key = `${kind} ${label}`, at = ports.monotonicNow();
+      if (key === lastBlocked && at - lastBlockedAt < 1000) return;
+      lastBlocked = key; lastBlockedAt = at;
+      record("navigation.blocked", { kind, label });
+      const blocked = { id: ++blockedId, kind, label };
+      for (const listener of blockedListeners) { try { listener(blocked); } catch { /* A UI observer cannot block enforcement. */ } }
+    },
+    onBlocked(listener: (blocked: BlockedResource) => void) { blockedListeners.add(listener); return () => { blockedListeners.delete(listener); }; },
     requestEntry(preflightId: string) {
       if (entry) {
         if (entry.id !== preflightId) throw new Error("Existing lockdown must be recovered");
