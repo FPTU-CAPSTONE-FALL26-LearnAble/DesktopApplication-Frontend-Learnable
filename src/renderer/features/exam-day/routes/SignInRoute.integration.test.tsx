@@ -62,6 +62,21 @@ describe("sign-in with provider responses and protected storage", () => {
     expect(localStorage.getItem("learnable.auth.user")).toBeNull();
   });
 
+  it("explains a required password change, stores nothing and never loads schedules", async () => {
+    const body = structuredClone(sample.login.response) as { data: Record<string, unknown> };
+    body.data.mustChangePassword = true;
+    const fetcher = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify(body), { status: 200 }));
+    vi.stubGlobal("fetch", fetcher);
+    showSignIn();
+    expect(await screen.findByText((content) => content.includes(testDay.signIn.errPasswordChange))).toBeInTheDocument();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(controller.signedIn).not.toHaveBeenCalled();
+    expect(bridge.writeToken).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().user).toBeNull();
+    expect(document.getElementById("signin-server-error")).toHaveFocus();
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
   it("shows secure-storage failure and keeps pending answers without entering the flow", async () => {
     const answers = await openAnswerStorage(identity.userId, "contract-attempt");
     const answer = { key: "contract-answer", candidateId: identity.userId, sessionId: "contract-attempt", questionId: "question", optionId: "option", updatedAt: authProvider.capturedAt, revision: "revision", synced: 0 as const };

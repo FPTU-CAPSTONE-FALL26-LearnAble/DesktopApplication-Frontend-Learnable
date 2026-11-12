@@ -69,3 +69,37 @@ describe("authentication against backend test-host cases", () => {
     await expect(request("/auth/login", z.unknown(), { token: null, envelope: true })).rejects.toMatchObject({ detail: { status: 400, code: "VALIDATION_FAILED", errors: ["VALIDATION_FAILED", "Identifier is required"] } });
   });
 });
+
+describe("accounts that must change their password", () => {
+  const withFlag = (wire: { status: number; response: unknown }, flag: boolean) => {
+    const body = structuredClone(wire.response) as { data: Record<string, unknown> };
+    body.data.mustChangePassword = flag;
+    return new Response(JSON.stringify(body), { status: wire.status });
+  };
+  const student = authProvider.cases.find((c) => c.name === "Student-email")!;
+  const required = { detail: { kind: "forbidden", code: "PASSWORD_CHANGE_REQUIRED" } };
+
+  it("accepts an ordinary account whose flag is false", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(withFlag(student.login, false)).mockResolvedValueOnce(withFlag(student.me, false)));
+    const result = await login(student.login.body);
+    await expect(currentUser(result.accessToken, result.universityId)).resolves.toMatchObject({ role: "student" });
+  });
+  it("refuses sign-in when login reports mustChangePassword", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(withFlag(student.login, true)));
+    await expect(login(student.login.body)).rejects.toMatchObject(required);
+  });
+  it("refuses the identity when /auth/me reports mustChangePassword", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(withFlag(student.me, true)));
+    await expect(currentUser("test-token")).rejects.toMatchObject(required);
+  });
+  it("surfaces the server's PASSWORD_CHANGE_REQUIRED rejection", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ success: false, message: "Change your password before continuing.", data: null, errors: ["PASSWORD_CHANGE_REQUIRED"] }, { status: 403 })));
+    await expect(currentUser("test-token")).rejects.toMatchObject(required);
+  });
+  it("rejects a response that omits the flag", async () => {
+    const body = structuredClone(student.login.response) as { data: Record<string, unknown> };
+    delete body.data.mustChangePassword;
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(body)));
+    await expect(login(student.login.body)).rejects.toMatchObject({ detail: { kind: "parse" } });
+  });
+});

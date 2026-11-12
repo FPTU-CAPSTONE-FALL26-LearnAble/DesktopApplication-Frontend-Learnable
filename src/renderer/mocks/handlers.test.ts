@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { setupServer } from "msw/node";
-import { handlers } from "./handlers";
+import { handlers, PASSWORD_CHANGE_ACCOUNT } from "./handlers";
 import { resetTestDayMock } from "./testDay";
 import { login, currentUser } from "@/api/auth";
 import { listTodaySchedules } from "@/api/testDay";
@@ -64,4 +64,9 @@ it("rejects an invalid final-answer batch atomically without finalizing or apply
     .rejects.toMatchObject({ detail: { status: 409, code: "ANSWER_REVISION_CONFLICT" } });
   expect(await getAttempt(snapshot.attemptId)).toMatchObject({ status: "Active", answers: [], receipt: null });
   expect(await getAnswerOperationStatus(snapshot.attemptId, first.operationId)).toMatchObject({ found: false });
+});
+
+it("simulates both account states: ordinary sign-in works, password-change accounts are refused", async () => {
+  await expect(login({ identifier: "student@example.test", password: "demo" })).resolves.toMatchObject({ mustChangePassword: false });
+  await expect(login({ identifier: PASSWORD_CHANGE_ACCOUNT, password: "demo" })).rejects.toMatchObject({ detail: { kind: "forbidden", code: "PASSWORD_CHANGE_REQUIRED" } });
 });

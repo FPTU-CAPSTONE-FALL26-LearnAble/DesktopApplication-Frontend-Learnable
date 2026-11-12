@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { z } from "zod";
 import { CircleAlert, X } from "lucide-react";
+import { PASSWORD_CHANGE_REQUIRED } from "@/api/auth";
 import { ApiFailure } from "@/api/client";
 import { signIn } from "@/features/auth";
 import { Input } from "@/shared/ui/primitives/input";
@@ -32,6 +33,7 @@ type SignInForm = z.infer<typeof schema>;
 
 function messageFor(error: unknown): string {
   if (error instanceof ApiFailure) {
+    if (error.detail.code === PASSWORD_CHANGE_REQUIRED) return t.errPasswordChange;
     if (error.detail.kind === "unauthorized") return t.errInvalid;
     if (error.detail.kind === "forbidden") return t.errStudent;
     if (error.detail.kind === "storage") return t.errStorage;

@@ -12,6 +12,7 @@ export const loginResponseSchema = z.object({
   accessTokenExpiresAt: z.string().datetime({ offset: true }),
   universityId: z.string().uuid().refine((id) => id !== "00000000-0000-0000-0000-000000000000"),
   role: z.string().min(1),
+  mustChangePassword: z.boolean(),
 });
 export type LoginResponse = z.infer<typeof loginResponseSchema>;
 
@@ -21,4 +22,5 @@ export const currentUserSchema = z.object({
   fullName: z.string().trim().min(1),
   email: z.string().email(),
   role: z.string().min(1),
+  mustChangePassword: z.boolean(),
 });

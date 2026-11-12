@@ -67,6 +67,8 @@ export const testDay = {
     errResponse: "The server returned an invalid sign-in response. Please try again or contact support.",
     errValidation: "Check your email or student code and password, then try again.",
     errServer: "Sign-in is temporarily unavailable. Please try again.",
+    errPasswordChange:
+      "Your account needs a new password before you can sit an exam. Exams cannot start from this app until it is changed. Contact your administrator or exam support to change your password, then sign in here again.",
     errDeactivated:
       "Your account has been deactivated. Please contact the administrator.", // MSG04
     errNetwork:
