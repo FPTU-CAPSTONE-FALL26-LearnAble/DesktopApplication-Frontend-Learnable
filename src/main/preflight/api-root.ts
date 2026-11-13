@@ -41,3 +41,8 @@ export function apiRootProblem(baseUrl: string, options: { simulator: boolean; h
   if (options.simulator && !/^[a-z][a-z0-9+.-]*:/i.test(baseUrl.trim())) return null;
   return check.problem;
 }
+
+/** Content-Security-Policy `connect-src` sources that let a development exam window reach the allowlisted hosts. */
+export function httpConnectSources(httpHosts: readonly string[]): string[] {
+  return httpHosts.map(host => /:\d+$/.test(host) ? `http://${host}` : `http://${host}:*`);
+}

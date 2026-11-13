@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { apiRootProblem, parseHttpHosts } from "./api-root";
+import { apiRootProblem, httpConnectSources, parseHttpHosts } from "./api-root";
 
 describe("API root at startup", () => {
   it("accepts an absolute HTTPS root, or HTTP for an explicitly allowed host", () => {
@@ -42,5 +42,12 @@ describe("HTTP allowlist setting", () => {
   });
   it("drops entries that are not a bare host or host:port", () => {
     expect(parseHttpHosts("http://a.test, a.test/path, *.test, b.test")).toEqual(["b.test"]);
+  });
+});
+
+describe("exam window connection sources for the HTTP allowlist", () => {
+  it("allows exactly the listed host and port, or any port for a bare host", () => {
+    expect(httpConnectSources(["10.0.0.5:8080", "test-server", "[::1]:9000"])).toEqual(["http://10.0.0.5:8080", "http://test-server:*", "http://[::1]:9000"]);
+    expect(httpConnectSources([])).toEqual([]);
   });
 });
