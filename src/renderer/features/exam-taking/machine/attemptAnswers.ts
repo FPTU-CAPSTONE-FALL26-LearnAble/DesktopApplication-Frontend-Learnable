@@ -45,6 +45,8 @@ function mergeRecoveredAnswers(record: BackendAnswerRecord, fresh: AttemptSnapsh
   }
   return { next, conflicts };
 }
+/** Backoff for resending an operation the exam service did not act on; the last delay repeats until it is reachable. */
+const RESEND_DELAYS_MS = [500, 1500, 4000, 10_000];
 export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId: string,
   storage: BackendAnswerStorage = createBackendAnswerStorage(candidateId, snapshot.attemptId), answeringAllowed = true,
   signal?: AbortSignal) {
@@ -67,6 +69,9 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
   let recoveryAllowed = false;
   let retryCount = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Resends of an operation the exam service did not act on; unbounded, because the outage may outlast the retry budget. */
+  let resendCount = 0;
+  let resendTimer: ReturnType<typeof setTimeout> | undefined;
   let terminal = snapshot.status !== "Active";
   let conflicts = new Set<string>();
   let editingAllowed = answeringAllowed;
@@ -84,6 +89,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
   const close = () => {
     active = false;
     if (timer) clearTimeout(timer);
+    if (resendTimer) clearTimeout(resendTimer);
     listeners.clear();
     signal?.removeEventListener("abort", close);
   };
@@ -107,6 +113,11 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
   const scheduleRecovery = () => {
     if (!active || submissionLocked || timer || retryCount >= 3 || status === "auth-required" || status === "conflict" || terminal) return;
     timer = setTimeout(() => { timer = undefined; void reconcile(); }, [500, 1500, 4000][retryCount++]);
+  };
+  /** Sends the same pending operation again later. While answering is suspended, resuming sends it instead. */
+  const scheduleResend = () => {
+    if (!active || resendTimer) return;
+    resendTimer = setTimeout(() => { resendTimer = undefined; pump(); }, RESEND_DELAYS_MS[Math.min(resendCount++, RESEND_DELAYS_MS.length - 1)]);
   };
   const recoveryFailure = (error: unknown) => {
     uncertain = true;
@@ -191,6 +202,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
         current.accepted = { revision: ack.acceptedRevision, optionId: operation.answer.selectedOptionIds[0], lastOperationId: operation.operationId };
         current.pending = null;
         retryCount = 0;
+        resendCount = 0;
         if (current.draft?.editId === operation.editId) current.draft = null;
         commit(next, () => { status = terminal ? "finalized" : "saving"; publish(); pump(); });
       };
@@ -204,6 +216,14 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
         if (timer) clearTimeout(timer);
         if (status !== "storage-error") status = "finalized";
         publish();
+        return;
+      }
+      if (error instanceof ApiFailure && error.detail.kind === "network" && error.detail.unsent) {
+        // The exam service did not act on it (its sign-in could not be renewed while out of reach): nothing is
+        // uncertain, so the operation stays pending as it is, answering continues, and the same request goes again.
+        status = "saving";
+        publish();
+        scheduleResend();
         return;
       }
       recoveryAllowed = true;
@@ -252,7 +272,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
     getState: () => state,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     setEditingAllowed(allowed: boolean) { editingAllowed = allowed; if (allowed) pump(); },
-    lockForSubmission() { submissionLocked = true; if (timer) clearTimeout(timer); },
+    lockForSubmission() { submissionLocked = true; if (timer) clearTimeout(timer); if (resendTimer) clearTimeout(resendTimer); },
     async prepareFinalAnswers() {
       submissionLocked = true;
       recoveringForSubmission = false;

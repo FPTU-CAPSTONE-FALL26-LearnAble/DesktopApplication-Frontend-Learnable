@@ -487,3 +487,36 @@ it("keeps a newer edit pending and serializes its successor against the accepted
   expect(attempt.getState().answers[questionId]).toBe(second.request.answer.selectedOptionIds[0]);
   expect(storage.read()?.questions[0].accepted.revision).toBe(2);
 });
+
+it("holds an answer the exam service did not act on while answering is suspended, and sends it when answering resumes", async () => {
+  const data = snapshot(), first = wire("single-save");
+  vi.spyOn(crypto, "randomUUID").mockReturnValue(first.request.operationId);
+  // Main cannot renew the expired sign-in: the save is refused for expiry and never applied.
+  let reachable = false;
+  vi.stubGlobal("learnable", {
+    readToken: async () => reachable ? "access-2" : "access-1", writeToken: vi.fn(), clearToken: vi.fn(),
+    renewToken: async () => reachable ? { kind: "renewed", accessToken: "access-2" } : { kind: "unreachable" },
+  });
+  const puts: string[] = [];
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (_url, init) => {
+    if (new Headers(init?.headers).get("Authorization") !== "Bearer access-2") return new Response(null, { status: 401 });
+    if (init?.method === "PUT") { puts.push(String(init.body)); return new Response(first.response); }
+    return new Response(wire("single-created").response);
+  }));
+  const attempt = await openAttemptAnswers(data, "suspended-outage");
+  vi.useFakeTimers();
+  attempt.select(data.questions[0].attemptQuestionId, first.request.answer.selectedOptionIds[0]);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(attempt.getState().status).toBe("saving");
+  // The service-disconnected suspension stops answering; the answer stays on this device.
+  attempt.setEditingAllowed(false);
+  reachable = true;
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(puts).toEqual([]);
+  expect(attempt.getState().answers).toEqual({ [data.questions[0].attemptQuestionId]: first.request.answer.selectedOptionIds[0] });
+  attempt.setEditingAllowed(true);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(puts).toEqual([JSON.stringify(first.request)]);
+  expect(attempt.getState().status).toBe("saved");
+  attempt.close();
+});

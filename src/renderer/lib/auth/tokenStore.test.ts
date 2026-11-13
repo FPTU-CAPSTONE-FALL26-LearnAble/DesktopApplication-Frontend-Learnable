@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { createTokenStore } from "./tokenStore";
 import { pairFor } from "@/mocks/session";
-import type { SignInPair } from "@shared/contracts/auth";
+import type { RenewalOutcome, SignInPair } from "@shared/contracts/auth";
 
 function setup(saved: string | null = null, legacy: string | null = "legacy") {
   const storage = { getItem: vi.fn(() => legacy), removeItem: vi.fn(() => { legacy = null; }) };
   const bridge = {
     readToken: vi.fn(async () => saved),
     writeToken: vi.fn(async (pair: SignInPair) => { saved = pair.accessToken; }),
-    renewToken: vi.fn(async (_refused: string): Promise<string | null> => "renewed"),
+    renewToken: vi.fn(async (_refused: string): Promise<RenewalOutcome> => ({ kind: "renewed", accessToken: "renewed" })),
     clearToken: vi.fn(async () => { saved = null; }),
   };
   const store = createTokenStore({ getBridge: () => bridge, legacyStorage: storage });
@@ -24,7 +24,7 @@ describe("secure renderer token adapter", () => {
   });
   it("asks main to renew a refused token instead of renewing by itself", async () => {
     const { store, bridge } = setup("access", null);
-    await expect(store.renew("access")).resolves.toBe("renewed");
+    await expect(store.renew("access")).resolves.toEqual({ kind: "renewed", accessToken: "renewed" });
     expect(bridge.renewToken).toHaveBeenCalledWith("access");
   });
   it("discards a sign-in left in browser storage by an old version without moving it into the vault", async () => {
@@ -45,7 +45,7 @@ describe("secure renderer token adapter", () => {
     const demo = createTokenStore({ ...options, allowMemory: true });
     await demo.set(pairFor("demo"));
     await expect(demo.get()).resolves.toBe("demo");
-    await expect(demo.renew("demo")).resolves.toBeNull();
+    await expect(demo.renew("demo")).resolves.toEqual({ kind: "refused" });
     await demo.clear();
     await expect(demo.get()).resolves.toBeNull();
     expect(legacyStorage.getItem).not.toHaveBeenCalled();

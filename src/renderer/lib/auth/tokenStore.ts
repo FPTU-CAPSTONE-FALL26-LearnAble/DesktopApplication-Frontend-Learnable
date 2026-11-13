@@ -1,5 +1,5 @@
 import type { LearnableApi } from "@shared/contracts/desktop-api";
-import type { SignInPair } from "@shared/contracts/auth";
+import type { RenewalOutcome, SignInPair } from "@shared/contracts/auth";
 
 /**
  * The exam window's view of main's sign-in session. It reads the current access token, hands main a freshly issued
@@ -9,8 +9,8 @@ export interface TokenStore {
   initialize(): Promise<void>;
   get(): Promise<string | null>;
   set(pair: SignInPair): Promise<void>;
-  /** Main renews once; the result is the token to retry with, or `null` when there is none. */
-  renew(refused: string): Promise<string | null>;
+  /** Main renews once and says whether to retry with a new token, give up the sign-in, or wait for the exam service. */
+  renew(refused: string): Promise<RenewalOutcome>;
   clear(): Promise<void>;
 }
 type TokenBridge = Pick<LearnableApi, "readToken" | "writeToken" | "renewToken" | "clearToken">;
@@ -46,7 +46,7 @@ export function createTokenStore({ getBridge, legacyStorage, allowMemory = false
     get: () => run(async () => { await initialize(); const api = bridge(); return api ? api.readToken() : memory; }),
     set: (pair) => run(async () => { await initialize(); const api = bridge(); if (api) await api.writeToken(pair); else memory = pair.accessToken; }),
     // Not queued behind other operations: main serializes renewal itself, and a waiting read must not block it.
-    renew: async (refused) => { const api = bridge(); return api ? api.renewToken(refused) : null; },
+    renew: async (refused) => { const api = bridge(); return api ? api.renewToken(refused) : { kind: "refused" }; },
     clear: () => run(async () => {
       const api = bridge();
       if (api) {

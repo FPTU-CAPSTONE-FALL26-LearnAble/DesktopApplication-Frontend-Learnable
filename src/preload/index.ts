@@ -1,6 +1,6 @@
 import { IPC, type LearnableApi } from "@shared/contracts/desktop-api";
 import { contextBridge, ipcRenderer } from "electron";
-import type { SignInPair } from "@shared/contracts/auth";
+import type { RenewalOutcome, SignInPair } from "@shared/contracts/auth";
 import { DEMO_IPC } from "@shared/contracts/demo-recovery";
 import { PREFLIGHT_IPC, type ExamScope, type ScheduleScope, type SignedPolicy } from "@shared/contracts/preflight";
 import { RESOURCE_IPC, type BlockedResource, type ResourceApi } from "@shared/contracts/resources";
@@ -69,7 +69,7 @@ const learnableApi = {
   },
   readToken: (): Promise<string | null> => ipcRenderer.invoke(IPC.tokenRead),
   writeToken: (pair: SignInPair): Promise<void> => ipcRenderer.invoke(IPC.tokenWrite, pair),
-  renewToken: (refused: string): Promise<string | null> => ipcRenderer.invoke(IPC.tokenRefused, refused),
+  renewToken: (refused: string): Promise<RenewalOutcome> => ipcRenderer.invoke(IPC.tokenRefused, refused),
   clearToken: (): Promise<void> => ipcRenderer.invoke(IPC.tokenClear),
   examStarted(): void {
     ipcRenderer.send(IPC.examStarted);

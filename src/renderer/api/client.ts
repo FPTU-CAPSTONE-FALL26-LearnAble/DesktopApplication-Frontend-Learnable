@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { tokenStore } from "@/lib/auth/tokenStore";
-import { PASSWORD_CHANGE_REQUIRED } from "@shared/contracts/auth";
+import { PASSWORD_CHANGE_REQUIRED, type RenewalOutcome } from "@shared/contracts/auth";
 import { apiResponseEnvelopeSchema } from "@shared/contracts/http";
 
 /** Client HTTP của riêng desktop (§10 — mỗi repo tự sở hữu data layer). */
 
 export type ApiError = (
-  | { kind: "network" }
+  /** `unsent`: the exam service definitively did not act on the request (refused for expiry, renewal unreachable). */
+  | { kind: "network"; unsent?: true }
   | { kind: "unauthorized" }
   | { kind: "not_found" }
   | { kind: "server"; status: number }
@@ -64,11 +65,18 @@ export async function request<T>(
 
   // Refused for expiry: main renews the stored sign-in once and the same request is retried once (ADR 0013).
   if (res.status === 401 && token && suppliedToken === undefined) {
-    let renewed: string | null = null;
-    try { renewed = await tokenStore.renew(token); } catch { renewed = null; }
-    if (renewed && renewed !== token) {
+    let renewal: RenewalOutcome;
+    // A bridge that failed to answer said nothing definitive about the sign-in, so it is never taken as a refusal.
+    try { renewal = await tokenStore.renew(token); } catch { renewal = { kind: "unreachable" }; }
+    if (renewal.kind === "unreachable") {
+      // The sign-in still stands; only the exam service is out of reach. The refused request was not applied, so it
+      // fails as a connection error that is safe to send again, and the student stays signed in.
       await res.body?.cancel().catch(() => {});
-      token = renewed;
+      throw new ApiFailure({ kind: "network", unsent: true });
+    }
+    if (renewal.kind === "renewed" && renewal.accessToken !== token) {
+      await res.body?.cancel().catch(() => {});
+      token = renewal.accessToken;
       res = await send(token);
     }
   }

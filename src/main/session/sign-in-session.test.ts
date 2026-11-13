@@ -17,6 +17,7 @@ function issued(accessToken: string, refreshToken: string, expiresAt: number): R
   for (const key of Object.keys(values)) if (key in body.data) body.data[key] = values[key];
   return new Response(JSON.stringify(body), { status: wire("renewal").status });
 }
+const renewed = (accessToken: string) => ({ kind: "renewed", accessToken });
 const recorded = (name: string) => new Response(wire(name).response || null, { status: wire(name).status });
 
 /**
@@ -111,7 +112,7 @@ it("renews once when the exam service refuses the access token and hands back th
   const s = session(service);
   await s.signIn(await service.login());
   // The local clock says the token is fresh, but the exam service has zero clock tolerance and refuses it.
-  expect(await s.refused("access-1")).toBe("access-2");
+  expect(await s.refused("access-1")).toEqual(renewed("access-2"));
   expect(await s.token()).toBe("access-2");
   expect(service.renewals()).toBe(1);
 });
@@ -127,7 +128,7 @@ it("shares one in-flight renewal between concurrent callers, so a rotated refres
   service.advance(14 * MINUTE);
   const callers = [s.token(), s.refused("access-1"), s.token(), s.refused("access-1")];
   release();
-  expect(await Promise.all(callers)).toEqual(["access-2", "access-2", "access-2", "access-2"]);
+  expect(await Promise.all(callers)).toEqual(["access-2", renewed("access-2"), "access-2", renewed("access-2")]);
   expect(service.requests.filter(r => r.path === "/auth/refresh-token")).toEqual([{ path: "/auth/refresh-token", body: { refreshToken: "refresh-1" } }]);
 });
 
@@ -135,9 +136,9 @@ it("does not renew again for a refusal of a token it has already replaced", asyn
   const service = examService();
   const s = session(service);
   await s.signIn(await service.login());
-  expect(await s.refused("access-1")).toBe("access-2");
+  expect(await s.refused("access-1")).toEqual(renewed("access-2"));
   // A request that left with the old token comes back refused after the renewal finished.
-  expect(await s.refused("access-1")).toBe("access-2");
+  expect(await s.refused("access-1")).toEqual(renewed("access-2"));
   expect(service.renewals()).toBe(1);
 });
 
@@ -146,7 +147,7 @@ it("ends the session on this computer when the exam service refuses renewal", as
   const vault = memoryVault();
   const s = session(service, vault);
   await s.signIn(await service.login());
-  expect(await s.refused("access-1")).toBeNull();
+  expect(await s.refused("access-1")).toEqual({ kind: "refused" });
   expect(await s.token()).toBeNull();
   expect(vault.content()).toBeNull();
 });
@@ -157,10 +158,31 @@ it("keeps the session when renewal cannot reach the exam service", async () => {
   const s = session(service, vault);
   await s.signIn(await service.login());
   service.advance(14 * MINUTE);
-  // Today's behaviour until renewal failure is handled in the attempt: the held token is still offered.
+  // The held token is still offered: the exam service's clock may yet accept it.
   expect(await s.token()).toBe("access-1");
-  expect(await s.refused("access-1")).toBeNull();
+  expect(await s.refused("access-1")).toEqual({ kind: "unreachable" });
   expect(vault.content()).not.toBeNull();
+});
+
+it("retries renewal on the next request after an outage and never clears the session meanwhile", async () => {
+  let reachable = false;
+  const service = examService();
+  const original = service.fetch.getMockImplementation()!;
+  service.fetch.mockImplementation(async (url, init) => {
+    if (!reachable && String(url).endsWith("/refresh-token")) throw new TypeError("network down");
+    return original(url, init);
+  });
+  const vault = memoryVault();
+  const s = session(service, vault);
+  await s.signIn(await service.login());
+  // The outage spans the expiry of the access token.
+  service.advance(16 * MINUTE);
+  expect(await s.refused("access-1")).toEqual({ kind: "unreachable" });
+  expect(await s.refused("access-1")).toEqual({ kind: "unreachable" });
+  expect(vault.content()).not.toBeNull();
+  reachable = true;
+  expect(await s.refused("access-1")).toEqual(renewed("access-2"));
+  expect(await s.token()).toBe("access-2");
 });
 
 it("treats a renewal answered with a server fault as unreachable, never as a refusal", async () => {
@@ -168,7 +190,7 @@ it("treats a renewal answered with a server fault as unreachable, never as a ref
   const vault = memoryVault();
   const s = session(service, vault);
   await s.signIn(await service.login());
-  expect(await s.refused("access-1")).toBeNull();
+  expect(await s.refused("access-1")).toEqual({ kind: "unreachable" });
   expect(vault.content()).not.toBeNull();
 });
 
@@ -191,7 +213,7 @@ it("signs out of today's single stored access token when it is refused", async (
   const service = examService();
   const token = legacyToken(service.now() + 5 * MINUTE);
   const vault = memoryVault(token);
-  expect(await session(service, vault).refused(token)).toBeNull();
+  expect(await session(service, vault).refused(token)).toEqual({ kind: "refused" });
   expect(vault.content()).toBeNull();
   expect(service.renewals()).toBe(0);
 });
@@ -268,7 +290,7 @@ it("never retries a late refusal with the token of the next sign-in", async () =
   const next = await service.login();
   await s.signIn(next);
   // A request that left under the first sign-in comes back refused: it must not be resent as the next student.
-  expect(await s.refused("access-1")).toBeNull();
+  expect(await s.refused("access-1")).toEqual({ kind: "refused" });
   expect(await s.token()).toBe(next.accessToken);
   expect(service.renewals()).toBe(0);
 });
@@ -278,10 +300,10 @@ it("still retries a refusal of an earlier token from the same session after a re
   const vault = memoryVault();
   const first = session(service, vault);
   await first.signIn(await service.login());
-  expect(await first.refused("access-1")).toBe("access-2");
+  expect(await first.refused("access-1")).toEqual(renewed("access-2"));
   // A restarted main only knows the stored pair; a refusal of the stored token itself still renews.
   const restarted = session(service, vault);
-  expect(await restarted.refused("access-2")).toBe("access-3");
+  expect(await restarted.refused("access-2")).toEqual(renewed("access-3"));
 });
 
 it("logs out the pair a renewal brought back after a newer sign-in replaced the session", async () => {
@@ -302,7 +324,7 @@ it("treats a renewal answered with a validation error as unreachable, not as a r
   const vault = memoryVault();
   const s = session(service, vault);
   await s.signIn(await service.login());
-  expect(await s.refused("access-1")).toBeNull();
+  expect(await s.refused("access-1")).toEqual({ kind: "unreachable" });
   expect(vault.content()).not.toBeNull();
 });
 

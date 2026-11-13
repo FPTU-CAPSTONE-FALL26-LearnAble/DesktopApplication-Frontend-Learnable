@@ -1,6 +1,6 @@
 import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from "electron";
 import { IPC, MAX_TOKEN_LENGTH } from "@shared/contracts/desktop-api";
-import { signInPairSchema } from "@shared/contracts/auth";
+import { signInPairSchema, type RenewalOutcome } from "@shared/contracts/auth";
 import type { SignInSession } from "../session/sign-in-session";
 
 let registered = false;
@@ -37,7 +37,8 @@ export function registerTokenHandlers(session: SignInSession, getWindow: () => B
     if (args.length !== 1 || typeof args[0] !== "string" || args[0].length === 0 || args[0].length > MAX_TOKEN_LENGTH) {
       throw new Error("Invalid token refusal request.");
     }
-    return session.refused(args[0]);
+    return session.refused(args[0]).then((outcome): RenewalOutcome =>
+      outcome.kind === "renewed" ? { kind: "renewed", accessToken: outcome.accessToken } : { kind: outcome.kind });
   });
   ipcMain.handle(IPC.tokenClear, (event, ...args: unknown[]) => {
     authorize(event);

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { SignInPair } from "@shared/contracts/auth";
+import type { RenewalOutcome, SignInPair } from "@shared/contracts/auth";
 import { apiResponseEnvelopeSchema } from "@shared/contracts/http";
 import { checkApiRoot } from "../preflight/api-root";
 import type { TokenVault } from "../secure-storage/tokenVault";
@@ -7,8 +7,11 @@ import type { TokenVault } from "../secure-storage/tokenVault";
 export interface SignInSession {
   /** A currently valid access token, renewed first when little validity remains. `null` means signed out. */
   token(): Promise<string | null>;
-  /** Reports that the exam service refused `token`. Returns the token to retry with once, or `null`. */
-  refused(token: string): Promise<string | null>;
+  /**
+   * Reports that the exam service refused `token`. Renewed: retry once with the new token. Refused: the sign-in is
+   * over. Unreachable: the session is kept as it is and the next request tries renewal again.
+   */
+  refused(token: string): Promise<RenewalOutcome>;
   /** Starts a session from a freshly issued pair, replacing any session held before. */
   signIn(pair: SignInPair): Promise<void>;
   /** Ends the session on this computer (always) and on the exam service (best effort). */
@@ -144,16 +147,17 @@ export function createSignInSession(ports: SignInSessionPorts): SignInSession {
       }
       const outcome = await renew(held);
       if (outcome.kind === "renewed") return outcome.held.accessToken;
-      // Until renewal failure is handled in the attempt, an unreachable exam service keeps today's behaviour.
+      // Unreachable: the held token is offered as it is. A refusal of it comes back through `refused`, which reports
+      // the outage to the caller, and the session stays for the next attempt.
       return outcome.kind === "unreachable" ? held.accessToken : null;
     }),
-    refused: (token) => serial(async () => {
+    refused: (token) => serial(async (): Promise<RenewalOutcome> => {
       const held = await load();
-      if (!held) return null;
+      if (!held) return { kind: "refused" };
       // Already replaced within this session: retry with the replacement. A token from an earlier session: never.
-      if (held.accessToken !== token) return lineage.has(token) ? held.accessToken : null;
+      if (held.accessToken !== token) return lineage.has(token) ? { kind: "renewed", accessToken: held.accessToken } : { kind: "refused" };
       const outcome = await renew(held);
-      return outcome.kind === "renewed" ? outcome.held.accessToken : null;
+      return outcome.kind === "renewed" ? { kind: "renewed", accessToken: outcome.held.accessToken } : outcome;
     }),
     async signIn(pair) {
       const replaced = await serial(async () => {

@@ -1,3 +1,4 @@
+import type { RenewalOutcome } from "@shared/contracts/auth";
 import { apiResponseEnvelopeSchema } from "@shared/contracts/http";
 import { checkApiRoot } from "./api-root";
 
@@ -12,8 +13,8 @@ export class BackendError extends Error {
 
 export interface BackendPorts {
   baseUrl: string; token(): Promise<string | null>; fetch: typeof fetch; timeoutMs?: number;
-  /** Reports a refused token to the sign-in session; returns the renewed token to retry with once, or `null`. */
-  refused?(token: string): Promise<string | null>;
+  /** Reports a refused token to the sign-in session; a renewed token is retried once. */
+  refused?(token: string): Promise<RenewalOutcome>;
   /** Hosts a development build may reach over plain HTTP. Always empty in a packaged build. */
   httpHosts?: readonly string[];
 }
@@ -35,15 +36,20 @@ export function createBackendClient(ports: BackendPorts) {
       endpoint();
       try { return await ports.token(); } catch { throw new BackendError("ambiguous"); }
     },
-    /** A request refused for expiry is renewed through the sign-in session and retried once with the renewed token. */
+    /**
+     * A request refused for expiry is renewed through the sign-in session and retried once with the renewed token.
+     * A renewal that could not reach the exam service is no answer at all, so the call fails as ambiguous, never as
+     * a refusal of the sign-in.
+     */
     async call(method: "GET" | "POST", path: string, token: string, maxBytes: number, signal?: AbortSignal): Promise<unknown> {
       try { return await send(method, path, token, maxBytes, signal); }
       catch (error) {
         if (!(error instanceof BackendError && error.kind === "http" && error.status === 401) || !ports.refused || signal?.aborted) throw error;
-        let renewed: string | null;
-        try { renewed = await ports.refused(token); } catch { throw error; }
-        if (!renewed || renewed === token) throw error;
-        return send(method, path, renewed, maxBytes, signal);
+        let outcome: RenewalOutcome;
+        try { outcome = await ports.refused(token); } catch { throw error; }
+        if (outcome.kind === "unreachable") throw new BackendError("ambiguous");
+        if (outcome.kind !== "renewed" || outcome.accessToken === token) throw error;
+        return send(method, path, outcome.accessToken, maxBytes, signal);
       }
     },
   };

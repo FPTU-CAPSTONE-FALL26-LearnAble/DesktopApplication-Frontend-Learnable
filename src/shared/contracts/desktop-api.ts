@@ -1,5 +1,5 @@
 import type { DemoApi } from "./demo-recovery";
-import type { SignInPair } from "./auth";
+import type { RenewalOutcome, SignInPair } from "./auth";
 import type { PreflightApi } from "./preflight";
 import type { LockdownApi } from "./lockdown";
 import type { ResourceApi } from "./resources";
@@ -23,8 +23,8 @@ export interface LearnableApi {
   readToken(): Promise<string | null>;
   /** Hands main a freshly issued pair. The refresh token is never handed back. */
   writeToken(pair: SignInPair): Promise<void>;
-  /** Reports that the exam service refused `token`; main renews once and returns the token to retry with, or `null`. */
-  renewToken(refused: string): Promise<string | null>;
+  /** Reports that the exam service refused `token`; main renews once and says whether to retry, sign out or wait. */
+  renewToken(refused: string): Promise<RenewalOutcome>;
   /** Signs out: main ends the session on the exam service (best effort) and clears the vault. */
   clearToken(): Promise<void>;
   examStarted(): void;

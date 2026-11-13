@@ -21,6 +21,8 @@ const envelope = (data: unknown) => new Response(JSON.stringify({ success: true,
  */
 function examService() {
   let current = "issued-after-renewal";
+  /** While true, the exam service cannot be reached for renewal; protected routes still answer. */
+  const outage = { refresh: false };
   const valid = new Set(["refresh-1"]);
   const sent: string[] = [];
   const fetch = vi.fn(async (url: string, init: RequestInit) => {
@@ -28,6 +30,7 @@ function examService() {
     const authorization = new Headers(init.headers).get("Authorization");
     sent.push(`${path} ${authorization ?? ""}`.trim());
     if (path === "/auth/refresh-token") {
+      if (outage.refresh) throw new TypeError("network down");
       const { refreshToken } = JSON.parse(init.body as string);
       if (!valid.delete(refreshToken)) return new Response(session("renewal-refused").response, { status: 401 });
       current = "access-2"; valid.add("refresh-2");
@@ -40,14 +43,14 @@ function examService() {
     if (path.endsWith("/entry-status")) return new Response(entry.response, { status: entry.status });
     return new Response(null, { status: 404 });
   });
-  return { fetch: fetch as unknown as typeof globalThis.fetch, sent };
+  return { fetch: fetch as unknown as typeof globalThis.fetch, sent, outage };
 }
 
 async function signedIn(service: ReturnType<typeof examService>) {
   const vault = { value: null as string | null, read: async () => vault.value, write: async (v: string) => { vault.value = v; }, clear: async () => { vault.value = null; } };
   const s = createSignInSession({ baseUrl: base, vault, fetch: service.fetch });
   await s.signIn({ accessToken: "access-1", refreshToken: "refresh-1", accessTokenExpiresAt: new Date(Date.now() + 15 * 60_000).toISOString() });
-  return { baseUrl: base, fetch: service.fetch, token: () => s.token(), refused: (token: string) => s.refused(token) };
+  return { baseUrl: base, fetch: service.fetch, token: () => s.token(), refused: (token: string) => s.refused(token), vault };
 }
 
 it("schedule review renews a refused sign-in once and retries with the renewed token", async () => {
@@ -64,4 +67,20 @@ it("attempt polling renews a refused sign-in instead of reporting the student un
   // The schedule has no attempt in this fake; reaching "not found" proves the read went through after renewal.
   await expect(source.attempt(scheduleId)).rejects.toMatchObject({ reason: "not-found" });
   expect(service.sent.filter(s => s.startsWith("/auth/refresh-token"))).toHaveLength(1);
+});
+
+it("attempt polling reports no contact, never a refused sign-in, while renewal cannot reach the exam service", async () => {
+  const service = examService();
+  service.outage.refresh = true;
+  const ports = await signedIn(service);
+  const source = createAdmissionSource({ ...ports, retryDelayMs: 0 });
+  // Unavailable is the reading the lockdown treats as no contact; unauthorized would be a refused sign-in.
+  await expect(source.attempt(scheduleId)).rejects.toMatchObject({ reason: "unavailable" });
+  await expect(source.attempt(scheduleId)).rejects.toMatchObject({ reason: "unavailable" });
+  expect(ports.vault.value).not.toBeNull();
+
+  // The next poll after the outage renews by itself and the read goes through.
+  service.outage.refresh = false;
+  await expect(source.attempt(scheduleId)).rejects.toMatchObject({ reason: "not-found" });
+  expect(service.sent.filter(s => s.endsWith("Bearer access-2")).length).toBeGreaterThan(0);
 });

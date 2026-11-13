@@ -13,7 +13,7 @@ import { SignInRoute } from "./SignInRoute";
 import { testDay } from "../strings";
 import { initialState } from "../machine/types";
 import { testDayStore } from "../store/testDayStore";
-import type { SignInPair } from "@shared/contracts/auth";
+import type { RenewalOutcome, SignInPair } from "@shared/contracts/auth";
 const pairFor = (accessToken: string) => ({ accessToken, refreshToken: `${accessToken}-refresh`, accessTokenExpiresAt: new Date(Date.now() + 15 * 60_000).toISOString() });
 
 const controller = vi.hoisted(() => ({ signedIn: vi.fn(), retryLoad: vi.fn() }));
@@ -25,7 +25,7 @@ let savedToken: string | null;
 const bridge = {
   readToken: vi.fn(async () => savedToken),
   writeToken: vi.fn(async (pair: SignInPair) => { savedToken = pair.accessToken; }),
-  renewToken: vi.fn(async (): Promise<string | null> => null),
+  renewToken: vi.fn(async (): Promise<RenewalOutcome> => ({ kind: "refused" })),
   clearToken: vi.fn(async () => { savedToken = null; }),
 };
 

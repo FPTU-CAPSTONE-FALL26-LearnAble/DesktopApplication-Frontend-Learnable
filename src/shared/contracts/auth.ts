@@ -32,6 +32,12 @@ export const signInPairSchema = z.object({
 }).strict();
 export type SignInPair = z.infer<typeof signInPairSchema>;
 
+/**
+ * What main's sign-in session made of a refused access token: a renewed token to retry with once; a definitive
+ * refusal of the sign-in; or no answer from the exam service, which ends nothing and is retried by the next request.
+ */
+export type RenewalOutcome = { kind: "renewed"; accessToken: string } | { kind: "refused" } | { kind: "unreachable" };
+
 export const currentUserSchema = z.object({
   userId: z.string().uuid().refine((id) => id !== "00000000-0000-0000-0000-000000000000"),
   universityId: z.string().uuid().refine((id) => id !== "00000000-0000-0000-0000-000000000000"),

@@ -9,7 +9,7 @@ beforeEach(() => { vi.resetModules(); vi.clearAllMocks(); });
 const pair = { accessToken: "access", refreshToken: "refresh", accessTokenExpiresAt: "2031-03-09T08:15:00Z" };
 
 async function setup() {
-  const session = { token: vi.fn(async () => "stored"), refused: vi.fn(async () => "renewed"), signIn: vi.fn(async () => {}), signOut: vi.fn(async () => {}) };
+  const session = { token: vi.fn(async () => "stored"), refused: vi.fn(async () => ({ kind: "renewed" as const, accessToken: "renewed" })), signIn: vi.fn(async () => {}), signOut: vi.fn(async () => {}) };
   const frame = { url: "file:///app/out/renderer/index.html#/dang-nhap" };
   const sender = { mainFrame: frame };
   const window = { isDestroyed: () => false, webContents: sender };
@@ -27,18 +27,20 @@ describe("token IPC", () => {
     expect(handle).toHaveBeenCalledTimes(4);
     await expect(call(IPC.tokenRead)).resolves.toBe("stored");
     await call(IPC.tokenWrite, undefined, pair);
-    await expect(call(IPC.tokenRefused, undefined, "stored")).resolves.toBe("renewed");
+    await expect(call(IPC.tokenRefused, undefined, "stored")).resolves.toEqual({ kind: "renewed", accessToken: "renewed" });
     await call(IPC.tokenClear);
     expect(session.signIn).toHaveBeenCalledWith(pair);
     expect(session.refused).toHaveBeenCalledWith("stored");
     expect(session.signOut).toHaveBeenCalledOnce();
   });
   it("never hands the refresh token back to the exam window", async () => {
-    const { call } = await setup();
-    for (const channel of [IPC.tokenRead, IPC.tokenRefused]) {
-      const result = await call(channel, undefined, ...(channel === IPC.tokenRefused ? ["stored"] : []));
-      expect(typeof result === "string" || result === null).toBe(true);
-    }
+    const { session, call } = await setup();
+    expect(typeof await call(IPC.tokenRead)).toBe("string");
+    // Only the outcome and the access token cross the bridge, whatever else the session's answer carries.
+    session.refused.mockResolvedValueOnce({ kind: "renewed", accessToken: "renewed", refreshToken: "secret" } as never);
+    await expect(call(IPC.tokenRefused, undefined, "stored")).resolves.toStrictEqual({ kind: "renewed", accessToken: "renewed" });
+    session.refused.mockResolvedValueOnce({ kind: "unreachable", refreshToken: "secret" } as never);
+    await expect(call(IPC.tokenRefused, undefined, "stored")).resolves.toStrictEqual({ kind: "unreachable" });
   });
   it("rejects wrong sender, child frames, changed file and malformed frame URL", async () => {
     const { session, frame, event, call } = await setup();
