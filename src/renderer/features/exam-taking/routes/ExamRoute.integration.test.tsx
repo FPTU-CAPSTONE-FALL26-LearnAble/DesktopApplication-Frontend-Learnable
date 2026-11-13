@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router";
 import type { Admission } from "@shared/contracts/lockdown";
-import type { ExamQuestion, ExamSession } from "@shared/domain/exam";
+import type { ExamQuestion, PlayerAttempt } from "@shared/domain/exam";
 import { ApiFailure } from "@/api/client";
 import { openAnswerStorage } from "@/lib/autosave/answerStorage";
 import { vi as copy } from "@/shared/strings/vi";
@@ -20,13 +20,13 @@ vi.mock("@/api/proctoring", () => ({ logProctoringEvent: vi.fn(async () => ({ lo
 vi.mock("@/lib/gesture/recognizer", () => ({ startGestureRecognition: vi.fn() }));
 const announcements = vi.hoisted(() => vi.fn());
 vi.mock("@/shared/a11y/announcer", () => ({ announce: announcements }));
-const session: ExamSession = { sessionId: "integrated", examName: "Integration exam", durationMinutes: 60, endsAt: new Date(Date.now() + 60 * 60_000).toISOString() };
+const attempt: PlayerAttempt = { attemptId: "integrated", examName: "Integration exam", durationMinutes: 60, endsAt: new Date(Date.now() + 60 * 60_000).toISOString() };
 const questions: ExamQuestion[] = [{ id: "q1", stem: "Choose a collection", options: [
   { id: "server-set", letter: "A", text: "HashSet" }, { id: "server-list", letter: "B", text: "ArrayList" },
 ] }];
 function signedAdmission(deadline: number): Admission {
   return { schemaVersion: 1, purpose: "exam-admission", examId: "exam", candidateId: "student",
-    attemptId: "attempt", sessionId: session.sessionId, lockdownId: "lockdown", policyId: "policy", policyVersion: 1,
+    attemptId: "attempt", sessionId: attempt.attemptId, lockdownId: "lockdown", policyId: "policy", policyVersion: 1,
     deviceChallenge: "a".repeat(64), policyChallenge: "b".repeat(64), deadline,
     serverTime: Date.now(), issuedAt: Date.now(), expiresAt: Date.now() + 60000 };
 }
@@ -35,13 +35,13 @@ let online: boolean;
 function mountAttempt(admission?: Admission) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const tree = (answeringAllowed: boolean) => <QueryClientProvider client={client}><MemoryRouter initialEntries={["/thi/integrated"]}>
-    <Routes><Route path="/thi/:sessionId" element={<ExamRoute candidateId="student" candidateName="Integration student" knownSession={session} admission={admission} authoritativeDeadline={admission?.deadline} answeringAllowed={answeringAllowed} />} /></Routes>
+    <Routes><Route path="/thi/:attemptId" element={<ExamRoute candidateId="student" candidateName="Integration student" knownAttempt={attempt} admission={admission} authoritativeDeadline={admission?.deadline} answeringAllowed={answeringAllowed} />} /></Routes>
   </MemoryRouter></QueryClientProvider>;
   const view = render(tree(true));
   return { setAllowed(allowed: boolean) { view.rerender(tree(allowed)); }, unmount() { view.unmount(); client.clear(); } };
 }
 async function openQuestion() {
-  await screen.findByRole("heading", { name: session.examName, level: 2 });
+  await screen.findByRole("heading", { name: attempt.examName, level: 2 });
   await userEvent.click(screen.getByRole("button", { name: "Next" }));
 }
 async function submit() {
@@ -50,14 +50,14 @@ async function submit() {
   await userEvent.click(screen.getByRole("button", { name: copy.exam.submitConfirmYes }));
 }
 async function readAnswers() {
-  const store = await openAnswerStorage("student", session.sessionId);
+  const store = await openAnswerStorage("student", attempt.attemptId);
   try { return await store.read(); } finally { store.close(); }
 }
 beforeEach(() => {
   vi.clearAllMocks(); localStorage.clear(); online = true;
   vi.stubGlobal("indexedDB", new IDBFactory());
   vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
-  api.getExamSession.mockResolvedValue({ ...session, submission: { status: "in_progress" } });
+  api.getExamSession.mockResolvedValue({ ...attempt, submission: { status: "in_progress" } });
   api.getSessionQuestions.mockResolvedValue(questions);
   api.saveAnswer.mockResolvedValue({ saved: true }); api.submitExam.mockResolvedValue(receipt);
   window.learnable = { examStarted: vi.fn(), reportCameraState: vi.fn() } as unknown as NonNullable<Window["learnable"]>;
@@ -101,7 +101,7 @@ describe("live player with durable attempt services", () => {
   });
 
   it.each([false, true])("submits the final revision and recovers the receipt on remount (protected: %s)", async protectedAttempt => {
-    const admission = protectedAttempt ? signedAdmission(Date.parse(session.endsAt)) : undefined;
+    const admission = protectedAttempt ? signedAdmission(Date.parse(attempt.endsAt)) : undefined;
     const presentSubmission = vi.fn().mockResolvedValue({ ok: true, state: { reason: "verified-submission" } });
     if (admission) {
       Object.assign(window.learnable!, { lockdown: { presentSubmission } });
@@ -116,7 +116,7 @@ describe("live player with durable attempt services", () => {
     await submit();
     expect(api.submitExam).not.toHaveBeenCalled();
     if (admission) {
-      const storage = createProtectedAttemptStorage("student", session.sessionId);
+      const storage = createProtectedAttemptStorage("student", attempt.attemptId);
       await waitFor(async () => expect(await storage.readSubmission!()).toMatchObject({ status: "pending", postStarted: false }));
       expect(presentSubmission).not.toHaveBeenCalled();
     }
@@ -132,7 +132,7 @@ describe("live player with durable attempt services", () => {
   });
 
   it("emergency release during a hung save keeps the durable answer unsynced and never claims saved or submitted", async () => {
-    const admission = signedAdmission(Date.parse(session.endsAt));
+    const admission = signedAdmission(Date.parse(attempt.endsAt));
     const presentSubmission = vi.fn();
     Object.assign(window.learnable!, { lockdown: { presentSubmission } });
     api.saveAnswer.mockImplementation(() => new Promise(() => { /* The service never answers. */ }));
@@ -149,7 +149,7 @@ describe("live player with durable attempt services", () => {
     expect(screen.queryByRole("heading", { name: copy.announce.examSubmitted })).not.toBeInTheDocument();
     expect(announcements.mock.calls.some(([message]) => message === copy.announce.saved || message === copy.announce.examSubmitted)).toBe(false);
     expect(await readAnswers()).toMatchObject([{ optionId: "server-list", synced: 0 }]);
-    expect(await createProtectedAttemptStorage("student", session.sessionId).readSubmission!()).not.toMatchObject({ status: "submitted" });
+    expect(await createProtectedAttemptStorage("student", attempt.attemptId).readSubmission!()).not.toMatchObject({ status: "submitted" });
     expect(api.submitExam).not.toHaveBeenCalled(); expect(presentSubmission).not.toHaveBeenCalled();
     view.unmount();
     expect(await readAnswers()).toMatchObject([{ optionId: "server-list", synced: 0 }]);
@@ -158,7 +158,7 @@ describe("live player with durable attempt services", () => {
   it("persists expiry before an unavailable status check can reconcile the outcome", async () => {
     api.getExamSession.mockRejectedValue(new ApiFailure({ kind: "network" }));
     mountAttempt(signedAdmission(Date.now() - 1000));
-    const storage = createProtectedAttemptStorage("student", session.sessionId);
+    const storage = createProtectedAttemptStorage("student", attempt.attemptId);
     await waitFor(async () => expect(await storage.readSubmission!()).toMatchObject({
       status: "pending", expired: true, postStarted: false,
     }));
@@ -183,12 +183,12 @@ describe("live player with durable attempt services", () => {
     await userEvent.click(screen.getByRole("button", { name: "Question 1 Answered" }));
     expect(await screen.findByRole("radio", { name: "ArrayList" })).toBeDisabled();
     let accepted = false;
-    api.getExamSession.mockImplementation(async () => ({ ...session, submission: accepted ? { status: "submitted", ...receipt } : { status: "in_progress" } }));
+    api.getExamSession.mockImplementation(async () => ({ ...attempt, submission: accepted ? { status: "submitted", ...receipt } : { status: "in_progress" } }));
     api.submitExam.mockImplementationOnce(async () => { accepted = true; throw new ApiFailure({ kind: "network" }); });
     act(() => { online = true; window.dispatchEvent(new Event("online")); });
     await waitFor(() => expect(accepted).toBe(true));
     expect(await readAnswers()).toMatchObject([{ optionId: "server-list", synced: 1 }]);
-    expect(createAttemptStorage("student", session.sessionId).read().submission).toMatchObject({ status: "pending", postStarted: true });
+    expect(createAttemptStorage("student", attempt.attemptId).read().submission).toMatchObject({ status: "pending", postStarted: true });
 
     view.unmount(); mountAttempt();
     expect(await screen.findByRole("heading", { name: copy.announce.examSubmitted })).toHaveFocus();

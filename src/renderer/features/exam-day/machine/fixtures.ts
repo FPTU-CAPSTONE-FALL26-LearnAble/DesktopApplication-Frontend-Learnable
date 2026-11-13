@@ -48,8 +48,8 @@ export const devicesOk: DeviceResult = {
   audioOutputDeviceId: "out-1",
 };
 
-export const session = {
-  sessionId: "sess-1",
+export const attempt = {
+  attemptId: "sess-1",
   examName: "PRO192 — Final exam",
   durationMinutes: 90,
   endsAt: new Date(NOW + 100 * MIN).toISOString(),

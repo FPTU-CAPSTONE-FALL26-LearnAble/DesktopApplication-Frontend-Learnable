@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useParams } from "react-router";
 import { getAttempt } from "@/api/attempt";
-import type { ExamSession, ExamQuestion } from "@shared/domain/exam";
+import type { PlayerAttempt, ExamQuestion } from "@shared/domain/exam";
 import { attemptSnapshotSchema } from "@shared/contracts/attempt";
 import { Button } from "@/shared/ui/primitives/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/shared/ui/primitives/dialog";
@@ -14,17 +14,17 @@ import { openBackendSubmission, type BackendSubmission, type BackendSubmissionSt
 
 import type { Admission } from "@shared/contracts/lockdown";
 import { VerifiedRelease } from "../components/VerifiedRelease";
-export function BackendAttemptRoute({ admission, knownSession, candidateId, candidateName, authoritativeDeadline, answeringAllowed = true }: {
-  admission?: Admission; knownSession?: ExamSession; candidateId?: string; candidateName?: string; authoritativeDeadline?: number; answeringAllowed?: boolean;
+export function BackendAttemptRoute({ admission, knownAttempt, candidateId, candidateName, authoritativeDeadline, answeringAllowed = true }: {
+  admission?: Admission; knownAttempt?: PlayerAttempt; candidateId?: string; candidateName?: string; authoritativeDeadline?: number; answeringAllowed?: boolean;
 }) {
-  const { sessionId } = useParams<"sessionId">();
-  const known = knownSession?.sessionId === sessionId ? knownSession?.attempt : undefined;
-  const query = useQuery({ queryKey: ["backend-attempt", candidateId, sessionId],
-    queryFn: () => getAttempt(sessionId!), enabled: Boolean(candidateId && sessionId && !known), retry: false });
+  const { attemptId } = useParams<"attemptId">();
+  const known = knownAttempt?.attemptId === attemptId ? knownAttempt?.attempt : undefined;
+  const query = useQuery({ queryKey: ["backend-attempt", candidateId, attemptId],
+    queryFn: () => getAttempt(attemptId!), enabled: Boolean(candidateId && attemptId && !known), retry: false });
   const source = known ?? query.data;
   const parsed = useMemo(() => attemptSnapshotSchema.safeParse(source), [source]);
-  if (!candidateId || !sessionId || query.isError || (known && !parsed.success)
-    || (parsed.success && (parsed.data.attemptId !== sessionId
+  if (!candidateId || !attemptId || query.isError || (known && !parsed.success)
+    || (parsed.success && (parsed.data.attemptId !== attemptId
       || (authoritativeDeadline !== undefined && Date.parse(parsed.data.deadlineAt) !== authoritativeDeadline)))) return <main id="main" className="p-6">
     <p role="alert">Unable to load a valid exam attempt. Editing remains blocked. Recover the same attempt; its original deadline remains in effect.</p>
     <Button onClick={() => void query.refetch()}>Try again</Button>
@@ -49,7 +49,7 @@ export function BackendAttemptRoute({ admission, knownSession, candidateId, cand
   return <>
     <section aria-label="Attempt status" className="space-y-4 p-6">{details}</section>
     <ActiveAttempt admission={admission} key={JSON.stringify([candidateId, snapshot.attemptId])} snapshot={snapshot}
-      candidateId={candidateId} candidateName={candidateName} title={knownSession?.examName ?? "Unknown"} answeringAllowed={answeringAllowed} />
+      candidateId={candidateId} candidateName={candidateName} title={knownAttempt?.examName ?? "Unknown"} answeringAllowed={answeringAllowed} />
   </>;
 }
 

@@ -8,10 +8,10 @@ import type { PlayerSetting } from "@/shared/ui/patterns/exam/AssessmentPlayerOp
 import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
 import { useProctoring } from "@/features/proctoring";
-import type { ExamSession } from "@shared/domain/exam";
+import type { PlayerAttempt } from "@shared/domain/exam";
 import type { Admission } from "@shared/contracts/lockdown";
 import type { DeviceResult } from "@shared/domain/devices";
-import { useExamSessionInfo, useSessionQuestions } from "../api/useExamSession";
+import { useAttemptInfo, useAttemptQuestions } from "../api/useAttempt";
 import { useAutoSave } from "../hooks/useAutoSave";
 import { useExamTimer } from "../hooks/useExamTimer";
 import { useSubmission } from "../hooks/useSubmission";
@@ -32,7 +32,7 @@ interface Props {
   demoSession?: boolean;
   answeringAllowed?: boolean;
   authoritativeDeadline?: number;
-  knownSession?: ExamSession;
+  knownAttempt?: PlayerAttempt;
   deviceResult?: DeviceResult | null;
   candidateId?: string;
   candidateName?: string;
@@ -41,60 +41,60 @@ interface Props {
 
 /** Guarded live player. App composition supplies identity and the exam-day handoff. */
 export function ExamRoute(props: Props = {}) {
-  return props.backendAttempt || props.knownSession?.attempt
-    ? <BackendAttemptRoute admission={props.admission} knownSession={props.knownSession} candidateId={props.candidateId} candidateName={props.candidateName} authoritativeDeadline={props.authoritativeDeadline} answeringAllowed={props.answeringAllowed} />
+  return props.backendAttempt || props.knownAttempt?.attempt
+    ? <BackendAttemptRoute admission={props.admission} knownAttempt={props.knownAttempt} candidateId={props.candidateId} candidateName={props.candidateName} authoritativeDeadline={props.authoritativeDeadline} answeringAllowed={props.answeringAllowed} />
     : <LegacyExamRoute {...props} />;
 }
 
-function LegacyExamRoute({ admission, demoSession = false, knownSession, deviceResult = null, candidateId, candidateName, onExit, answeringAllowed = true, authoritativeDeadline }: Props) {
-  const { sessionId } = useParams<"sessionId">();
-  const known = knownSession?.sessionId === sessionId ? knownSession : undefined;
-  const sessionQuery = useExamSessionInfo(sessionId, known);
-  const session = known ?? sessionQuery.data;
-  if (!sessionId || !candidateId || sessionQuery.isError) {
+function LegacyExamRoute({ admission, demoSession = false, knownAttempt, deviceResult = null, candidateId, candidateName, onExit, answeringAllowed = true, authoritativeDeadline }: Props) {
+  const { attemptId } = useParams<"attemptId">();
+  const known = knownAttempt?.attemptId === attemptId ? knownAttempt : undefined;
+  const attemptQuery = useAttemptInfo(attemptId, known);
+  const attempt = known ?? attemptQuery.data;
+  if (!attemptId || !candidateId || attemptQuery.isError) {
     return <main id="main" className="flex flex-col items-start gap-4 p-6">
       <p role="alert">{vi.errors.server}</p>
-      {sessionId ? <Button variant="secondary" onClick={() => void sessionQuery.refetch()}>{vi.common.retry}</Button> : null}
+      {attemptId ? <Button variant="secondary" onClick={() => void attemptQuery.refetch()}>{vi.common.retry}</Button> : null}
     </main>;
   }
-  if (!session) return <main id="main" className="p-6"><p role="status">{vi.common.loading}</p></main>;
-  return <ExamFlow admission={admission} demoSession={demoSession} key={JSON.stringify([candidateId, sessionId])} sessionId={sessionId} session={authoritativeDeadline === undefined ? session : { ...session, endsAt: new Date(authoritativeDeadline).toISOString() }} answeringAllowed={answeringAllowed}
+  if (!attempt) return <main id="main" className="p-6"><p role="status">{vi.common.loading}</p></main>;
+  return <ExamFlow admission={admission} demoSession={demoSession} key={JSON.stringify([candidateId, attemptId])} attemptId={attemptId} attempt={authoritativeDeadline === undefined ? attempt : { ...attempt, endsAt: new Date(authoritativeDeadline).toISOString() }} answeringAllowed={answeringAllowed}
     deviceResult={deviceResult} candidate={{ id: candidateId, name: candidateName ?? candidateId }} onExit={onExit} />;
 }
 
-function ExamFlow({ admission, demoSession, sessionId, session, deviceResult, candidate, onExit, answeringAllowed }: {
+function ExamFlow({ admission, demoSession, attemptId, attempt, deviceResult, candidate, onExit, answeringAllowed }: {
   answeringAllowed: boolean;
   demoSession: boolean;
   admission?: Admission;
-  sessionId: string; session: ExamSession; deviceResult: DeviceResult | null;
+  attemptId: string; attempt: PlayerAttempt; deviceResult: DeviceResult | null;
   candidate: { id: string; name: string }; onExit?: () => Promise<void>;
 }) {
   const [receipt, setReceipt] = useState<SubmissionReceipt | null>(null);
-  useEffect(() => { document.title = vi.exam.pageTitle(session.examName); }, [session.examName]);
-  useEffect(() => { window.learnable?.examStarted(); }, [sessionId]);
+  useEffect(() => { document.title = vi.exam.pageTitle(attempt.examName); }, [attempt.examName]);
+  useEffect(() => { window.learnable?.examStarted(); }, [attemptId]);
   if (receipt) {
-    const details = <ExamReceipt title={session.examName} receipt={receipt} onExit={onExit} />;
+    const details = <ExamReceipt title={attempt.examName} receipt={receipt} onExit={onExit} />;
     return admission ? <VerifiedRelease key={admission.lockdownId} admission={admission} demoSession={demoSession}>{details}</VerifiedRelease> : details;
   }
-  return <ExamScreen admission={admission} sessionId={sessionId} session={session} deviceResult={deviceResult} candidate={candidate} onSubmitted={setReceipt} answeringAllowed={answeringAllowed} />;
+  return <ExamScreen admission={admission} attemptId={attemptId} attempt={attempt} deviceResult={deviceResult} candidate={candidate} onSubmitted={setReceipt} answeringAllowed={answeringAllowed} />;
 }
 
-function ExamScreen({ admission, sessionId, session, deviceResult, candidate, onSubmitted, answeringAllowed }: {
+function ExamScreen({ admission, attemptId, attempt, deviceResult, candidate, onSubmitted, answeringAllowed }: {
   answeringAllowed: boolean;
   admission?: Admission;
-  sessionId: string; session: ExamSession; deviceResult: DeviceResult | null;
+  attemptId: string; attempt: PlayerAttempt; deviceResult: DeviceResult | null;
   candidate: { id: string; name: string }; onSubmitted: (receipt: SubmissionReceipt) => void;
 }) {
-  const questionsQuery = useSessionQuestions(sessionId);
+  const questionsQuery = useAttemptQuestions(attemptId);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [setting, setSetting] = useState<"contrast" | "textSize" | null>(null);
   const [timerVisible, setTimerVisible] = useState(true);
   const [recoveringLegacy, setRecoveringLegacy] = useState(false);
   const network = useNetworkStatus();
-  const autosave = useAutoSave(sessionId, candidate.id);
-  const submission = useSubmission(sessionId, candidate.id, autosave.rehydrated, autosave.waitForSaved, onSubmitted, admission?.deadline);
-  useProctoring(sessionId, true);
+  const autosave = useAutoSave(attemptId, candidate.id);
+  const submission = useSubmission(attemptId, candidate.id, autosave.rehydrated, autosave.waitForSaved, onSubmitted, admission?.deadline);
+  useProctoring(attemptId, true);
   const questions = useMemo(() => questionsQuery.data ?? [], [questionsQuery.data]);
   const navigation = submission.record.navigation;
   const currentIndex = Math.max(0, questions.findIndex((q) => q.id === navigation.questionId));
@@ -104,7 +104,7 @@ function ExamScreen({ admission, sessionId, session, deviceResult, candidate, on
   const overlayBlocked = useRef(false);
   overlayBlocked.current = confirmOpen || optionsOpen || setting !== null;
   const closeOverlays = () => { overlayBlocked.current = true; setConfirmOpen(false); setOptionsOpen(false); setSetting(null); };
-  const { remainingMs } = useExamTimer(session.endsAt, () => { closeOverlays(); void submission.expire(); });
+  const { remainingMs } = useExamTimer(attempt.endsAt, () => { closeOverlays(); void submission.expire(); });
   const expired = remainingMs <= 0;
   const canEdit = () => answeringAllowed && !expired && submission.canEdit() && !autosave.error;
   const navigate = (next: PlayerNavigation) => {
@@ -116,7 +116,7 @@ function ExamScreen({ admission, sessionId, session, deviceResult, candidate, on
   };
   const ready = questionsQuery.isSuccess && autosave.rehydrated && !autosave.error && submission.phase !== "loading";
   const gesture = useGestureInput({
-    sessionId, cameraDeviceId: deviceResult?.cameraDeviceId ?? null,
+    attemptId, cameraDeviceId: deviceResult?.cameraDeviceId ?? null,
     autoStart: ready && canEdit() && Boolean(deviceResult?.cameraOk && deviceResult.gestureAvailable),
     onAction: (action) => {
       if (!canEdit() || overlayBlocked.current) return;
@@ -179,8 +179,8 @@ function ExamScreen({ admission, sessionId, session, deviceResult, candidate, on
     <video ref={gesture.videoRef} muted playsInline aria-hidden className="sr-only" />
     <ExamAssessmentPlayer
       focusOnMount
-      entryDescription={`Exam duration: ${session.durationMinutes} minutes.`}
-      title={session.examName} candidate={candidate} questions={questions} answers={autosave.answers}
+      entryDescription={`Exam duration: ${attempt.durationMinutes} minutes.`}
+      title={attempt.examName} candidate={candidate} questions={questions} answers={autosave.answers}
       flagged={submission.record.flags} navigation={navigation} onNavigationChange={navigate}
       interactionLocked={!canEdit()} status={network ? "Network available" : "Connection lost"}
       timer={timerVisible ? <ExamTimer remainingMs={remainingMs} /> : undefined}

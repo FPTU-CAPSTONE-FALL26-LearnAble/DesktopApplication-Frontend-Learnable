@@ -3,7 +3,7 @@ import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-libr
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ExamQuestion, ExamSession } from "@shared/domain/exam";
+import type { ExamQuestion, PlayerAttempt } from "@shared/domain/exam";
 import { vi as copy } from "@/shared/strings/vi";
 import type { DeviceResult } from "@shared/domain/devices";
 import { createAttemptStorage, emptyAttempt } from "../persistence/attemptStorage";
@@ -47,8 +47,8 @@ vi.mock("@/shared/a11y/announcer", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/shared/a11y/announcer")>()), announce: announcements,
 }));
 
-const session: ExamSession = {
-  sessionId: "sess-1",
+const attempt: PlayerAttempt = {
+  attemptId: "sess-1",
   examName: "PRO192 — Final exam",
   durationMinutes: 90,
   endsAt: new Date(Date.now() + 90 * 60_000).toISOString(),
@@ -73,14 +73,14 @@ const devices: DeviceResult = {
   audioOutputDeviceId: "out-1",
 };
 
-function renderAt(sessionId: string, knownSession?: ExamSession, deviceResult?: DeviceResult, onExit?: () => Promise<void>) {
+function renderAt(attemptId: string, knownAttempt?: PlayerAttempt, deviceResult?: DeviceResult, onExit?: () => Promise<void>) {
   // Hook giữ retry: 3 như thật; test chỉ bỏ thời gian chờ giữa các lần thử.
   const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[`/thi/${sessionId}`]}>
+      <MemoryRouter initialEntries={[`/thi/${attemptId}`]}>
         <Routes>
-          <Route path="/thi/:sessionId" element={<ExamRoute candidateId="candidate" candidateName="Actual student" onExit={onExit} knownSession={knownSession} deviceResult={deviceResult} />} />
+          <Route path="/thi/:attemptId" element={<ExamRoute candidateId="candidate" candidateName="Actual student" onExit={onExit} knownAttempt={knownAttempt} deviceResult={deviceResult} />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -101,7 +101,7 @@ async function openSubmission() {
 beforeEach(() => {
   vi.clearAllMocks();
   api.getSessionQuestions.mockResolvedValue(questions);
-  api.getExamSession.mockResolvedValue(session);
+  api.getExamSession.mockResolvedValue(attempt);
   queue.init.mockResolvedValue({});
   queue.enqueue.mockResolvedValue(undefined);
   queue.waitForSaved.mockResolvedValue(undefined);
@@ -126,7 +126,7 @@ afterEach(() => {
 
 describe("ExamRoute (SCR-23)", () => {
   it("lets focused question and receipt context speak once while retaining gesture confirmation", async () => {
-    renderAt("sess-1", session, devices);
+    renderAt("sess-1", attempt, devices);
     await waitFor(() => expect(startGestureRecognition).toHaveBeenCalledOnce());
     announcements.mockClear();
     await openFirstQuestion();
@@ -143,7 +143,7 @@ describe("ExamRoute (SCR-23)", () => {
 
   it("offers explicit development recovery for earlier answers and restores the selection", async () => {
     queue.init.mockRejectedValueOnce(new LegacyAnswersNeedOwnership(1)).mockResolvedValueOnce({ q1: "b" });
-    renderAt("sess-1", session);
+    renderAt("sess-1", attempt);
     expect(await screen.findByRole("alert")).toHaveTextContent("ownership verification");
     const recover = screen.getByRole("button", { name: "Recover my earlier test answers" });
     await waitFor(() => expect(recover).toBeEnabled());
@@ -157,8 +157,8 @@ describe("ExamRoute (SCR-23)", () => {
 
   it("focuses Contents after asynchronous recovery, and supports keyboard-only question entry", async () => {
     const user = userEvent.setup();
-    renderAt("sess-1", session);
-    const contents = await screen.findByRole("heading", { name: session.examName, level: 2 });
+    renderAt("sess-1", attempt);
+    const contents = await screen.findByRole("heading", { name: attempt.examName, level: 2 });
     await waitFor(() => expect(contents).toHaveFocus());
     act(() => screen.getByRole("button", { name: "Next" }).focus());
     await user.keyboard("{Enter}");
@@ -175,7 +175,7 @@ describe("ExamRoute (SCR-23)", () => {
 
   it("restores keyboard focus after modal cancellation and settings close", async () => {
     const user = userEvent.setup();
-    renderAt("sess-1", session); await openFirstQuestion();
+    renderAt("sess-1", attempt); await openFirstQuestion();
     const options = screen.getByRole("button", { name: "Open options" });
     options.focus(); await user.keyboard("{Enter}");
     await user.keyboard("{Escape}");
@@ -195,12 +195,12 @@ describe("ExamRoute (SCR-23)", () => {
     const user = userEvent.setup();
     queue.init.mockResolvedValue({ q1: "b" });
     createAttemptStorage("candidate", "sess-1").write({ ...emptyAttempt(), flags: ["q1"] });
-    renderAt("sess-1", session);
+    renderAt("sess-1", attempt);
     await user.click(await screen.findByRole("tab", { name: "Flagged (1)" }));
     await user.click(screen.getByRole("button", { name: "1 Answered Multiple choice Flagged" }));
     expect(screen.getByRole("heading", { name: `Question 1 of 1. ${questions[0].stem}` })).toHaveFocus();
     await user.click(screen.getByRole("button", { name: "Navigate to table of contents" }));
-    expect(screen.getByRole("heading", { name: session.examName, level: 2 })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: attempt.examName, level: 2 })).toHaveFocus();
     expect(screen.getByRole("tab", { name: "Flagged (1)" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("button", { name: "1 Answered Multiple choice Flagged" })).toBeInTheDocument();
   });
@@ -208,7 +208,7 @@ describe("ExamRoute (SCR-23)", () => {
   it("restores a question, its stable answer ID and its review flag", async () => {
     queue.init.mockResolvedValue({ q1: "b" });
     createAttemptStorage("candidate", "sess-1").write({ ...emptyAttempt(), flags: ["q1"], navigation: { questionId: "q1", view: "question", filter: "flagged" } });
-    renderAt("sess-1", session);
+    renderAt("sess-1", attempt);
     expect(await screen.findByRole("radio", { name: "ArrayList" })).toBeChecked();
     expect(screen.getByRole("heading", { name: `Question 1 of 1. ${questions[0].stem}` })).toHaveFocus();
     expect(screen.getByRole("button", { name: copy.exam.unflagQuestion })).toHaveAttribute("aria-pressed", "true");
@@ -216,7 +216,7 @@ describe("ExamRoute (SCR-23)", () => {
   });
 
   it("opens submission from Options and cancels without changing the attempt", async () => {
-    renderAt("sess-1", session); await openFirstQuestion(); const user = userEvent.setup();
+    renderAt("sess-1", attempt); await openFirstQuestion(); const user = userEvent.setup();
     await user.click(screen.getByRole("radio", { name: "ArrayList" }));
     await user.click(screen.getByRole("button", { name: "Open options" }));
     expect(screen.getByRole("button", { name: "Language" })).toBeDisabled();
@@ -229,7 +229,7 @@ describe("ExamRoute (SCR-23)", () => {
   });
 
   it("connects text size and appearance to the existing persisted settings", async () => {
-    renderAt("sess-1", session); await screen.findByText("candidate - Actual student"); const user = userEvent.setup();
+    renderAt("sess-1", attempt); await screen.findByText("candidate - Actual student"); const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Open options" }));
     await user.click(screen.getByRole("button", { name: "Text size" }));
     await user.click(screen.getByRole("radio", { name: "150%" }));
@@ -243,7 +243,7 @@ describe("ExamRoute (SCR-23)", () => {
   });
 
   it("hides and restores only the visible countdown", async () => {
-    renderAt("sess-1", session); await screen.findByText("candidate - Actual student"); const user = userEvent.setup();
+    renderAt("sess-1", attempt); await screen.findByText("candidate - Actual student"); const user = userEvent.setup();
     expect(screen.getByText(/Time remaining/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Open options" }));
     await user.click(screen.getByRole("button", { name: copy.exam.player.toggleRemainingTime }));
@@ -254,7 +254,7 @@ describe("ExamRoute (SCR-23)", () => {
   });
 
   it("routes gestures through Contents, Question and Review and suppresses them in overlays", async () => {
-    renderAt("sess-1", session, devices);
+    renderAt("sess-1", attempt, devices);
     await waitFor(() => expect(startGestureRecognition).toHaveBeenCalledOnce());
     const emit = (action: string) => act(() => (startGestureRecognition.mock.calls[0][0] as { onAction: (action: string, gesture: string) => void }).onAction(action, "test"));
     emit("confirm"); expect(queue.enqueue).not.toHaveBeenCalled();
@@ -271,7 +271,7 @@ describe("ExamRoute (SCR-23)", () => {
   it("expires with the timer hidden and closes Options before acknowledging submission", async () => {
     const now = Date.now(); const clock = vi.spyOn(serverClock, "now").mockReturnValue(now);
     const user = userEvent.setup();
-    renderAt("sess-1", { ...session, endsAt: new Date(now + 60_000).toISOString() });
+    renderAt("sess-1", { ...attempt, endsAt: new Date(now + 60_000).toISOString() });
     await screen.findByText("candidate - Actual student");
     await user.click(screen.getByRole("button", { name: "Open options" }));
     await user.click(screen.getByRole("button", { name: copy.exam.player.toggleRemainingTime }));
@@ -286,7 +286,7 @@ describe("ExamRoute (SCR-23)", () => {
     const now = Date.now(); const clock = vi.spyOn(serverClock, "now").mockReturnValue(now);
     let finish!: () => void;
     queue.waitForSaved.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
-    renderAt("sess-1", { ...session, endsAt: new Date(now + 60_000).toISOString() });
+    renderAt("sess-1", { ...attempt, endsAt: new Date(now + 60_000).toISOString() });
     await screen.findByText("candidate - Actual student"); await openSubmission();
     expect(screen.getByRole("dialog")).toHaveAccessibleName(copy.exam.submitConfirmTitle);
     clock.mockReturnValue(now + 60_001);
@@ -300,10 +300,10 @@ describe("ExamRoute (SCR-23)", () => {
 
   it("shows the acknowledged receipt and delegates sign-out to app composition", async () => {
     const onExit = vi.fn(async () => {});
-    renderAt("sess-1", session, devices, onExit); await screen.findByText("candidate - Actual student");
+    renderAt("sess-1", attempt, devices, onExit); await screen.findByText("candidate - Actual student");
     await openSubmission(); await userEvent.click(screen.getByRole("button", { name: copy.exam.submitConfirmYes }));
     const heading = await screen.findByRole("heading", { name: copy.announce.examSubmitted });
-    expect(heading).toHaveFocus(); expect(screen.getByText(session.examName)).toBeInTheDocument();
+    expect(heading).toHaveFocus(); expect(screen.getByText(attempt.examName)).toBeInTheDocument();
     expect(document.querySelector("time")).toHaveAttribute("dateTime", "2026-10-31T03:00:00.000Z");
     await userEvent.click(screen.getByRole("button", { name: "Sign out" })); expect(onExit).toHaveBeenCalledOnce();
     expect(stopGesture).toHaveBeenCalled();
@@ -311,7 +311,7 @@ describe("ExamRoute (SCR-23)", () => {
   it("stops a camera recognizer that finishes starting after the attempt has unmounted", async () => {
     let finish!: (controller: { stop: typeof stopGesture }) => void;
     startGestureRecognition.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
-    renderAt("sess-1", session, devices);
+    renderAt("sess-1", attempt, devices);
     await waitFor(() => expect(startGestureRecognition).toHaveBeenCalledOnce());
     await openSubmission(); await userEvent.click(screen.getByRole("button", { name: copy.exam.submitConfirmYes }));
     await screen.findByRole("heading", { name: copy.announce.examSubmitted });
@@ -322,7 +322,7 @@ describe("ExamRoute (SCR-23)", () => {
   it("waits for the final answer before posting submission", async () => {
     let finish!: () => void;
     queue.waitForSaved.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
-    renderAt("sess-1", session); const user = userEvent.setup();
+    renderAt("sess-1", attempt); const user = userEvent.setup();
     await openFirstQuestion();
     await user.click(screen.getByRole("radio", { name: /ArrayList/ }));
     expect(queue.enqueue).toHaveBeenCalledWith("q1", "b");
@@ -336,7 +336,7 @@ describe("ExamRoute (SCR-23)", () => {
 
   it("keeps expiry locked and offers retry after pending saves fail", async () => {
     queue.waitForSaved.mockRejectedValue(new Error("offline"));
-    renderAt("sess-1", { ...session, endsAt: new Date(Date.now() - 1000).toISOString() });
+    renderAt("sess-1", { ...attempt, endsAt: new Date(Date.now() - 1000).toISOString() });
     expect(await screen.findByRole("alert")).toHaveTextContent("Submission is pending");
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByRole("radio", { name: /ArrayList/ })).toBeDisabled();
@@ -347,46 +347,46 @@ describe("ExamRoute (SCR-23)", () => {
   });
 
   it("shows local recovery failures instead of loading forever", async () => {
-    queue.init.mockRejectedValueOnce(new Error("IndexedDB blocked")); renderAt("sess-1", session);
+    queue.init.mockRejectedValueOnce(new Error("IndexedDB blocked")); renderAt("sess-1", attempt);
     expect(await screen.findByRole("alert")).toHaveTextContent("Unable to save or recover answers");
     expect(screen.getByRole("alert")).toHaveTextContent("Reason: IndexedDB blocked");
     await userEvent.click(screen.getByRole("button", { name: copy.common.retry }));
     expect(await screen.findByRole("button", { name: "1 Unattempted Multiple choice" })).toBeInTheDocument();
   });
 
-  it("recovers an authoritative submitted session without rendering editable answers", async () => {
-    api.getExamSession.mockResolvedValue({ ...session, submission: { status: "submitted", submittedAt: "2026-10-31T03:00:00.000Z" } });
-    renderAt("sess-1", session);
+  it("recovers an authoritative submitted attempt without rendering editable answers", async () => {
+    api.getExamSession.mockResolvedValue({ ...attempt, submission: { status: "submitted", submittedAt: "2026-10-31T03:00:00.000Z" } });
+    renderAt("sess-1", attempt);
     await screen.findByRole("heading", { name: copy.announce.examSubmitted });
     expect(screen.queryByRole("radio")).not.toBeInTheDocument(); expect(api.submitExam).not.toHaveBeenCalled();
   });
 
   it("opens on Contents after Start with the real candidate and no consent step", async () => {
-    renderAt("sess-1", session);
+    renderAt("sess-1", attempt);
     expect(await screen.findByRole("button", { name: "1 Unattempted Multiple choice" })).toBeInTheDocument();
     expect(screen.getByText("candidate - Actual student")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Start over/ })).not.toBeInTheDocument();
     expect(screen.queryByText(copy.exam.proctoring.consentTitle)).toBeNull();
     expect(api.getExamSession).toHaveBeenCalledWith("sess-1");
     expect(examStarted).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("heading", { name: session.examName, level: 2 })).toHaveAccessibleDescription("Exam duration: 90 minutes.");
+    expect(screen.getByRole("heading", { name: attempt.examName, level: 2 })).toHaveAccessibleDescription("Exam duration: 90 minutes.");
   });
 
-  it("reloads the session from the server when only its id is known (UC-18)", async () => {
-    api.getExamSession.mockResolvedValue(session);
+  it("reloads the attempt from the server when only its id is known (UC-18)", async () => {
+    api.getExamSession.mockResolvedValue(attempt);
     renderAt("sess-1");
     expect(await screen.findByRole("button", { name: "1 Unattempted Multiple choice" })).toBeInTheDocument();
     expect(api.getExamSession).toHaveBeenCalledWith("sess-1");
   });
 
-  it("offers a retry when the session cannot be loaded", async () => {
+  it("offers a retry when the attempt cannot be loaded", async () => {
     api.getExamSession.mockRejectedValue(new Error("offline"));
     renderAt("sess-1");
     expect(await screen.findByRole("button", { name: copy.common.retry })).toBeInTheDocument();
   });
 
   it("turns hand gestures on with the checked camera when TD-04 found them", async () => {
-    renderAt("sess-1", session, devices);
+    renderAt("sess-1", attempt, devices);
     await waitFor(() => expect(startGestureRecognition).toHaveBeenCalledTimes(1));
     expect(startGestureRecognition).toHaveBeenCalledWith(
       expect.objectContaining({ deviceId: "cam-1" }),
@@ -394,7 +394,7 @@ describe("ExamRoute (SCR-23)", () => {
   });
 
   it("stays on the keyboard when the student continued without a camera", async () => {
-    renderAt("sess-1", session, { ...devices, cameraOk: false, gestureAvailable: false, cameraDeviceId: null });
+    renderAt("sess-1", attempt, { ...devices, cameraOk: false, gestureAvailable: false, cameraDeviceId: null });
     await screen.findByRole("button", { name: "1 Unattempted Multiple choice" });
     expect(startGestureRecognition).not.toHaveBeenCalled();
   });

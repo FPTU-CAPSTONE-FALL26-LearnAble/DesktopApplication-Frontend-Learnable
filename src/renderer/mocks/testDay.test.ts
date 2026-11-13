@@ -38,15 +38,15 @@ it("waits for lecturer opening and starts without a fabricated remote device rep
   expect(openMockExam(schedule.scheduleId)).toBe(true);
   expect(await getScheduleStatus(schedule.scheduleId)).toMatchObject({ state: "ReadyToStart", canStartExam: true });
   const first = await openScheduleAttempt(schedule.scheduleId);
-  expect(await openScheduleAttempt(schedule.scheduleId, { recoverFirst: true })).toMatchObject({ sessionId: first.sessionId, endsAt: first.endsAt });
-  expect(await getScheduleStatus(schedule.scheduleId)).toMatchObject({ state: "InProgress", attemptId: first.sessionId });
+  expect(await openScheduleAttempt(schedule.scheduleId, { recoverFirst: true })).toMatchObject({ attemptId: first.attemptId, endsAt: first.endsAt });
+  expect(await getScheduleStatus(schedule.scheduleId)).toMatchObject({ state: "InProgress", attemptId: first.attemptId });
 });
 it("keeps selected schedules and attempt identities separate", async () => {
   resetTestDayMock("several", Date.now() - 120_000); openAvailableMockExams();
   const schedules = await listTodaySchedules();
   const first = await openScheduleAttempt(schedules[0].scheduleId);
   const second = await openScheduleAttempt(schedules[1].scheduleId);
-  expect(first.sessionId).not.toBe(second.sessionId);
+  expect(first.attemptId).not.toBe(second.attemptId);
   expect(first.attempt?.examScheduleId).toBe(schedules[0].scheduleId);
   expect(second.attempt?.examScheduleId).toBe(schedules[1].scheduleId);
 });

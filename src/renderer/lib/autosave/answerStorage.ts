@@ -1,6 +1,7 @@
 export interface StoredAnswer {
   key: string;
   candidateId: string;
+  /** The attempt's identifier. Rows written before the rename to "attempt" use this field name, so it stays. */
   sessionId: string;
   questionId: string;
   optionId: string;
@@ -50,7 +51,7 @@ export async function openExamDatabase(): Promise<IDBDatabase> {
 }
 
 /** Keep legacy rows intact: their candidate ownership needs server verification. */
-export async function openAnswerStorage(candidateId: string, sessionId: string): Promise<AnswerStorage> {
+export async function openAnswerStorage(candidateId: string, attemptId: string): Promise<AnswerStorage> {
   const db = await openExamDatabase();
   function transaction(mode: IDBTransactionMode, operation: (store: IDBObjectStore) => void): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -65,7 +66,7 @@ export async function openAnswerStorage(candidateId: string, sessionId: string):
       let rows: StoredAnswer[] = [];
       let legacyCount = 0;
       await transaction("readonly", (store) => {
-        const request = store.index("bySession").getAll(sessionId);
+        const request = store.index("bySession").getAll(attemptId);
         request.onsuccess = () => {
           const all = request.result as (StoredAnswer | LegacyAnswer)[];
           legacyCount = all.filter((row) => !row.candidateId && !(row as LegacyAnswer).legacyOwnerId).length;
@@ -91,7 +92,7 @@ export async function openAnswerStorage(candidateId: string, sessionId: string):
       tx.oncomplete = () => resolve();
       tx.onerror = tx.onabort = () => reject(failure ?? tx.error ?? new Error("Unable to recover earlier answers. Originals have been retained."));
       const store = tx.objectStore("answers");
-      const request = store.index("bySession").getAll(sessionId);
+      const request = store.index("bySession").getAll(attemptId);
       request.onsuccess = () => {
         try {
           const all = request.result as (StoredAnswer | LegacyAnswer)[];
@@ -105,8 +106,8 @@ export async function openAnswerStorage(candidateId: string, sessionId: string):
           const existing = new Set(all.filter((row) => row.candidateId === candidateId).map((row) => row.questionId));
           for (const row of legacy) {
             if (!existing.has(row.questionId)) store.put({
-              key: JSON.stringify([candidateId, sessionId, row.questionId]),
-              candidateId, sessionId, questionId: row.questionId, optionId: row.optionId,
+              key: JSON.stringify([candidateId, attemptId, row.questionId]),
+              candidateId, sessionId: attemptId, questionId: row.questionId, optionId: row.optionId,
               updatedAt: row.updatedAt, revision: crypto.randomUUID(), synced: 0,
             } satisfies StoredAnswer);
             // Retain the original key, answer, timestamp and sync state as an

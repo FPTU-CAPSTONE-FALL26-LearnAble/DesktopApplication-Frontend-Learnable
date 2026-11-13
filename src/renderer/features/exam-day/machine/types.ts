@@ -8,7 +8,7 @@ export type { DeviceResult } from "@shared/domain/devices";
  * Máy là nơi DUY NHẤT quyết định "sinh viên đang ở bước nào": route chỉ render
  * theo nó, guard đẩy mọi deep link về đúng bước (BR-11, UC-18).
  */
-import type { ExamSession } from "@shared/domain/exam";
+import type { PlayerAttempt } from "@shared/domain/exam";
 import type { EntryStatus } from "@shared/domain/entry-status";
 import type { ExamChoice } from "@shared/domain/enrollment";
 import type { ServerClock } from "@/lib/time/serverClock";
@@ -47,7 +47,7 @@ export interface Context {
   availabilityStatuses?: Record<string, EntryStatus>;
   confirmingId?: string | null;
   deviceResult: DeviceResult | null;
-  session: ExamSession | null;
+  attempt: PlayerAttempt | null;
   error: TestDayError | null;
   endedReason: EndedReason | null;
 }
@@ -72,13 +72,13 @@ export type Event =
   | { type: "SCHEDULES_REQUESTED" }
   | { type: "CHOOSE_ANOTHER" }
   | { type: "START_REQUESTED" }
-  | { type: "START_OK"; session: ExamSession }
+  | { type: "START_OK"; attempt: PlayerAttempt }
   | { type: "START_FAILED" };
 
 /** Các port controller phụ thuộc — bản thật ở runtime.ts, bản test là fake. */
 export interface TestDayPorts {
   /** Main admits the student to the schedule's attempt; without it the flow cannot start an attempt. */
-  protectedAdmission?: (scheduleId: string, preflightId?: string) => Promise<ExamSession>;
+  protectedAdmission?: (scheduleId: string, preflightId?: string) => Promise<PlayerAttempt>;
   api: {
     listTodaySchedules(): Promise<ExamChoice[]>;
     getScheduleStatus?(scheduleId: string, clock?: Pick<ServerClock, "sync">, signal?: AbortSignal): Promise<EntryStatus>;
@@ -91,7 +91,7 @@ export const initialContext: Context = {
   enrollment: null,
   entryStatus: null,
   deviceResult: null,
-  session: null,
+  attempt: null,
   error: null,
   endedReason: null,
 };

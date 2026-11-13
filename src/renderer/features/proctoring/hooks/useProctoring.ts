@@ -5,11 +5,11 @@ import { logProctoringEvent } from "@/api/proctoring";
  * API-20: ghi sự kiện rời/quay lại cửa sổ trong lúc thi.
  * Chỉ ghi log — mọi phán xét thuộc về giám thị, không phải client.
  */
-export function useProctoring(sessionId: string, enabled: boolean): void {
+export function useProctoring(attemptId: string, enabled: boolean): void {
   useEffect(() => {
     if (!enabled) return;
     const report = (type: "window-blur" | "window-focus") => () => {
-      void logProctoringEvent({ sessionId, type, at: new Date().toISOString() }).catch(() => {});
+      void logProctoringEvent({ sessionId: attemptId, type, at: new Date().toISOString() }).catch(() => {});
     };
     const onBlur = report("window-blur");
     const onFocus = report("window-focus");
@@ -19,5 +19,5 @@ export function useProctoring(sessionId: string, enabled: boolean): void {
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("focus", onFocus);
     };
-  }, [sessionId, enabled]);
+  }, [attemptId, enabled]);
 }

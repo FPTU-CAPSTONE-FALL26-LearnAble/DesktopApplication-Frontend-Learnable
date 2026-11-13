@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { TEST_DAY_PATHS, TestDayGuard, expectedPath } from "./guard";
 import { testDayStore } from "./store/testDayStore";
 import { initialContext, initialState, type MachineState, type Step } from "./machine/types";
-import { session, schedule, entry, devicesOk } from "./machine/fixtures";
+import { attempt, schedule, entry, devicesOk } from "./machine/fixtures";
 import { createTestDayController } from "./machine/controller";
 import { StartExamRoute } from "./routes/StartExamRoute";
 import { testDay } from "./strings";
@@ -36,8 +36,8 @@ describe("expectedPath", () => {
     expect(expectedPath(at("loading"))).toBeNull();
   });
 
-  it("sends a running exam to its session", () => {
-    expect(expectedPath(at("inExam", { ...initialContext, session }))).toBe("/thi/sess-1");
+  it("sends a running exam to its attempt", () => {
+    expect(expectedPath(at("inExam", { ...initialContext, attempt }))).toBe("/thi/sess-1");
   });
 });
 
@@ -57,12 +57,12 @@ function renderAt(path: string) {
 }
 
 describe("TestDayGuard", () => {
-  it("replaces waiting with the live exam route after automatic session acknowledgement", async () => {
+  it("replaces waiting with the live exam route after automatic attempt acknowledgement", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const waiting = entry("sch-1", { state: "WaitingForOpen", attendanceStatus: "Present", canEnterWaitingRoom: true });
     let current = waiting;
-    let finish!: (value: typeof session) => void;
-    const admit = vi.fn((_scheduleId: string) => new Promise<typeof session>((resolve) => { finish = resolve; }));
+    let finish!: (value: typeof attempt) => void;
+    const admit = vi.fn((_scheduleId: string) => new Promise<typeof attempt>((resolve) => { finish = resolve; }));
     const controller = createTestDayController({
       getState: () => testDayStore.getState().state,
       dispatch: (event) => testDayStore.getState().dispatch(event),
@@ -75,7 +75,7 @@ describe("TestDayGuard", () => {
     render(<MemoryRouter initialEntries={[TEST_DAY_PATHS.devices]}><Routes><Route element={<TestDayGuard />}>
       <Route path={TEST_DAY_PATHS.devices} element={<p>DEVICES</p>} />
       <Route path={TEST_DAY_PATHS.start} element={<StartExamRoute />} />
-      <Route path="/thi/:sessionId" element={<p>LIVE EXAM</p>} />
+      <Route path="/thi/:attemptId" element={<p>LIVE EXAM</p>} />
     </Route></Routes></MemoryRouter>);
     await act(async () => { await controller.devicesDone(devicesOk); });
     expect(screen.getByRole("heading", { name: testDay.start.titleWaiting })).toBeInTheDocument();
@@ -84,7 +84,7 @@ describe("TestDayGuard", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
     expect(screen.getByRole("heading", { name: testDay.start.titleOpening })).toBeInTheDocument();
     expect(screen.queryByText("LIVE EXAM")).not.toBeInTheDocument();
-    await act(async () => { finish(session); });
+    await act(async () => { finish(attempt); });
     expect(screen.getByText("LIVE EXAM")).toBeInTheDocument();
     expect(admit).toHaveBeenCalledExactlyOnceWith("sch-1", undefined);
     controller.dispose();

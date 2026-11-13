@@ -43,7 +43,7 @@ it.each([false, true])("reconciles the provider receipt and only requests signed
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:sessionId" element={<ExamRoute backendAttempt candidateId="submit-ui" admission={admission} />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="submit-ui" admission={admission} />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText("Answers saved");
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -96,7 +96,7 @@ it("keeps a restarted view locked until its pending save is verified against the
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:sessionId" element={<ExamRoute backendAttempt candidateId="restarted-ui" authoritativeDeadline={Date.parse(data.deadlineAt)} />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="restarted-ui" authoritativeDeadline={Date.parse(data.deadlineAt)} />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText("Loading saved answers…");
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
@@ -126,7 +126,7 @@ it("offers visible recovery after a lost save and closes editing when the provid
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:sessionId" element={<ExamRoute backendAttempt candidateId="recovery-ui" />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="recovery-ui" />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText("Answers saved");
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -146,13 +146,13 @@ it.each([
   const data = JSON.parse(wire.response).data;
   const fetcher = vi.fn(async () => new Response(wire.response));
   vi.stubGlobal("fetch", fetcher);
-  const session = await openScheduleAttempt(data.examScheduleId, { recoverFirst: true });
+  const attempt = await openScheduleAttempt(data.examScheduleId, { recoverFirst: true });
   fetcher.mockClear();
   const storage = vi.spyOn(Storage.prototype, "setItem");
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:sessionId" element={<ExamRoute knownSession={session} candidateId="student" />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute knownAttempt={attempt} candidateId="student" />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(screen.getByText(data.attemptId)).toBeInTheDocument();
@@ -171,7 +171,7 @@ it("restores a Single paper's accepted selections and enables durable editing", 
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:sessionId" element={<ExamRoute backendAttempt candidateId="student" authoritativeDeadline={Date.parse(data.deadlineAt)} />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="student" authoritativeDeadline={Date.parse(data.deadlineAt)} />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText("Answers saved");
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -194,7 +194,7 @@ it("saves a selection through the provider contract and reports saved after ackn
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:sessionId" element={<ExamRoute backendAttempt candidateId="student" />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="student" />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText("Answers saved");
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -218,7 +218,7 @@ it("shows a recoverable storage error, prevents an unsafe send, and retries the 
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:sessionId" element={<ExamRoute backendAttempt candidateId="student" />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="student" />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText("Answers saved");
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -244,7 +244,7 @@ it.each(["suspended", "deadline"])("keeps %s attempts closed for answer changes"
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:sessionId" element={<ExamRoute backendAttempt candidateId="student" answeringAllowed={reason !== "suspended"} />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="student" answeringAllowed={reason !== "suspended"} />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText(reason === "suspended" ? /Answering suspended/ : /The exam deadline has passed/);
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -266,7 +266,7 @@ it("recovers the receipt at expiry without submitting or granting normal unlock 
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:sessionId" element={<ExamRoute backendAttempt candidateId="expiry" />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="expiry" />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText("Submission confirmed. Editing is closed.");
     expect(screen.getByText(JSON.parse(finalized.response).data.receipt.receiptId)).toBeInTheDocument();
@@ -291,7 +291,7 @@ it("keeps storage retry available beside a recovered receipt for an unapplied su
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:sessionId" element={<ExamRoute backendAttempt candidateId="failed-successor-ui" />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="failed-successor-ui" />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText("Answers saved");
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -319,12 +319,12 @@ it("retains the live answer operation across a parent rerender", async () => {
   let respond!: (response: Response) => void;
   const fetcher = vi.fn().mockImplementation(async () => new Response(wire.response));
   vi.stubGlobal("fetch", fetcher);
-  const session = await openScheduleAttempt(data.examScheduleId, { recoverFirst: true });
+  const attempt = await openScheduleAttempt(data.examScheduleId, { recoverFirst: true });
   fetcher.mockImplementation(() => new Promise<Response>(resolve => { respond = resolve; }));
   fetcher.mockClear();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = () => <QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-    <Route path="/thi/:sessionId" element={<ExamRoute knownSession={session} candidateId="student" />} />
+    <Route path="/thi/:attemptId" element={<ExamRoute knownAttempt={attempt} candidateId="student" />} />
   </Routes></MemoryRouter></QueryClientProvider>;
   try {
     const rendered = render(view());
@@ -350,7 +350,7 @@ it("rejects a malformed snapshot on recovery without falling through to legacy q
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${envelope.data.attemptId}`]}><Routes>
-      <Route path="/thi/:sessionId" element={<ExamRoute backendAttempt candidateId="student" />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="student" />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     expect(await screen.findByRole("alert")).toHaveTextContent("Unable to load a valid exam attempt");
     expect(fetcher).toHaveBeenCalledTimes(1);

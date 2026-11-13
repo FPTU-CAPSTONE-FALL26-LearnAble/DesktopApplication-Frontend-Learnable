@@ -23,8 +23,8 @@ export interface AttemptStorage {
 export function emptyAttempt(): AttemptRecord {
   return { version: 1, flags: [], navigation: { questionId: null, view: "contents", filter: "all" }, submission: { status: "editing" } };
 }
-export function createAttemptStorage(candidateId: string, sessionId: string, storage?: Pick<Storage, "getItem" | "setItem">): AttemptStorage {
-  const key = `learnable.exam.attempt.v1:${JSON.stringify([candidateId, sessionId])}`;
+export function createAttemptStorage(candidateId: string, attemptId: string, storage?: Pick<Storage, "getItem" | "setItem">): AttemptStorage {
+  const key = `learnable.exam.attempt.v1:${JSON.stringify([candidateId, attemptId])}`;
   return {
     read() {
       const value = (storage ?? window.localStorage).getItem(key);
@@ -35,8 +35,8 @@ export function createAttemptStorage(candidateId: string, sessionId: string, sto
 }
 
 /** Keep the protected attempt's submission journal in crash-resistant storage. */
-export function createProtectedAttemptStorage(candidateId: string, sessionId: string): AttemptStorage {
-  const key = [candidateId, sessionId];
+export function createProtectedAttemptStorage(candidateId: string, attemptId: string): AttemptStorage {
+  const key = [candidateId, attemptId];
   const schema = attemptRecordSchema.shape.submission;
   async function transaction<T>(mode: IDBTransactionMode, request: (store: IDBObjectStore) => IDBRequest<T>) {
     const db = await openExamDatabase();
@@ -50,7 +50,7 @@ export function createProtectedAttemptStorage(candidateId: string, sessionId: st
     } finally { db.close(); }
   }
   return {
-    ...createAttemptStorage(candidateId, sessionId),
+    ...createAttemptStorage(candidateId, attemptId),
     async readSubmission() {
       const value: unknown = await transaction("readonly", store => store.get(key));
       return value === undefined ? undefined : schema.parse(value);

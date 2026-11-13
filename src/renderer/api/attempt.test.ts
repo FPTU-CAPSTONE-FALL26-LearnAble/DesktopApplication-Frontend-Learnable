@@ -11,10 +11,10 @@ it.each(["created", "existing"])("handles provider %s start and loads the comple
   const data = JSON.parse(wire.response).data;
   const fetcher = vi.fn().mockImplementation(async (_url, init) => new Response(wire.response, { status: init.method === "POST" ? wire.status : 200 }));
   vi.stubGlobal("fetch", fetcher);
-  const session = await openScheduleAttempt(data.examScheduleId);
-  expect(session.attempt).toEqual(data);
-  expect(session.sessionId).toBe(data.attemptId);
-  expect(session.endsAt).toBe(data.deadlineAt);
+  const attempt = await openScheduleAttempt(data.examScheduleId);
+  expect(attempt.attempt).toEqual(data);
+  expect(attempt.attemptId).toBe(data.attemptId);
+  expect(attempt.endsAt).toBe(data.deadlineAt);
   expect(fetcher.mock.calls.map(([url, init]) => [url, init.method ?? "GET"])).toEqual([
     [`/api/v1${wire.path}`, "POST"], [`/api/v1/exam-attempts/${data.attemptId}`, "GET"],
   ]);
@@ -55,7 +55,7 @@ it.each(["invalid-json", "server-failure"])("reconciles an ambiguous %s start th
   const fetcher = vi.fn().mockResolvedValueOnce(new Response("uncertain", { status: failure === "server-failure" ? 500 : 201 }))
     .mockImplementation(async () => new Response(wire.response));
   vi.stubGlobal("fetch", fetcher);
-  await expect(openScheduleAttempt(data.examScheduleId)).resolves.toMatchObject({ sessionId: data.attemptId, endsAt: data.deadlineAt });
+  await expect(openScheduleAttempt(data.examScheduleId)).resolves.toMatchObject({ attemptId: data.attemptId, endsAt: data.deadlineAt });
   expect(fetcher.mock.calls.map(([, init]) => init.method ?? "GET")).toEqual(["POST", "GET", "GET"]);
 });
 
@@ -78,7 +78,7 @@ it("requires a definitive absence before another creation request on retry", asy
   expect(fetcher.mock.calls[0][1].method).toBe("GET");
   fetcher.mockResolvedValueOnce(new Response(attemptCases.find(c => c.name === "absent")!.response, { status: 404 }))
     .mockImplementation(async () => new Response(wire.response));
-  await expect(openScheduleAttempt(data.examScheduleId, { recoverFirst: true })).resolves.toMatchObject({ sessionId: data.attemptId });
+  await expect(openScheduleAttempt(data.examScheduleId, { recoverFirst: true })).resolves.toMatchObject({ attemptId: data.attemptId });
   expect(fetcher.mock.calls.slice(1).map(([, init]) => init.method ?? "GET")).toEqual(["GET", "POST", "GET"]);
 });
 
@@ -102,9 +102,9 @@ it("recovers a lost start response by the same schedule without another creation
   const fetcher = vi.fn().mockRejectedValueOnce(new TypeError("lost response"))
     .mockImplementation(async () => new Response(wire.response));
   vi.stubGlobal("fetch", fetcher);
-  const session = await openScheduleAttempt(data.examScheduleId);
-  expect(session.sessionId).toBe(data.attemptId);
-  expect(session.endsAt).toBe(data.deadlineAt);
+  const attempt = await openScheduleAttempt(data.examScheduleId);
+  expect(attempt.attemptId).toBe(data.attemptId);
+  expect(attempt.endsAt).toBe(data.deadlineAt);
   expect(fetcher.mock.calls.map(([url, init]) => [url, init.method ?? "GET"])).toEqual([
     [`/api/v1${wire.path}`, "POST"], [`/api/v1${wire.path}`, "GET"], [`/api/v1/exam-attempts/${data.attemptId}`, "GET"],
   ]);

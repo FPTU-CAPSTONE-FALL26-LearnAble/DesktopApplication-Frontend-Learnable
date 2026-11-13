@@ -33,8 +33,8 @@ it.each([["ready-entry", "created"], ["resume-entry", "resumed"], ["ready-entry"
     expect(t.admission).not.toHaveBeenCalled();
     await t.controller.devicesDone(devices);
     expect(t.state().step).toBe("inExam");
-    expect(t.state().context.session?.attempt).toEqual(t.snapshot);
-    expect(t.state().context.session?.endsAt).toBe(t.snapshot.deadlineAt);
+    expect(t.state().context.attempt?.attempt).toEqual(t.snapshot);
+    expect(t.state().context.attempt?.endsAt).toBe(t.snapshot.deadlineAt);
     expect(t.fetcher.mock.calls.some(([url]) => url.endsWith(`/exam-attempts/${t.snapshot.attemptId}`))).toBe(true);
   } finally { t.controller.dispose(); }
 });
@@ -58,8 +58,8 @@ it("keeps uncertain snapshot loading recoverable and retries only the same sched
     expect(t.state().step).toBe("startError");
     await t.controller.retryStart();
     expect(t.state().step).toBe("inExam");
-    expect(t.state().context.session?.sessionId).toBe(t.snapshot.attemptId);
-    expect(t.state().context.session?.endsAt).toBe(t.snapshot.deadlineAt);
+    expect(t.state().context.attempt?.attemptId).toBe(t.snapshot.attemptId);
+    expect(t.state().context.attempt?.endsAt).toBe(t.snapshot.deadlineAt);
   } finally { t.controller.dispose(); }
 });
 
@@ -75,6 +75,6 @@ it("ignores an attempt snapshot completed after sign-out", async () => {
     finish(new Response(cases.find(c => c.name === "created")!.response));
     await pending;
     expect(t.state().step).toBe("signIn");
-    expect(t.state().context.session).toBeNull();
+    expect(t.state().context.attempt).toBeNull();
   } finally { t.controller.dispose(); }
 });

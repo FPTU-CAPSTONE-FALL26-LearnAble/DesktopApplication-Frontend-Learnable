@@ -35,10 +35,10 @@ describe("autosave hook recovery and isolation", () => {
   it("clears old answers immediately on a scope change and ignores late network work", async () => {
     let finish!: () => void;
     api.saveAnswer.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
-    const { result, rerender } = renderHook(({ session, candidate }) => useAutoSave(session, candidate), { initialProps: { session: "s1", candidate: "a" } });
+    const { result, rerender } = renderHook(({ attempt, candidate }) => useAutoSave(attempt, candidate), { initialProps: { attempt: "s1", candidate: "a" } });
     await waitFor(() => expect(result.current.rehydrated).toBe(true));
     act(() => result.current.setAnswer("old", "A")); await waitFor(() => expect(api.saveAnswer).toHaveBeenCalledTimes(1));
-    rerender({ session: "s2", candidate: "b" });
+    rerender({ attempt: "s2", candidate: "b" });
     expect(result.current.answers).toEqual({}); expect(result.current.rehydrated).toBe(false);
     await waitFor(() => expect(result.current.rehydrated).toBe(true));
     act(() => result.current.setAnswer("new", "B"));

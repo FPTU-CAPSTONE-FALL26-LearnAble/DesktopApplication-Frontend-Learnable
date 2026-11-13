@@ -265,7 +265,7 @@ it.each(["not-checked-in", "waiting-for-open", "ready", "in-progress"])("recheck
   expect(state.context.enrollment).toMatchObject({ scheduleId: choices[0].scheduleId });
   expect(state.context.enrollment).not.toHaveProperty("enrollmentId");
   expect(fetcher).toHaveBeenCalledTimes(3);
-  expect(state.context.session).toBeNull();
+  expect(state.context.attempt).toBeNull();
   controller.dispose();
 });
 
@@ -277,7 +277,7 @@ it("keeps downstream entry validation authoritative after a successful confirmat
     .mockImplementation(async () => entryResponse("closed", choices[0].scheduleId)));
   const controller = controllerFor({ listTodaySchedules: async () => choices });
   await controller.signedIn(); await controller.confirmExam(choices[0].scheduleId);
-  expect(testDayStore.getState().state).toMatchObject({ step: "ended", context: { endedReason: "unavailable", session: null } });
+  expect(testDayStore.getState().state).toMatchObject({ step: "ended", context: { endedReason: "unavailable", attempt: null } });
   controller.dispose();
 });
 

@@ -24,11 +24,11 @@ export const realTestDayPorts: TestDayPorts = {
     // A failed ordinary read must not try to arm an already admitted desktop again.
     const admitted = reusable ? existing : await admitSchedule(preflightId!, scheduleId);
     if (admitted.candidateId !== user.id) throw new Error("Admission scope mismatch");
-    const session = await openAdmittedAttempt(admitted, selected.examName);
+    const attempt = await openAdmittedAttempt(admitted, selected.examName);
     // Main re-reads the attempt itself: it refuses a different attempt and accepts a later deadline only as an extension.
     const checked = await window.learnable?.lockdown?.reconcileAttempt({ requestId: crypto.randomUUID(), lockdownId: admitted.lockdownId });
     if (!checked?.ok) throw new Error("Attempt could not be reconciled with the admission");
-    return session;
+    return attempt;
   },
   api: { listTodaySchedules, getScheduleStatus },
 };

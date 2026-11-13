@@ -1,7 +1,7 @@
 import { ApiFailure, request } from "./client";
 import { attemptSnapshotSchema, answerAcknowledgmentSchema, answerOperationStatusSchema, submissionRequestSchema, submissionResultSchema, submissionOperationStatusSchema } from "@shared/contracts/attempt";
 import type { AttemptSnapshot, AnswerOperation, SubmissionRequest, SubmissionResult } from "@shared/domain/attempt";
-import type { ExamSession } from "@shared/domain/exam";
+import type { PlayerAttempt } from "@shared/domain/exam";
 import type { Admission } from "@shared/contracts/lockdown";
 import { serverClock } from "@/lib/time/serverClock";
 
@@ -64,7 +64,7 @@ export interface AttemptEntryOptions {
 }
 
 /** Ordinary HTTP contract. Production callers must establish signed admission first. */
-export async function openScheduleAttempt(scheduleId: string, options: AttemptEntryOptions = {}): Promise<ExamSession> {
+export async function openScheduleAttempt(scheduleId: string, options: AttemptEntryOptions = {}): Promise<PlayerAttempt> {
   const path = `/me/exam-schedules/${encodeURIComponent(scheduleId)}/attempt`;
   const read = async (method: "GET" | "POST") => {
     const snapshot = await request(path, attemptSnapshotSchema, { method, envelope: true, cache: "no-store" });
@@ -91,17 +91,17 @@ export async function openScheduleAttempt(scheduleId: string, options: AttemptEn
   }
   const snapshot = await getAttempt(located.attemptId);
   if (snapshot.examScheduleId !== scheduleId || Date.parse(snapshot.deadlineAt) !== Date.parse(located.deadlineAt)) throw new ApiFailure({ kind: "parse" });
-  return { sessionId: snapshot.attemptId, examName: options.examName ?? "Unknown", durationMinutes: snapshot.durationMinutes, endsAt: snapshot.deadlineAt, serverTime: snapshot.serverNow, attempt: snapshot };
+  return { attemptId: snapshot.attemptId, examName: options.examName ?? "Unknown", durationMinutes: snapshot.durationMinutes, endsAt: snapshot.deadlineAt, serverTime: snapshot.serverNow, attempt: snapshot };
 }
 
 /**
  * Opens the attempt a verified schedule admission names. Read-only by construction: it never starts an attempt, so a
  * missing or mismatched snapshot is a refusal, not a prompt to create another attempt.
  */
-export async function openAdmittedAttempt(admission: Admission, examName = "Unknown"): Promise<ExamSession> {
+export async function openAdmittedAttempt(admission: Admission, examName = "Unknown"): Promise<PlayerAttempt> {
   if (!admission.scheduleId || !admission.enrollmentId) throw new ApiFailure({ kind: "parse" });
   const snapshot = await getAttempt(admission.attemptId);
   if (snapshot.attemptId !== admission.attemptId || snapshot.examScheduleId !== admission.scheduleId
     || snapshot.enrollmentId !== admission.enrollmentId || Date.parse(snapshot.deadlineAt) < admission.deadline) throw new ApiFailure({ kind: "parse" });
-  return { sessionId: snapshot.attemptId, examName, durationMinutes: snapshot.durationMinutes, endsAt: snapshot.deadlineAt, serverTime: snapshot.serverNow, attempt: snapshot };
+  return { attemptId: snapshot.attemptId, examName, durationMinutes: snapshot.durationMinutes, endsAt: snapshot.deadlineAt, serverTime: snapshot.serverNow, attempt: snapshot };
 }

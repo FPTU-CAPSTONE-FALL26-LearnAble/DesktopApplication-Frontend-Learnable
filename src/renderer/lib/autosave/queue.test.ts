@@ -28,11 +28,11 @@ function deferred() { let resolve!: () => void; const promise = new Promise<void
 const queues: AutosaveQueue[] = [];
 const stores: AnswerStorage[] = [];
 function create(options: Partial<ConstructorParameters<typeof AutosaveQueue>[0]> = {}) {
-  const queue = new AutosaveQueue({ sessionId: "session", candidateId: "student", flush: vi.fn(async () => {}), onStatus: vi.fn(), ...options });
+  const queue = new AutosaveQueue({ attemptId: "session", candidateId: "student", flush: vi.fn(async () => {}), onStatus: vi.fn(), ...options });
   queues.push(queue); return queue;
 }
-async function storage(candidate = "student", session = "session") {
-  const store = await openAnswerStorage(candidate, session); stores.push(store); return store;
+async function storage(candidate = "student", attempt = "session") {
+  const store = await openAnswerStorage(candidate, attempt); stores.push(store); return store;
 }
 beforeEach(() => { vi.stubGlobal("indexedDB", new IDBFactory()); vi.spyOn(navigator, "onLine", "get").mockReturnValue(true); });
 afterEach(() => { queues.splice(0).forEach((queue) => queue.dispose()); stores.splice(0).forEach((store) => store.close()); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -131,11 +131,11 @@ describe("revision-safe autosave", () => {
     await queue.enqueue("q", "A"); await expect(queue.waitForSaved()).rejects.toThrow("transaction failed");
     await queue.retry(); expect(await store.read()).toMatchObject([{ optionId: "A", synced: 1 }]);
   });
-  it("scopes answers by candidate and session and restores the acknowledged selection", async () => {
+  it("scopes answers by candidate and attempt and restores the acknowledged selection", async () => {
     const queue = create(); await queue.init(); await queue.enqueue("q", "B"); await queue.waitForSaved(); queue.dispose();
     expect(await create().init()).toEqual({ q: "B" });
     expect(await create({ candidateId: "another-student" }).init()).toEqual({});
-    expect(await create({ sessionId: "another-session" }).init()).toEqual({});
+    expect(await create({ attemptId: "another-session" }).init()).toEqual({});
   });
   it("does not acknowledge or publish late network work after disposal", async () => {
     const gate = deferred(), onStatus = vi.fn();

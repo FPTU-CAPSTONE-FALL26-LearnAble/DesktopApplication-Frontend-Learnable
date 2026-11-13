@@ -22,7 +22,7 @@ import { EndedRoute } from "@/features/exam-day";
  * test-day quyết định màn nào được hiện (BR-11, UC-18).
  */
 export const router = createHashRouter([
-  { path: "/preflight/:sessionId?", element: <PreflightRoute /> },
+  { path: "/preflight/:attemptId?", element: <PreflightRoute /> },
   { path: "/schedules/:scheduleId/policy", element: <SchedulePolicyRoute /> },
   { path: "/", element: <Navigate to={TEST_DAY_PATHS.signIn} replace /> },
   {
@@ -34,7 +34,7 @@ export const router = createHashRouter([
       { path: TEST_DAY_PATHS.devices, element: <DevicesRoute /> },
       { path: TEST_DAY_PATHS.start, element: <ProtectedStartRoute /> },
       { path: TEST_DAY_PATHS.ended, element: <EndedRoute /> },
-      { path: "/thi/:sessionId", element: <ExamEntryRoute /> },
+      { path: "/thi/:attemptId", element: <ExamEntryRoute /> },
     ],
   },
   { path: "/desktop-demos/home", element: <DesktopHomeDemoRoute /> },

@@ -37,6 +37,14 @@ describe("development fixture exam-session transport", () => {
     expect(fetch).toHaveBeenCalledWith(`${fixture}/exam-sessions/session17/submit`,
       expect.objectContaining({ headers: { "Idempotency-Key": "intent17" } }));
   });
+  it("reads the fixture's session identifier as the attempt's identifier", async () => {
+    issuer.url = fixture;
+    const wire = { sessionId: "attempt17", examName: "Exam", durationMinutes: 60, endsAt: "2026-10-31T04:00:00.000Z" };
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(wire))));
+    const attempt = await getExamSession("attempt17");
+    expect(attempt).toMatchObject({ attemptId: "attempt17", examName: "Exam" });
+    expect(attempt).not.toHaveProperty("sessionId");
+  });
   it("validates authoritative receipts and keeps legacy status explicitly absent", async () => {
     issuer.url = fixture;
     const session = { sessionId: "s", examName: "Exam", durationMinutes: 60, endsAt: "2026-10-31T04:00:00.000Z" };

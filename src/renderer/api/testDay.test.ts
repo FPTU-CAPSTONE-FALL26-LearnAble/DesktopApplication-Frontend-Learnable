@@ -43,9 +43,9 @@ describe("schedule/attempt API against the simulator", () => {
     const early = await openScheduleAttempt(scheduleId).catch((error: unknown) => error);
     expect(early).toMatchObject({ detail: { kind: "server", status: 409 } });
     vi.setSystemTime(T0 + 41000); openMockExam(scheduleId);
-    const session = await openScheduleAttempt(scheduleId);
-    expect(session.durationMinutes).toBe(60);
-    expect((await getScheduleStatus(scheduleId)).attemptId).toBe(session.sessionId);
+    const attempt = await openScheduleAttempt(scheduleId);
+    expect(attempt.durationMinutes).toBe(60);
+    expect((await getScheduleStatus(scheduleId)).attemptId).toBe(attempt.attemptId);
   });
   it("does not authorize a token rejected by the simulated provider", async () => {
     freezeTime(T0); resetTestDayMock("checkedIn", T0);
@@ -64,7 +64,7 @@ describe("schedule/attempt API against the simulator", () => {
     const first = await openScheduleAttempt(scheduleId, { recoverFirst: true });
     vi.setSystemTime(T0 + 1000);
     const second = await openScheduleAttempt(scheduleId, { recoverFirst: true });
-    expect(second).toMatchObject({ sessionId: entry.attemptId, endsAt: first.endsAt, durationMinutes: 60 });
+    expect(second).toMatchObject({ attemptId: entry.attemptId, endsAt: first.endsAt, durationMinutes: 60 });
   });
   it("preserves an uncertain start failure instead of treating it as a permanent 409", async () => {
     freezeTime(T0); resetTestDayMock("startFails", T0);

@@ -10,12 +10,12 @@
 import { request } from "./client";
 import { developmentIssuer } from "./admission";
 import {
-  examSessionSchema,
+  fixtureExamSessionSchema,
   questionsResponseSchema,
   saveAnswerResponseSchema,
   submitResponseSchema,
 } from "@shared/contracts/exam";
-import type { ExamSession, ExamQuestion } from "@shared/domain/exam";
+import type { PlayerAttempt, ExamQuestion } from "@shared/domain/exam";
 import { serverClock } from "@/lib/time/serverClock";
 
 function fixtureRequest() {
@@ -24,11 +24,11 @@ function fixtureRequest() {
   return { baseUrl, token: null, signal: AbortSignal.timeout(5000), redirect: "error" as const };
 }
 
-export async function getExamSession(sessionId: string): Promise<ExamSession> {
+export async function getExamSession(sessionId: string): Promise<PlayerAttempt> {
   const sentAt = Date.now();
-  const session = await request(`/exam-sessions/${encodeURIComponent(sessionId)}`, examSessionSchema, { cache: "no-store", ...fixtureRequest() });
-  if (session.serverTime) serverClock.sync(session.serverTime, sentAt, Date.now());
-  return session;
+  const attempt = await request(`/exam-sessions/${encodeURIComponent(sessionId)}`, fixtureExamSessionSchema, { cache: "no-store", ...fixtureRequest() });
+  if (attempt.serverTime) serverClock.sync(attempt.serverTime, sentAt, Date.now());
+  return attempt;
 }
 
 export async function getSessionQuestions(sessionId: string): Promise<ExamQuestion[]> {

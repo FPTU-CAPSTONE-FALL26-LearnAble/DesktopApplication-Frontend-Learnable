@@ -11,7 +11,7 @@ import { ExamRoute } from "@/features/exam-taking";
 
 export function PreflightRoute() {
   const user = useAuthStore(state => state.user);
-  const { sessionId } = useParams<"sessionId">();
+  const { attemptId } = useParams<"attemptId">();
   const navigate = useNavigate();
   const restriction = useLockdown();
   const [examId, setExamId] = useState(developmentIssuer ? "demo-exam" : "");
@@ -27,11 +27,11 @@ export function PreflightRoute() {
   if (!user) return <main className="p-6"><h1>Sign in before policy review</h1><a href="#/">Return to sign in</a></main>;
   const admission = restriction?.admission;
   if (fixture && restriction && admission?.candidateId === user.id) {
-    if (admission.sessionId !== sessionId && restriction.phase !== "Released") {
+    if (admission.sessionId !== attemptId && restriction.phase !== "Released") {
       return <Navigate to={`/preflight/${encodeURIComponent(admission.sessionId)}`} replace />;
     }
-    if (admission.sessionId === sessionId) return <><ServiceConnectivity state={restriction} /><SuspensionPanel state={restriction} /><ExamRoute demoSession admission={admission} candidateId={user.id} candidateName={user.fullName}
-      knownSession={{ sessionId, examName: "Protected development exam", endsAt: new Date(admission.deadline).toISOString(),
+    if (admission.sessionId === attemptId) return <><ServiceConnectivity state={restriction} /><SuspensionPanel state={restriction} /><ExamRoute demoSession admission={admission} candidateId={user.id} candidateName={user.fullName}
+      knownAttempt={{ attemptId, examName: "Protected development exam", endsAt: new Date(admission.deadline).toISOString(),
         durationMinutes: Math.max(0, Math.ceil((admission.deadline - admission.serverTime) / 60000)) }}
       authoritativeDeadline={admission.deadline} answeringAllowed={restriction.canAnswer} /></>;
   }

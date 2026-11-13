@@ -1,9 +1,8 @@
 import { z } from "zod";
-import type { ExamSession, ExamQuestion } from "../domain/exam";
+import type { PlayerAttempt, ExamQuestion } from "../domain/exam";
 import { attemptSnapshotSchema } from "./attempt";
-export const examSessionSchema = z.object({
+const playerAttemptFields = {
   attempt: attemptSnapshotSchema.optional(),
-  sessionId: z.string(),
   examName: z.string(),
   durationMinutes: z.number(),
   /** ISO — timer đếm ngược tới mốc này, không tự đếm phút trên client */
@@ -13,7 +12,17 @@ export const examSessionSchema = z.object({
     z.object({ status: z.literal("in_progress") }),
     z.object({ status: z.literal("submitted"), submittedAt: z.string().datetime() }),
   ]).optional(),
-}) satisfies z.ZodType<ExamSession>;
+};
+
+export const playerAttemptSchema = z.object({ ...playerAttemptFields, attemptId: z.string() }) satisfies z.ZodType<PlayerAttempt>;
+
+/**
+ * The development fixture's synthetic exam-session read names the attempt's identifier `sessionId` on the wire. On that
+ * path the player identifies its attempt by this value: the fixture's exam-session routes and the local answer and
+ * submission journals are keyed by it. It is the admission's `sessionId`, not its `attemptId`.
+ */
+export const fixtureExamSessionSchema = z.object({ ...playerAttemptFields, sessionId: z.string() })
+  .transform(({ sessionId, ...rest }): PlayerAttempt => ({ ...rest, attemptId: sessionId }));
 
 const nonBlank = z.string().refine((value) => value.trim().length > 0, "Must not be blank");
 

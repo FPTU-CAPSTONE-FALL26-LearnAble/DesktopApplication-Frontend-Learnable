@@ -113,7 +113,7 @@ it("asks main for admission once while it is in flight despite repeated device r
   const retry = t.controller.retryStart();
   await vi.advanceTimersByTimeAsync(15000);
   expect(t.ports.protectedAdmission).toHaveBeenCalledOnce();
-  admit({ sessionId: "attempt-1", examName: "Exam", durationMinutes: 60, endsAt: "2000-01-01T01:00:00Z" });
+  admit({ attemptId: "attempt-1", examName: "Exam", durationMinutes: 60, endsAt: "2000-01-01T01:00:00Z" });
   await Promise.all([first, again, retry]);
   expect(t.state().step).toBe("inExam");
   expect(t.ports.protectedAdmission).toHaveBeenCalledOnce();

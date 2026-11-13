@@ -1,6 +1,6 @@
 import type { DeviceResult, Event, MachineState, TestDayPorts } from "./types";
 import { examChoiceId } from "@shared/domain/enrollment";
-import { examSessionSchema } from "@shared/contracts/exam";
+import { playerAttemptSchema } from "@shared/contracts/exam";
 import { permitsAdmission, type EntryStatus } from "@shared/domain/entry-status";
 
 function isEligibleChoice(status: EntryStatus) {
@@ -107,8 +107,8 @@ export function createTestDayController(opts: {
         }
         // Main alone admits the student to the attempt. Without it there is no way in.
         if (!ports.protectedAdmission) throw new Error("Signed admission required");
-        const session = examSessionSchema.parse(await ports.protectedAdmission(s.id, preflightId));
-        if (active(s) && getState().step === "starting") send({ type: "START_OK", session });
+        const attempt = playerAttemptSchema.parse(await ports.protectedAdmission(s.id, preflightId));
+        if (active(s) && getState().step === "starting") send({ type: "START_OK", attempt });
       } catch {
         if (active(s) && getState().step === "starting") send({ type: "START_FAILED" });
       }

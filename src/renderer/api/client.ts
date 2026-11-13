@@ -37,7 +37,7 @@ const BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 
 export async function request<T>(
   path: string,
-  schema: z.ZodType<T>,
+  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
   init?: RequestInit & { json?: unknown; envelope?: boolean; token?: string | null; baseUrl?: string },
 ): Promise<T> {
   const { json, envelope = false, token: suppliedToken, baseUrl = BASE_URL, ...rest } = init ?? {};

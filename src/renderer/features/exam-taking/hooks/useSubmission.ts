@@ -4,7 +4,7 @@ import { ApiFailure } from "@/api/client";
 import { SubmissionController, type SubmissionState } from "../machine/submissionController";
 import { createAttemptStorage, createProtectedAttemptStorage, emptyAttempt, type SubmissionReceipt } from "../persistence/attemptStorage";
 
-export function useSubmission(sessionId: string, candidateId: string, ready: boolean, saveAll: () => Promise<void>, onSubmitted: (receipt: SubmissionReceipt) => void, authoritativeDeadline?: number) {
+export function useSubmission(attemptId: string, candidateId: string, ready: boolean, saveAll: () => Promise<void>, onSubmitted: (receipt: SubmissionReceipt) => void, authoritativeDeadline?: number) {
   const latest = useRef({ saveAll, onSubmitted, ready });
   latest.current = { saveAll, onSubmitted, ready };
   const ref = useRef<SubmissionController | null>(null);
@@ -15,19 +15,19 @@ export function useSubmission(sessionId: string, candidateId: string, ready: boo
     if (!canOpenJournal) return;
     const controller = new SubmissionController({
       requireCurrentStatus: authoritativeDeadline !== undefined,
-      storage: authoritativeDeadline === undefined ? createAttemptStorage(candidateId, sessionId)
-        : createProtectedAttemptStorage(candidateId, sessionId),
+      storage: authoritativeDeadline === undefined ? createAttemptStorage(candidateId, attemptId)
+        : createProtectedAttemptStorage(candidateId, attemptId),
       saveAll: async () => {
         if (!latest.current.ready) throw new Error("Answers are still opening");
         await latest.current.saveAll();
       },
       getStatus: async () => {
         try {
-          const session = await getExamSession(sessionId);
-          if (session.sessionId !== sessionId || (authoritativeDeadline !== undefined && Date.parse(session.endsAt) !== authoritativeDeadline)) {
+          const attempt = await getExamSession(attemptId);
+          if (attempt.attemptId !== attemptId || (authoritativeDeadline !== undefined && Date.parse(attempt.endsAt) !== authoritativeDeadline)) {
             throw new ApiFailure({ kind: "parse" });
           }
-          return session.submission ?? { status: "unknown" };
+          return attempt.submission ?? { status: "unknown" };
         }
         catch (cause) {
           // A recovered, unsent attempt can continue offline; pending POSTs still cannot.
@@ -35,7 +35,7 @@ export function useSubmission(sessionId: string, candidateId: string, ready: boo
           throw cause;
         }
       },
-      submit: (intentId) => submitExam(sessionId, intentId),
+      submit: (intentId) => submitExam(attemptId, intentId),
       onChange: setState,
       onSubmitted: (receipt) => latest.current.onSubmitted(receipt),
     });
@@ -45,7 +45,7 @@ export function useSubmission(sessionId: string, candidateId: string, ready: boo
     const online = () => { if (!controller.canEdit) void controller.retry(); };
     window.addEventListener("online", online);
     return () => { controller.dispose(); window.removeEventListener("online", online); if (ref.current === controller) ref.current = null; };
-  }, [sessionId, candidateId, canOpenJournal, authoritativeDeadline]);
+  }, [attemptId, candidateId, canOpenJournal, authoritativeDeadline]);
   return {
     ...state,
     canEdit: () => !expired.current && (ref.current?.canEdit ?? false),

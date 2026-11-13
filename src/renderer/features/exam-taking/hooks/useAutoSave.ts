@@ -3,8 +3,8 @@ import { AutosaveQueue, type AutosaveStatus } from "@/lib/autosave/queue";
 import { saveAnswer } from "@/api/exam";
 import type { LegacyRecoveryQuestion } from "@/lib/autosave/answerStorage";
 
-export function useAutoSave(sessionId: string, candidateId: string) {
-  const scope = JSON.stringify([candidateId, sessionId]);
+export function useAutoSave(attemptId: string, candidateId: string) {
+  const scope = JSON.stringify([candidateId, attemptId]);
   const [generation, setGeneration] = useState(0);
   const [state, setState] = useState({ scope, answers: {} as Record<string, string>, saveState: "saving" as AutosaveStatus, rehydrated: false, error: null as Error | null });
   const queueRef = useRef<{ scope: string; queue: AutosaveQueue } | null>(null);
@@ -12,8 +12,8 @@ export function useAutoSave(sessionId: string, candidateId: string) {
     let active = true;
     setState({ scope, answers: {}, saveState: "saving", rehydrated: false, error: null });
     const queue = new AutosaveQueue({
-      sessionId, candidateId,
-      flush: (answer) => saveAnswer(sessionId, answer),
+      attemptId, candidateId,
+      flush: (answer) => saveAnswer(attemptId, answer),
       onStatus: (saveState) => { if (active) setState((s) => ({ ...s, saveState })); },
       onStorageError: (error) => { if (active) setState((s) => ({ ...s, error })); },
     });
@@ -24,7 +24,7 @@ export function useAutoSave(sessionId: string, candidateId: string) {
       if (active) setState((s) => ({ ...s, saveState: "error", error: cause instanceof Error ? cause : new Error("Local answer recovery failed.") }));
     });
     return () => { active = false; queue.dispose(); if (queueRef.current?.queue === queue) queueRef.current = null; };
-  }, [scope, sessionId, candidateId, generation]);
+  }, [scope, attemptId, candidateId, generation]);
   const current = state.scope === scope ? state : { scope, answers: {}, saveState: "saving" as const, rehydrated: false, error: null };
   const queue = () => {
     const entry = queueRef.current;

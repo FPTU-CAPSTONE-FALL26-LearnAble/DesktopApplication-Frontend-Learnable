@@ -76,8 +76,8 @@ it("opens only the admitted attempt with read requests and rejects a mismatched 
   const respond = (data: unknown) => vi.fn().mockImplementation(async () => new Response(JSON.stringify({ ...wire, data }), { status: 200 }));
   const fetcher = respond(base);
   vi.stubGlobal("fetch", fetcher);
-  const session = await openAdmittedAttempt(admitted, "Exam");
-  expect(session.sessionId).toBe(admitted.attemptId);
+  const attempt = await openAdmittedAttempt(admitted, "Exam");
+  expect(attempt.attemptId).toBe(admitted.attemptId);
   expect(fetcher.mock.calls.every(([, init]) => (init?.method ?? "GET") === "GET")).toBe(true);
   for (const wrong of [{ attemptId: crypto.randomUUID() }, { examScheduleId: crypto.randomUUID() }, { deadlineAt: "2000-01-01T02:00:00.000Z" }, { enrollmentId: crypto.randomUUID() }]) {
     vi.stubGlobal("fetch", respond({ ...base, ...wrong }));

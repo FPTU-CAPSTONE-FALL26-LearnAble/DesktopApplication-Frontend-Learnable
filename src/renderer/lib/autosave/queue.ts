@@ -4,7 +4,7 @@ import { openAnswerStorage, type AnswerStorage, type StoredAnswer, type LegacyRe
 
 export type AutosaveStatus = "saved" | "saving" | "offline" | "error";
 export interface AutosaveQueueOptions {
-  sessionId: string;
+  attemptId: string;
   candidateId: string;
   flush: (answer: { questionId: string; optionId: string; clientTimestamp: string }) => Promise<unknown>;
   onStatus: (status: AutosaveStatus) => void;
@@ -30,7 +30,7 @@ export class AutosaveQueue {
   }
   async init(): Promise<Record<string, string>> {
     try {
-      const storage = await (this.opts.openStorage?.() ?? openAnswerStorage(this.opts.candidateId, this.opts.sessionId));
+      const storage = await (this.opts.openStorage?.() ?? openAnswerStorage(this.opts.candidateId, this.opts.attemptId));
       if (this.disposed) { storage.close(); throw new Error("Attempt closed."); }
       this.storage = storage;
       const rows = await storage.read();
@@ -43,8 +43,8 @@ export class AutosaveQueue {
   enqueue(questionId: string, optionId: string): Promise<void> {
     if (!this.storage || this.disposed) return Promise.reject(new Error("Local answer storage is not ready."));
     const row: StoredAnswer = {
-      key: JSON.stringify([this.opts.candidateId, this.opts.sessionId, questionId]),
-      candidateId: this.opts.candidateId, sessionId: this.opts.sessionId,
+      key: JSON.stringify([this.opts.candidateId, this.opts.attemptId, questionId]),
+      candidateId: this.opts.candidateId, sessionId: this.opts.attemptId,
       questionId, optionId, updatedAt: new Date().toISOString(), revision: crypto.randomUUID(), synced: 0,
     };
     this.pendingLocal.set(questionId, row);

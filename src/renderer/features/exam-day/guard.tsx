@@ -34,8 +34,8 @@ export function expectedPath(state: MachineState): string | null {
   const { step, context } = state;
   if (step === "loading") return null;
   if (step === "inExam") {
-    const sessionId = context.session?.sessionId;
-    return sessionId ? `/thi/${encodeURIComponent(sessionId)}` : null;
+    const attemptId = context.attempt?.attemptId;
+    return attemptId ? `/thi/${encodeURIComponent(attemptId)}` : null;
   }
   return PATH_FOR_STEP[step];
 }

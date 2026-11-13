@@ -29,7 +29,7 @@ it("presents failed secure sign-out through one accessible toast", async () => {
 it("presents a query failure through the screen alert without an extra error toast", async () => {
   getExamSession.mockRejectedValue(new Error("offline"));
   render(<Providers><MemoryRouter initialEntries={["/thi/failed"]}><Routes>
-    <Route path="/thi/:sessionId" element={<ExamRoute candidateId="candidate" />} />
+    <Route path="/thi/:attemptId" element={<ExamRoute candidateId="candidate" />} />
   </Routes></MemoryRouter></Providers>);
   expect(await screen.findByRole("alert", {}, { timeout: 10000 })).toHaveTextContent(copy.errors.server);
   expect(screen.queryByText(copy.common.error)).not.toBeInTheDocument();

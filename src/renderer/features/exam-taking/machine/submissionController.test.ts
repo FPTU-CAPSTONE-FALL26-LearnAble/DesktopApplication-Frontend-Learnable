@@ -74,7 +74,7 @@ describe("durable submission controller", () => {
     expect(controller.snapshot.phase).toBe("storage-error"); fail = false; await controller.retry();
     expect(ports.submit).toHaveBeenCalledOnce(); expect(controller.snapshot.phase).toBe("submitted");
   });
-  it("persists navigation and flags under the candidate/session key", async () => {
+  it("persists navigation and flags under the candidate/attempt key", async () => {
     const a = createAttemptStorage("student-a", "s"), b = createAttemptStorage("student-b", "s"), c = createAttemptStorage("student-a", "other");
     const { controller } = setup(undefined, { storage: a }); await controller.init();
     controller.updatePosition({ questionId: "q2", view: "review", filter: "flagged" }); controller.toggleFlag("q2");

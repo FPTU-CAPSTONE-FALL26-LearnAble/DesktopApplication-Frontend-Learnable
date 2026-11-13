@@ -93,7 +93,7 @@ export function reduce(state: MachineState, event: Event): MachineState {
         if (!context.availableIds.includes(id)) return keep();
         const enrollment = context.enrollments.find((e) => examChoiceId(e) === id);
         if (!enrollment) return keep();
-        return at("loading", { ...context, enrollment, entryStatus: null, deviceResult: null, session: null, error: null });
+        return at("loading", { ...context, enrollment, entryStatus: null, deviceResult: null, attempt: null, error: null });
       }
       return keep();
 
@@ -123,7 +123,7 @@ export function reduce(state: MachineState, event: Event): MachineState {
 
     case "starting":
       if (event.type === "START_OK") {
-        return at("inExam", { ...context, session: event.session, error: null });
+        return at("inExam", { ...context, attempt: event.attempt, error: null });
       }
       if (event.type === "START_FAILED") return at("startError", { ...context, error: "start" });
       return keep();

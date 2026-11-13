@@ -1,7 +1,8 @@
 import type { AttemptSnapshot } from "./attempt";
-export interface ExamSession {
+/** The player's view of an attempt. */
+export interface PlayerAttempt {
   attempt?: AttemptSnapshot;
-  sessionId: string;
+  attemptId: string;
   examName: string;
   durationMinutes: number;
   endsAt: string;
