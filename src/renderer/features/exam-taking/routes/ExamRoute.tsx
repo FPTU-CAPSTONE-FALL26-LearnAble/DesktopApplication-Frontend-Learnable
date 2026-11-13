@@ -7,7 +7,6 @@ import type { PlayerNavigation } from "@/shared/ui/patterns/exam/assessment-play
 import type { PlayerSetting } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
 import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
-import { useProctoring } from "@/features/proctoring";
 import type { PlayerAttempt } from "@shared/domain/exam";
 import type { Admission } from "@shared/contracts/lockdown";
 import type { DeviceResult } from "@shared/domain/devices";
@@ -94,7 +93,6 @@ function ExamScreen({ admission, attemptId, attempt, deviceResult, candidate, on
   const network = useNetworkStatus();
   const autosave = useAutoSave(attemptId, candidate.id);
   const submission = useSubmission(attemptId, candidate.id, autosave.rehydrated, autosave.waitForSaved, onSubmitted, admission?.deadline);
-  useProctoring(attemptId, true);
   const questions = useMemo(() => questionsQuery.data ?? [], [questionsQuery.data]);
   const navigation = submission.record.navigation;
   const currentIndex = Math.max(0, questions.findIndex((q) => q.id === navigation.questionId));
@@ -116,7 +114,7 @@ function ExamScreen({ admission, attemptId, attempt, deviceResult, candidate, on
   };
   const ready = questionsQuery.isSuccess && autosave.rehydrated && !autosave.error && submission.phase !== "loading";
   const gesture = useGestureInput({
-    attemptId, cameraDeviceId: deviceResult?.cameraDeviceId ?? null,
+    cameraDeviceId: deviceResult?.cameraDeviceId ?? null,
     autoStart: ready && canEdit() && Boolean(deviceResult?.cameraOk && deviceResult.gestureAvailable),
     onAction: (action) => {
       if (!canEdit() || overlayBlocked.current) return;

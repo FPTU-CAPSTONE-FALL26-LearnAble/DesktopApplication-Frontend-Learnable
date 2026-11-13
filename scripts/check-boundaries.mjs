@@ -7,8 +7,8 @@ import { isBuiltin } from "node:module";
 const normalize = (value) => value.replaceAll("\\", "/");
 const featureDeps = {
   "exam-day": ["auth", "device-check", "a11y-profile"],
-  "exam-taking": ["proctoring", "a11y-profile"],
-  auth: [], "device-check": [], "a11y-profile": [], proctoring: [],
+  "exam-taking": ["a11y-profile"],
+  auth: [], "device-check": [], "a11y-profile": [],
 };
 function owner(file) {
   if (file.startsWith("src/shared/domain/")) return "domain";

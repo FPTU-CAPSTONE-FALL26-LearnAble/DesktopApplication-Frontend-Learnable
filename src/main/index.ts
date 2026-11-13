@@ -16,6 +16,7 @@ import { createLockdown } from "./lockdown/coordinator";
 import { createAdmissionSource } from "./lockdown/admission-source";
 import { createAuditStore } from "./audit/store";
 import { createNodeAuditFiles } from "./audit/node-files";
+import { registerCameraAudit } from "./audit/camera";
 import { registerLockdownHandlers } from "./lockdown/ipc";
 import { acquireWindowControls } from "./lockdown/window-controls";
 import { guardSession } from "./navigation/enforcement";
@@ -113,6 +114,14 @@ startDesktopShell(() => {
     },
   });
   registerLockdownHandlers(lockdown, getMainWindow, getRendererUrl());
+  // Camera on and off stay on this computer: recorded in the local audit, bound to whatever attempt main holds.
+  registerCameraAudit({
+    audit, getWindow: getMainWindow, rendererUrl: getRendererUrl(), now: () => Math.floor(uptime() * 1000),
+    bindings: () => {
+      const { lockdownId, admission, policyId, policyVersion } = lockdown.state();
+      return { lockdownId, sessionId: admission?.sessionId ?? null, attemptId: admission?.attemptId ?? null, policyId, policyVersion };
+    },
+  });
   // Displays are watched for the whole restriction session; a forbidden attachment suspends answering in the coordinator.
   let stopDisplays: (() => void) | undefined;
   lockdown.onState(value => {

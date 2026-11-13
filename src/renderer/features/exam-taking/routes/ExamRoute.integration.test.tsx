@@ -16,7 +16,6 @@ import { ExamRoute } from "./ExamRoute";
 // Only HTTP and the physical gesture recognizer are replaced at the outer boundary.
 const api = vi.hoisted(() => ({ getExamSession: vi.fn(), getSessionQuestions: vi.fn(), saveAnswer: vi.fn(), submitExam: vi.fn() }));
 vi.mock("@/api/exam", () => api);
-vi.mock("@/api/proctoring", () => ({ logProctoringEvent: vi.fn(async () => ({ logged: true })) }));
 vi.mock("@/lib/gesture/recognizer", () => ({ startGestureRecognition: vi.fn() }));
 const announcements = vi.hoisted(() => vi.fn());
 vi.mock("@/shared/a11y/announcer", () => ({ announce: announcements }));

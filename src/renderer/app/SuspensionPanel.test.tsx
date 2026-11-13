@@ -106,6 +106,22 @@ it("states local security logging honestly, including degradation and removed ev
   expect(screen.getByTestId("security-logging")).toHaveTextContent(/degraded: 2 recent security events were not saved/);
 });
 
+it("says without an uploader that events stay on this computer and that no one at the exam service has them", () => {
+  const states = [
+    { status: "recording" as const, unrecordedEvents: 0, droppedEvents: 0 },
+    { status: "recording" as const, unrecordedEvents: 0, droppedEvents: 3 },
+    { status: "degraded" as const, unrecordedEvents: 2, droppedEvents: 0 },
+  ];
+  for (const securityLogging of states) {
+    const { unmount } = render(<SuspensionPanel state={{ ...base, securityLogging }} api={api({ ok: true, state: base })} />);
+    const text = screen.getByTestId("security-logging").textContent ?? "";
+    expect(text).toMatch(/recorded on this computer/);
+    expect(text).toMatch(/have not been received by the exam service/);
+    expect(text).not.toMatch(/invigilator|proctor|lecturer|staff can see|monitored by/i);
+    unmount();
+  }
+});
+
 it("describes upload recovery without implying a complete record and without audit contents", () => {
   const logging = (upload: NonNullable<LockdownState["securityLogging"]>["upload"]): LockdownState => ({ ...base, securityLogging: { status: "recording", unrecordedEvents: 0, droppedEvents: 0, upload } });
   const none = { acknowledgedEvents: 0, unacknowledgedEvents: 0, lostBeforeUpload: 0, undeliverableEvents: 0 };

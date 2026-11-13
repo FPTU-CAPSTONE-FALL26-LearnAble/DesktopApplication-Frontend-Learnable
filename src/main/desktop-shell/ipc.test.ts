@@ -7,6 +7,6 @@ beforeEach(() => { vi.resetModules(); vi.clearAllMocks(); });
 it("keeps legacy renderer notifications inert during restriction-free recovery development", async () => {
   const { registerIpcHandlers } = await import("./ipc");
   registerIpcHandlers(); registerIpcHandlers();
-  expect(electron.on.mock.calls.map(([channel]) => channel)).toEqual([IPC.examStarted, IPC.cameraState]);
+  expect(electron.on.mock.calls.map(([channel]) => channel)).toEqual([IPC.examStarted]);
   for (const [, handler] of electron.on.mock.calls) expect(() => handler({ sender: {} })).not.toThrow();
 });

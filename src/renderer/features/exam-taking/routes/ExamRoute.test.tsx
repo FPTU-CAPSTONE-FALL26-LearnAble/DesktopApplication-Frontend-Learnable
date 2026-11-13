@@ -21,8 +21,6 @@ vi.mock("@/api/exam", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/exam")>()),
   ...api,
 }));
-vi.mock("@/api/proctoring", () => ({ logProctoringEvent: vi.fn(async () => ({ logged: true })) }));
-vi.mock("@/api/gesture", () => ({ logGestureEvent: vi.fn(async () => ({ logged: true })) }));
 
 const queue = vi.hoisted(() => ({ init: vi.fn(), enqueue: vi.fn(), waitForSaved: vi.fn(), retry: vi.fn(), recoverLegacy: vi.fn() }));
 // Queue durability and revision ordering are tested with IndexedDB separately.
@@ -391,6 +389,17 @@ describe("ExamRoute (SCR-23)", () => {
     expect(startGestureRecognition).toHaveBeenCalledWith(
       expect.objectContaining({ deviceId: "cam-1" }),
     );
+  });
+
+  it("keeps gesture use, camera on and off and window focus changes off the network", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("no network in this test"));
+    const view = renderAt("sess-1", attempt, devices);
+    await waitFor(() => expect(window.learnable?.reportCameraState).toHaveBeenCalledWith("on"));
+    act(() => (startGestureRecognition.mock.calls[0][0] as { onAction: (action: string, gesture: string) => void }).onAction("next", "test"));
+    act(() => { window.dispatchEvent(new Event("blur")); window.dispatchEvent(new Event("focus")); });
+    view.unmount();
+    expect(window.learnable?.reportCameraState).toHaveBeenLastCalledWith("off");
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("stays on the keyboard when the student continued without a camera", async () => {

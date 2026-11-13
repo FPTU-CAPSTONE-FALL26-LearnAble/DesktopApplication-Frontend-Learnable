@@ -9,5 +9,5 @@ export function registerIpcHandlers(): void {
   // Compatibility notifications only. Renderer assertions cannot acquire controls.
   // The main-owned restriction coordinator controls window protection separately.
   ipcMain.on(IPC.examStarted, () => {});
-  ipcMain.on(IPC.cameraState, () => {});
+  // Camera state is handled by the local audit (audit/camera.ts), registered once main has created it.
 }

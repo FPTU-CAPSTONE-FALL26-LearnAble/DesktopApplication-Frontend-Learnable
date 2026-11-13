@@ -35,6 +35,14 @@ function uploadText(u: AuditUploadStatus): string {
   return parts.join(" ");
 }
 
+/**
+ * Without an uploader (every production build, ADR 0011) nothing leaves this computer, and the copy says so. Only the
+ * development fixture's uploader reports delivery, and then its own status line speaks instead.
+ */
+function localOnly(logging: NonNullable<LockdownState["securityLogging"]>): string {
+  return logging.upload ? "" : " Events are recorded on this computer and have not been received by the exam service.";
+}
+
 /** Explains why answering is suspended and takes a staff-signed code to resume or end restrictions. */
 export function SuspensionPanel({ state, api = window.learnable?.lockdown }: { state: LockdownState; api?: LockdownApi }) {
   const [token, setToken] = useState("");
@@ -102,10 +110,10 @@ export function SuspensionPanel({ state, api = window.learnable?.lockdown }: { s
       {timeUncertain && <button type="button" className="min-h-10 rounded border border-current px-4 text-lg disabled:opacity-60" disabled={busy} onClick={() => void refresh()}>Refresh service time</button>}
     </div></>}
     {state.securityLogging && <p className="max-w-prose text-base" data-testid="security-logging">{state.securityLogging.status === "degraded"
-      ? `Security logging on this device is degraded: ${state.securityLogging.unrecordedEvents} recent security event${state.securityLogging.unrecordedEvents === 1 ? " was" : "s were"} not saved. Your answers are not affected.`
+      ? `Security logging on this computer is degraded: ${state.securityLogging.unrecordedEvents} recent security event${state.securityLogging.unrecordedEvents === 1 ? " was" : "s were"} not saved.${localOnly(state.securityLogging)} Your answers are not affected.`
       : state.securityLogging.droppedEvents > 0
-        ? `Security logging is on. Older local events (${state.securityLogging.droppedEvents}) were removed to respect the local size and age limits, so this device's log is not a complete history.`
-        : "Security logging is on. The local log is private to this device, limited in size and age, and can be changed by an administrator."}</p>}
+        ? `Security logging is on.${localOnly(state.securityLogging)} Older local events (${state.securityLogging.droppedEvents}) were removed to respect the local size and age limits, so this computer's log is not a complete history.`
+        : `Security logging is on.${localOnly(state.securityLogging)} The local log is private to this computer, limited in size and age, and can be changed by an administrator.`}</p>}
     {state.securityLogging?.upload && <p role="status" className="max-w-prose text-base" data-testid="security-upload">{uploadText(state.securityLogging.upload)}</p>}
     {message && <p role={message.kind === "alert" ? "alert" : "status"} className="max-w-prose">{message.text}</p>}
     <p className="max-w-prose text-base">Staff exit ends restrictions but does not submit the exam. In a demo, Ctrl+Alt+Shift+F12 or the emergency button still works without a code.</p>

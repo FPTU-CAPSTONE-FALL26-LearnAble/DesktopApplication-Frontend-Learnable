@@ -2,8 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
 import { startGestureRecognition, type GestureAction, type GestureController } from "@/lib/gesture/recognizer";
-import { logGestureEvent } from "@/api/gesture";
-import { reportCameraEvent } from "@/features/proctoring";
 
 export type InputMode = "keyboard" | "gesture";
 
@@ -13,7 +11,6 @@ export type InputMode = "keyboard" | "gesture";
  * bàn phím, không bao giờ chặn thi.
  */
 export function useGestureInput(opts: {
-  attemptId: string;
   onAction: (action: GestureAction) => void;
   /** Camera đã đạt ở TD-04 — mở đúng thiết bị đó; null = mặc định của OS. */
   cameraDeviceId?: string | null;
@@ -37,9 +34,9 @@ export function useGestureInput(opts: {
     controllerRef.current?.stop();
     controllerRef.current = null;
     if (mountedRef.current) { setMode("keyboard"); setStarting(false); }
+    // Main records camera on/off in its private local audit only; nothing leaves this computer (ADR 0011).
     window.learnable?.reportCameraState("off");
-    reportCameraEvent(opts.attemptId, "camera-off");
-  }, [opts.attemptId]);
+  }, []);
 
   const start = useCallback(async (): Promise<void> => {
     if (!videoRef.current || startingRef.current || controllerRef.current) return;
@@ -50,16 +47,10 @@ export function useGestureInput(opts: {
       const controller = await startGestureRecognition({
         video: videoRef.current,
         deviceId: opts.cameraDeviceId ?? undefined,
-        onAction: (action, gesture) => {
+        // Gesture use is never logged or sent anywhere.
+        onAction: (action) => {
           if (!mountedRef.current || generation !== generationRef.current) return;
           onActionRef.current(action);
-          // API-08: log tần suất thấp cho nhật ký giám thị (FR-21) — không chặn UI
-          void logGestureEvent({
-            sessionId: opts.attemptId,
-            gesture,
-            action,
-            at: new Date().toISOString(),
-          }).catch(() => {});
         },
       });
       if (!mountedRef.current || generation !== generationRef.current) { controller.stop(); return; }
@@ -67,7 +58,6 @@ export function useGestureInput(opts: {
       setMode("gesture");
       window.learnable?.reportCameraState("on");
       announce(vi.exam.gesture.cameraOn);
-      reportCameraEvent(opts.attemptId, "camera-on");
     } catch {
       if (!mountedRef.current || generation !== generationRef.current) return;
       // Không camera / tải model thất bại — nói thẳng, ở lại bàn phím (RULE-02).
@@ -79,7 +69,7 @@ export function useGestureInput(opts: {
         if (mountedRef.current) setStarting(false);
       }
     }
-  }, [opts.attemptId, opts.cameraDeviceId]);
+  }, [opts.cameraDeviceId]);
 
   const toggle = useCallback((): void => {
     if (mode === "gesture") stop();
