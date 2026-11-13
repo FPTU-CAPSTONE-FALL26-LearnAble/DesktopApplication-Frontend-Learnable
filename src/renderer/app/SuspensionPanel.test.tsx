@@ -124,3 +124,10 @@ it("offers no staff code entry when this build has no staff authorization and ex
   expect(screen.getByText(/Staff cannot resume this session from here/)).toBeVisible();
   expect(screen.getByText(/saved answers and the original deadline are kept/)).toBeVisible();
 });
+
+it("does not tell the student to use emergency recovery for a reason that resumes by itself", () => {
+  const lost = { ...base, staffChallenge: null, reason: "service-disconnected", suspensions: ["service-disconnected"] };
+  render(<SuspensionPanel state={lost} api={api({ ok: true, state: base })} />);
+  expect(screen.queryByText(/Staff cannot resume this session/)).toBeNull();
+  expect(screen.queryByLabelText("Staff authorization code")).toBeNull();
+});
