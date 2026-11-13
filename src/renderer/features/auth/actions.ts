@@ -5,7 +5,7 @@ import { tokenStore } from "@/lib/auth/tokenStore";
 import { useAuthStore } from "./store/authStore";
 export function signIn(values: { email: string; password: string }): Promise<void> {
  return runAuthOperation(async () => {
-  useAuthStore.setState({ user: null, passwordChangeRequired: false });
+  useAuthStore.setState({ user: null, passwordChangeRequired: false, signInEnded: false });
   const result = await login({ identifier: values.email, password: values.password });
   const user = await currentUser(result.accessToken, result.universityId);
   // Main keeps the refresh token from here on; the exam window only ever reads access tokens back.
@@ -42,8 +42,9 @@ onAuthenticationRejected((rejectedToken) => {
     try {
       // Main may already have ended the session (renewal refused), in which case nothing is stored any more.
       const current = await tokenStore.get();
-      if (current === null || current === rejectedToken) useAuthStore.setState({ user: null });
-    } catch { useAuthStore.setState({ user: null }); }
+      // Outside an attempt this is the only way a refused renewal reaches the exam window: say why it ended.
+      if (current === null || current === rejectedToken) useAuthStore.setState({ user: null, signInEnded: true });
+    } catch { useAuthStore.setState({ user: null, signInEnded: true }); }
   });
 });
 

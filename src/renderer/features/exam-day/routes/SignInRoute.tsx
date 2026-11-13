@@ -53,6 +53,9 @@ export function SignInRoute() {
   const flow = useTestDayState((s) => s);
   const loadFailed = flow.step === "loading" && flow.context.error === "load";
   const passwordChangeRequired = useAuthStore((s) => s.passwordChangeRequired);
+  const signInEnded = useAuthStore((s) => s.signInEnded);
+  /** Why the previous sign-in ended, explained until the next attempt to sign in. */
+  const endedBecause = passwordChangeRequired ? t.errPasswordChange : signInEnded ? t.errSignInEnded : null;
   const [showPassword, setShowPassword] = useState(false);
   const errorSummary = useRef<HTMLSpanElement>(null);
 
@@ -72,7 +75,7 @@ export function SignInRoute() {
   });
 
   const busy = mutation.isPending || flow.step === "loading";
-  const serverError = mutation.isError ? messageFor(mutation.error) : passwordChangeRequired ? t.errPasswordChange : null;
+  const serverError = mutation.isError ? messageFor(mutation.error) : endedBecause;
   useEffect(() => {
     // Wait until the error description is rendered before focusing it.
     if (serverError) errorSummary.current?.focus();
@@ -87,7 +90,7 @@ export function SignInRoute() {
 
   useTestDayScreen({
     pageTitle: t.pageTitle,
-    entry: passwordChangeRequired && !mutation.isError ? `${t.title}. ${t.errPasswordChange} ${t.lead}` : `${t.title}. ${t.lead}`,
+    entry: endedBecause && !mutation.isError ? `${t.title}. ${endedBecause} ${t.lead}` : `${t.title}. ${t.lead}`,
     status,
     repeat: serverError
       ? `${serverError} ${t.passwordAgain}`

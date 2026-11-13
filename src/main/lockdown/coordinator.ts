@@ -13,17 +13,18 @@ import { canonical, verifySignedDocument } from "../security/signed-document";
 import { createTrustedClock } from "../security/trusted-time";
 import type { createPreflight } from "../preflight/coordinator";
 import type { createDemoRecovery } from "../demo-recovery/coordinator";
-import type { AuditUploadStatus, SecurityLoggingStatus } from "@shared/contracts/lockdown";
+import type { AuditUploadStatus, SecurityLoggingStatus, SignInFailure } from "@shared/contracts/lockdown";
+import type { SignInPair } from "@shared/contracts/auth";
 import type { AuditInput, AuditSource, createAuditStore } from "../audit/store";
 
 /** Failure safe to return to the renderer; never carries document content. */
 export class LockdownError extends Error {
-  constructor(readonly code: StaffFailure) { super(code); }
+  constructor(readonly code: StaffFailure | SignInFailure) { super(code); }
 }
 /** Observations a controlled demo source may raise. They are not a production command surface. */
 export const securityObservations = ["second-display-attached", "forbidden-process-detected", "process-inspection-unavailable", "required-input-control-failed"] as const;
 export type SecurityObservation = typeof securityObservations[number];
-type Kind = "security" | "deadline" | "submission" | "connectivity";
+type Kind = "security" | "deadline" | "submission" | "connectivity" | "sign-in";
 
 /** Owns restrictions and verifies service evidence before changing them. */
 export function createLockdown(ports: {
@@ -38,6 +39,8 @@ export function createLockdown(ports: {
   input?(policy: Policy, handlers: InputHandlers, lifetimeMs: number): Promise<{ applied: boolean; stop(): void }>;
   /** Main's own authenticated attempt lookup and start for a real schedule. Absent in fixture-only builds. */
   admission?: AdmissionSource;
+  /** Keeps a re-sign-in main has checked as the admitted candidate: main's sign-in session starts from it. */
+  signIn?(pair: SignInPair): Promise<void>;
   /** How often main asks the backend for the admitted attempt; defaults to 10 seconds. */
   pollMs?: number;
   /** Private bounded local audit. Optional so that no logging failure or absence can affect restrictions or release. */
@@ -148,6 +151,9 @@ export function createLockdown(ports: {
   function issueStatusChallenge() { current.statusChallenge = randomBytes(32).toString("hex"); }
   function connectivityLost() {
     if (!current.admission || !["Active", "Suspended"].includes(current.phase)) return;
+    // With the sign-in refused, main's reads go unanswered for that reason alone: answering is already paused and the
+    // student is told to sign in again, not that the service is out of reach. The window restarts after re-sign-in.
+    if (suspensions.has("sign-in-refused")) { armGrace(); return; }
     // Evidence gathered during the window must not be able to reconnect afterwards.
     issueStatusChallenge();
     current.connectivity = "disconnected"; current.graceEndsAt = null;
@@ -654,6 +660,43 @@ export function createLockdown(ports: {
       if (lockdownId !== current.lockdownId || !["Active", "Suspended"].includes(current.phase)) throw denied("invalid-state");
       consume(authorize(input, "exit", lockdownId));
       return release("staff-exit");
+    },
+    /**
+     * Main-only: the exam service refused to renew the sign-in. During an admitted attempt this pauses answering for a
+     * re-sign-in inside the lockdown and says the attempt holds the sign-in; it never releases, creates or submits
+     * anything. Outside an attempt nothing holds it, and the session ends as usual.
+     */
+    holdRefusedSignIn(): boolean {
+      if (!current.admission || !["Active", "Suspended"].includes(current.phase)) return false;
+      if (!suspensions.has("sign-in-refused")) suspend("sign-in-refused", "sign-in");
+      return true;
+    },
+    /**
+     * Keeps a fresh sign-in offered while the sign-in is refused, only when the exam service says it signs in as the
+     * admitted candidate with no password change pending. Clears that reason alone and re-reads the same attempt; the
+     * attempt identity and deadline are untouched. Anything else leaves the prompt and the held session as they are.
+     */
+    async resumeSignIn(lockdownId: string, pair: SignInPair) {
+      const admission = current.admission;
+      const held = () => lockdownId === current.lockdownId && suspensions.has("sign-in-refused") && ["Active", "Suspended"].includes(current.phase)
+        && current.admission?.attemptId === admission?.attemptId;
+      if (!admission || !ports.admission || !ports.signIn || !held()) throw new LockdownError("invalid-state");
+      let who;
+      try { who = await ports.admission.identify(pair.accessToken); }
+      catch (error) {
+        if (error instanceof AdmissionRefused && error.reason === "unauthorized") { record("sign-in.rejected", { reason: "not-accepted" }); throw new LockdownError("not-accepted"); }
+        throw error;
+      }
+      if (who.candidateId.toLowerCase() !== admission.candidateId.toLowerCase()) { record("sign-in.rejected", { reason: "other-account" }); throw new LockdownError("other-account"); }
+      if (who.mustChangePassword) { record("sign-in.rejected", { reason: "password-change-required" }); throw new LockdownError("password-change-required"); }
+      if (!held()) throw new LockdownError("invalid-state");
+      await ports.signIn(pair);
+      if (!held()) throw new LockdownError("invalid-state");
+      suspensions.delete("sign-in-refused");
+      const resumed = suspensions.size ? publish("Suspended", [...suspensions.keys()][0], "sign-in-restored") : publish("Active", null, "sign-in-restored");
+      // The same attempt is read again with the new sign-in; it counts as contact and applies an extension as usual.
+      if (current.admission?.scheduleId) void reconcile(current.admission).catch(() => { /* The next poll reads it again. */ });
+      return resumed;
     },
     emergencyExit(lockdownId: string) {
       if (lockdownId !== current.lockdownId) throw new Error("Invalid session");

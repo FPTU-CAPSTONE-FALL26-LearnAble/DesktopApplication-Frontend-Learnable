@@ -23,6 +23,7 @@ const lockdown: LockdownApi = {
   reconcileAttempt: request => ipcRenderer.invoke(LOCKDOWN_IPC.reconcile, request),
   confirmSubmission: request => ipcRenderer.invoke(LOCKDOWN_IPC.confirmSubmission, request),
   emergencyExit: request => ipcRenderer.invoke(LOCKDOWN_IPC.exit, request),
+  resumeSignIn: request => ipcRenderer.invoke(LOCKDOWN_IPC.signIn, request),
   onState(listener) {
     if (!stateListeners.size) { ipcRenderer.on(LOCKDOWN_IPC.changed, deliverState); ipcRenderer.send(LOCKDOWN_IPC.subscribe); }
     stateListeners.add(listener);

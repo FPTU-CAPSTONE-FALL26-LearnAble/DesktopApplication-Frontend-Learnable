@@ -36,7 +36,7 @@ beforeEach(() => {
   savedToken = null;
   localStorage.clear();
   vi.stubGlobal("learnable", bridge);
-  useAuthStore.setState({ user: null, passwordChangeRequired: false });
+  useAuthStore.setState({ user: null, passwordChangeRequired: false, signInEnded: false });
   testDayStore.setState({ state: initialState });
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -86,6 +86,23 @@ describe("sign-in with provider responses and protected storage", () => {
     useAuthStore.setState({ passwordChangeRequired: true });
     render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><SignInRoute /></MemoryRouter></QueryClientProvider>);
     expect(document.getElementById("signin-server-error")).toHaveTextContent(testDay.signIn.errPasswordChange);
+  });
+
+  it("outside an attempt, a refused renewal ends the sign-in and the sign-in screen asks the student to sign in again", async () => {
+    savedToken = "access-1";
+    useAuthStore.setState({ user: { id: identity.userId, fullName: "Student", email: "s@example.edu", role: "student" } });
+    // Main's session found the refresh token refused, nothing held it, so it cleared the vault.
+    bridge.renewToken.mockImplementationOnce(async () => { savedToken = null; return { kind: "refused" }; });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 401 })));
+    await expect(request("/me/exam-schedules", z.unknown())).rejects.toMatchObject({ detail: { kind: "unauthorized" } });
+    await waitFor(() => expect(useAuthStore.getState().user).toBeNull());
+    expect(useAuthStore.getState().signInEnded).toBe(true);
+    showSignIn();
+    expect(document.getElementById("signin-server-error")).toHaveTextContent(testDay.signIn.errSignInEnded);
+    // A fresh sign-in clears the explanation.
+    replayStudent();
+    await signIn({ email: "s@example.edu", password: "test" });
+    expect(useAuthStore.getState().signInEnded).toBe(false);
   });
 
   it("shows secure-storage failure and keeps pending answers without entering the flow", async () => {

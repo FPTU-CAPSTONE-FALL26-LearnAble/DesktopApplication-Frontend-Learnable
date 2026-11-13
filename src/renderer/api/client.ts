@@ -6,7 +6,7 @@ import { apiResponseEnvelopeSchema } from "@shared/contracts/http";
 /** Client HTTP của riêng desktop (§10 — mỗi repo tự sở hữu data layer). */
 
 export type ApiError = (
-  /** `unsent`: the exam service definitively did not act on the request (refused for expiry, renewal unreachable). */
+  /** `unsent`: the exam service definitively did not act on the request (refused for expiry, renewal unreachable or held). */
   | { kind: "network"; unsent?: true }
   | { kind: "unauthorized" }
   | { kind: "not_found" }
@@ -68,8 +68,9 @@ export async function request<T>(
     let renewal: RenewalOutcome;
     // A bridge that failed to answer said nothing definitive about the sign-in, so it is never taken as a refusal.
     try { renewal = await tokenStore.renew(token); } catch { renewal = { kind: "unreachable" }; }
-    if (renewal.kind === "unreachable") {
-      // The sign-in still stands; only the exam service is out of reach. The refused request was not applied, so it
+    if (renewal.kind === "unreachable" || renewal.kind === "held") {
+      // The sign-in still stands: the exam service is out of reach, or it refused renewal and the attempt in progress
+      // holds the sign-in until the student signs in again inside the exam. The refused request was not applied, so it
       // fails as a connection error that is safe to send again, and the student stays signed in.
       await res.body?.cancel().catch(() => {});
       throw new ApiFailure({ kind: "network", unsent: true });

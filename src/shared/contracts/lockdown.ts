@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { envelopeSchema, type SignedPolicy } from "./preflight";
 import type { StaffFailure } from "./staff-authorization";
+import { signInPairSchema } from "./auth";
 
 const id = z.string().min(1).max(128).regex(/^[a-zA-Z0-9_.:-]+$/);
 export const entrySchema = z.object({ requestId: z.string().uuid(), preflightId: z.string().uuid() }).strict();
@@ -20,6 +21,13 @@ export const submissionSchema = admissionSchema.omit({ purpose: true, serverTime
   purpose: z.literal("exam-submission"), receiptId: id, status: z.literal("Submitted"),
   reason: z.enum(["Student", "Deadline"]), submittedAt: epoch, finalizedAt: epoch,
 }).strict();
+/** A fresh sign-in offered while the sign-in is refused during an attempt. Main checks whose it is before keeping it. */
+export const signInRequestSchema = sessionRequestSchema.extend({ pair: signInPairSchema }).strict();
+/**
+ * Why a re-sign-in during an attempt was not kept: it signs in as another account than the admitted candidate; the
+ * account must change its password first; or the exam service did not accept it.
+ */
+export type SignInFailure = "other-account" | "password-change-required" | "not-accepted";
 /** Observations the renderer may report. They are evidence of nothing but a failed request and can never authorize a transition. */
 export const uiObservationSchema = sessionRequestSchema.extend({ observation: z.enum(["service-unreachable"]) }).strict();
 /** The agreed reconnection window before answering is suspended. */
@@ -70,7 +78,7 @@ export interface LockdownState {
   /** Absent when no local audit is configured. */
   securityLogging?: SecurityLoggingStatus;
 }
-export type LockdownResult = { ok: true; state: LockdownState } | { ok: false; error: "DENIED" | "UNAVAILABLE"; retryable: boolean; detail?: StaffFailure };
+export type LockdownResult = { ok: true; state: LockdownState } | { ok: false; error: "DENIED" | "UNAVAILABLE"; retryable: boolean; detail?: StaffFailure | SignInFailure };
 export interface LockdownApi {
   getState(): Promise<LockdownState>;
   requestEntry(request: z.infer<typeof entrySchema>): Promise<LockdownResult>;
@@ -89,6 +97,11 @@ export interface LockdownApi {
    */
   confirmSubmission(request: z.infer<typeof sessionRequestSchema>): Promise<LockdownResult>;
   emergencyExit(request: z.infer<typeof sessionRequestSchema>): Promise<LockdownResult>;
+  /**
+   * While the sign-in is refused during an attempt: offers a freshly issued sign-in. Main keeps it only when it signs
+   * in as the admitted candidate, then clears that reason alone and re-reads the same attempt.
+   */
+  resumeSignIn(request: z.infer<typeof signInRequestSchema>): Promise<LockdownResult>;
   onState(listener: (state: LockdownState) => void): () => void;
 }
-export const LOCKDOWN_IPC = { state: "lockdown:get-state", entry: "lockdown:enter", admission: "lockdown:present-admission", submission: "lockdown:present-submission", failed: "lockdown:admission-failed", reconcile: "lockdown:reconcile-attempt", confirmSubmission: "lockdown:confirm-submission", status: "lockdown:present-session-status", observation: "lockdown:report-observation", resume: "lockdown:request-resume", staffExit: "lockdown:request-staff-exit", exit: "lockdown:emergency-exit", subscribe: "lockdown:subscribe", unsubscribe: "lockdown:unsubscribe", changed: "lockdown:state" } as const;
+export const LOCKDOWN_IPC = { state: "lockdown:get-state", entry: "lockdown:enter", admission: "lockdown:present-admission", submission: "lockdown:present-submission", failed: "lockdown:admission-failed", reconcile: "lockdown:reconcile-attempt", confirmSubmission: "lockdown:confirm-submission", status: "lockdown:present-session-status", observation: "lockdown:report-observation", resume: "lockdown:request-resume", staffExit: "lockdown:request-staff-exit", exit: "lockdown:emergency-exit", signIn: "lockdown:resume-sign-in", subscribe: "lockdown:subscribe", unsubscribe: "lockdown:unsubscribe", changed: "lockdown:state" } as const;

@@ -38,8 +38,8 @@ export function createBackendClient(ports: BackendPorts) {
     },
     /**
      * A request refused for expiry is renewed through the sign-in session and retried once with the renewed token.
-     * A renewal that could not reach the exam service is no answer at all, so the call fails as ambiguous, never as
-     * a refusal of the sign-in.
+     * A renewal that could not reach the exam service, or a refusal an attempt holds, is no answer at all, so the call
+     * fails as ambiguous, never as a refusal of the sign-in.
      */
     async call(method: "GET" | "POST", path: string, token: string, maxBytes: number, signal?: AbortSignal): Promise<unknown> {
       try { return await send(method, path, token, maxBytes, signal); }
@@ -47,7 +47,9 @@ export function createBackendClient(ports: BackendPorts) {
         if (!(error instanceof BackendError && error.kind === "http" && error.status === 401) || !ports.refused || signal?.aborted) throw error;
         let outcome: RenewalOutcome;
         try { outcome = await ports.refused(token); } catch { throw error; }
-        if (outcome.kind === "unreachable") throw new BackendError("ambiguous");
+        // Unreachable, or refused but held by the attempt in progress until the student signs in again: neither is an
+        // answer from the exam service, so neither is service contact nor a refusal that ends anything.
+        if (outcome.kind === "unreachable" || outcome.kind === "held") throw new BackendError("ambiguous");
         if (outcome.kind !== "renewed" || outcome.accessToken === token) throw error;
         return send(method, path, outcome.accessToken, maxBytes, signal);
       }

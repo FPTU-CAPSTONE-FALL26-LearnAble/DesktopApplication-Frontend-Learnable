@@ -90,6 +90,15 @@ describe("a request refused for expiry", () => {
     expect(fetch).toHaveBeenCalledOnce();
     expect(rejected).not.toHaveBeenCalled();
   });
+  it("fails as a request that was never applied, and keeps the student signed in, while an attempt holds a refused sign-in", async () => {
+    const rejected = vi.fn(); onAuthenticationRejected(rejected);
+    get.mockResolvedValueOnce("expired-token");
+    renew.mockResolvedValueOnce({ kind: "held" });
+    const fetch = vi.fn(async () => expired()); vi.stubGlobal("fetch", fetch);
+    await expect(request("/answers/1", z.unknown(), { method: "PUT", json: { revision: 2 } })).rejects.toMatchObject({ detail: { kind: "network", unsent: true } });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(rejected).not.toHaveBeenCalled();
+  });
   it("never signs the student out when the bridge to main fails during renewal", async () => {
     const rejected = vi.fn(); onAuthenticationRejected(rejected);
     get.mockResolvedValueOnce("expired-token");

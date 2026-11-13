@@ -46,9 +46,9 @@ function examService() {
   return { fetch: fetch as unknown as typeof globalThis.fetch, sent, outage };
 }
 
-async function signedIn(service: ReturnType<typeof examService>) {
+async function signedIn(service: ReturnType<typeof examService>, holdRefused?: () => boolean) {
   const vault = { value: null as string | null, read: async () => vault.value, write: async (v: string) => { vault.value = v; }, clear: async () => { vault.value = null; } };
-  const s = createSignInSession({ baseUrl: base, vault, fetch: service.fetch });
+  const s = createSignInSession({ baseUrl: base, vault, fetch: service.fetch, holdRefused });
   await s.signIn({ accessToken: "access-1", refreshToken: "refresh-1", accessTokenExpiresAt: new Date(Date.now() + 15 * 60_000).toISOString() });
   return { baseUrl: base, fetch: service.fetch, token: () => s.token(), refused: (token: string) => s.refused(token), vault };
 }
@@ -83,4 +83,27 @@ it("attempt polling reports no contact, never a refused sign-in, while renewal c
   service.outage.refresh = false;
   await expect(source.attempt(scheduleId)).rejects.toMatchObject({ reason: "not-found" });
   expect(service.sent.filter(s => s.endsWith("Bearer access-2")).length).toBeGreaterThan(0);
+});
+
+it("attempt polling reports no contact, never a refused sign-in, while an attempt holds a refused renewal", async () => {
+  const service = examService();
+  const ports = await signedIn(service, () => true);
+  // The exam service revoked the refresh token (deactivated, reset or revoked account).
+  ports.vault.value = ports.vault.value!.replace("refresh-1", "refresh-revoked");
+  const source = createAdmissionSource({ ...ports, retryDelayMs: 0 });
+  await expect(source.attempt(scheduleId)).rejects.toMatchObject({ reason: "unavailable" });
+  await expect(source.attempt(scheduleId)).rejects.toMatchObject({ reason: "unavailable" });
+  // The refused refresh token was presented once, and the session is kept for the re-sign-in inside the exam.
+  expect(service.sent.filter(s => s.startsWith("/auth/refresh-token"))).toHaveLength(1);
+  expect(ports.vault.value).not.toBeNull();
+});
+
+it("identifies the student behind a freshly issued access token without touching the held session", async () => {
+  const service = examService();
+  const ports = await signedIn(service);
+  const source = createAdmissionSource({ ...ports, retryDelayMs: 0 });
+  await expect(source.identify("issued-after-renewal")).resolves.toEqual({ candidateId: "33333333-3333-4333-8333-333333333333", mustChangePassword: false });
+  // A token the exam service refuses is never renewed through the session: it is not the session's token.
+  await expect(source.identify("someone-elses-dead-token")).rejects.toMatchObject({ reason: "unauthorized" });
+  expect(service.sent.filter(s => s.startsWith("/auth/refresh-token"))).toHaveLength(0);
 });

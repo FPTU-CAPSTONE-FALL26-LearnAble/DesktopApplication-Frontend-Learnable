@@ -15,7 +15,7 @@ const admitted = (): AdmittedAttempt => ({ ...identity, attemptId, deadline: 1_8
 const ready: Observation = { status: "pass", detail: "ok" };
 /** An exam service that answers admission but is unreachable for everything else, as after a network loss. */
 function unreachable(): AdmissionSource & { receipt: ReturnType<typeof vi.fn> } {
-  return { admit: vi.fn(async () => admitted()), attempt: vi.fn(async () => { throw new AdmissionRefused("unavailable"); }), receipt: vi.fn(() => new Promise<never>(() => {})) };
+  return { admit: vi.fn(async () => admitted()), attempt: vi.fn(async () => { throw new AdmissionRefused("unavailable"); }), receipt: vi.fn(() => new Promise<never>(() => {})), identify: async () => { throw new AdmissionRefused("unauthorized"); } };
 }
 const bridge = (admission: AdmissionSource, options: Parameters<typeof createBridge>[1] = {}) => createBridge(handlers, { schedule: { identity, admission }, observe: async () => Object.fromEntries(capabilities.map(id => [id, ready])), ...options });
 /** In-memory disk at the external storage boundary. */

@@ -24,7 +24,7 @@ const finished = (overrides: Partial<AttemptReceiptRead> = {}): AttemptReceiptRe
 
 const ready: Observation = { status: "pass", detail: "ok" };
 function source(read: () => Promise<AttemptReceiptRead>): AdmissionSource & { receipt: ReturnType<typeof vi.fn>; admit: ReturnType<typeof vi.fn> } {
-  return { admit: vi.fn(async () => admitted()), attempt: vi.fn(async (): Promise<AttemptIdentity> => admitted()), receipt: vi.fn(() => read()) };
+  return { admit: vi.fn(async () => admitted()), attempt: vi.fn(async (): Promise<AttemptIdentity> => admitted()), receipt: vi.fn(() => read()), identify: async () => { throw new AdmissionRefused("unauthorized"); } };
 }
 async function entered(read: () => Promise<AttemptReceiptRead>) {
   const backend = source(read);

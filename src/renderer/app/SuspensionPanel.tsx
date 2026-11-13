@@ -12,6 +12,7 @@ const reasonText: Record<string, string> = {
   "service-disconnected": "The exam service could not be reached for 30 seconds. Your answers are saved on this device. Answering resumes automatically once the service is verified again; no staff action is needed for this reason alone.",
   "deadline-expired": "The exam time has ended.",
   "submission-reconciliation": "The exam is already submitted and is being confirmed.",
+  "sign-in-refused": "The exam service ended your sign-in. Sign in again below with the same account to continue; no staff action is needed for this reason alone.",
 };
 const failureText: Record<StaffFailure, string> = {
   "invalid-state": "Staff authorization is not available in the current state.",
@@ -61,6 +62,8 @@ export function SuspensionPanel({ state, api = window.learnable?.lockdown }: { s
   if (state.phase !== "Suspended" || !state.lockdownId) return null;
   const lockdownId = state.lockdownId;
   const reasons = state.suspensions.length ? state.suspensions : state.reason ? [state.reason] : [];
+  // A refused sign-in on its own is explained, and announced, by the re-sign-in prompt.
+  if (reasons.every(reason => reason === "sign-in-refused")) return null;
   const canResume = reasons.some(reason => securityReasons.has(reason));
   async function submit(action: "resume" | "exit") {
     if (!api) return;
@@ -82,7 +85,7 @@ export function SuspensionPanel({ state, api = window.learnable?.lockdown }: { s
           : "Staff resume accepted for the authorized reasons. Answering stays suspended for the remaining reasons." });
     } else {
       setTimeUncertain(result.detail === "time-uncertain");
-      setMessage({ kind: "alert", text: result.detail ? failureText[result.detail] : "Staff authorization could not be checked. Try again or use emergency recovery." });
+      setMessage({ kind: "alert", text: result.detail && result.detail in failureText ? failureText[result.detail as StaffFailure] : "Staff authorization could not be checked. Try again or use emergency recovery." });
     }
   }
   async function refresh() {

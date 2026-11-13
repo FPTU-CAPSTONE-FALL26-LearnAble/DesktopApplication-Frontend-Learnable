@@ -26,6 +26,7 @@ async function admitted() {
     admit: async (): Promise<AdmittedAttempt> => ({ ...read(), candidateId: identity.candidateId } as AdmittedAttempt),
     attempt: (...args: unknown[]) => { calls(...args); return service.next(); },
     receipt: async () => { throw new AdmissionRefused("unavailable"); },
+    identify: async () => { throw new AdmissionRefused("unauthorized"); },
   };
   let overrides: Partial<Record<Capability, Observation>> = {};
   const b = await createBridge(handlers, { schedule: { identity, admission }, observe: async () => ({ ...Object.fromEntries(capabilities.map(id => [id, ready])), ...overrides }) });

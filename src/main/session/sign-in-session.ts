@@ -9,7 +9,8 @@ export interface SignInSession {
   token(): Promise<string | null>;
   /**
    * Reports that the exam service refused `token`. Renewed: retry once with the new token. Refused: the sign-in is
-   * over. Unreachable: the session is kept as it is and the next request tries renewal again.
+   * over. Unreachable: the session is kept as it is and the next request tries renewal again. Held: renewal was
+   * refused, but an attempt in progress holds the sign-in until the student signs in again inside the exam.
    */
   refused(token: string): Promise<RenewalOutcome>;
   /** Starts a session from a freshly issued pair, replacing any session held before. */
@@ -23,6 +24,11 @@ export interface SignInSessionPorts {
   now?: () => number; timeoutMs?: number;
   /** Hosts a development build may reach over plain HTTP. Always empty in a packaged build. */
   httpHosts?: readonly string[];
+  /**
+   * Asked whenever renewal is refused, and again while a refused session is held. True: an attempt in progress holds
+   * the sign-in (main's lockdown has paused answering for a re-sign-in), so nothing is cleared. False: the session ends.
+   */
+  holdRefused?: () => boolean;
 }
 
 /** What the vault holds. `renewAt` and `expiresAt` are epoch milliseconds; a legacy vault has no refresh token. */
@@ -36,7 +42,7 @@ const heldSchema = z.object({
 const renewedSchema = z.object({ accessToken: z.string().min(1), refreshToken: z.string().min(1), accessTokenExpiresAt: z.string().datetime({ offset: true }) });
 
 /** The renewal outcome: a new pair, a definitive refusal of the refresh token, or no usable answer. */
-type Renewal = { kind: "renewed"; held: Held } | { kind: "refused" } | { kind: "unreachable" };
+type Renewal = { kind: "renewed"; held: Held } | { kind: "refused" } | { kind: "unreachable" } | { kind: "held" };
 
 /**
  * Main's sign-in session (ADR 0013). It alone holds the refresh token, renews before the access token expires using
@@ -48,6 +54,11 @@ export function createSignInSession(ports: SignInSessionPorts): SignInSession {
   let queue: Promise<unknown> = Promise.resolve();
   /** Access tokens issued within the current session. A refusal of one of them may be retried; of anything else, never. */
   const lineage = new Set<string>();
+  /**
+   * The exam service refused renewal while an attempt held the sign-in. Its refresh token is dead and is never
+   * presented again; the access token is still handed out so requests fail as refused until a fresh sign-in.
+   */
+  let refusedHeld = false;
 
   /** One operation at a time. A caller that arrives during a renewal waits for it and then finds its result stored. */
   function serial<T>(operation: () => Promise<T>): Promise<T> {
@@ -85,6 +96,7 @@ export function createSignInSession(ports: SignInSessionPorts): SignInSession {
   /** A refused, expired or unreadable session is over on this computer; a fresh sign-in starts the next one. */
   async function forget(): Promise<void> {
     lineage.clear();
+    refusedHeld = false;
     await ports.vault.clear();
   }
 
@@ -117,11 +129,20 @@ export function createSignInSession(ports: SignInSessionPorts): SignInSession {
   }
   /** Runs inside `serial`. The renewed pair is written the moment it arrives: the used token is already revoked. */
   async function renew(held: Held): Promise<Renewal> {
-    if (!held.refreshToken) { await forget(); return { kind: "refused" }; }
+    // A refused refresh token is never presented again, and a legacy session has none to present.
+    if (refusedHeld || !held.refreshToken) return endUnlessHeld();
     const outcome = await exchange(held.refreshToken);
     if (outcome.kind === "renewed") await store(outcome.held);
-    if (outcome.kind === "refused") await forget();
+    if (outcome.kind === "refused") return endUnlessHeld();
     return outcome;
+  }
+  /** A refused sign-in: held while an attempt holds it, otherwise over on this computer. */
+  async function endUnlessHeld(): Promise<Renewal> {
+    let hold = false;
+    try { hold = ports.holdRefused?.() === true; } catch { hold = false; }
+    if (hold) { refusedHeld = true; return { kind: "held" }; }
+    await forget();
+    return { kind: "refused" };
   }
   /** Best effort: a refresh token the exam service never hears about expires there by itself. */
   async function logout(refreshToken: string): Promise<void> {
@@ -139,17 +160,15 @@ export function createSignInSession(ports: SignInSessionPorts): SignInSession {
     token: () => serial(async () => {
       const held = await load();
       if (!held) return null;
-      if (now() < held.renewAt) return held.accessToken;
-      if (!held.refreshToken) {
-        if (now() < held.expiresAt) return held.accessToken;
-        await forget();
-        return null;
-      }
+      const wasHeld = refusedHeld;
+      if (now() < held.renewAt && !refusedHeld) return held.accessToken;
+      if (!held.refreshToken && !refusedHeld && now() < held.expiresAt) return held.accessToken;
       const outcome = await renew(held);
       if (outcome.kind === "renewed") return outcome.held.accessToken;
-      // Unreachable: the held token is offered as it is. A refusal of it comes back through `refused`, which reports
-      // the outage to the caller, and the session stays for the next attempt.
-      return outcome.kind === "unreachable" ? held.accessToken : null;
+      // Unreachable or held: the held token is offered as it is. A refusal of it comes back through `refused`, which
+      // reports the outage or the hold to the caller, and the session stays. A hold that just ended offers it once
+      // more, so the request it goes with is refused and the exam window learns the sign-in is over.
+      return outcome.kind === "unreachable" || outcome.kind === "held" || wasHeld ? held.accessToken : null;
     }),
     refused: (token) => serial(async (): Promise<RenewalOutcome> => {
       const held = await load();
@@ -162,9 +181,12 @@ export function createSignInSession(ports: SignInSessionPorts): SignInSession {
     async signIn(pair) {
       const replaced = await serial(async () => {
         const previous = await loadForReplacement();
+        // A refused refresh token is already dead on the exam service: nothing to log out.
+        const deadRefresh = refusedHeld;
         lineage.clear();
+        refusedHeld = false;
         await store(hold(pair));
-        return previous?.refreshToken && previous.refreshToken !== pair.refreshToken ? previous.refreshToken : null;
+        return !deadRefresh && previous?.refreshToken && previous.refreshToken !== pair.refreshToken ? previous.refreshToken : null;
       });
       // The session this sign-in replaced, including a pair a renewal brought back meanwhile, ends on the exam service.
       if (replaced) await logout(replaced);

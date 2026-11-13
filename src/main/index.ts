@@ -48,7 +48,9 @@ startDesktopShell(() => {
   const vault = createTokenVault({ filePath: path.join(app.getPath("userData"), "auth-token.enc") });
   const backend = { baseUrl: __API_BASE_URL__, httpHosts, fetch: ((input, init) => net.fetch(input as string, init)) as typeof fetch };
   // One sign-in session for the exam window and main's own calls alike: main alone holds the refresh token (ADR 0013).
-  const signInSession = createSignInSession({ ...backend, vault });
+  // A refused renewal is held while an admitted attempt holds the sign-in: answering pauses for a re-sign-in inside
+  // the lockdown instead of ending the session (seam audit 08). Only ever asked after the lockdown below exists.
+  const signInSession = createSignInSession({ ...backend, vault, holdRefused: () => lockdown.holdRefusedSignIn() });
   const signedInBackend = { ...backend, token: () => signInSession.token(), refused: (token: string) => signInSession.refused(token) };
   registerTokenHandlers(signInSession, getMainWindow, getRendererUrl());
   const policyNow = () => Math.ceil(performance.timeOrigin + performance.now());
@@ -96,6 +98,8 @@ startDesktopShell(() => {
     audit,
     // Same stored sign-in and API root as the schedule review (ADR 0006): main admits the student to the attempt itself.
     admission: createAdmissionSource(signedInBackend),
+    // A re-sign-in main has checked as the admitted candidate replaces the refused session.
+    signIn: pair => signInSession.signIn(pair),
     preflight, demo, keys: app.isPackaged ? {} : __POLICY_KEYS__, staffKeys: app.isPackaged ? {} : __STAFF_KEYS__,
     monotonicNow: () => Math.floor(uptime() * 1000),
     now: policyNow,

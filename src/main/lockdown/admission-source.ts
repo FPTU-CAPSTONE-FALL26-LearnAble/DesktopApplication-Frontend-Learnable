@@ -31,6 +31,11 @@ export interface AdmissionSource {
    * authenticated HTTPS read, not a signature (the backend does not sign receipts). Never submits or starts anything.
    */
   receipt(scheduleId: string, signal?: AbortSignal): Promise<AttemptReceiptRead>;
+  /**
+   * Who a freshly issued access token signs in as, read from the exam service with that token alone. It never renews
+   * and never touches the stored session: the token is not the session's until main accepts it.
+   */
+  identify(accessToken: string, signal?: AbortSignal): Promise<{ candidateId: string; mustChangePassword: boolean }>;
 }
 
 type Read = AttemptIdentity & { receipt: AttemptReceipt | null };
@@ -43,6 +48,8 @@ const SMALL = 65_536, SNAPSHOT = 8 * 1024 * 1024, LOOKUPS = 3;
  */
 export function createAdmissionSource(ports: BackendPorts & { retryDelayMs?: number }): AdmissionSource {
   const client = createBackendClient(ports);
+  /** Calls made with a token that is not the session's: a refusal of it is final and is never reported to the session. */
+  const unsessioned = createBackendClient({ ...ports, refused: undefined });
   const inFlight = new Map<string, Promise<AdmittedAttempt>>();
   const pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
   const route = (scheduleId: string) => `/me/exam-schedules/${encodeURIComponent(scheduleId)}/attempt`;
@@ -129,6 +136,18 @@ export function createAdmissionSource(ports: BackendPorts & { retryDelayMs?: num
       if (!found) throw new AdmissionRefused("not-found");
       if (!me.success || me.data.role !== "Student") throw new AdmissionRefused("unauthorized");
       return { ...found, candidateId: me.data.userId };
+    },
+    async identify(accessToken, signal) {
+      let data: unknown;
+      try { data = await unsessioned.call("GET", "/auth/me", accessToken, SMALL, signal); }
+      catch (error) {
+        if (error instanceof BackendError && error.kind === "http" && (error.status === 401 || error.status === 403)) throw new AdmissionRefused("unauthorized");
+        throw new AdmissionRefused("unavailable");
+      }
+      const me = currentUserSchema.safeParse(data);
+      if (!me.success) throw new AdmissionRefused("unavailable");
+      if (me.data.role !== "Student") throw new AdmissionRefused("unauthorized");
+      return { candidateId: me.data.userId, mustChangePassword: me.data.mustChangePassword };
     },
   };
 }

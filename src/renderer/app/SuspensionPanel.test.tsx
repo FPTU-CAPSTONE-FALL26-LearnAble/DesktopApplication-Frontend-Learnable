@@ -147,3 +147,19 @@ it("does not tell the student to use emergency recovery for a reason that resume
   expect(screen.queryByText(/Staff cannot resume this session/)).toBeNull();
   expect(screen.queryByLabelText("Staff authorization code")).toBeNull();
 });
+
+it("leaves a refused sign-in alone to the re-sign-in prompt, and lists it alongside other reasons", () => {
+  const refused = { ...base, reason: "sign-in-refused", suspensions: ["sign-in-refused"], staffChallenge: null };
+  const { rerender } = render(<SuspensionPanel state={refused} api={api({ ok: true, state: base })} />);
+  expect(screen.queryByRole("heading", { name: "Answering is suspended" })).not.toBeInTheDocument();
+  rerender(<SuspensionPanel state={{ ...refused, reason: "second-display-attached", suspensions: ["second-display-attached", "sign-in-refused"] }} api={api({ ok: true, state: base })} />);
+  expect(screen.getByText(/sign in again/i)).toBeVisible();
+});
+
+it("shows a staff failure message but never a re-sign-in failure code as staff text", async () => {
+  const failing = api({ ok: false, error: "DENIED", retryable: false, detail: "other-account" });
+  render(<SuspensionPanel state={base} api={failing} />);
+  await userEvent.type(screen.getByLabelText("Staff authorization code"), token);
+  await userEvent.click(screen.getByRole("button", { name: "Resume answering" }));
+  expect(await screen.findByText(/could not be checked/)).toBeVisible();
+});

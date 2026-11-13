@@ -334,3 +334,72 @@ it("signs out of stored content that is neither a session nor a readable access 
   expect(await session(service, vault).token()).toBeNull();
   expect(vault.content()).toBeNull();
 });
+
+/** A session whose refusals an attempt in progress may hold, as main's lockdown does while a student is admitted. */
+function heldSession(service: ReturnType<typeof examService>, vault = memoryVault()) {
+  const attempt = { inProgress: true };
+  const holdRefused = vi.fn(() => attempt.inProgress);
+  const s = createSignInSession({ baseUrl: base, vault, now: service.now, fetch: service.fetch as unknown as typeof globalThis.fetch, holdRefused });
+  return { s, attempt, holdRefused, vault };
+}
+
+it("holds a refused renewal during an attempt: nothing is cleared and the dead refresh token is never presented again", async () => {
+  const service = examService({ refresh: () => recorded("renewal-refused") });
+  const { s, holdRefused, vault } = heldSession(service);
+  await s.signIn(await service.login());
+  const stored = vault.content();
+  expect(await s.refused("access-1")).toEqual({ kind: "held" });
+  expect(holdRefused).toHaveBeenCalled();
+  expect(vault.content()).toBe(stored);
+  // Later requests are told the same without asking the exam service again.
+  service.advance(20 * MINUTE);
+  expect(await s.token()).toBe("access-1");
+  expect(await s.refused("access-1")).toEqual({ kind: "held" });
+  expect(service.renewals()).toBe(1);
+});
+
+it("holds a refusal met by proactive renewal during an attempt", async () => {
+  const service = examService({ refresh: () => recorded("renewal-refused") });
+  const { s, holdRefused, vault } = heldSession(service);
+  await s.signIn(await service.login());
+  service.advance(14 * MINUTE);
+  expect(await s.token()).toBe("access-1");
+  expect(holdRefused).toHaveBeenCalled();
+  expect(vault.content()).not.toBeNull();
+  expect(await s.refused("access-1")).toEqual({ kind: "held" });
+  expect(service.renewals()).toBe(1);
+});
+
+it("a fresh sign-in replaces a held session and renewal works again", async () => {
+  let refuse = true;
+  const service = examService();
+  const original = service.fetch.getMockImplementation()!;
+  service.fetch.mockImplementation(async (url, init) => refuse && String(url).endsWith("/refresh-token") ? recorded("renewal-refused") : original(url, init));
+  const { s } = heldSession(service);
+  await s.signIn(await service.login());
+  expect(await s.refused("access-1")).toEqual({ kind: "held" });
+  refuse = false;
+  await s.signIn(await service.login());
+  expect(await s.token()).toBe("access-2");
+  expect(await s.refused("access-2")).toEqual(renewed("access-3"));
+});
+
+it("ends a held session once no attempt holds it any more", async () => {
+  const service = examService({ refresh: () => recorded("renewal-refused") });
+  const { s, attempt, vault } = heldSession(service);
+  await s.signIn(await service.login());
+  expect(await s.refused("access-1")).toEqual({ kind: "held" });
+  attempt.inProgress = false;
+  expect(await s.refused("access-1")).toEqual({ kind: "refused" });
+  expect(vault.content()).toBeNull();
+  expect(await s.token()).toBeNull();
+});
+
+it("ends the session on a refused renewal when no attempt is in progress", async () => {
+  const service = examService({ refresh: () => recorded("renewal-refused") });
+  const { s, attempt, vault } = heldSession(service);
+  attempt.inProgress = false;
+  await s.signIn(await service.login());
+  expect(await s.refused("access-1")).toEqual({ kind: "refused" });
+  expect(vault.content()).toBeNull();
+});
