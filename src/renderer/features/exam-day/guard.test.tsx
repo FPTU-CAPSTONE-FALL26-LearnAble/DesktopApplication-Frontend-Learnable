@@ -4,9 +4,8 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { TEST_DAY_PATHS, TestDayGuard, expectedPath } from "./guard";
 import { testDayStore } from "./store/testDayStore";
 import { initialContext, initialState, type MachineState, type Step } from "./machine/types";
-import { session, enrollment, status, devicesOk, NOW } from "./machine/fixtures";
+import { session, schedule, entry, devicesOk } from "./machine/fixtures";
 import { createTestDayController } from "./machine/controller";
-import { createMockEnrollmentEvents } from "@/lib/realtime/enrollmentEvents";
 import { StartExamRoute } from "./routes/StartExamRoute";
 import { testDay } from "./strings";
 
@@ -39,9 +38,6 @@ describe("expectedPath", () => {
 
   it("sends a running exam to its session", () => {
     expect(expectedPath(at("inExam", { ...initialContext, session }))).toBe("/thi/sess-1");
-    expect(expectedPath(at("inExam", { ...initialContext, sessionId: "sess-9" }))).toBe(
-      "/thi/sess-9",
-    );
   });
 });
 
@@ -62,34 +58,37 @@ function renderAt(path: string) {
 
 describe("TestDayGuard", () => {
   it("replaces waiting with the live exam route after automatic session acknowledgement", async () => {
-    const events = createMockEnrollmentEvents();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const waiting = entry("sch-1", { state: "WaitingForOpen", attendanceStatus: "Present", canEnterWaitingRoom: true });
+    let current = waiting;
     let finish!: (value: typeof session) => void;
-    const start = vi.fn(() => new Promise<typeof session>((resolve) => { finish = resolve; }));
+    const admit = vi.fn((_scheduleId: string) => new Promise<typeof session>((resolve) => { finish = resolve; }));
     const controller = createTestDayController({
       getState: () => testDayStore.getState().state,
       dispatch: (event) => testDayStore.getState().dispatch(event),
-      ports: { events, clock: { now: () => NOW }, api: {
-        listTodaySchedules: async () => [enrollment("enr-1")],
-        getEnrollmentStatus: async () => status({ status: "checkedIn" }),
-        reportDeviceCheck: async () => ({ flagged: false }), startEnrollment: start, isNotStartable: () => false,
+      ports: { protectedAdmission: admit, api: {
+        listTodaySchedules: async () => [schedule("sch-1")],
+        getScheduleStatus: async () => current,
       } },
     });
-    await controller.signedIn(); await controller.confirmExam("enr-1");
+    await controller.signedIn(); await controller.confirmExam("sch-1");
     render(<MemoryRouter initialEntries={[TEST_DAY_PATHS.devices]}><Routes><Route element={<TestDayGuard />}>
       <Route path={TEST_DAY_PATHS.devices} element={<p>DEVICES</p>} />
       <Route path={TEST_DAY_PATHS.start} element={<StartExamRoute />} />
       <Route path="/thi/:sessionId" element={<p>LIVE EXAM</p>} />
     </Route></Routes></MemoryRouter>);
     await act(async () => { await controller.devicesDone(devicesOk); });
-    expect(await screen.findByRole("heading", { name: testDay.start.titleWaiting })).toBeInTheDocument();
-    expect(start).not.toHaveBeenCalled();
-    await act(async () => { events.emit({ type: "EXAM_OPENED" }); });
+    expect(screen.getByRole("heading", { name: testDay.start.titleWaiting })).toBeInTheDocument();
+    expect(admit).not.toHaveBeenCalled();
+    current = { ...waiting, state: "ReadyToStart", scheduleStatus: "Open", canStartExam: true };
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
     expect(screen.getByRole("heading", { name: testDay.start.titleOpening })).toBeInTheDocument();
     expect(screen.queryByText("LIVE EXAM")).not.toBeInTheDocument();
     await act(async () => { finish(session); });
-    expect(await screen.findByText("LIVE EXAM")).toBeInTheDocument();
-    expect(start).toHaveBeenCalledExactlyOnceWith("enr-1");
+    expect(screen.getByText("LIVE EXAM")).toBeInTheDocument();
+    expect(admit).toHaveBeenCalledExactlyOnceWith("sch-1", undefined);
     controller.dispose();
+    vi.useRealTimers();
   });
 
   it("sends a deep link to the step the flow is on", () => {

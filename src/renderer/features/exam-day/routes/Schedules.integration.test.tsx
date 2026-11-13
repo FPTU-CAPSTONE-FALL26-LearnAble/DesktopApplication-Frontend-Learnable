@@ -72,8 +72,7 @@ it("links the selected schedule to its policy review using the schedule identity
 function controllerFor(api: Partial<TestDayPorts["api"]> = {}) {
   return createTestDayController({
     ports: {
-      api: { listTodaySchedules, getScheduleStatus, getEnrollmentStatus: vi.fn(), reportDeviceCheck: vi.fn(), startEnrollment: vi.fn(), isNotStartable: () => false, ...api },
-      events: { subscribe: () => () => {} }, clock: { now: () => Date.now() },
+      api: { listTodaySchedules, getScheduleStatus, ...api },
     },
     getState: () => testDayStore.getState().state,
     dispatch: (event) => testDayStore.getState().dispatch(event),
@@ -122,22 +121,16 @@ it("shows empty schedules, loading and a retryable page failure through the cont
   controller.dispose();
 });
 
-it("selects a schedule without inventing enrollment identity or requesting a legacy enrollment route", async () => {
+it("does not select a schedule whose entry status cannot be read", async () => {
   replay();
   await load();
-  const legacyStatus = vi.fn();
   const controller = createTestDayController({
-    ports: {
-      api: { listTodaySchedules, getEnrollmentStatus: legacyStatus, reportDeviceCheck: vi.fn(), startEnrollment: vi.fn(), isNotStartable: () => false },
-      events: { subscribe: () => () => {} },
-      clock: { now: () => Date.now() },
-    },
+    ports: { api: { listTodaySchedules } },
     getState: () => testDayStore.getState().state,
     dispatch: (event) => testDayStore.getState().dispatch(event),
   });
   await controller.confirmExam(provider.scheduleIds[20]);
   expect(testDayStore.getState().state.context.enrollment).toBeNull();
-  expect(legacyStatus).not.toHaveBeenCalled();
   render(<MemoryRouter><ConfirmExamRoute /></MemoryRouter>);
   expect(screen.getByRole("button", { name: /^Retry/ })).toBeInTheDocument();
   controller.dispose();
@@ -269,7 +262,8 @@ it.each(["not-checked-in", "waiting-for-open", "ready", "in-progress"])("recheck
   const state = testDayStore.getState().state;
   expect(state.step).toBe(name === "not-checked-in" ? "waitCheckIn" : "devices");
   expect(state.context.entryStatus?.attemptId).toBe(before.attemptId);
-  expect(state.context.enrollment).toMatchObject({ scheduleId: choices[0].scheduleId, enrollmentId: null });
+  expect(state.context.enrollment).toMatchObject({ scheduleId: choices[0].scheduleId });
+  expect(state.context.enrollment).not.toHaveProperty("enrollmentId");
   expect(fetcher).toHaveBeenCalledTimes(3);
   expect(state.context.session).toBeNull();
   controller.dispose();
@@ -385,8 +379,12 @@ it("recovers failed availability to verified choices through Retry without admis
   const fetcher = vi.fn().mockRejectedValueOnce(new TypeError("offline"))
     .mockImplementation(async () => entryResponse("in-progress", choices[0].scheduleId));
   vi.stubGlobal("fetch", fetcher);
-  const start = vi.fn();
-  const controller = controllerFor({ listTodaySchedules: async () => choices, startEnrollment: start });
+  const protectedAdmission = vi.fn();
+  const controller = createTestDayController({
+    ports: { api: { listTodaySchedules: async () => choices, getScheduleStatus }, protectedAdmission },
+    getState: () => testDayStore.getState().state,
+    dispatch: (event) => testDayStore.getState().dispatch(event),
+  });
   calls.retryLoad.mockImplementation(() => controller.retryLoad());
   render(<MemoryRouter><ConfirmExamRoute /></MemoryRouter>);
   await act(async () => { await controller.signedIn(); });
@@ -395,7 +393,7 @@ it("recovers failed availability to verified choices through Retry without admis
   const status = testDayStore.getState().state.context.availabilityStatuses![choices[0].scheduleId];
   const providerStatus = JSON.parse(__ENTRY_PROVIDER_CASES__.cases.find(c => c.name === "in-progress")!.response).data;
   expect(status.attemptId).toBe(providerStatus.attemptId);
-  expect(start).not.toHaveBeenCalled();
+  expect(protectedAdmission).not.toHaveBeenCalled();
   controller.dispose();
 });
 

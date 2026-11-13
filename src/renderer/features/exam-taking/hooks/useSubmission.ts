@@ -4,7 +4,7 @@ import { ApiFailure } from "@/api/client";
 import { SubmissionController, type SubmissionState } from "../machine/submissionController";
 import { createAttemptStorage, createProtectedAttemptStorage, emptyAttempt, type SubmissionReceipt } from "../persistence/attemptStorage";
 
-export function useSubmission(sessionId: string, candidateId: string, ready: boolean, saveAll: () => Promise<void>, onSubmitted: (receipt: SubmissionReceipt) => void, authoritativeDeadline?: number, demoSession = false) {
+export function useSubmission(sessionId: string, candidateId: string, ready: boolean, saveAll: () => Promise<void>, onSubmitted: (receipt: SubmissionReceipt) => void, authoritativeDeadline?: number) {
   const latest = useRef({ saveAll, onSubmitted, ready });
   latest.current = { saveAll, onSubmitted, ready };
   const ref = useRef<SubmissionController | null>(null);
@@ -23,7 +23,7 @@ export function useSubmission(sessionId: string, candidateId: string, ready: boo
       },
       getStatus: async () => {
         try {
-          const session = await getExamSession(sessionId, demoSession);
+          const session = await getExamSession(sessionId);
           if (session.sessionId !== sessionId || (authoritativeDeadline !== undefined && Date.parse(session.endsAt) !== authoritativeDeadline)) {
             throw new ApiFailure({ kind: "parse" });
           }
@@ -35,7 +35,7 @@ export function useSubmission(sessionId: string, candidateId: string, ready: boo
           throw cause;
         }
       },
-      submit: (intentId) => submitExam(sessionId, intentId, demoSession),
+      submit: (intentId) => submitExam(sessionId, intentId),
       onChange: setState,
       onSubmitted: (receipt) => latest.current.onSubmitted(receipt),
     });
@@ -45,7 +45,7 @@ export function useSubmission(sessionId: string, candidateId: string, ready: boo
     const online = () => { if (!controller.canEdit) void controller.retry(); };
     window.addEventListener("online", online);
     return () => { controller.dispose(); window.removeEventListener("online", online); if (ref.current === controller) ref.current = null; };
-  }, [sessionId, candidateId, canOpenJournal, authoritativeDeadline, demoSession]);
+  }, [sessionId, candidateId, canOpenJournal, authoritativeDeadline]);
   return {
     ...state,
     canEdit: () => !expired.current && (ref.current?.canEdit ?? false),

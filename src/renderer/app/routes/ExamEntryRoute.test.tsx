@@ -44,7 +44,7 @@ it("hands matching devices to the admitted player and locks editing on suspensio
 });
 
 it("binds backend recovery to the signed attempt identity while keeping the signed session identity distinct", async () => {
-  state.handoff.enrollment = { scheduleId: "exam", enrollmentId: null, examName: "Exam", subjectCode: "Unknown", subjectName: "Unknown", room: "Room", seat: "Unknown", durationMinutes: null, status: null, scheduleStatus: "Open", shiftStart: "start", shiftEnd: "end", checkInOpensAt: "start" };
+  state.handoff.enrollment = { scheduleId: "exam", examName: "Exam", subjectCode: "Unknown", subjectName: "Unknown", room: "Room", seat: "Unknown", durationMinutes: null, scheduleStatus: "Open", shiftStart: "start", shiftEnd: "end", checkInOpensAt: "start" };
   desktop("signed-session");
   renderAt("attempt");
   await waitFor(() => expect(state.exam).toHaveBeenCalledWith(expect.objectContaining({ backendAttempt: true, authoritativeDeadline: 1800000 })));

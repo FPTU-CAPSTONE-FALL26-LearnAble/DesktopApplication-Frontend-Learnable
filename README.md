@@ -27,7 +27,7 @@ src/
       a11y-profile/           # text scale, theme and optional read aloud
       proctoring/             # focus and camera event reporting
     api/                      # HTTP execution and API-specific errors
-    lib/                      # time, media, gesture, realtime and browser infrastructure
+    lib/                      # time, media, gesture and browser infrastructure
     types/                    # renderer-only ports and environment declarations
     shared/                   # reusable synced UI, a11y utilities, strings and tokens
     styles/                   # app CSS entry
@@ -89,13 +89,13 @@ Electron main uses the pinned Electron version's `safeStorage` to encrypt `auth-
 
 Renderer startup waits for secure initialization before mounting authenticated screens. The legacy `learnable.auth.token` value is migrated only when the encrypted vault is empty; the legacy copy is removed only after successful persistence, or when the vault already contains the authoritative token. Migration failures remain retryable. Login awaits persistence before publishing user state; logout awaits clearing before resetting the exam-day workflow. Persisted user metadata alone does not authenticate a session.
 
-Browser-only demos require the explicit development flag `VITE_BROWSER_DEMO=true`; they use memory-only tokens and do not persist authentication. Vitest uses the same explicit memory adapter in test mode. Desktop builds fail visibly if secure storage is unavailable. Existing API/WS configuration is still required for packaged `file://` runs. The exam-day endpoints remain provisional backend contracts; see their comments in `src/renderer/api/testDay.ts`.
+Browser-only demos require the explicit development flag `VITE_BROWSER_DEMO=true`; they use memory-only tokens and do not persist authentication. Vitest uses the same explicit memory adapter in test mode. Desktop builds fail visibly if secure storage is unavailable. An absolute API root is still required for packaged `file://` runs. The desktop opens no WebSocket; exam-day discovery and entry status are described in `src/renderer/api/testDay.ts`.
 
 ## Automatic exam entry
 
-After device checks are successfully reported, the student waits for the lecturer to open the exam. A server `EXAM_OPENED` notification (or polling catch-up) triggers the existing `/exam-enrollments/:id/start` request automatically. There is no normal Start exam button; the route changes to the live player only after session acknowledgement. If opening happens during device checks, entry waits for their report to succeed. Failed/ambiguous starts reconcile server status before Retry connection can send another request.
+The desktop has one way into an attempt: exam schedule, entry status, attempt. After the local device check, the student waits for the lecturer to open the exam. The exam-day flow polls the schedule's entry status; once it permits admission, main admits the student and the attempt opens automatically. There is no normal Start exam button; the route changes to the live player only after the attempt is acknowledged. Failed or ambiguous admission re-reads entry status before Retry connection can try again. The legacy exam-session routes (`/exam-sessions/...`) remain only for the development fixture's synthetic demo and refuse to send anything when the fixture issuer is not configured; `npm run check:boundaries` fails if an enrollment route, an exam-session route outside `src/renderer/api/exam.ts`, or a WebSocket client appears in production source.
 
-Development mocks now keep opening independent from the scheduled shift time. With MSW and the dev navigation bar enabled, use **Simulate lecturer opening** on the device-check or waiting screen. The control and mock module are excluded from production; `VITE_USE_MSW=false` also hides the control. The `late` and `inProgress` fixtures remain already-open scenarios. Interactive development defaults to the `open` scenario: a checked-in, lecturer-opened exam that is enterable immediately and renews itself when its entry window closes (select others with `?scenario=<name>`; tests keep `one`). Backend lecturer authorization and per-enrollment idempotent session creation are still provisional integration dependencies; see [Plan 003](plans/003-auto-enter-exam-after-lecturer-open.md).
+Development mocks now keep opening independent from the scheduled shift time. With MSW and the dev navigation bar enabled, use **Simulate lecturer opening** on the device-check or waiting screen. The control and mock module are excluded from production; `VITE_USE_MSW=false` also hides the control. The `late` and `inProgress` fixtures remain already-open scenarios. Interactive development defaults to the `open` scenario: a checked-in, lecturer-opened exam that is enterable immediately and renews itself when its entry window closes (select others with `?scenario=<name>`; tests keep `one`). Lecturer opening is observed only through entry status.
 
 ## Adding a feature
 

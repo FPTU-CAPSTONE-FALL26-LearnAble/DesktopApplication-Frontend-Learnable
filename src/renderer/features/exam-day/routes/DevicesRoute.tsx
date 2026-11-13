@@ -1,6 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { CircleAlert } from "lucide-react";
-import { announce } from "@/shared/a11y/announcer";
 import { Card } from "@/shared/ui/primitives";
 import { useDeviceCheck } from "@/features/device-check";
 import type {
@@ -12,7 +10,6 @@ import { EmbeddedContext } from "@/features/device-check";
 import { PhaseContent } from "@/features/device-check";
 import { TestDayShell } from "../components/TestDayShell";
 import { TestDayFooter } from "../components/TestDayFooter";
-import { StatusBanner } from "../components/StatusBanner";
 import { useTestDayIdentity } from "../hooks/useTestDayScreen";
 import { useTestDayState } from "../store/testDayStore";
 import { testDayController } from "../runtime";
@@ -46,18 +43,16 @@ function toDeviceResult(result: DeviceCheckResult): DeviceResult {
 export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
   const { context } = useTestDayState((s) => s);
   const identity = useTestDayIdentity();
-  const lastResult = useRef<DeviceResult | null>(null);
-  const reportingRef = useRef(false);
-  const [reporting, setReporting] = useState(false);
-  const reportFailed = context.error === "deviceReport";
+  const pendingRef = useRef(false);
+  const [pending, setPending] = useState(false);
 
-  const reportResult = (result: DeviceResult) => {
-    if (reportingRef.current) return;
-    reportingRef.current = true;
-    setReporting(true);
+  const recordResult = (result: DeviceResult) => {
+    if (pendingRef.current) return;
+    pendingRef.current = true;
+    setPending(true);
     void testDayController.devicesDone(result).catch(() => {}).finally(() => {
-      reportingRef.current = false;
-      setReporting(false);
+      pendingRef.current = false;
+      setPending(false);
     });
   };
 
@@ -65,9 +60,7 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
     ports,
     introPrefix: testDay.checkIn.msg12,
     onDone: (result) => {
-      const deviceResult = toDeviceResult(result);
-      lastResult.current = deviceResult;
-      reportResult(deviceResult);
+      recordResult(toDeviceResult(result));
     },
   });
 
@@ -76,20 +69,8 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
     document.title = t.pageTitle;
   }, []);
 
-  useEffect(() => {
-    if (reportFailed)
-      announce(`${testDay.common.errorPrefix} ${t.reportError}`, {
-        assertive: true,
-      });
-  }, [reportFailed]);
-
-  const retryReport = () => {
-    if (lastResult.current)
-      reportResult(lastResult.current);
-  };
-
   const e = context.enrollment;
-  const lead = (context.entryStatus?.canStartExam || context.status?.examOpen)
+  const lead = context.entryStatus?.canStartExam
     ? t.leadLate
     : t.lead(e ? formatTime(e.shiftStart) : "");
 
@@ -100,16 +81,12 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
       footer={
         <TestDayFooter
           shortcut={false}
-          loading={WAITING_PHASES.has(dc.phase) || reporting}
-          action={
-            reportFailed
-              ? { label: testDay.common.retry, onPress: retryReport }
-              : {
-                  label: t.actions[dc.phase],
-                  onPress: dc.primary,
-                  disabled: WAITING_PHASES.has(dc.phase),
-                }
-          }
+          loading={WAITING_PHASES.has(dc.phase) || pending}
+          action={{
+            label: t.actions[dc.phase],
+            onPress: dc.primary,
+            disabled: WAITING_PHASES.has(dc.phase),
+          }}
         />
       }
     >
@@ -117,14 +94,6 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
         {t.title}
       </h1>
       <p className="m-0 max-w-225 text-base">{lead}</p>
-      {reportFailed ? (
-        <StatusBanner
-          tone="danger"
-          icon={<CircleAlert className="text-destructive" />}
-        >
-          {testDay.common.errorPrefix} {t.reportError}
-        </StatusBanner>
-      ) : null}
       <div className="max-w-[56em] text-base">
         <Card className="w-full gap-0 rounded-2xl py-0 text-base">
           <EmbeddedContext.Provider value>

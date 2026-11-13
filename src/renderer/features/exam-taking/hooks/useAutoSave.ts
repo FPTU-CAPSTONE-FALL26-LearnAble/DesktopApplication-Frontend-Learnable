@@ -3,7 +3,7 @@ import { AutosaveQueue, type AutosaveStatus } from "@/lib/autosave/queue";
 import { saveAnswer } from "@/api/exam";
 import type { LegacyRecoveryQuestion } from "@/lib/autosave/answerStorage";
 
-export function useAutoSave(sessionId: string, candidateId: string, demoSession = false) {
+export function useAutoSave(sessionId: string, candidateId: string) {
   const scope = JSON.stringify([candidateId, sessionId]);
   const [generation, setGeneration] = useState(0);
   const [state, setState] = useState({ scope, answers: {} as Record<string, string>, saveState: "saving" as AutosaveStatus, rehydrated: false, error: null as Error | null });
@@ -13,7 +13,7 @@ export function useAutoSave(sessionId: string, candidateId: string, demoSession 
     setState({ scope, answers: {}, saveState: "saving", rehydrated: false, error: null });
     const queue = new AutosaveQueue({
       sessionId, candidateId,
-      flush: (answer) => saveAnswer(sessionId, answer, demoSession),
+      flush: (answer) => saveAnswer(sessionId, answer),
       onStatus: (saveState) => { if (active) setState((s) => ({ ...s, saveState })); },
       onStorageError: (error) => { if (active) setState((s) => ({ ...s, error })); },
     });
@@ -24,7 +24,7 @@ export function useAutoSave(sessionId: string, candidateId: string, demoSession 
       if (active) setState((s) => ({ ...s, saveState: "error", error: cause instanceof Error ? cause : new Error("Local answer recovery failed.") }));
     });
     return () => { active = false; queue.dispose(); if (queueRef.current?.queue === queue) queueRef.current = null; };
-  }, [scope, sessionId, candidateId, generation, demoSession]);
+  }, [scope, sessionId, candidateId, generation]);
   const current = state.scope === scope ? state : { scope, answers: {}, saveState: "saving" as const, rehydrated: false, error: null };
   const queue = () => {
     const entry = queueRef.current;

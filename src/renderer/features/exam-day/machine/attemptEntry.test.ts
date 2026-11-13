@@ -15,14 +15,13 @@ function setup(entryName = "ready-entry", snapshotName = "created", signed = tru
   const entry = cases.find(c => c.name === entryName)!;
   const wire = cases.find(c => c.name === snapshotName)!;
   const snapshot = JSON.parse(wire.response).data;
-  const schedule: ExamSchedule = { scheduleId: snapshot.examScheduleId, enrollmentId: null, examName: "Exam", subjectCode: "Unknown", subjectName: "Unknown", room: "Room", seat: "Unknown", durationMinutes: null, status: null, scheduleStatus: "Open", shiftStart: "2000-01-01T00:00:00Z", shiftEnd: "2000-01-01T01:00:00Z", checkInOpensAt: "2000-01-01T00:00:00Z" };
+  const schedule: ExamSchedule = { scheduleId: snapshot.examScheduleId, examName: "Exam", subjectCode: "Unknown", subjectName: "Unknown", room: "Room", seat: "Unknown", durationMinutes: null, scheduleStatus: "Open", shiftStart: "2000-01-01T00:00:00Z", shiftEnd: "2000-01-01T01:00:00Z", checkInOpensAt: "2000-01-01T00:00:00Z" };
   const fetcher = vi.fn(async (url: string) => new Response(url.endsWith("/entry-status") ? entry.response : wire.response));
   vi.stubGlobal("fetch", fetcher);
   let state: MachineState = initialState;
   const admission = vi.fn(() => openScheduleAttempt(snapshot.examScheduleId, { expectedAttemptId: snapshot.attemptId, expectedDeadline: Date.parse(snapshot.deadlineAt) }));
   const ports: TestDayPorts = { protectedAdmission: signed ? admission : undefined,
-    api: { getScheduleStatus, listTodaySchedules: async () => [schedule], getEnrollmentStatus: vi.fn(), reportDeviceCheck: vi.fn(), startEnrollment: vi.fn(), isNotStartable: () => false },
-    events: { subscribe: vi.fn() }, clock: { now: () => Date.now() } };
+    api: { getScheduleStatus, listTodaySchedules: async () => [schedule] }, };
   const controller = createTestDayController({ ports, getState: () => state, dispatch: e => { state = reduce(state, e); } });
   return { controller, ports, admission, fetcher, snapshot, state: () => state, id: snapshot.examScheduleId as string };
 }
@@ -36,7 +35,6 @@ it.each([["ready-entry", "created"], ["resume-entry", "resumed"], ["ready-entry"
     expect(t.state().step).toBe("inExam");
     expect(t.state().context.session?.attempt).toEqual(t.snapshot);
     expect(t.state().context.session?.endsAt).toBe(t.snapshot.deadlineAt);
-    expect(t.ports.api.startEnrollment).not.toHaveBeenCalled();
     expect(t.fetcher.mock.calls.some(([url]) => url.endsWith(`/exam-attempts/${t.snapshot.attemptId}`))).toBe(true);
   } finally { t.controller.dispose(); }
 });

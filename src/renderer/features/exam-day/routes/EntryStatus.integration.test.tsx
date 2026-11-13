@@ -22,7 +22,7 @@ it.each([
   const wire = __ENTRY_PROVIDER_CASES__.cases.find(c => c.name === name)!;
   const status = entryStatusSchema.parse(JSON.parse(wire.response).data);
   const state = reduce({ step: "loading", context: { ...initialContext,
-    enrollment: { scheduleId: status.examScheduleId, enrollmentId: null, examName: "Exam", subjectCode: "Unknown", subjectName: "Unknown", room: "Room", seat: "Unknown", durationMinutes: null, status: null, scheduleStatus: "Open", shiftStart: status.serverTime, shiftEnd: status.serverTime, checkInOpensAt: status.serverTime },
+    enrollment: { scheduleId: status.examScheduleId, examName: "Exam", subjectCode: "Unknown", subjectName: "Unknown", room: "Room", seat: "Unknown", durationMinutes: null, scheduleStatus: "Open", shiftStart: status.serverTime, shiftEnd: status.serverTime, checkInOpensAt: status.serverTime },
     deviceResult: { cameraOk: true, audioOk: true, gestureAvailable: true, cameraDeviceId: null, audioOutputDeviceId: null },
   } }, { type: "ENTRY_STATUS_LOADED", status });
   testDayStore.setState({ state });

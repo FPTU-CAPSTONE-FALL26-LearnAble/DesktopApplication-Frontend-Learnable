@@ -162,8 +162,6 @@ export const testDay = {
       audioError: "Test again",
       done: "Continue",
     },
-    reportError:
-      "Your results could not be sent. Check the connection and try again.",
   },
 
   start: {

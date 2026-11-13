@@ -13,7 +13,7 @@ function setup(name: string, secondId?: string) {
   vi.useFakeTimers();
   const wire = cases.find(c => c.name === name)!;
   const id = JSON.parse(cases[0].response).data.examScheduleId;
-  const schedule: ExamSchedule = { scheduleId: id, enrollmentId: null, examName: "Exam", subjectCode: "Unknown", subjectName: "Unknown", room: "Room", seat: "Unknown", durationMinutes: null, status: null, scheduleStatus: "Open", shiftStart: "2000-01-01T00:00:00Z", shiftEnd: "2000-01-01T01:00:00Z", checkInOpensAt: "2000-01-01T00:00:00Z" };
+  const schedule: ExamSchedule = { scheduleId: id, examName: "Exam", subjectCode: "Unknown", subjectName: "Unknown", room: "Room", seat: "Unknown", durationMinutes: null, scheduleStatus: "Open", shiftStart: "2000-01-01T00:00:00Z", shiftEnd: "2000-01-01T01:00:00Z", checkInOpensAt: "2000-01-01T00:00:00Z" };
   const fetcher = vi.fn().mockImplementation(async (url: string) => {
     const body = JSON.parse(wire.response);
     if (body.data) body.data.examScheduleId = /exam-schedules\/([^/]+)\/entry-status/.exec(url)![1];
@@ -21,7 +21,7 @@ function setup(name: string, secondId?: string) {
   });
   vi.stubGlobal("fetch", fetcher);
   let state: MachineState = initialState;
-  const ports: TestDayPorts = { api: { listTodaySchedules: async () => secondId ? [schedule, { ...schedule, scheduleId: secondId }] : [schedule], getScheduleStatus, getEnrollmentStatus: vi.fn(), reportDeviceCheck: vi.fn(), startEnrollment: vi.fn(), isNotStartable: () => false }, protectedAdmission: vi.fn().mockRejectedValue(new Error("Signed admission required")), events: { subscribe: vi.fn() }, clock: { now: () => Date.now() } };
+  const ports: TestDayPorts = { api: { listTodaySchedules: async () => secondId ? [schedule, { ...schedule, scheduleId: secondId }] : [schedule], getScheduleStatus }, protectedAdmission: vi.fn().mockRejectedValue(new Error("Signed admission required")) };
   const controller = createTestDayController({ ports, getState: () => state, dispatch: e => { state = reduce(state, e); } });
   return { controller, ports, fetcher, id, state: () => state };
 }
@@ -34,8 +34,6 @@ it.each([
   const t = setup(name);
   await t.controller.signedIn(); await t.controller.confirmExam(t.id);
   expect(t.state().step).toBe(step);
-  expect(t.ports.api.startEnrollment).not.toHaveBeenCalled();
-  expect(t.ports.events.subscribe).not.toHaveBeenCalled();
   t.controller.dispose();
 });
 
@@ -82,14 +80,12 @@ it("keeps devices local and waits for the server despite an elapsed scheduled st
   const t = setup("waiting-for-open");
   await t.controller.signedIn(); await t.controller.confirmExam(t.id); await t.controller.devicesDone(result);
   expect(t.state().step).toBe("waitOpen");
-  expect(t.ports.api.reportDeviceCheck).not.toHaveBeenCalled();
   expect(t.state().context.entryStatus?.messageCode).toBe("EXAM_WAITING_FOR_OPEN");
   const ready = cases.find(c => c.name === "ready")!;
   t.fetcher.mockImplementation(async () => new Response(ready.response));
   await vi.advanceTimersByTimeAsync(5000);
   expect(t.state().step).toBe("startError");
   expect(t.ports.protectedAdmission).toHaveBeenCalledOnce();
-  expect(t.ports.api.startEnrollment).not.toHaveBeenCalled();
   t.controller.dispose();
 });
 
@@ -104,4 +100,22 @@ it("disposes pending status reads without publishing the stale response", async 
   resolve(new Response(cases.find(c => c.name === "ready")!.response)); await pending;
   expect(t.state().step).toBe("signIn");
   expect(t.state().context.entryStatus).toBeNull();
+});
+
+it("asks main for admission once while it is in flight despite repeated device results, polls and recovery", async () => {
+  const t = setup("ready");
+  let admit!: (session: unknown) => void;
+  vi.mocked(t.ports.protectedAdmission!).mockImplementation(() => new Promise(resolve => { admit = resolve as typeof admit; }));
+  await t.controller.signedIn(); await t.controller.confirmExam(t.id);
+  const first = t.controller.devicesDone(result);
+  const again = t.controller.devicesDone(result);
+  await vi.waitFor(() => expect(t.state().step).toBe("starting"));
+  const retry = t.controller.retryStart();
+  await vi.advanceTimersByTimeAsync(15000);
+  expect(t.ports.protectedAdmission).toHaveBeenCalledOnce();
+  admit({ sessionId: "attempt-1", examName: "Exam", durationMinutes: 60, endsAt: "2000-01-01T01:00:00Z" });
+  await Promise.all([first, again, retry]);
+  expect(t.state().step).toBe("inExam");
+  expect(t.ports.protectedAdmission).toHaveBeenCalledOnce();
+  t.controller.dispose();
 });

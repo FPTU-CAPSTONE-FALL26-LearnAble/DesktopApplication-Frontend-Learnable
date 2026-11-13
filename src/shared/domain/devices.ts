@@ -31,12 +31,10 @@ export interface CameraProbeFail {
 }
 export type CameraProbeResult = CameraProbeOk | CameraProbeFail;
 
-export interface DeviceCheckReport {
+export interface DeviceResult {
   cameraOk: boolean;
   gestureAvailable: boolean;
   audioOk: boolean;
-}
-export interface DeviceResult extends DeviceCheckReport {
   cameraDeviceId: string | null;
   audioOutputDeviceId: string | null;
 }

@@ -4,7 +4,7 @@ import { openMockExam, resetTestDayMock, testDayHandlers } from "@/mocks/testDay
 import { ApiFailure } from "./client";
 import { createServerClock } from "@/lib/time/serverClock";
 import { tokenStore } from "@/lib/auth/tokenStore";
-import { getScheduleStatus, isNotStartable, listTodaySchedules } from "./testDay";
+import { getScheduleStatus, listTodaySchedules } from "./testDay";
 import { openScheduleAttempt } from "./attempt";
 const server = setupServer(...testDayHandlers);
 beforeAll(async () => { server.listen({ onUnhandledRequest: "error" }); await tokenStore.set("mock-jwt-token"); });
@@ -18,7 +18,8 @@ describe("schedule/attempt API against the simulator", () => {
     freezeTime(T0); resetTestDayMock("several", T0);
     const schedules = await listTodaySchedules();
     expect(schedules.map(s => s.scheduleId)).toEqual([scheduleId, "00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000003"]);
-    expect(schedules[0]).toMatchObject({ subjectCode: "Unknown", status: null, enrollmentId: null, durationMinutes: null });
+    expect(schedules[0]).toMatchObject({ subjectCode: "Unknown", durationMinutes: null });
+    expect(schedules[0]).not.toHaveProperty("enrollmentId");
   });
   it("advances check-in while waiting for the lecturer fixture action", async () => {
     freezeTime(T0); resetTestDayMock("one", T0);
@@ -40,7 +41,7 @@ describe("schedule/attempt API against the simulator", () => {
   it("refuses start before opening then uses the ordinary attempt route without a device endpoint", async () => {
     freezeTime(T0); resetTestDayMock("one", T0);
     const early = await openScheduleAttempt(scheduleId).catch((error: unknown) => error);
-    expect(isNotStartable(early)).toBe(true);
+    expect(early).toMatchObject({ detail: { kind: "server", status: 409 } });
     vi.setSystemTime(T0 + 41000); openMockExam(scheduleId);
     const session = await openScheduleAttempt(scheduleId);
     expect(session.durationMinutes).toBe(60);
@@ -69,6 +70,6 @@ describe("schedule/attempt API against the simulator", () => {
     freezeTime(T0); resetTestDayMock("startFails", T0);
     const error = await openScheduleAttempt(scheduleId).catch((error: unknown) => error);
     expect(error).toBeInstanceOf(ApiFailure);
-    expect(isNotStartable(error)).toBe(false);
+    expect(error).not.toMatchObject({ detail: { kind: "server", status: 409 } });
   });
 });

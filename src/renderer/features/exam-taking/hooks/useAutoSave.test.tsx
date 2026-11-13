@@ -29,7 +29,7 @@ describe("autosave hook recovery and isolation", () => {
     await waitFor(() => expect(result.current.rehydrated).toBe(true));
     await waitFor(() => expect(result.current.saveState).toBe("saved"));
     expect(result.current.error).toBeNull(); expect(result.current.answers).toEqual({ q: "server-B" });
-    expect(api.saveAnswer).toHaveBeenCalledWith("s", { questionId: "q", optionId: "server-B", clientTimestamp: timestamp }, false);
+    expect(api.saveAnswer).toHaveBeenCalledWith("s", { questionId: "q", optionId: "server-B", clientTimestamp: timestamp });
   });
 
   it("clears old answers immediately on a scope change and ignores late network work", async () => {
@@ -45,7 +45,7 @@ describe("autosave hook recovery and isolation", () => {
     await act(async () => { await result.current.waitForSaved(); });
     await act(async () => { finish(); await Promise.resolve(); });
     expect(result.current.answers).toEqual({ new: "B" }); expect(result.current.saveState).toBe("saved");
-    expect(api.saveAnswer).toHaveBeenLastCalledWith("s2", expect.objectContaining({ questionId: "new", optionId: "B" }), false);
+    expect(api.saveAnswer).toHaveBeenLastCalledWith("s2", expect.objectContaining({ questionId: "new", optionId: "B" }));
   });
   it("surfaces failed initialization and can retry without mounting a new route", async () => {
     vi.stubGlobal("indexedDB", { open: () => { throw new Error("denied"); } });

@@ -12,7 +12,8 @@ it("loads every authorized page, preserves offsets, and keeps schedule identity 
   await tokenStore.set(provider.pages[0].authorization!.slice(7));
   const result = await listTodaySchedules(new Date(2031, 2, 9));
   expect(result.map((item) => item.scheduleId)).toEqual(provider.scheduleIds);
-  expect(result[20]).toMatchObject({ enrollmentId: null, durationMinutes: null, status: null, seat: "Unknown" });
+  expect(result[20]).toMatchObject({ durationMinutes: null, seat: "Unknown" });
+  expect(result[20]).not.toHaveProperty("enrollmentId");
   expect(result[0].shiftStart).toBe("2031-03-09T08:00:00+07:00");
   for (const [index, call] of fetcher.mock.calls.entries()) {
     const url = new URL(call[0], "http://localhost");

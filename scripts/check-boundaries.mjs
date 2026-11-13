@@ -61,6 +61,28 @@ function imports(source, file) {
   return result;
 }
 
+// The exam service has no enrollment, exam-session or WebSocket routes. Exam-session calls survive only
+// in the module that sends them to the development fixture issuer.
+const retiredRoutes = [{ route: "/exam-enrollments" }, { route: "/exam-sessions", allowedIn: "src/renderer/api/exam.ts" }];
+function retiredUses(source, file) {
+  const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  const result = [];
+  const line = (node) => ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1;
+  function visit(node) {
+    if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+      if (node.text === "WebSocket") result.push({ line: line(node), message: "retired WebSocket client" });
+      for (const { route, allowedIn } of retiredRoutes) {
+        if (node.text.includes(route) && file !== allowedIn) result.push({ line: line(node), message: `retired route ${route}` });
+      }
+    } else if (ts.isIdentifier(node) && node.text === "WebSocket") {
+      result.push({ line: line(node), message: "retired WebSocket client" });
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(ast);
+  return result;
+}
+
 /** Analyze a virtual or real source tree; fixtures exercise the same resolver as CLI. */
 export function checkSources(input, extraFiles = []) {
   const sources = new Map([...input].map(([file, code]) => [normalize(file), code]));
@@ -70,6 +92,7 @@ export function checkSources(input, extraFiles = []) {
   const isTest = (file) => /\.(test|spec)\.[cm]?[jt]sx?$/.test(file);
   for (const [file, code] of sources) {
     const from = owner(file);
+    if (!isTest(file)) for (const { line, message } of retiredUses(code, file)) errors.push(`${file}:${line}: ${message}`);
     for (const { specifier, line } of imports(code, file)) {
       const report = (message) => errors.push(`${file}:${line}: ${message}`);
       if (specifier === null) { report("nonliteral import cannot be checked"); continue; }

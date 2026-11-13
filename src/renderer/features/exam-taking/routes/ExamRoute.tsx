@@ -49,7 +49,7 @@ export function ExamRoute(props: Props = {}) {
 function LegacyExamRoute({ admission, demoSession = false, knownSession, deviceResult = null, candidateId, candidateName, onExit, answeringAllowed = true, authoritativeDeadline }: Props) {
   const { sessionId } = useParams<"sessionId">();
   const known = knownSession?.sessionId === sessionId ? knownSession : undefined;
-  const sessionQuery = useExamSessionInfo(sessionId, known, demoSession);
+  const sessionQuery = useExamSessionInfo(sessionId, known);
   const session = known ?? sessionQuery.data;
   if (!sessionId || !candidateId || sessionQuery.isError) {
     return <main id="main" className="flex flex-col items-start gap-4 p-6">
@@ -76,25 +76,24 @@ function ExamFlow({ admission, demoSession, sessionId, session, deviceResult, ca
     const details = <ExamReceipt title={session.examName} receipt={receipt} onExit={onExit} />;
     return admission ? <VerifiedRelease key={admission.lockdownId} admission={admission} demoSession={demoSession}>{details}</VerifiedRelease> : details;
   }
-  return <ExamScreen admission={admission} demoSession={demoSession} sessionId={sessionId} session={session} deviceResult={deviceResult} candidate={candidate} onSubmitted={setReceipt} answeringAllowed={answeringAllowed} />;
+  return <ExamScreen admission={admission} sessionId={sessionId} session={session} deviceResult={deviceResult} candidate={candidate} onSubmitted={setReceipt} answeringAllowed={answeringAllowed} />;
 }
 
-function ExamScreen({ admission, demoSession, sessionId, session, deviceResult, candidate, onSubmitted, answeringAllowed }: {
+function ExamScreen({ admission, sessionId, session, deviceResult, candidate, onSubmitted, answeringAllowed }: {
   answeringAllowed: boolean;
-  demoSession: boolean;
   admission?: Admission;
   sessionId: string; session: ExamSession; deviceResult: DeviceResult | null;
   candidate: { id: string; name: string }; onSubmitted: (receipt: SubmissionReceipt) => void;
 }) {
-  const questionsQuery = useSessionQuestions(sessionId, demoSession);
+  const questionsQuery = useSessionQuestions(sessionId);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [setting, setSetting] = useState<"contrast" | "textSize" | null>(null);
   const [timerVisible, setTimerVisible] = useState(true);
   const [recoveringLegacy, setRecoveringLegacy] = useState(false);
   const network = useNetworkStatus();
-  const autosave = useAutoSave(sessionId, candidate.id, demoSession);
-  const submission = useSubmission(sessionId, candidate.id, autosave.rehydrated, autosave.waitForSaved, onSubmitted, admission?.deadline, demoSession);
+  const autosave = useAutoSave(sessionId, candidate.id);
+  const submission = useSubmission(sessionId, candidate.id, autosave.rehydrated, autosave.waitForSaved, onSubmitted, admission?.deadline);
   useProctoring(sessionId, true);
   const questions = useMemo(() => questionsQuery.data ?? [], [questionsQuery.data]);
   const navigation = submission.record.navigation;

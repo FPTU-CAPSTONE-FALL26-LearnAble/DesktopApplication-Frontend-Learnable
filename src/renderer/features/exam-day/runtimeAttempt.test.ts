@@ -14,7 +14,7 @@ it("recovers a failed snapshot read using main's existing schedule admission wit
   const scheduleId = snapshot.examScheduleId;
   useAuthStore.setState({ user: { id: "student", fullName: "Student", email: "s@example.test", role: "student" } });
   testDayStore.setState({ state: { step: "startError", context: { ...initialState.context,
-    enrollment: { scheduleId, enrollmentId: null, examName: "Exam", subjectCode: "Unknown", subjectName: "Unknown", room: "Room", seat: "Unknown", durationMinutes: null, status: null, scheduleStatus: "Open", shiftStart: "start", shiftEnd: "end", checkInOpensAt: "start" } } } });
+    enrollment: { scheduleId, examName: "Exam", subjectCode: "Unknown", subjectName: "Unknown", room: "Room", seat: "Unknown", durationMinutes: null, scheduleStatus: "Open", shiftStart: "start", shiftEnd: "end", checkInOpensAt: "start" } } } });
   const mainState: LockdownState = { phase: "Active", sequence: 5, lockdownId: "owned", deviceChallenge: "challenge", policyChallenge: "policy", examId: scheduleId, candidateId: "student", policyId: "policy", policyVersion: 1, demoDeadline: null, canAnswer: true, reason: null, suspensions: [], detectedApplications: [], staffChallenge: null, connectivity: "connected", statusChallenge: null, graceEndsAt: null,
     admission: { schemaVersion: 2, purpose: "exam-admission", scheduleId, enrollmentId: snapshot.enrollmentId, sessionId: snapshot.attemptId, attemptId: snapshot.attemptId, examId: scheduleId, candidateId: "student", lockdownId: "owned", deviceChallenge: "challenge", policyChallenge: "policy", policyId: "policy", policyVersion: 1, issuedAt: 0, expiresAt: 60000, serverTime: Date.parse(snapshot.serverNow), deadline: Date.parse(snapshot.deadlineAt) } };
   const requestEntry = vi.fn();

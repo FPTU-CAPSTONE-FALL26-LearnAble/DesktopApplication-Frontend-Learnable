@@ -62,3 +62,19 @@ test("production preload only imports the Electron bridge and bundled local cont
   });
   assert.equal(errors.filter((error) => error.includes("external dependency forbidden")).length, 2);
 });
+test("rejects retired enrollment routes and WebSocket clients outside tests", () => {
+  const errors = check({
+    "src/renderer/api/legacy.ts": 'export const status = (id) => fetch(`/exam-enrollments/${id}`);',
+    "src/renderer/lib/socket.ts": "export const open = (url) => new WebSocket(url);",
+    "src/renderer/api/start.ts": 'export const start = () => fetch("/exam-sessions/start");',
+    "src/renderer/lib/indirect.ts": 'export const open = (url) => new globalThis["WebSocket"](url);',
+    "src/renderer/api/legacy.test.ts": 'it("names /exam-enrollments in a test", () => {});',
+  });
+  assert.equal(errors.filter((error) => error.includes("retired")).length, 4);
+});
+test("allows exam-session calls only behind the development fixture issuer", () => {
+  assert.deepEqual(check({
+    "src/renderer/api/exam.ts": 'import { developmentIssuer } from "./admission"; export const read = () => fetch("/exam-sessions/x");',
+    "src/renderer/api/admission.ts": "export const developmentIssuer = undefined;",
+  }), []);
+});

@@ -8,7 +8,7 @@ import { useAuthStore } from "@/features/auth";
 import type { Ports } from "@/features/device-check";
 import { testDayStore } from "../store/testDayStore";
 import { initialContext, initialState, type Context, type Step } from "../machine/types";
-import { NOW, devicesOk, enrollment, later, status } from "../machine/fixtures";
+import { NOW, devicesOk, schedule, later } from "../machine/fixtures";
 import { testDay } from "../strings";
 
 // Controller thật nói chuyện với mạng — ở test màn hình chỉ cần biết màn gọi gì.
@@ -59,8 +59,8 @@ function renderScreen(ui: React.ReactElement) {
   );
 }
 
-const one = enrollment("enr-1");
-const two = enrollment("enr-2", { subjectCode: "SWR302", examName: "Midterm", room: "BE-302", seat: "3" });
+const one = schedule("sch-1");
+const two = schedule("sch-2", { subjectCode: "SWR302", examName: "Midterm", room: "BE-302", seat: "3" });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -140,18 +140,18 @@ describe("TD-01 Sign in", () => {
 
 describe("TD-02 Confirm exam", () => {
   it("one exam: a card to confirm with Ctrl+Enter", async () => {
-    seed("confirmExam", { enrollments: [one, later], availableIds: ["enr-1"] });
+    seed("confirmExam", { enrollments: [one, later], availableIds: ["sch-1"] });
     const { container } = renderScreen(<ConfirmExamRoute />);
     expect(screen.getByRole("heading", { level: 1, name: testDay.confirm.titleOne })).toBeInTheDocument();
     expect(screen.getByText("BE-301")).toBeInTheDocument();
     expect(screen.queryByRole("radio")).toBeNull();
     ctrl("Enter");
-    expect(controller.confirmExam).toHaveBeenCalledWith("enr-1");
+    expect(controller.confirmExam).toHaveBeenCalledWith("sch-1");
     await expectNoAxeViolations(container);
   });
 
   it("several exams: only available choices appear in the radio list", async () => {
-    seed("confirmExam", { enrollments: [one, two, later], availableIds: ["enr-1", "enr-2"] });
+    seed("confirmExam", { enrollments: [one, two, later], availableIds: ["sch-1", "sch-2"] });
     const { container } = renderScreen(<ConfirmExamRoute />);
     const group = screen.getByRole("group", { name: testDay.confirm.legend });
     const radios = within(group).getAllByRole("radio");
@@ -159,7 +159,7 @@ describe("TD-02 Confirm exam", () => {
     expect(radios.every(radio => !radio.hasAttribute("disabled"))).toBe(true);
     fireEvent.click(radios[1]);
     ctrl("Enter");
-    expect(controller.confirmExam).toHaveBeenCalledWith("enr-2");
+    expect(controller.confirmExam).toHaveBeenCalledWith("sch-2");
     await expectNoAxeViolations(container);
   });
 
@@ -176,7 +176,7 @@ describe("TD-02 Confirm exam", () => {
 
 describe("TD-03 Wait for check-in", () => {
   it("shows MSG11, the action is disabled, no 'choose another' with one exam", async () => {
-    seed("waitCheckIn", { enrollments: [one], availableIds: ["enr-1"], enrollment: one, status: status() });
+    seed("waitCheckIn", { enrollments: [one], availableIds: ["sch-1"], enrollment: one });
     const { container } = renderScreen(<WaitCheckInRoute />);
     expect(screen.getByText(testDay.checkIn.msg11, { selector: ':not([hidden])' })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: testDay.checkIn.action })).toHaveAttribute("aria-disabled", "true");
@@ -186,7 +186,7 @@ describe("TD-03 Wait for check-in", () => {
   });
 
   it("offers 'choose another exam' when there are several", () => {
-    seed("waitCheckIn", { enrollments: [one, two], availableIds: ["enr-1", "enr-2"], enrollment: one, status: status() });
+    seed("waitCheckIn", { enrollments: [one, two], availableIds: ["sch-1", "sch-2"], enrollment: one });
     renderScreen(<WaitCheckInRoute />);
     fireEvent.click(screen.getByRole("button", { name: testDay.checkIn.chooseAnother }));
     expect(controller.chooseAnother).toHaveBeenCalled();
@@ -210,7 +210,7 @@ function fakeDevicePorts(cameraOk: boolean): Ports {
 
 describe("TD-04 Check devices", () => {
   beforeEach(() => {
-    seed("devices", { enrollment: one, status: status({ status: "checkedIn" }) });
+    seed("devices", { enrollment: one });
   });
 
   it("hosts the device check with one <h1> and the main action in the footer", async () => {
@@ -235,7 +235,7 @@ describe("TD-04 Check devices", () => {
     expect(await screen.findByRole("button", { name: /^Continue/ })).not.toBeDisabled();
   });
 
-  it("disables Continue while reporting results and prevents duplicate keyboard submissions", async () => {
+  it("disables Continue while admission is pending and prevents duplicate keyboard submissions", async () => {
     let finish!: () => void;
     controller.devicesDone.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
     renderScreen(<DevicesRoute ports={fakeDevicePorts(true)} />);
@@ -246,14 +246,7 @@ describe("TD-04 Check devices", () => {
     expect(next).toBeDisabled(); expect(next).toHaveAttribute("aria-busy", "true");
     fireEvent.click(next); ctrl("Enter");
     expect(controller.devicesDone).toHaveBeenCalledOnce();
-    await act(async () => {
-      finish();
-      seed("devices", { enrollment: one, status: status({ status: "checkedIn" }), error: "deviceReport" });
-    });
-    const retry = screen.getByRole("button", { name: new RegExp(testDay.common.retry) });
-    expect(retry).not.toBeDisabled();
-    fireEvent.click(retry);
-    expect(controller.devicesDone).toHaveBeenCalledTimes(2);
+    await act(async () => { finish(); });
   });
 
   it("reports the result when the check is done", async () => {
@@ -293,27 +286,21 @@ describe("TD-04 Check devices", () => {
       }),
     );
   });
-
-  it("offers a retry when the report fails", () => {
-    seed("devices", { enrollment: one, status: status({ status: "checkedIn" }), error: "deviceReport" });
-    renderScreen(<DevicesRoute ports={fakeDevicePorts(true)} />);
-    expect(screen.getAllByText(new RegExp(testDay.devices.reportError)).length).toBeGreaterThan(0);
-  });
 });
 
 describe("TD-05 Automatic exam entry", () => {
   it("keeps admission context current and announces an urgent connection failure once", () => {
-    seed("starting", { enrollment: one, status: status({ status: "devicesChecked", examOpen: true }) });
+    seed("starting", { enrollment: one });
     renderScreen(<StartExamRoute />);
     announcements.mockClear();
-    act(() => seed("startError", { enrollment: one, status: status({ status: "devicesChecked", examOpen: true }), error: "start" }));
+    act(() => seed("startError", { enrollment: one, error: "start" }));
     const heading = screen.getByRole("heading", { name: testDay.start.titleError });
     expect(heading).toHaveAccessibleDescription(testDay.start.errStart);
     expect(announcements).toHaveBeenCalledExactlyOnceWith(testDay.start.errStart, { assertive: true });
   });
 
   it("waits for the lecturer without a countdown or a Start action", async () => {
-    seed("waitOpen", { enrollment: one, deviceResult: devicesOk, status: status({ status: "devicesChecked" }) });
+    seed("waitOpen", { enrollment: one, deviceResult: devicesOk });
     const { container } = renderScreen(<StartExamRoute />);
     expect(screen.getByRole("heading", { name: testDay.start.titleWaiting })).toBeInTheDocument();
     expect(screen.getByText(testDay.start.msg29, { selector: ':not([hidden])' })).toBeInTheDocument();
@@ -324,7 +311,7 @@ describe("TD-05 Automatic exam entry", () => {
   });
 
   it.each(["ready", "starting"] as const)("%s shows automatic opening and cannot be activated", async (step) => {
-    seed(step, { enrollment: one, deviceResult: devicesOk, status: status({ status: "devicesChecked", examOpen: true }) });
+    seed(step, { enrollment: one, deviceResult: devicesOk });
     const { container } = renderScreen(<StartExamRoute />);
     expect(screen.getByRole("heading", { name: testDay.start.titleOpening })).toBeInTheDocument();
     const button = screen.getByRole("button", { name: testDay.start.starting });
@@ -335,8 +322,7 @@ describe("TD-05 Automatic exam entry", () => {
   });
 
   it("only offers Retry connection after admission could not be confirmed", () => {
-    seed("startError", { enrollment: one, deviceResult: devicesOk,
-      status: status({ status: "devicesChecked", examOpen: true }), error: "start" });
+    seed("startError", { enrollment: one, deviceResult: devicesOk, error: "start" });
     renderScreen(<StartExamRoute />);
     expect(screen.getByText(testDay.start.errStart, { selector: ':not([hidden])' })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: new RegExp(testDay.start.retry) })).not.toBeDisabled();

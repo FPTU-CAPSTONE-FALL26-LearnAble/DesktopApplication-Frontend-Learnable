@@ -1,8 +1,11 @@
 /**
- * API-04 — POST /exam-sessions/start        (bắt đầu phiên thi được xếp lịch)
- * API-05 — GET  /exam-sessions/:id/questions (câu hỏi KHÔNG kèm đáp án đúng)
- * API-06 — PUT  /exam-sessions/:id/answers   (auto-save từng đáp án — FR-06)
- * API-07 — POST /exam-sessions/:id/submit    (nộp bài, chung cuộc — FR-04)
+ * Legacy exam-session calls served only by the development fixture issuer's synthetic demo.
+ * GET  /exam-sessions/:id            session read, to re-enter after a crash or reload (UC-18)
+ * GET  /exam-sessions/:id/questions  questions without correct answers
+ * PUT  /exam-sessions/:id/answers    autosave one answer (FR-06)
+ * POST /exam-sessions/:id/submit     final submission (FR-04)
+ * The exam service has no such routes. Without the fixture issuer (every packaged build) these calls
+ * refuse before any request leaves the app; real exam schedules use the attempt routes instead.
  */
 import { request } from "./client";
 import { developmentIssuer } from "./admission";
@@ -14,46 +17,38 @@ import {
 } from "@shared/contracts/exam";
 import type { ExamSession, ExamQuestion } from "@shared/domain/exam";
 import { serverClock } from "@/lib/time/serverClock";
-// Only the isolated development issuer serves synthetic legacy demo sessions.
-const fixtureRequest = (demoSession: boolean) => demoSession && developmentIssuer
-  ? { baseUrl: developmentIssuer, token: null, signal: AbortSignal.timeout(5000), redirect: "error" as const }
-  : {};
-export function startExamSession(): Promise<ExamSession> {
-  return request("/exam-sessions/start", examSessionSchema, { method: "POST" });
+
+function fixtureRequest() {
+  const baseUrl = developmentIssuer;
+  if (!baseUrl) throw new Error("Development issuer disabled");
+  return { baseUrl, token: null, signal: AbortSignal.timeout(5000), redirect: "error" as const };
 }
 
-/**
- * GET /exam-sessions/:id — phiên đang thi, để vào lại sau crash / tải lại (UC-18).
- * Mới, thuộc hợp đồng ngày thi (Test-Day Implementation Plan §3) — chưa chốt BE.
- */
-export async function getExamSession(sessionId: string, demoSession = false): Promise<ExamSession> {
+export async function getExamSession(sessionId: string): Promise<ExamSession> {
   const sentAt = Date.now();
-  const session = await request(`/exam-sessions/${encodeURIComponent(sessionId)}`, examSessionSchema, { cache: "no-store", ...fixtureRequest(demoSession) });
+  const session = await request(`/exam-sessions/${encodeURIComponent(sessionId)}`, examSessionSchema, { cache: "no-store", ...fixtureRequest() });
   if (session.serverTime) serverClock.sync(session.serverTime, sentAt, Date.now());
   return session;
 }
 
-export function getSessionQuestions(sessionId: string, demoSession = false): Promise<ExamQuestion[]> {
-  return request(`/exam-sessions/${sessionId}/questions`, questionsResponseSchema, fixtureRequest(demoSession)).then(
-    (r) => r.questions,
-  );
+export async function getSessionQuestions(sessionId: string): Promise<ExamQuestion[]> {
+  return (await request(`/exam-sessions/${encodeURIComponent(sessionId)}/questions`, questionsResponseSchema, fixtureRequest())).questions;
 }
 
-export function saveAnswer(
+export async function saveAnswer(
   sessionId: string,
   body: { questionId: string; optionId: string; clientTimestamp: string },
-  demoSession = false,
 ): Promise<{ saved: true }> {
-  return request(`/exam-sessions/${sessionId}/answers`, saveAnswerResponseSchema, {
+  return request(`/exam-sessions/${encodeURIComponent(sessionId)}/answers`, saveAnswerResponseSchema, {
     method: "PUT",
     json: body,
-    ...fixtureRequest(demoSession),
+    ...fixtureRequest(),
   });
 }
 
-/** Backend must honor this key and expose authoritative submission status for safe recovery. */
-export function submitExam(sessionId: string, intentId?: string, demoSession = false): Promise<{ submittedAt: string }> {
+/** The fixture honours this key and exposes authoritative submission status for safe recovery. */
+export async function submitExam(sessionId: string, intentId?: string): Promise<{ submittedAt: string }> {
   return request(`/exam-sessions/${encodeURIComponent(sessionId)}/submit`, submitResponseSchema, {
-    method: "POST", ...fixtureRequest(demoSession), ...(intentId ? { headers: { "Idempotency-Key": intentId } } : {}),
+    method: "POST", ...fixtureRequest(), ...(intentId ? { headers: { "Idempotency-Key": intentId } } : {}),
   });
 }

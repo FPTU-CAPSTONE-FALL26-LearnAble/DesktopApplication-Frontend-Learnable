@@ -1,5 +1,4 @@
 import { createStore, useStore } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
 import { reduce } from "../machine/testDayMachine";
 import { initialState, type Event, type MachineState } from "../machine/types";
 
@@ -28,30 +27,3 @@ export const testDayStore = createTestDayStore();
 export function useTestDayState<T>(selector: (state: MachineState) => T): T {
   return useStore(testDayStore, (s) => selector(s.state));
 }
-
-/**
- * Phần nhỏ cần nhớ qua lần tải lại trang / crash: phiên đang thi, để màn thi
- * (P5) tự nạp lại thay vì đọc `location.state` (UC-18). Chỉ là id.
- */
-interface ResumeStore {
-  enrollmentId: string | null;
-  sessionId: string | null;
-  remember: (enrollmentId: string, sessionId: string) => void;
-  clear: () => void;
-}
-
-export const resumeStore = createStore<ResumeStore>()(
-  persist(
-    (set) => ({
-      enrollmentId: null,
-      sessionId: null,
-      remember: (enrollmentId, sessionId) => set({ enrollmentId, sessionId }),
-      clear: () => set({ enrollmentId: null, sessionId: null }),
-    }),
-    {
-      name: "learnable.testDay.resume",
-      storage: createJSONStorage(() => localStorage),
-      partialize: ({ enrollmentId, sessionId }) => ({ enrollmentId, sessionId }),
-    },
-  ),
-);
