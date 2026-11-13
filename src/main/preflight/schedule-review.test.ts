@@ -17,7 +17,7 @@ const me = { userId, universityId: "44444444-4444-4444-8444-444444444444", fullN
 const envelope = (data: unknown) => new Response(JSON.stringify({ success: true, message: "", data, errors: null }), { status: 200 });
 const failure = (status: number) => new Response(JSON.stringify({ success: false, message: "no", data: null, errors: ["x"] }), { status });
 
-function host(options: { state?: string; entryOverrides?: Record<string, unknown>; entryResponse?: () => Response | Promise<Response>; meResponse?: () => Response; token?: string | null; baseUrl?: string; observe?: () => Promise<Partial<Record<typeof capabilities[number], Observation>>> } = {}) {
+function host(options: { state?: string; entryOverrides?: Record<string, unknown>; entryResponse?: () => Response | Promise<Response>; meResponse?: () => Response; token?: string | null; baseUrl?: string; httpHosts?: readonly string[]; observe?: () => Promise<Partial<Record<typeof capabilities[number], Observation>>> } = {}) {
   let now = 1_000_000;
   const fetch = vi.fn(async (url: string) => {
     if (url.endsWith("/entry-status")) return options.entryResponse ? options.entryResponse() : envelope(entry(options.state ?? "ReadyToStart", options.entryOverrides));
@@ -25,7 +25,7 @@ function host(options: { state?: string; entryOverrides?: Record<string, unknown
     return failure(404);
   });
   const token = vi.fn(async () => options.token === undefined ? "student-token" : options.token);
-  const schedule = createScheduleSource({ baseUrl: options.baseUrl ?? base, token, fetch: fetch as unknown as typeof globalThis.fetch });
+  const schedule = createScheduleSource({ baseUrl: options.baseUrl ?? base, httpHosts: options.httpHosts, token, fetch: fetch as unknown as typeof globalThis.fetch });
   const preflight = createPreflight({ keys: {}, now: () => now, observe: options.observe ?? (async () => ({})), schedule });
   return { preflight, fetch, token, setNow: (value: number) => { now = value; } };
 }
@@ -78,6 +78,28 @@ it("refuses without a stored sign-in, a network, a student identity or a secure 
   expect(await insecure.preflight.prepareSchedule({ scheduleId })).toEqual({ ok: false, reason: "unavailable" });
   expect(insecure.fetch).not.toHaveBeenCalled();
   expect(insecure.token).not.toHaveBeenCalled();
+});
+
+it("reviews over HTTP only for a host a development build has explicitly allowed", async () => {
+  const testServer = "http://10.0.0.5:8080/api/v1";
+  const allowed = host({ baseUrl: testServer, httpHosts: ["10.0.0.5:8080"] });
+  expect((await prepared(allowed)).policy).toMatchObject({ scheduleId, enrollmentId });
+  for (const [url, init] of allowed.fetch.mock.calls as unknown as [string, RequestInit][]) {
+    expect(url.startsWith(`${testServer}/`)).toBe(true);
+    expect(init.redirect).toBe("error");
+  }
+  // A bare host name allows that host on any port.
+  expect((await host({ baseUrl: testServer, httpHosts: ["10.0.0.5"] }).preflight.prepareSchedule({ scheduleId })).ok).toBe(true);
+  for (const httpHosts of [[], ["10.0.0.6"], ["10.0.0.5:9090"]]) {
+    const refused = host({ baseUrl: testServer, httpHosts });
+    expect(await refused.preflight.prepareSchedule({ scheduleId })).toEqual({ ok: false, reason: "unavailable" });
+    expect(refused.fetch).not.toHaveBeenCalled();
+    expect(refused.token).not.toHaveBeenCalled();
+  }
+  // The allowance never relaxes the other endpoint rules or the response bounds.
+  expect((await host({ baseUrl: "http://u:p@10.0.0.5:8080/api/v1", httpHosts: ["10.0.0.5"] }).preflight.prepareSchedule({ scheduleId })).ok).toBe(false);
+  const oversized = host({ baseUrl: testServer, httpHosts: ["10.0.0.5"], entryResponse: () => envelope(entry("ReadyToStart", { announcementText: "x".repeat(70_000) })) });
+  expect(await oversized.preflight.prepareSchedule({ scheduleId })).toEqual({ ok: false, reason: "unavailable" });
 });
 
 it("never accepts a renderer-supplied policy or extra scope fields", async () => {

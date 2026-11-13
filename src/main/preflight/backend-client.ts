@@ -1,4 +1,5 @@
 import { apiResponseEnvelopeSchema } from "@shared/contracts/http";
+import { checkApiRoot } from "./api-root";
 
 /**
  * A backend call that did not produce a usable success. `http` is a definitive refusal answered by the server;
@@ -9,18 +10,22 @@ export class BackendError extends Error {
   constructor(readonly kind: "http" | "ambiguous" | "config", readonly status = 0) { super(`Backend ${kind} ${status}`); this.name = "BackendError"; }
 }
 
-export interface BackendPorts { baseUrl: string; token(): Promise<string | null>; fetch: typeof fetch; timeoutMs?: number }
+export interface BackendPorts {
+  baseUrl: string; token(): Promise<string | null>; fetch: typeof fetch; timeoutMs?: number;
+  /** Hosts a development build may reach over plain HTTP. Always empty in a packaged build. */
+  httpHosts?: readonly string[];
+}
 
 /**
- * Main's authenticated HTTPS access to the existing backend. HTTPS only, no redirects, bounded responses; the stored
- * sign-in is read here and is never exposed to the renderer or sent anywhere but the configured API root.
+ * Main's authenticated access to the existing backend. HTTPS only (HTTP solely for development-allowlisted hosts),
+ * no redirects, bounded responses; the stored sign-in is read here and is never exposed to the renderer or sent
+ * anywhere but the configured API root.
  */
 export function createBackendClient(ports: BackendPorts) {
   function endpoint(): string {
-    let url: URL;
-    try { url = new URL(ports.baseUrl); } catch { throw new BackendError("config"); }
-    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) throw new BackendError("config");
-    return ports.baseUrl.replace(/\/+$/, "");
+    const check = checkApiRoot(ports.baseUrl, ports.httpHosts);
+    if (!check.ok) throw new BackendError("config");
+    return check.root;
   }
   return {
     /** Validates the endpoint before the sign-in is read, then returns it. `null` means no sign-in is stored. */

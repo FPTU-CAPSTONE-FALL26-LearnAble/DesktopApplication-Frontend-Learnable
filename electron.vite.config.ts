@@ -3,47 +3,55 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
 import { readFileSync } from "node:fs";
+import { parseHttpHosts } from "./src/main/preflight/api-root";
 
-export default defineConfig(({ command, mode }) => ({
-  main: {
-    // Development trust is replaced with an empty literal in every production build.
-    define: {
-      // Absolute HTTPS backend root for main-owned reads. A relative or insecure value leaves schedule review unavailable.
-      __API_BASE_URL__: JSON.stringify(loadEnv(mode, __dirname, "VITE_").VITE_API_BASE_URL ?? ""),
-      __STAFF_KEYS__: JSON.stringify(command === "serve" ? { "staff-development-only": readFileSync(path.resolve(__dirname, "fixtures/staff-issuer/public.pem"), "utf8") } : {}),
-      __POLICY_KEYS__: JSON.stringify(command === "serve" ? { "development-only": readFileSync(path.resolve(__dirname, "fixtures/policy-service/public.pem"), "utf8") } : {}),
+export default defineConfig(({ command, mode }) => {
+  const env = loadEnv(mode, __dirname, "VITE_");
+  return {
+    main: {
+      // Development trust is replaced with an empty literal in every production build.
+      define: {
+        // Absolute HTTPS backend root for main-owned calls. A relative or disallowed value is reported at startup.
+        __API_BASE_URL__: JSON.stringify(env.VITE_API_BASE_URL ?? ""),
+        // Hosts main may reach over plain HTTP. Like the trust keys, an empty literal in every production build.
+        __HTTP_API_HOSTS__: JSON.stringify(command === "serve" ? { "development-http-only": parseHttpHosts(env.VITE_DEV_HTTP_API_HOSTS) } : {}),
+        // Whether the exam window runs against the simulated network (development only), where a relative root is expected.
+        __API_SIMULATOR__: JSON.stringify(command === "serve" && env.VITE_USE_MSW !== "false"),
+        __STAFF_KEYS__: JSON.stringify(command === "serve" ? { "staff-development-only": readFileSync(path.resolve(__dirname, "fixtures/staff-issuer/public.pem"), "utf8") } : {}),
+        __POLICY_KEYS__: JSON.stringify(command === "serve" ? { "development-only": readFileSync(path.resolve(__dirname, "fixtures/policy-service/public.pem"), "utf8") } : {}),
+      },
+      resolve: { alias: { "@shared": path.resolve(__dirname, "src/shared") } },
+      build: { outDir: "out/main" },
     },
-    resolve: { alias: { "@shared": path.resolve(__dirname, "src/shared") } },
-    build: { outDir: "out/main" },
-  },
-  preload: {
-    resolve: { alias: { "@shared": path.resolve(__dirname, "src/shared") } },
-    // Sandboxed Electron preloads must use CommonJS even though main is ESM.
-    build: {
-      outDir: "out/preload",
-      rollupOptions: {
-        output: { format: "cjs", entryFileNames: "index.cjs", inlineDynamicImports: true },
+    preload: {
+      resolve: { alias: { "@shared": path.resolve(__dirname, "src/shared") } },
+      // Sandboxed Electron preloads must use CommonJS even though main is ESM.
+      build: {
+        outDir: "out/preload",
+        rollupOptions: {
+          output: { format: "cjs", entryFileNames: "index.cjs", inlineDynamicImports: true },
+        },
       },
     },
-  },
-  renderer: {
-    root: "src/renderer",
-    publicDir: "public",
-    plugins: [react(), tailwindcss(), ...(command === "serve" ? [{
-      name: "development-policy-fixture-csp",
-      transformIndexHtml: (html: string) => html.replace("connect-src 'self' ws: https:", "connect-src 'self' ws: https: http://127.0.0.1:4319"),
-    }] : [])],
-    resolve: {
-      alias: {
-        "@": path.resolve(__dirname, "src/renderer"),
-        "@shared": path.resolve(__dirname, "src/shared"),
+    renderer: {
+      root: "src/renderer",
+      publicDir: "public",
+      plugins: [react(), tailwindcss(), ...(command === "serve" ? [{
+        name: "development-policy-fixture-csp",
+        transformIndexHtml: (html: string) => html.replace("connect-src 'self' ws: https:", "connect-src 'self' ws: https: http://127.0.0.1:4319"),
+      }] : [])],
+      resolve: {
+        alias: {
+          "@": path.resolve(__dirname, "src/renderer"),
+          "@shared": path.resolve(__dirname, "src/shared"),
+        },
+      },
+      build: {
+        outDir: "out/renderer",
+        rollupOptions: {
+          input: path.resolve(__dirname, "src/renderer/index.html"),
+        },
       },
     },
-    build: {
-      outDir: "out/renderer",
-      rollupOptions: {
-        input: path.resolve(__dirname, "src/renderer/index.html"),
-      },
-    },
-  },
-}));
+  };
+});
