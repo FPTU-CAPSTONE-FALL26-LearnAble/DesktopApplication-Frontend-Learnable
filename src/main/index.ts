@@ -66,10 +66,10 @@ startDesktopShell(() => {
     now: () => Math.floor(uptime() * 1000),
     registerEscape: exit => globalShortcut.register(shortcut, exit) && globalShortcut.isRegistered(shortcut),
     unregisterEscape: () => globalShortcut.unregister(shortcut),
-    launch: async (failed, expired, deadline) => {
+    launch: async (failed, expired, deadline, leaseMs) => {
       const window = getMainWindow();
       if (!window || process.platform !== "win32") throw new Error("Windows watchdog required");
-      const watchdog = await launchWatchdog(window.webContents, failed, expired, deadline);
+      const watchdog = await launchWatchdog(window.webContents, failed, expired, deadline, leaseMs);
       // Main releases slightly before the independent hard cap to allow normal cleanup.
       const limit = setTimeout(expired, Math.max(0, deadline - uptime() * 1000 - 1000));
       return { release() { clearTimeout(limit); watchdog.release(); } };

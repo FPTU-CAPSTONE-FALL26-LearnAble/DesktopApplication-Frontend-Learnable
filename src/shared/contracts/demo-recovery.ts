@@ -1,4 +1,4 @@
-export type DemoReason = "emergency-exit" | "demo-limit" | "watchdog-failed" | "arming-failed" | "lease-closed";
+export type DemoReason = "emergency-exit" | "demo-limit" | "lease-limit" | "watchdog-failed" | "arming-failed" | "lease-closed";
 export interface DemoState {
   phase: "idle" | "arming" | "active" | "released";
   sequence: number;

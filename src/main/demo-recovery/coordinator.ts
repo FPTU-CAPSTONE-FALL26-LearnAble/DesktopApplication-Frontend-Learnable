@@ -1,16 +1,20 @@
 import { randomUUID } from "node:crypto";
+import { DEMO_LEASE_MS, PRODUCTION_LEASE_MAX_MS } from "./lease";
 import type { DemoObservation, DemoReason, DemoState } from "@shared/contracts/demo-recovery";
 
 export interface Watchdog { release(): void }
 interface RecoveryPorts {
+  /** Length of the one immutable lease. Defaults to the five-minute demo cap; a production session passes a bounded longer one. */
+  leaseMs?: number;
   now(): number;
   registerEscape(exit: () => void): boolean;
   unregisterEscape(): void;
-  launch(failed: () => void, expired: () => void, deadline: number): Promise<Watchdog>;
+  launch(failed: () => void, expired: () => void, deadline: number, leaseMs: number): Promise<Watchdog>;
 }
 
 /** Restriction-free recovery only. No attempt, admission, answer or receipt authority. */
 export function createDemoRecovery(ports: RecoveryPorts) {
+  const leaseMs = ports.leaseMs ?? DEMO_LEASE_MS;
   let current: DemoState = { phase: "idle", sequence: 0, restrictionFree: true, sessionId: null, deadline: null, reason: null };
   let watchdog: Watchdog | undefined;
   let pending: Promise<DemoState> | undefined;
@@ -33,11 +37,12 @@ export function createDemoRecovery(ports: RecoveryPorts) {
   }
   async function arm() {
     began = ports.now();
-    current = { ...current, sessionId: randomUUID(), deadline: began + 300_000 };
+    current = { ...current, sessionId: randomUUID(), deadline: began + leaseMs };
     publish("arming");
     try {
+      if (!Number.isFinite(leaseMs) || leaseMs < DEMO_LEASE_MS || leaseMs > PRODUCTION_LEASE_MAX_MS) throw new Error("Lease out of bounds");
       if (!ports.registerEscape(() => release("emergency-exit"))) throw new Error("Escape unavailable");
-      const owned = await ports.launch(() => release("watchdog-failed"), () => release("demo-limit"), current.deadline!);
+      const owned = await ports.launch(() => release("watchdog-failed"), () => release(leaseMs === DEMO_LEASE_MS ? "demo-limit" : "lease-limit"), current.deadline!, leaseMs);
       if (current.phase !== "arming") { owned.release(); return state(); }
       watchdog = owned;
       publish("active");

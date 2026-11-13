@@ -16,7 +16,16 @@ app.whenReady().then(async () => {
     if (restricted && (!win.isClosable() || !win.isResizable() || !win.isMinimizable() || win.isFullScreen())) { console.error('CONTROLS NOT RESTORED'); app.exit(1); return; }
     console.log('RELEASE ' + reason + ' CONTROLS RESTORED'); app.exit(0);
   };
-  const dog = await launchWatchdog(win.webContents, () => release('watchdog-failed'), () => release('demo-limit'));
+  // Production-length leases run only in this disposable host; the real student-owned profile stays disabled.
+  const lease = mode === 'production-lease-rejected' ? 21600001 : mode.startsWith('production-') ? 900000 : 300000;
+  let dog;
+  try {
+    dog = await launchWatchdog(win.webContents, () => release('watchdog-failed'), () => release('demo-limit'), Math.floor(require('node:os').uptime() * 1000) + lease, lease);
+  } catch {
+    if (mode === 'production-lease-rejected') { console.log('ARMED ' + process.pid); console.log('LEASE REFUSED'); app.exit(0); return; }
+    throw new Error('Watchdog unavailable');
+  }
+  if (mode === 'production-lease-rejected') { console.error('OVER-CEILING LEASE ACCEPTED'); app.exit(1); return; }
   if (restricted) {
     const { acquireWindowControls } = await import(pathToFileURL(path.join(root, 'out/recovery-acceptance/window-controls.mjs')).href);
     if (mode === 'partial-rollback' || mode === 'arming-exit') {
@@ -38,8 +47,8 @@ app.whenReady().then(async () => {
     console.log('CONTROLS ACTIVE');
   }
   console.log('ARMED ' + process.pid);
-  if (mode === 'main-hang') { while (true) {} }
-  if (mode === 'renderer-hang') void win.webContents.executeJavaScript('while(true){}');
+  if (mode.endsWith('main-hang')) { while (true) {} }
+  if (mode.endsWith('renderer-hang')) void win.webContents.executeJavaScript('while(true){}');
   if (mode === 'fixed-limit') console.log('HEALTHY UNTIL FIXED LIMIT');
-  if (mode === 'release') { undo(); undo(); dog.release(); dog.release(); release('emergency-exit'); }
+  if (mode.endsWith('release')) { undo(); undo(); dog.release(); dog.release(); release('emergency-exit'); }
 });

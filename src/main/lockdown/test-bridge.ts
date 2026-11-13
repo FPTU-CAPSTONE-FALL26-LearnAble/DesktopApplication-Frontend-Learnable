@@ -31,7 +31,9 @@ export async function createBridge(handlers: Map<string, (e: IpcMainInvokeEvent,
   const scope = { examId: "exam-1", candidateId: "student-1" };
   const policy = { ...scope, schemaVersion: 1, purpose: "exam-policy", policyId: "policy-1", version: 1, issuedAt: 1000, expiresAt: 61000, challenge: "a".repeat(64), profile: options.profile ?? "demo", navigation: { app: [], resources: [], api: [], media: [], authentication: [], ...options.navigation }, capabilities: capabilities.map(id => ({ id, required: options.required?.includes(id) ?? false })), forbiddenApplications: options.forbiddenApplications ?? [], approvedAssistiveTools: options.approvedAssistiveTools ?? ["nvda.exe"], clipboard: { clearOnEntry: false, allowCopy: true, allowPaste: true, accommodation: "", ...options.clipboard }, exit: { staffAuthorizationRequired: true, emergencyDemoExit: true, maxDemoSeconds: 300 } };
   let now = 1000, wallSkew = 0, restricted = false, observed: Partial<Record<Capability, Observation>> = {};
-  const demo = createDemoRecovery({ now: () => now, registerEscape: () => !options.recoveryFails, unregisterEscape() {}, launch: async () => ({ release() {} }) });
+  /** What the independent watchdog would report; lets a test drive its release paths. */
+  const watchdog = { failed: () => {}, expired: () => {} };
+  const demo = createDemoRecovery({ now: () => now, registerEscape: () => !options.recoveryFails, unregisterEscape() {}, launch: async (failed, expired) => { watchdog.failed = failed; watchdog.expired = expired; return { release() {} }; } });
   const processes = options.processes && createProcessObserver(options.processes, { pollMs: 5 });
   const input = options.input && createInputObserver(options.input, { pollMs: 5 });
   const vm = options.vm && createVmObserver(options.vm);
@@ -54,5 +56,5 @@ export async function createBridge(handlers: Map<string, (e: IpcMainInvokeEvent,
   const state = () => invoke(LOCKDOWN_IPC.state) as Promise<LockdownState>;
   const identity = { ...scope, schemaVersion: 1, sessionId: "session-1", attemptId: "attempt-1" };
   const evidence = (s: LockdownState, override: Record<string, unknown> = {}) => signed({ ...identity, purpose: "exam-admission", lockdownId: s.lockdownId, deviceChallenge: s.deviceChallenge, policyChallenge: s.policyChallenge, policyId: "policy-1", policyVersion: 1, issuedAt: 1000, expiresAt: 61000, serverTime: 1000, deadline: 1801000, ...override }, "exam-admission");
-  return { invoke, enter, state, evidence, event, frame, lockdown, demo, request, signals, restricted: () => restricted, setNow: (n: number) => { now = n; }, skewWall: (ms: number) => { wallSkew = ms; }, observe: (value: typeof observed) => { observed = value; } };
+  return { watchdog, invoke, enter, state, evidence, event, frame, lockdown, demo, request, signals, restricted: () => restricted, setNow: (n: number) => { now = n; }, skewWall: (ms: number) => { wallSkew = ms; }, observe: (value: typeof observed) => { observed = value; } };
 }

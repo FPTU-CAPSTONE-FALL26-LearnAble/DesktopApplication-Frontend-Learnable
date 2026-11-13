@@ -51,3 +51,20 @@ it("fixed expiry releases independently of any save, credentials or submission",
   expect(demo.state()).toMatchObject({ phase: "released", deadline: 305000, reason: "demo-limit" });
   expect(demo.observations().at(-1)).toMatchObject({ type: "released", reason: "demo-limit", source: "main" });
 });
+
+it("holds a production lease for its own bounded length, passes it to the watchdog and reports a distinct expiry", async () => {
+  let expire = () => {}, seen = 0;
+  const demo = createDemoRecovery({ now: () => 1000, leaseMs: 7_200_000, registerEscape: () => true, unregisterEscape: vi.fn(), launch: async (_failed, expired, deadline) => { expire = expired; seen = deadline; return { release: vi.fn() }; } });
+  expect(await demo.start()).toMatchObject({ phase: "active", deadline: 7_201_000 });
+  expect(seen).toBe(7_201_000);
+  expire();
+  expect(demo.state()).toMatchObject({ phase: "released", reason: "lease-limit" });
+  expect(demo.state()).not.toHaveProperty("receipt");
+});
+
+it("refuses a lease above the production ceiling", async () => {
+  const launch = vi.fn();
+  const demo = createDemoRecovery({ now: () => 0, leaseMs: 21_600_001, registerEscape: () => true, unregisterEscape: vi.fn(), launch });
+  expect(await demo.start()).toMatchObject({ phase: "released", reason: "arming-failed" });
+  expect(launch).not.toHaveBeenCalled();
+});

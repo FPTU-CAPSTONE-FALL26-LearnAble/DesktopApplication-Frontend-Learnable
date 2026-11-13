@@ -19,6 +19,9 @@ class Watchdog {
     static int sequence;
     static bool armed, stopped;
     static ulong deadline;
+    // Demo cap by default; a production session may name a longer lease, never above the compiled ceiling.
+    const long DemoLease = 300000, LeaseCeiling = 21600000;
+    static long lease = DemoLease;
 
     static int Parent(Process process) {
         BasicInfo info = new BasicInfo(); int returned;
@@ -47,7 +50,7 @@ class Watchdog {
         var timer = new Timer(delegate {
             lock (Gate) {
                 if (stopped) return;
-                if (Clock.ElapsedMilliseconds >= 300000 || (armed && GetTickCount64() >= deadline)) {
+                if (Clock.ElapsedMilliseconds >= lease || (armed && GetTickCount64() >= deadline)) {
                     if (armed) Recover("EXPIRED"); else Environment.Exit(71);
                 }
                 if (Clock.ElapsedMilliseconds - healthy >= 10000) {
@@ -57,7 +60,7 @@ class Watchdog {
         }, null, 100, 100);
         try {
             string[] init = ReadBounded().Split(' ');
-            if (init.Length != 5 || init[0] != "ARM" || init[1].Length != 64) throw new Exception();
+            if ((init.Length != 5 && init.Length != 6) || init[0] != "ARM" || init[1].Length != 64) throw new Exception();
             foreach (char c in init[1]) if (!Uri.IsHexDigit(c)) throw new Exception();
             int mainPid = int.Parse(init[2]), rendererPid = int.Parse(init[3]);
             if (Parent(Process.GetCurrentProcess()) != mainPid || mainPid == rendererPid) throw new Exception();
@@ -71,9 +74,10 @@ class Watchdog {
             if (mainStarted > watchdogStarted || renderer.StartTime.ToUniversalTime() < mainStarted || renderer.StartTime.ToUniversalTime() > watchdogStarted || main.HasExited || renderer.HasExited) throw new Exception();
             if (Parent(renderer) != mainPid || main.MainModule.FileName != renderer.MainModule.FileName) throw new Exception();
             lock (Gate) {
+                if (init.Length == 6) { lease = long.Parse(init[5]); if (lease < DemoLease || lease > LeaseCeiling) throw new Exception(); }
                 deadline = ulong.Parse(init[4]);
                 ulong now = GetTickCount64();
-                if (deadline <= now || deadline - now > 300000) throw new Exception();
+                if (deadline <= now || deadline - now > (ulong)lease) throw new Exception();
                 secret = init[1]; armed = true; healthy = Clock.ElapsedMilliseconds;
                 Console.Out.WriteLine("READY " + secret); Console.Out.Flush();
             }
