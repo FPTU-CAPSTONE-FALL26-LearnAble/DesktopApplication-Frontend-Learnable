@@ -116,3 +116,11 @@ it("describes upload recovery without implying a complete record and without aud
   rerender(<SuspensionPanel state={logging({ ...none, state: "pending", acknowledgedEvents: 2, lostBeforeUpload: 5, undeliverableEvents: 1 })} api={api({ ok: true, state: base })} />);
   expect(screen.getByTestId("security-upload")).toHaveTextContent(/5 events were removed from this device before they were sent.*1 event could not be delivered.*not a complete record/);
 });
+
+it("offers no staff code entry when this build has no staff authorization and explains the recovery path", () => {
+  render(<SuspensionPanel state={{ ...base, staffChallenge: null }} api={api({ ok: true, state: base })} />);
+  expect(screen.queryByLabelText("Staff authorization code")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Resume answering" })).toBeNull();
+  expect(screen.getByText(/Staff cannot resume this session from here/)).toBeVisible();
+  expect(screen.getByText(/saved answers and the original deadline are kept/)).toBeVisible();
+});

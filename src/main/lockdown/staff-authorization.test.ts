@@ -15,8 +15,8 @@ const staffKeys = { "staff-test": staffPublic, "staff-development-only": staffPu
 const staffPrivate = readFileSync("fixtures/staff-issuer/private.pem", "utf8");
 const staffSigned = (value: unknown, purpose = "staff-authorization", keyId = "staff-test", key = staffPrivate) => signed(value, purpose, keyId, key);
 
-async function session() {
-  const base = await createBridge(handlers, { staffKeys });
+async function session(keys: Record<string, string> | undefined = staffKeys) {
+  const base = await createBridge(handlers, { staffKeys: keys });
   const scope = { examId: "exam-1", candidateId: "student-1" };
   await base.enter();
   const s = await base.state();
@@ -242,4 +242,17 @@ it("accepts what the development staff tool issues from the published challenge,
   const document = decodeStaffToken(token);
   expect(await b.send(LOCKDOWN_IPC.resume, document)).toMatchObject({ ok: true, state: { phase: "Active" } });
   expect(await b.send(LOCKDOWN_IPC.resume, document)).toMatchObject({ ok: false });
+});
+
+it("without staff trust material publishes no challenge, refuses every staff document and leaves emergency exit to preserve the attempt", async () => {
+  const b = await session({});
+  b.lockdown.observe("second-display-attached", true);
+  const suspended = await b.state();
+  expect(suspended).toMatchObject({ phase: "Suspended", canAnswer: false, staffChallenge: null });
+  b.lockdown.observe("second-display-attached", false);
+  expect(await b.resume()).toMatchObject({ ok: false, error: "DENIED", detail: "invalid-authorization" });
+  expect(await b.exit()).toMatchObject({ ok: false, error: "DENIED", detail: "invalid-authorization" });
+  expect(await b.state()).toMatchObject({ phase: "Suspended", canAnswer: false });
+  expect(await b.invoke(LOCKDOWN_IPC.exit, { requestId: randomUUID(), lockdownId: b.s.lockdownId })).toMatchObject({ ok: true, state: { phase: "Released", reason: "emergency-exit", canAnswer: false, admission: { attemptId: "attempt-1", deadline: 1801000 } } });
+  expect(b.restricted()).toBe(false);
 });

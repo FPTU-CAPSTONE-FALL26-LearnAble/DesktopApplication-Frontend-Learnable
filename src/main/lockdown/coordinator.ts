@@ -106,6 +106,8 @@ export function createLockdown(ports: {
   }
   function challenge() {
     const a = current.admission;
+    // With no pinned staff keys no authorization can ever verify, so no challenge is offered (ADR 0009).
+    if (!Object.keys(ports.staffKeys ?? {}).length) return null;
     if (!a || !["Active", "Suspended"].includes(current.phase) || !current.lockdownId) return null;
     const reasons = [...suspensions].filter(([, v]) => v.kind === "security").map(([k]) => k);
     return encodeStaffChallenge({ v: 1, lockdownId: current.lockdownId, attemptId: a.attemptId, deviceChallenge: a.deviceChallenge, policyId: a.policyId, policyVersion: a.policyVersion, reasons });

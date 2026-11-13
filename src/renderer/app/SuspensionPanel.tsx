@@ -88,18 +88,19 @@ export function SuspensionPanel({ state, api = window.learnable?.lockdown }: { s
     <p role="alert" className="max-w-prose">Your answers are saved and the exam clock keeps running to the original deadline.</p>
     <ul className="list-disc pl-6">{reasons.map(reason => <li key={reason}>{reasonText[reason] ?? "A required exam condition changed."}</li>)}</ul>
     {reasons.includes("forbidden-process-detected") && state.detectedApplications.length > 0 && <p className="max-w-prose font-medium">Close {state.detectedApplications.join(", ")} yourself. The exam app will not close it for you, and your other applications are left alone.</p>}
-    {canResume && <p className="max-w-prose">Fix the problem, then ask staff to resume your exam. Staff need the challenge code below on their own device.</p>}
+    {canResume && state.staffChallenge && <p className="max-w-prose">Fix the problem, then ask staff to resume your exam. Staff need the challenge code below on their own device.</p>}
     {state.staffChallenge && <>
       <label htmlFor={challengeField} className="block font-medium">Staff challenge code</label>
       <textarea id={challengeField} readOnly rows={3} value={state.staffChallenge} className="w-full max-w-prose rounded border border-current bg-white p-2 font-mono text-base" onFocus={event => event.currentTarget.select()} />
     </>}
+    {!state.staffChallenge ? <p className="max-w-prose font-medium">Staff cannot resume this session from here. Resolve the problem described above, then use emergency recovery or restart the app. Your saved answers and the original deadline are kept, and the app re-reads your attempt from the exam service before you can answer again.</p> : <>
     <label htmlFor={field} className="mt-3 block font-medium">Staff authorization code</label>
     <textarea id={field} rows={3} maxLength={MAX_STAFF_TOKEN_LENGTH} value={token} onChange={event => setToken(event.target.value)} autoComplete="off" spellCheck={false} className="w-full max-w-prose rounded border border-current bg-white p-2 font-mono text-base" />
     <div className="mt-2 flex flex-wrap gap-2">
       <button type="button" className="min-h-10 rounded bg-slate-900 px-4 text-lg font-semibold text-white disabled:opacity-60" disabled={busy || !token.trim() || !canResume} onClick={() => void submit("resume")}>Resume answering</button>
       <button type="button" className="min-h-10 rounded border border-current px-4 text-lg disabled:opacity-60" disabled={busy || !token.trim()} onClick={() => void submit("exit")}>End restrictions (staff exit)</button>
       {timeUncertain && <button type="button" className="min-h-10 rounded border border-current px-4 text-lg disabled:opacity-60" disabled={busy} onClick={() => void refresh()}>Refresh service time</button>}
-    </div>
+    </div></>}
     {state.securityLogging && <p className="max-w-prose text-base" data-testid="security-logging">{state.securityLogging.status === "degraded"
       ? `Security logging on this device is degraded: ${state.securityLogging.unrecordedEvents} recent security event${state.securityLogging.unrecordedEvents === 1 ? " was" : "s were"} not saved. Your answers are not affected.`
       : state.securityLogging.droppedEvents > 0
