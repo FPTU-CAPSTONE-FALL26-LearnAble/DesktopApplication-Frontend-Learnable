@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { User } from "../domain/auth";
+import { MAX_TOKEN_LENGTH } from "./desktop-api";
 export const userSchema = z.object({
   id: z.string(),
   fullName: z.string(),
@@ -12,12 +13,24 @@ export const PASSWORD_CHANGE_REQUIRED = "PASSWORD_CHANGE_REQUIRED";
 
 export const loginResponseSchema = z.object({
   accessToken: z.string().min(1),
+  refreshToken: z.string().min(1),
   accessTokenExpiresAt: z.string().datetime({ offset: true }),
   universityId: z.string().uuid().refine((id) => id !== "00000000-0000-0000-0000-000000000000"),
   role: z.string().min(1),
   mustChangePassword: z.boolean(),
 });
 export type LoginResponse = z.infer<typeof loginResponseSchema>;
+
+/**
+ * A freshly issued sign-in as login and renewal return it. The sign-in screen hands it to main once; main keeps the
+ * refresh token and only ever hands the access token back.
+ */
+export const signInPairSchema = z.object({
+  accessToken: z.string().min(1).max(MAX_TOKEN_LENGTH),
+  refreshToken: z.string().min(1).max(MAX_TOKEN_LENGTH),
+  accessTokenExpiresAt: z.string().datetime({ offset: true }),
+}).strict();
+export type SignInPair = z.infer<typeof signInPairSchema>;
 
 export const currentUserSchema = z.object({
   userId: z.string().uuid().refine((id) => id !== "00000000-0000-0000-0000-000000000000"),

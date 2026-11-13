@@ -6,8 +6,9 @@ import { createServerClock } from "@/lib/time/serverClock";
 import { tokenStore } from "@/lib/auth/tokenStore";
 import { getScheduleStatus, listTodaySchedules } from "./testDay";
 import { openScheduleAttempt } from "./attempt";
+import { pairFor } from "@/mocks/session";
 const server = setupServer(...testDayHandlers);
-beforeAll(async () => { server.listen({ onUnhandledRequest: "error" }); await tokenStore.set("mock-jwt-token"); });
+beforeAll(async () => { server.listen({ onUnhandledRequest: "error" }); await tokenStore.set(pairFor("mock-jwt-token")); });
 afterEach(() => { server.resetHandlers(); vi.useRealTimers(); vi.restoreAllMocks(); });
 afterAll(() => server.close());
 function freezeTime(at: number) { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(at); }
@@ -49,9 +50,9 @@ describe("schedule/attempt API against the simulator", () => {
   });
   it("does not authorize a token rejected by the simulated provider", async () => {
     freezeTime(T0); resetTestDayMock("checkedIn", T0);
-    await tokenStore.set("invalid");
+    await tokenStore.set(pairFor("invalid"));
     try { await expect(getScheduleStatus(scheduleId)).rejects.toMatchObject({ detail: { status: 401 } }); }
-    finally { await tokenStore.set("mock-jwt-token"); }
+    finally { await tokenStore.set(pairFor("mock-jwt-token")); }
   });
   it("denies new entry after the cutoff instead of inventing a shortened exam", async () => {
     freezeTime(T0); resetTestDayMock("late", T0); vi.setSystemTime(T0 + 4000);

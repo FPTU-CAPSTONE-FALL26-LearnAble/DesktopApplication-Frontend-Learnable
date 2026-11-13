@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { onPasswordChangeRequired, request } from "./client";
+import { onAuthenticationRejected, onPasswordChangeRequired, request } from "./client";
 
-const get = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/auth/tokenStore", () => ({ tokenStore: { get } }));
+const { get, renew } = vi.hoisted(() => ({ get: vi.fn(), renew: vi.fn() }));
+vi.mock("@/lib/auth/tokenStore", () => ({ tokenStore: { get, renew } }));
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
 describe("HTTP secure token lookup", () => {
@@ -43,5 +43,47 @@ describe("mid-session PASSWORD_CHANGE_REQUIRED", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 403 })));
     await expect(request("/test", z.unknown())).rejects.toBeDefined();
     expect(handler).not.toHaveBeenCalled();
+  });
+});
+
+describe("a request refused for expiry", () => {
+  const expired = () => new Response(null, { status: 401 });
+  it("asks main to renew once and retries the same request with the renewed token", async () => {
+    const rejected = vi.fn(); onAuthenticationRejected(rejected);
+    get.mockResolvedValueOnce("expired-token");
+    renew.mockResolvedValueOnce("renewed-token");
+    const fetch = vi.fn().mockResolvedValueOnce(expired()).mockResolvedValueOnce(Response.json({ ok: true }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(request("/answers/1", z.object({ ok: z.boolean() }), { method: "PUT", json: { revision: 2 } })).resolves.toEqual({ ok: true });
+    expect(renew).toHaveBeenCalledWith("expired-token");
+    expect(fetch.mock.calls.map(([, init]) => [init.method, init.headers.Authorization, init.body])).toEqual([
+      ["PUT", "Bearer expired-token", JSON.stringify({ revision: 2 })],
+      ["PUT", "Bearer renewed-token", JSON.stringify({ revision: 2 })],
+    ]);
+    expect(rejected).not.toHaveBeenCalled();
+  });
+  it("retries at most once and then reports the refusal as today", async () => {
+    const rejected = vi.fn(); onAuthenticationRejected(rejected);
+    get.mockResolvedValueOnce("expired-token");
+    renew.mockResolvedValueOnce("renewed-token");
+    const fetch = vi.fn(async () => expired()); vi.stubGlobal("fetch", fetch);
+    await expect(request("/test", z.unknown())).rejects.toMatchObject({ detail: { kind: "unauthorized" } });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(renew).toHaveBeenCalledOnce();
+    expect(rejected).toHaveBeenCalledWith("renewed-token");
+  });
+  it("reports the refusal when main has no renewed token", async () => {
+    const rejected = vi.fn(); onAuthenticationRejected(rejected);
+    get.mockResolvedValueOnce("expired-token");
+    renew.mockResolvedValueOnce(null);
+    const fetch = vi.fn(async () => expired()); vi.stubGlobal("fetch", fetch);
+    await expect(request("/test", z.unknown())).rejects.toMatchObject({ detail: { kind: "unauthorized" } });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(rejected).toHaveBeenCalledWith("expired-token");
+  });
+  it("never renews for a token the caller supplied", async () => {
+    const fetch = vi.fn(async () => expired()); vi.stubGlobal("fetch", fetch);
+    await expect(request("/auth/me", z.unknown(), { token: "candidate-token" })).rejects.toMatchObject({ detail: { kind: "unauthorized" } });
+    expect(renew).not.toHaveBeenCalled();
   });
 });

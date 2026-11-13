@@ -1,4 +1,5 @@
 import type { DemoApi } from "./demo-recovery";
+import type { SignInPair } from "./auth";
 import type { PreflightApi } from "./preflight";
 import type { LockdownApi } from "./lockdown";
 import type { ResourceApi } from "./resources";
@@ -8,6 +9,7 @@ export const IPC = {
   tokenRead: "token:read",
   tokenWrite: "token:write",
   tokenClear: "token:clear",
+  tokenRefused: "token:refused",
 } as const;
 
 export const MAX_TOKEN_LENGTH = 16_384;
@@ -17,8 +19,13 @@ export interface LearnableApi {
   resources: ResourceApi;
   preflight: PreflightApi;
   demo: DemoApi;
+  /** A currently valid access token from main's sign-in session; main renews it first when little validity remains. */
   readToken(): Promise<string | null>;
-  writeToken(token: string): Promise<void>;
+  /** Hands main a freshly issued pair. The refresh token is never handed back. */
+  writeToken(pair: SignInPair): Promise<void>;
+  /** Reports that the exam service refused `token`; main renews once and returns the token to retry with, or `null`. */
+  renewToken(refused: string): Promise<string | null>;
+  /** Signs out: main ends the session on the exam service (best effort) and clears the vault. */
   clearToken(): Promise<void>;
   examStarted(): void;
   reportCameraState(state: "on" | "off"): void;

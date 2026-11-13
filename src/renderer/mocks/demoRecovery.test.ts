@@ -8,6 +8,7 @@ import { listTodaySchedules } from "@/api/testDay";
 import { getAttempt, openScheduleAttempt } from "@/api/attempt";
 import { openAttemptAnswers, openBackendSubmission } from "@/features/exam-taking";
 import { openAnswerStorage } from "@/lib/autosave/answerStorage";
+import { pairFor } from "./session";
 const server = setupServer(...handlers);
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => { server.resetHandlers(...handlers); localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -15,7 +16,7 @@ afterAll(() => server.close());
 
 it("recovers a durable uncertain save and submission across restart while retaining another attempt's legacy bytes", async () => {
   vi.stubGlobal("indexedDB", new IDBFactory());
-  await tokenStore.set("mock-jwt-token");
+  await tokenStore.set(pairFor("mock-jwt-token"));
   const candidate = "00000000-0000-4000-8000-000000000002";
   const legacy = await openAnswerStorage(candidate, "phien-thi-demo");
   const old = { key: JSON.stringify([candidate, "phien-thi-demo", "q1"]), candidateId: candidate, sessionId: "phien-thi-demo",

@@ -13,6 +13,7 @@ import { useAuthStore } from "@/features/auth";
 import { tokenStore } from "@/lib/auth/tokenStore";
 import { SignInRoute } from "./SignInRoute";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+const pairFor = (accessToken: string) => ({ accessToken, refreshToken: `${accessToken}-refresh`, accessTokenExpiresAt: new Date(Date.now() + 15 * 60_000).toISOString() });
 
 const calls = vi.hoisted(() => ({ announce: vi.fn(), confirmExam: vi.fn(), retryLoad: vi.fn(), refreshSchedules: vi.fn() }));
 vi.mock("@/shared/a11y/announcer", () => ({ announce: calls.announce }));
@@ -157,7 +158,7 @@ it("pins the default schedule that arrives after loading across a real reordered
 });
 
 it.each(provider.failures)("returns a rejected schedule session to visible sign-in ($path)", async (failure) => {
-  await tokenStore.set("rejected-schedule-token");
+  await tokenStore.set(pairFor("rejected-schedule-token"));
   useAuthStore.setState({ user: { id: "student", fullName: "Student", email: "student@example.test", role: "student" } });
   testDayStore.setState({ state: { step: "signIn", context: initialContext } });
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(scheduleResponse(failure)));

@@ -45,19 +45,32 @@ export async function request<T>(
   try { token = suppliedToken !== undefined ? suppliedToken : await tokenStore.get(); }
   catch { throw new ApiFailure({ kind: "storage" }); }
 
-  let res: Response;
-  try {
-    res = await fetch(`${baseUrl}${path}`, {
-      ...rest,
-      headers: {
-        ...(json !== undefined ? { "Content-Type": "application/json" } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...rest.headers,
-      },
-      body: json !== undefined ? JSON.stringify(json) : rest.body,
-    });
-  } catch {
-    throw new ApiFailure({ kind: "network" });
+  const send = async (bearer: string | null): Promise<Response> => {
+    try {
+      return await fetch(`${baseUrl}${path}`, {
+        ...rest,
+        headers: {
+          ...(json !== undefined ? { "Content-Type": "application/json" } : {}),
+          ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+          ...rest.headers,
+        },
+        body: json !== undefined ? JSON.stringify(json) : rest.body,
+      });
+    } catch {
+      throw new ApiFailure({ kind: "network" });
+    }
+  };
+  let res = await send(token);
+
+  // Refused for expiry: main renews the stored sign-in once and the same request is retried once (ADR 0013).
+  if (res.status === 401 && token && suppliedToken === undefined) {
+    let renewed: string | null = null;
+    try { renewed = await tokenStore.renew(token); } catch { renewed = null; }
+    if (renewed && renewed !== token) {
+      await res.body?.cancel().catch(() => {});
+      token = renewed;
+      res = await send(token);
+    }
   }
 
   if (res.status === 401 && token && suppliedToken === undefined) authenticationRejected?.(token);

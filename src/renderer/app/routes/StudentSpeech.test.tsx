@@ -17,7 +17,7 @@ afterEach(() => { cleanup(); delete window.learnable; });
 
 it("presents failed secure sign-out through one accessible toast", async () => {
   window.learnable = {
-    readToken: async () => "token", writeToken: async () => {},
+    readToken: async () => "token", writeToken: async () => {}, renewToken: async () => null,
     clearToken: async () => { throw new Error("Secure storage unavailable"); },
   } as unknown as NonNullable<Window["learnable"]>;
   render(<Providers><MemoryRouter><button onClick={() => void signOutAll()}>Log out</button></MemoryRouter></Providers>);

@@ -8,6 +8,7 @@ import { startDesktopShell } from "./desktop-shell/lifecycle";
 import { getMainWindow, getRendererUrl, setRestrictionGuard } from "./desktop-shell/window";
 import { createTokenVault } from "./secure-storage/tokenVault";
 import { registerTokenHandlers } from "./secure-storage/ipc";
+import { createSignInSession } from "./session/sign-in-session";
 import { createPreflight } from "./preflight/coordinator";
 import { registerPreflightHandlers } from "./preflight/ipc";
 import { createScheduleSource } from "./preflight/schedule-source";
@@ -45,7 +46,11 @@ startDesktopShell(() => {
   const apiProblem = apiRootProblem(__API_BASE_URL__, { simulator: !app.isPackaged && __API_SIMULATOR__, httpHosts });
   if (apiProblem) console.error(`[LearnAble] ${apiProblem} Schedule review, admission, attempt polling and receipt confirmation will be unavailable.`);
   const vault = createTokenVault({ filePath: path.join(app.getPath("userData"), "auth-token.enc") });
-  registerTokenHandlers(vault, getMainWindow, getRendererUrl());
+  const backend = { baseUrl: __API_BASE_URL__, httpHosts, fetch: ((input, init) => net.fetch(input as string, init)) as typeof fetch };
+  // One sign-in session for the exam window and main's own calls alike: main alone holds the refresh token (ADR 0013).
+  const signInSession = createSignInSession({ ...backend, vault });
+  const signedInBackend = { ...backend, token: () => signInSession.token(), refused: (token: string) => signInSession.refused(token) };
+  registerTokenHandlers(signInSession, getMainWindow, getRendererUrl());
   const policyNow = () => Math.ceil(performance.timeOrigin + performance.now());
   const displays = createDisplayObserver(createElectronDisplaySource(createWindowsTopology()), { pollMs: 5000 });
   // Fixed install location only: never derived from policy, renderer input or the environment.
@@ -59,7 +64,7 @@ startDesktopShell(() => {
     keys: app.isPackaged ? {} : __POLICY_KEYS__,
     now: policyNow,
     // Main reads the existing backend itself with the stored sign-in; the renderer cannot supply or alter the result.
-    schedule: createScheduleSource({ baseUrl: __API_BASE_URL__, httpHosts, token: () => vault.read(), fetch: (input, init) => net.fetch(input as string, init) }),
+    schedule: createScheduleSource(signedInBackend),
     observe: async policy => ({
       ...observeSurfaceReadiness({ platform: process.platform, contentProtection: typeof getMainWindow()?.setContentProtection === "function", clipboardClear: typeof clipboard.clear === "function" }),
       "single-display": (await displays.assess()).observation,
@@ -90,7 +95,7 @@ startDesktopShell(() => {
   const lockdown = createLockdown({
     audit,
     // Same stored sign-in and API root as the schedule review (ADR 0006): main admits the student to the attempt itself.
-    admission: createAdmissionSource({ baseUrl: __API_BASE_URL__, httpHosts, token: () => vault.read(), fetch: (input, init) => net.fetch(input as string, init) }),
+    admission: createAdmissionSource(signedInBackend),
     preflight, demo, keys: app.isPackaged ? {} : __POLICY_KEYS__, staffKeys: app.isPackaged ? {} : __STAFF_KEYS__,
     monotonicNow: () => Math.floor(uptime() * 1000),
     now: policyNow,

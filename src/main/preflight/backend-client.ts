@@ -12,6 +12,8 @@ export class BackendError extends Error {
 
 export interface BackendPorts {
   baseUrl: string; token(): Promise<string | null>; fetch: typeof fetch; timeoutMs?: number;
+  /** Reports a refused token to the sign-in session; returns the renewed token to retry with once, or `null`. */
+  refused?(token: string): Promise<string | null>;
   /** Hosts a development build may reach over plain HTTP. Always empty in a packaged build. */
   httpHosts?: readonly string[];
 }
@@ -33,29 +35,40 @@ export function createBackendClient(ports: BackendPorts) {
       endpoint();
       try { return await ports.token(); } catch { throw new BackendError("ambiguous"); }
     },
+    /** A request refused for expiry is renewed through the sign-in session and retried once with the renewed token. */
     async call(method: "GET" | "POST", path: string, token: string, maxBytes: number, signal?: AbortSignal): Promise<unknown> {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), ports.timeoutMs ?? 10_000);
-      const abort = () => controller.abort();
-      signal?.addEventListener("abort", abort, { once: true });
-      if (signal?.aborted) controller.abort();
-      try {
-        let response: Response;
-        try {
-          response = await ports.fetch(`${endpoint()}${path}`, { method, signal: controller.signal, redirect: "error", headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
-        } catch (error) { throw error instanceof BackendError ? error : new BackendError("ambiguous"); }
-        if (!response.ok) {
-          await response.body?.cancel().catch(() => {});
-          throw new BackendError(response.status >= 500 ? "ambiguous" : "http", response.status);
-        }
-        try {
-          const text = await response.text();
-          if (text.length > maxBytes) throw new Error("oversized");
-          const body = apiResponseEnvelopeSchema.parse(JSON.parse(text));
-          if (!body.success) throw new Error("unsuccessful");
-          return body.data;
-        } catch { throw new BackendError("ambiguous"); }
-      } finally { clearTimeout(timer); signal?.removeEventListener("abort", abort); }
+      try { return await send(method, path, token, maxBytes, signal); }
+      catch (error) {
+        if (!(error instanceof BackendError && error.kind === "http" && error.status === 401) || !ports.refused || signal?.aborted) throw error;
+        let renewed: string | null;
+        try { renewed = await ports.refused(token); } catch { throw error; }
+        if (!renewed || renewed === token) throw error;
+        return send(method, path, renewed, maxBytes, signal);
+      }
     },
   };
+  async function send(method: "GET" | "POST", path: string, token: string, maxBytes: number, signal?: AbortSignal): Promise<unknown> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ports.timeoutMs ?? 10_000);
+    const abort = () => controller.abort();
+    signal?.addEventListener("abort", abort, { once: true });
+    if (signal?.aborted) controller.abort();
+    try {
+      let response: Response;
+      try {
+        response = await ports.fetch(`${endpoint()}${path}`, { method, signal: controller.signal, redirect: "error", headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+      } catch (error) { throw error instanceof BackendError ? error : new BackendError("ambiguous"); }
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => {});
+        throw new BackendError(response.status >= 500 ? "ambiguous" : "http", response.status);
+      }
+      try {
+        const text = await response.text();
+        if (text.length > maxBytes) throw new Error("oversized");
+        const body = apiResponseEnvelopeSchema.parse(JSON.parse(text));
+        if (!body.success) throw new Error("unsuccessful");
+        return body.data;
+      } catch { throw new BackendError("ambiguous"); }
+    } finally { clearTimeout(timer); signal?.removeEventListener("abort", abort); }
+  }
 }

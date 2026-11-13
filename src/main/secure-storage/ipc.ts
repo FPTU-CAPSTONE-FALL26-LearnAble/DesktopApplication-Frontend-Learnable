@@ -1,9 +1,11 @@
 import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from "electron";
 import { IPC, MAX_TOKEN_LENGTH } from "@shared/contracts/desktop-api";
-import type { TokenVault } from "./tokenVault";
+import { signInPairSchema } from "@shared/contracts/auth";
+import type { SignInSession } from "../session/sign-in-session";
 
 let registered = false;
-export function registerTokenHandlers(vault: TokenVault, getWindow: () => BrowserWindow | null, rendererUrl: string): void {
+/** The exam window's narrow view of main's sign-in session: access tokens out, issued pairs in, never a refresh token out. */
+export function registerTokenHandlers(session: SignInSession, getWindow: () => BrowserWindow | null, rendererUrl: string): void {
   if (registered) return;
   registered = true;
   const expected = new URL(rendererUrl);
@@ -22,18 +24,24 @@ export function registerTokenHandlers(vault: TokenVault, getWindow: () => Browse
   ipcMain.handle(IPC.tokenRead, (event, ...args: unknown[]) => {
     authorize(event);
     if (args.length !== 0) throw new Error("Invalid token read request.");
-    return vault.read();
+    return session.token();
   });
   ipcMain.handle(IPC.tokenWrite, (event, ...args: unknown[]) => {
     authorize(event);
+    const pair = args.length === 1 ? signInPairSchema.safeParse(args[0]) : undefined;
+    if (!pair?.success) throw new Error("Invalid token write request.");
+    return session.signIn(pair.data);
+  });
+  ipcMain.handle(IPC.tokenRefused, (event, ...args: unknown[]) => {
+    authorize(event);
     if (args.length !== 1 || typeof args[0] !== "string" || args[0].length === 0 || args[0].length > MAX_TOKEN_LENGTH) {
-      throw new Error("Invalid token write request.");
+      throw new Error("Invalid token refusal request.");
     }
-    return vault.write(args[0]);
+    return session.refused(args[0]);
   });
   ipcMain.handle(IPC.tokenClear, (event, ...args: unknown[]) => {
     authorize(event);
     if (args.length !== 0) throw new Error("Invalid token clear request.");
-    return vault.clear();
+    return session.signOut();
   });
 }

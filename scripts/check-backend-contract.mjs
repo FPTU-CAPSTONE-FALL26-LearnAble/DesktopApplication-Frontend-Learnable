@@ -13,10 +13,11 @@ const definitions = {
   attempt: { provider: "DesktopAttemptContract", output: "LEARNABLE_ATTEMPT_CONTRACT_OUTPUT", input: "LEARNABLE_ATTEMPT_CONTRACT_CASES", tests: ["src/renderer/api/submission.test.ts", "src/renderer/features/exam-taking/machine/backendSubmission.test.ts", "src/renderer/features/exam-taking/persistence/backendSubmissionStorage.test.ts", "src/renderer/api/attempt.test.ts", "src/renderer/api/answer.test.ts", "src/renderer/features/exam-taking/machine/attemptAnswers.test.ts", "src/renderer/features/exam-taking/persistence/backendAnswerStorage.test.ts", "src/renderer/features/exam-day/machine/attemptEntry.test.ts", "src/renderer/features/exam-day/runtimeAttempt.test.ts", "src/renderer/features/exam-taking/routes/BackendAttemptRoute.test.tsx"] },
   entry: { provider: "DesktopEntryContract", output: "LEARNABLE_ENTRY_CONTRACT_OUTPUT", input: "LEARNABLE_ENTRY_CONTRACT_CASES", tests: ["src/main/preflight/schedule-source.contract.test.ts", "src/renderer/api/entryStatus.test.ts", "src/renderer/features/exam-day/machine/entryStatus.test.ts", "src/renderer/features/exam-day/routes/EntryStatus.integration.test.tsx"] },
   auth: { provider: "DesktopAuthContractTests", output: "LEARNABLE_AUTH_CONTRACT_OUTPUT", input: "LEARNABLE_AUTH_CONTRACT_CASES", tests: ["src/renderer/api/auth.test.ts", "src/renderer/features/exam-day/routes/SignInRoute.integration.test.tsx"] },
+  session: { provider: "DesktopSessionContractTests", output: "LEARNABLE_SESSION_CONTRACT_OUTPUT", input: "LEARNABLE_SESSION_CONTRACT_CASES", tests: ["src/main/session", "src/renderer/features/exam-taking/routes/BackendAttemptRoute.renewal.test.tsx", "src/renderer/mocks/providerParity.test.ts"] },
   schedules: { provider: "DesktopScheduleContractTests", output: "LEARNABLE_SCHEDULE_CONTRACT_OUTPUT", input: "LEARNABLE_SCHEDULE_CONTRACT_CASES", tests: ["src/renderer/api/schedules.test.ts", "src/renderer/features/exam-day/routes/Schedules.integration.test.tsx"] },
 };
 const selected = contract === "all" ? Object.entries(definitions) : [[contract, definitions[contract]]];
-if (selected.some(([, definition]) => !definition)) throw new Error("Expected all, auth, schedules, entry or attempt contract");
+if (selected.some(([, definition]) => !definition)) throw new Error("Expected all, auth, session, schedules, entry or attempt contract");
 const temporary = mkdtempSync(path.join(tmpdir(), `learnable-${contract}-contract-`));
 
 function run(command, args, cwd, env) {
@@ -71,6 +72,31 @@ try {
         if (!ran || failed === tolerated) throw new Error(`${file} ${tolerated ? "rejected compatible" : "failed to detect incompatible"} provider ${drift}.`);
       }
       console.log(`Drift probe passed: consumer and simulated wire checks ${tolerated ? "tolerated" : "rejected"} provider ${drift}.`);
+    }
+
+    // The session export gets the same treatment: a moved renewal route or a renewal without a refresh token must be
+    // rejected by the simulated wire, and the missing refresh token also by main's sign-in session.
+    const sessionSource = readFileSync(inputs.LEARNABLE_SESSION_CONTRACT_CASES, "utf8");
+    for (const drift of ["route", "response"]) {
+      const changed = JSON.parse(sessionSource);
+      const wire = changed.cases.find(c => c.name === "renewal");
+      if (drift === "route") wire.path = "/auth/renew";
+      else { const body = JSON.parse(wire.response); delete body.data.refreshToken; wire.response = JSON.stringify(body); }
+      const cases = path.join(temporary, `session-${drift}.json`), report = path.join(temporary, `session-${drift}.results.json`);
+      writeFileSync(cases, JSON.stringify(changed));
+      const files = { "mocks/providerParity.test.ts": true, "session/sign-in-session.test.ts": drift === "response" };
+      const result = spawnSync(process.execPath, ["node_modules/vitest/vitest.mjs", "run", "src/main/session/sign-in-session.test.ts", "src/renderer/mocks/providerParity.test.ts", "--reporter=json", `--outputFile=${report}`], {
+        cwd: desktop, env: { ...process.env, ...inputs, LEARNABLE_SESSION_CONTRACT_CASES: cases }, encoding: "utf8",
+      });
+      if (result.error) throw result.error;
+      if (result.status !== 1 || !existsSync(report)) throw new Error(`Session drift probe ${drift} did not fail. ${result.stderr}`);
+      const results = JSON.parse(readFileSync(report, "utf8")).testResults;
+      for (const [file, mustFail] of Object.entries(files)) {
+        const ran = results.find(test => test.name.replaceAll("\\", "/").endsWith(file));
+        const failed = ran?.assertionResults.some(assertion => assertion.status === "failed");
+        if (!ran || (mustFail && !failed)) throw new Error(`${file} failed to detect incompatible session ${drift}.`);
+      }
+      console.log(`Drift probe passed: session checks rejected provider ${drift}.`);
     }
   }
 } finally {

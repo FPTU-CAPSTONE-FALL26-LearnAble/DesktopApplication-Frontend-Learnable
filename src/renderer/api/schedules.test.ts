@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { listTodaySchedules } from "./testDay";
 import { schedulesProvider as provider, scheduleResponse } from "./schedulesProviderFixtures";
 import { tokenStore } from "@/lib/auth/tokenStore";
+import { pairFor } from "@/mocks/session";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -9,7 +10,7 @@ it("loads every authorized page, preserves offsets, and keeps schedule identity 
   const fetcher = vi.fn();
   for (const page of provider.pages) fetcher.mockResolvedValueOnce(scheduleResponse(page));
   vi.stubGlobal("fetch", fetcher);
-  await tokenStore.set(provider.pages[0].authorization!.slice(7));
+  await tokenStore.set(pairFor(provider.pages[0].authorization!.slice(7)));
   const result = await listTodaySchedules(new Date(2031, 2, 9));
   expect(result.map((item) => item.scheduleId)).toEqual(provider.scheduleIds);
   expect(result[20]).toMatchObject({ durationMinutes: null, seat: "Unknown" });

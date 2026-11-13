@@ -31,7 +31,8 @@ describe("authentication against backend test-host cases", () => {
       expect(fetcher.mock.calls[1][1].headers.Authorization).toBe(sample.me.authorization);
       const identity = z.object({ data: z.object({ userId: z.string(), fullName: z.string(), email: z.string() }) }).parse(sample.me.response).data;
       expect(user).toEqual({ id: identity.userId, fullName: identity.fullName, email: identity.email, role: "student" });
-      expect(result).not.toHaveProperty("refreshToken");
+      // The issued refresh token is handed to main's sign-in session, which renews with it.
+      expect(result.refreshToken).toBe((sample.login.response as { data: { refreshToken: string } }).data.refreshToken);
       expect(Date.parse(result.accessTokenExpiresAt)).toBeGreaterThan(Date.now());
     });
   }

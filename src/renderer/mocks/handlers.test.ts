@@ -6,6 +6,7 @@ import { login, currentUser } from "@/api/auth";
 import { listTodaySchedules } from "@/api/testDay";
 import { getAttempt, getAnswerOperationStatus, openScheduleAttempt, saveAttemptAnswer, submitAttempt } from "@/api/attempt";
 import { tokenStore } from "@/lib/auth/tokenStore";
+import { pairFor } from "./session";
 const server = setupServer(...handlers);
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -14,7 +15,7 @@ afterAll(() => server.close());
 export async function startDemo() {
   const signedIn = await login({ identifier: "student@example.test", password: "demo" });
   const user = await currentUser(signedIn.accessToken, signedIn.universityId);
-  await tokenStore.set(signedIn.accessToken);
+  await tokenStore.set(pairFor(signedIn.accessToken));
   resetTestDayMock("inProgress");
   const [schedule] = await listTodaySchedules();
   const session = await openScheduleAttempt(schedule.scheduleId, { recoverFirst: true });

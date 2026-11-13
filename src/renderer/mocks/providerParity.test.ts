@@ -7,6 +7,7 @@ declare const __ATTEMPT_PROVIDER_CASES__: { cases: (Wire & { name: string })[] }
 declare const __ENTRY_PROVIDER_CASES__: { cases: (Wire & { name: string })[] };
 declare const __AUTH_PROVIDER_CASES__: { cases: { name: string; login: Wire; me: Wire }[] };
 declare const __SCHEDULE_PROVIDER_CASES__: { pages: Wire[] };
+declare const __SESSION_PROVIDER_CASES__: { cases: (Wire & { name: string })[] };
 const server = setupServer(...handlers);
 const base = new URL("/api/v1", location.href).href;
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
@@ -44,6 +45,7 @@ async function capture(provider: Wire, path: string, method = "GET", body?: unkn
   if (data.data?.status === "Submitted") expect(data.data.remainingSeconds).toBe(reference.data.remainingSeconds);
   return data.data;
 }
+const sessionWire = (name: string) => __SESSION_PROVIDER_CASES__.cases.find(c => c.name === name)!;
 const attemptWire = (name: string) => __ATTEMPT_PROVIDER_CASES__.cases.find(c => c.name === name)!;
 const entryWire = (name: string) => __ENTRY_PROVIDER_CASES__.cases.find(c => c.name === name)!;
 
@@ -86,4 +88,15 @@ it("aligns simulated final-answer results, replay and operation recovery with th
   await capture(attemptWire("submission-replay"), `${path}/submit`, "POST", body);
   await capture(attemptWire("submission-operation-accepted"), `${path}/operations/status`, "POST", { operationIds: [body.operationId] });
   await capture(attemptWire("submission-not-applied"), `${path}/submit`, "POST", { operationId: crypto.randomUUID(), finalAnswers: [{ ...final, operationId: crypto.randomUUID() }] });
+});
+
+it("aligns simulated renewal, refused renewal and logout with the provider", async () => {
+  const signedIn = await capture(sessionWire("login"), "/auth/login", "POST", { identifier: "student", password: "demo" });
+  const renewed = await capture(sessionWire("renewal"), "/auth/refresh-token", "POST", { refreshToken: signedIn.refreshToken });
+  expect(renewed.refreshToken).not.toBe(signedIn.refreshToken);
+  // Like the exam service, the simulator revokes the refresh token a renewal used.
+  await capture(sessionWire("renewal-refused"), "/auth/refresh-token", "POST", { refreshToken: signedIn.refreshToken });
+  await capture(sessionWire("logout"), "/auth/logout", "POST", { refreshToken: renewed.refreshToken });
+  await capture(sessionWire("renewal-after-logout"), "/auth/refresh-token", "POST", { refreshToken: renewed.refreshToken });
+  await capture(sessionWire("logout-unknown"), "/auth/logout", "POST", { refreshToken: "not-a-refresh-token" });
 });

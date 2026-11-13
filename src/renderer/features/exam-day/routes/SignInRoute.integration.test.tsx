@@ -13,6 +13,8 @@ import { SignInRoute } from "./SignInRoute";
 import { testDay } from "../strings";
 import { initialState } from "../machine/types";
 import { testDayStore } from "../store/testDayStore";
+import type { SignInPair } from "@shared/contracts/auth";
+const pairFor = (accessToken: string) => ({ accessToken, refreshToken: `${accessToken}-refresh`, accessTokenExpiresAt: new Date(Date.now() + 15 * 60_000).toISOString() });
 
 const controller = vi.hoisted(() => ({ signedIn: vi.fn(), retryLoad: vi.fn() }));
 vi.mock("../runtime", () => ({ testDayController: controller }));
@@ -22,7 +24,8 @@ const identity = z.object({ data: z.object({ userId: z.string() }) }).parse(samp
 let savedToken: string | null;
 const bridge = {
   readToken: vi.fn(async () => savedToken),
-  writeToken: vi.fn(async (token: string) => { savedToken = token; }),
+  writeToken: vi.fn(async (pair: SignInPair) => { savedToken = pair.accessToken; }),
+  renewToken: vi.fn(async (): Promise<string | null> => null),
   clearToken: vi.fn(async () => { savedToken = null; }),
 };
 
@@ -56,7 +59,9 @@ describe("sign-in with provider responses and protected storage", () => {
     showSignIn();
     await waitFor(() => expect(controller.signedIn).toHaveBeenCalledOnce());
     expect(useAuthStore.getState().user?.id).toBe(identity.userId);
-    expect(bridge.writeToken).toHaveBeenCalledWith(savedToken);
+    // Main receives the whole issued pair, refresh token included, and keeps it from then on.
+    const issued = (sample.login.response as { data: SignInPair }).data;
+    expect(bridge.writeToken).toHaveBeenCalledWith({ accessToken: issued.accessToken, refreshToken: issued.refreshToken, accessTokenExpiresAt: issued.accessTokenExpiresAt });
     expect(savedToken).toBeTruthy();
     expect(localStorage.getItem("learnable.auth.token")).toBeNull();
     expect(localStorage.getItem("learnable.auth.user")).toBeNull();
@@ -134,7 +139,7 @@ describe("sign-in with provider responses and protected storage", () => {
   });
 
   it("restores identity from /me rather than persisted profile metadata", async () => {
-    await tokenStore.set("stored-test-token");
+    await tokenStore.set(pairFor("stored-test-token"));
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(wireResponse(sample.me)));
     await initializeAuth();
     expect(useAuthStore.getState().user?.id).toBe(identity.userId);
@@ -144,7 +149,7 @@ describe("sign-in with provider responses and protected storage", () => {
     const answers = await openAnswerStorage(identity.userId, "expired-session-attempt");
     const pending = { key: "expired-session-answer", candidateId: identity.userId, sessionId: "expired-session-attempt", questionId: "question", optionId: "option", updatedAt: authProvider.capturedAt, revision: "revision", synced: 0 as const };
     await answers.put(pending);
-    await tokenStore.set("expired-test-token");
+    await tokenStore.set(pairFor("expired-test-token"));
     const invalid = authProvider.failures.find((entry) => entry.name === "invalid-me")!;
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(wireResponse(invalid)));
     await initializeAuth();
@@ -164,7 +169,7 @@ describe("sign-in with provider responses and protected storage", () => {
   });
 
   it("does not let a delayed rejection for an older token invalidate a newer sign-in", async () => {
-    await tokenStore.set("previous-session-token");
+    await tokenStore.set(pairFor("previous-session-token"));
     let respond!: (response: Response) => void;
     vi.stubGlobal("fetch", vi.fn().mockImplementationOnce(() => new Promise<Response>((resolve) => { respond = resolve; })));
     const oldRequest = request("/auth/me", z.unknown(), { envelope: true });

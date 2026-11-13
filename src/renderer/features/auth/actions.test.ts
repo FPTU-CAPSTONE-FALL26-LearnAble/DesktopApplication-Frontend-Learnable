@@ -6,13 +6,14 @@ const registered = vi.hoisted(() => ({ passwordChange: undefined as ((token: str
 const mocked = vi.hoisted(() => ({
   login: vi.fn(),
   currentUser: vi.fn(),
-  tokens: { initialize: vi.fn(async () => {}), get: vi.fn(async (): Promise<string | null> => null), set: vi.fn(async (_token: string) => {}), clear: vi.fn(async () => {}) },
+  tokens: { initialize: vi.fn(async () => {}), get: vi.fn(async (): Promise<string | null> => null), set: vi.fn(async (_pair: unknown) => {}), clear: vi.fn(async () => {}) },
 }));
 vi.mock("@/api/auth", () => ({ login: mocked.login, currentUser: mocked.currentUser }));
 vi.mock("@/api/client", async (original) => ({ ...(await original<typeof import("@/api/client")>()), onPasswordChangeRequired: (handler: (token: string) => void) => { registered.passwordChange = handler; }, onAuthenticationRejected: vi.fn() }));
 vi.mock("@/lib/auth/tokenStore", () => ({ tokenStore: mocked.tokens }));
+const issued = { accessToken: "test-token", refreshToken: "test-refresh", accessTokenExpiresAt: "2099-01-01T00:00:00Z", universityId: "u", role: "Student", mustChangePassword: false };
 const user = { id: "student", fullName: "Student", email: "s@example.com", role: "student" as const };
-beforeEach(() => { vi.clearAllMocks(); useAuthStore.setState({ user: null }); mocked.login.mockResolvedValue({ accessToken: "test-token" }); mocked.currentUser.mockResolvedValue(user); });
+beforeEach(() => { vi.clearAllMocks(); useAuthStore.setState({ user: null }); mocked.login.mockResolvedValue(issued); mocked.currentUser.mockResolvedValue(user); });
 
 describe("authentication persistence ordering", () => {
   it("validates current identity before writing a token or publishing a user", async () => {
@@ -25,7 +26,7 @@ describe("authentication persistence ordering", () => {
     let finish!: () => void;
     mocked.tokens.set.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
     const pending = signIn({ email: user.email, password: "test" });
-    await vi.waitFor(() => expect(mocked.tokens.set).toHaveBeenCalledWith("test-token"));
+    await vi.waitFor(() => expect(mocked.tokens.set).toHaveBeenCalledWith({ accessToken: "test-token", refreshToken: "test-refresh", accessTokenExpiresAt: "2099-01-01T00:00:00Z" }));
     expect(useAuthStore.getState().user).toBeNull();
     finish(); await pending;
     expect(useAuthStore.getState().user).toEqual(user);

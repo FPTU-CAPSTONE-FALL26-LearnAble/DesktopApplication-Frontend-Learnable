@@ -1,0 +1,84 @@
+{
+  "capturedAt": "2026-11-13T15:20:20.1025409Z",
+  "cases": [
+    {
+      "name": "login",
+      "method": "POST",
+      "path": "/auth/login",
+      "body": {
+        "identifier": "desktop-session-contract@example.test",
+        "password": "test-host-only-password"
+      },
+      "status": 200,
+      "response": "{\u0022success\u0022:true,\u0022message\u0022:\u0022Login successful\u0022,\u0022data\u0022:{\u0022mustChangePassword\u0022:false,\u0022role\u0022:\u0022Student\u0022,\u0022universityId\u0022:\u002210101010-0000-0000-0000-000000000001\u0022,\u0022accessToken\u0022:\u0022eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6ImQ2MzM1ODY2LWZmZjAtNDkxZC1iMGNiLWMxMDUzMWEzNDMyNyIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJTZXNzaW9uIENvbnRyYWN0IFN0dWRlbnQiLCJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiOiJkZXNrdG9wLXNlc3Npb24tY29udHJhY3RAZXhhbXBsZS50ZXN0IiwiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIjoiU3R1ZGVudCIsInVuaXZlcnNpdHlfaWQiOiIxMDEwMTAxMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDEiLCJzZWN1cml0eV92ZXJzaW9uIjoiMCIsIm11c3RfY2hhbmdlX3Bhc3N3b3JkIjoiZmFsc2UiLCJhY2Nlc3NfdmVyc2lvbiI6InN0YWZmLWFkbWluLXYxIiwianRpIjoiM2JjYjI1ODctMGY0YS00ZDc5LWE0NDItMTA5YzFjZGE4ZjYwIiwiZXhwIjoxNzk0NTg2ODE5LCJpc3MiOiJBdWRpb1Rlc3RzIiwiYXVkIjoiQXVkaW9UZXN0cyJ9.1W6cmP5HkpVK8zH0RixMoodIL2K7HTgGrzIcIa_skUQ\u0022,\u0022refreshToken\u0022:\u0022enW3ZRt1Tl5an4K3ZNXqSvZ5VFWahiFgElxbnLkAAppgdR0\u002BwYcL\u002BOsphfTl\u002BXYW75aGxS6sRpxf\u002B3gBXcj5Dg==\u0022,\u0022accessTokenExpiresAt\u0022:\u00222026-11-13T16:20:19.9101503Z\u0022},\u0022errors\u0022:null}"
+    },
+    {
+      "name": "renewal",
+      "method": "POST",
+      "path": "/auth/refresh-token",
+      "body": {
+        "refreshToken": "enW3ZRt1Tl5an4K3ZNXqSvZ5VFWahiFgElxbnLkAAppgdR0\u002BwYcL\u002BOsphfTl\u002BXYW75aGxS6sRpxf\u002B3gBXcj5Dg=="
+      },
+      "status": 200,
+      "response": "{\u0022success\u0022:true,\u0022message\u0022:\u0022Token refreshed successfully\u0022,\u0022data\u0022:{\u0022mustChangePassword\u0022:false,\u0022role\u0022:\u0022Student\u0022,\u0022universityId\u0022:\u002210101010-0000-0000-0000-000000000001\u0022,\u0022accessToken\u0022:\u0022eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6ImQ2MzM1ODY2LWZmZjAtNDkxZC1iMGNiLWMxMDUzMWEzNDMyNyIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJTZXNzaW9uIENvbnRyYWN0IFN0dWRlbnQiLCJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiOiJkZXNrdG9wLXNlc3Npb24tY29udHJhY3RAZXhhbXBsZS50ZXN0IiwiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIjoiU3R1ZGVudCIsInVuaXZlcnNpdHlfaWQiOiIxMDEwMTAxMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDEiLCJzZWN1cml0eV92ZXJzaW9uIjoiMCIsIm11c3RfY2hhbmdlX3Bhc3N3b3JkIjoiZmFsc2UiLCJhY2Nlc3NfdmVyc2lvbiI6InN0YWZmLWFkbWluLXYxIiwianRpIjoiOTFhMWZlODMtYTM1Mi00YWQ0LThlYjYtM2NmNGMwNjdmMDg3IiwiZXhwIjoxNzk0NTg2ODIwLCJpc3MiOiJBdWRpb1Rlc3RzIiwiYXVkIjoiQXVkaW9UZXN0cyJ9.Imh2y8Wj38SGDwwORF4NvD7UJObt8DOLKpLpLbbS2bw\u0022,\u0022refreshToken\u0022:\u002227Qv4O9cN5Rx4Yip84jSY/6rWcwwKD5TXpGecx\u002BRUAFXf42fccNY\u002BwRh9U8AQSPvSIhXuCnTXDGayand7\u002BsgFw==\u0022,\u0022accessTokenExpiresAt\u0022:\u00222026-11-13T16:20:20.0203614Z\u0022},\u0022errors\u0022:null}"
+    },
+    {
+      "name": "renewed-me",
+      "method": "GET",
+      "path": "/auth/me",
+      "authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6ImQ2MzM1ODY2LWZmZjAtNDkxZC1iMGNiLWMxMDUzMWEzNDMyNyIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJTZXNzaW9uIENvbnRyYWN0IFN0dWRlbnQiLCJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiOiJkZXNrdG9wLXNlc3Npb24tY29udHJhY3RAZXhhbXBsZS50ZXN0IiwiaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS93cy8yMDA4LzA2L2lkZW50aXR5L2NsYWltcy9yb2xlIjoiU3R1ZGVudCIsInVuaXZlcnNpdHlfaWQiOiIxMDEwMTAxMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDEiLCJzZWN1cml0eV92ZXJzaW9uIjoiMCIsIm11c3RfY2hhbmdlX3Bhc3N3b3JkIjoiZmFsc2UiLCJhY2Nlc3NfdmVyc2lvbiI6InN0YWZmLWFkbWluLXYxIiwianRpIjoiOTFhMWZlODMtYTM1Mi00YWQ0LThlYjYtM2NmNGMwNjdmMDg3IiwiZXhwIjoxNzk0NTg2ODIwLCJpc3MiOiJBdWRpb1Rlc3RzIiwiYXVkIjoiQXVkaW9UZXN0cyJ9.Imh2y8Wj38SGDwwORF4NvD7UJObt8DOLKpLpLbbS2bw",
+      "status": 200,
+      "response": "{\u0022success\u0022:true,\u0022message\u0022:\u0022Request processed successfully\u0022,\u0022data\u0022:{\u0022universityId\u0022:\u002210101010-0000-0000-0000-000000000001\u0022,\u0022userId\u0022:\u0022d6335866-fff0-491d-b0cb-c10531a34327\u0022,\u0022fullName\u0022:\u0022Session Contract Student\u0022,\u0022email\u0022:\u0022desktop-session-contract@example.test\u0022,\u0022mustChangePassword\u0022:false,\u0022role\u0022:\u0022Student\u0022},\u0022errors\u0022:null}"
+    },
+    {
+      "name": "renewal-refused",
+      "method": "POST",
+      "path": "/auth/refresh-token",
+      "body": {
+        "refreshToken": "enW3ZRt1Tl5an4K3ZNXqSvZ5VFWahiFgElxbnLkAAppgdR0\u002BwYcL\u002BOsphfTl\u002BXYW75aGxS6sRpxf\u002B3gBXcj5Dg=="
+      },
+      "status": 401,
+      "response": "{\u0022success\u0022:false,\u0022message\u0022:\u0022Invalid or expired refresh token\u0022,\u0022data\u0022:null,\u0022errors\u0022:null}"
+    },
+    {
+      "name": "renewal-unknown",
+      "method": "POST",
+      "path": "/auth/refresh-token",
+      "body": {
+        "refreshToken": "not-a-refresh-token"
+      },
+      "status": 401,
+      "response": "{\u0022success\u0022:false,\u0022message\u0022:\u0022Invalid or expired refresh token\u0022,\u0022data\u0022:null,\u0022errors\u0022:null}"
+    },
+    {
+      "name": "logout",
+      "method": "POST",
+      "path": "/auth/logout",
+      "body": {
+        "refreshToken": "27Qv4O9cN5Rx4Yip84jSY/6rWcwwKD5TXpGecx\u002BRUAFXf42fccNY\u002BwRh9U8AQSPvSIhXuCnTXDGayand7\u002BsgFw=="
+      },
+      "status": 200,
+      "response": "{\u0022success\u0022:true,\u0022message\u0022:\u0022Logout successful\u0022,\u0022data\u0022:null,\u0022errors\u0022:null}"
+    },
+    {
+      "name": "renewal-after-logout",
+      "method": "POST",
+      "path": "/auth/refresh-token",
+      "body": {
+        "refreshToken": "27Qv4O9cN5Rx4Yip84jSY/6rWcwwKD5TXpGecx\u002BRUAFXf42fccNY\u002BwRh9U8AQSPvSIhXuCnTXDGayand7\u002BsgFw=="
+      },
+      "status": 401,
+      "response": "{\u0022success\u0022:false,\u0022message\u0022:\u0022Invalid or expired refresh token\u0022,\u0022data\u0022:null,\u0022errors\u0022:null}"
+    },
+    {
+      "name": "logout-unknown",
+      "method": "POST",
+      "path": "/auth/logout",
+      "body": {
+        "refreshToken": "not-a-refresh-token"
+      },
+      "status": 404,
+      "response": "{\u0022success\u0022:false,\u0022message\u0022:\u0022Refresh token not found\u0022,\u0022data\u0022:null,\u0022errors\u0022:null}"
+    }
+  ]
+}

@@ -6,8 +6,9 @@ import { getScheduleStatus, listTodaySchedules } from "@/api/testDay";
 import { openScheduleAttempt } from "@/api/attempt";
 import { tokenStore } from "@/lib/auth/tokenStore";
 import { http, HttpResponse } from "msw";
+import { pairFor } from "./session";
 const server = setupServer(...handlers);
-beforeAll(async () => { server.listen({ onUnhandledRequest: "error" }); await tokenStore.set("mock-jwt-token"); });
+beforeAll(async () => { server.listen({ onUnhandledRequest: "error" }); await tokenStore.set(pairFor("mock-jwt-token")); });
 afterAll(() => server.close());
 
 it.each(["closed", "failed"])("rechecks mock confirmation after becoming %s without changing retained state", async outcome => {

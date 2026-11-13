@@ -6,32 +6,42 @@ import { IPC, MAX_TOKEN_LENGTH } from "@shared/contracts/desktop-api";
 const handle = vi.hoisted(() => vi.fn());
 vi.mock("electron", () => ({ ipcMain: { handle } }));
 beforeEach(() => { vi.resetModules(); vi.clearAllMocks(); });
+const pair = { accessToken: "access", refreshToken: "refresh", accessTokenExpiresAt: "2031-03-09T08:15:00Z" };
 
 async function setup() {
-  const vault = { read: vi.fn(async () => "stored"), write: vi.fn(async () => {}), clear: vi.fn(async () => {}) };
+  const session = { token: vi.fn(async () => "stored"), refused: vi.fn(async () => "renewed"), signIn: vi.fn(async () => {}), signOut: vi.fn(async () => {}) };
   const frame = { url: "file:///app/out/renderer/index.html#/dang-nhap" };
   const sender = { mainFrame: frame };
   const window = { isDestroyed: () => false, webContents: sender };
   const getWindow = () => window as unknown as BrowserWindow;
   const { registerTokenHandlers } = await import("./ipc");
-  registerTokenHandlers(vault, getWindow, "file:///app/out/renderer/index.html");
+  registerTokenHandlers(session, getWindow, "file:///app/out/renderer/index.html");
   const event = { sender, senderFrame: frame } as unknown as IpcMainInvokeEvent;
   const call = (channel: string, target = event, ...args: unknown[]) => handle.mock.calls.find(([name]) => name === channel)![1](target, ...args);
-  return { vault, frame, event, call, register: () => registerTokenHandlers(vault, getWindow, "file:///app/out/renderer/index.html") };
+  return { session, frame, event, call, register: () => registerTokenHandlers(session, getWindow, "file:///app/out/renderer/index.html") };
 }
 describe("token IPC", () => {
-  it("registers exactly three narrow handlers once and forwards authorized calls", async () => {
-    const { vault, call, register } = await setup();
+  it("registers exactly four narrow handlers once and forwards authorized calls to the sign-in session", async () => {
+    const { session, call, register } = await setup();
     register();
-    expect(handle).toHaveBeenCalledTimes(3);
+    expect(handle).toHaveBeenCalledTimes(4);
     await expect(call(IPC.tokenRead)).resolves.toBe("stored");
-    await call(IPC.tokenWrite, undefined, "test-token");
+    await call(IPC.tokenWrite, undefined, pair);
+    await expect(call(IPC.tokenRefused, undefined, "stored")).resolves.toBe("renewed");
     await call(IPC.tokenClear);
-    expect(vault.write).toHaveBeenCalledWith("test-token");
-    expect(vault.clear).toHaveBeenCalledOnce();
+    expect(session.signIn).toHaveBeenCalledWith(pair);
+    expect(session.refused).toHaveBeenCalledWith("stored");
+    expect(session.signOut).toHaveBeenCalledOnce();
+  });
+  it("never hands the refresh token back to the exam window", async () => {
+    const { call } = await setup();
+    for (const channel of [IPC.tokenRead, IPC.tokenRefused]) {
+      const result = await call(channel, undefined, ...(channel === IPC.tokenRefused ? ["stored"] : []));
+      expect(typeof result === "string" || result === null).toBe(true);
+    }
   });
   it("rejects wrong sender, child frames, changed file and malformed frame URL", async () => {
-    const { vault, frame, event, call } = await setup();
+    const { session, frame, event, call } = await setup();
     expect(() => call(IPC.tokenRead, { ...event, sender: {} } as IpcMainInvokeEvent)).toThrow("Untrusted");
     expect(() => call(IPC.tokenRead, { ...event, senderFrame: { url: frame.url } } as IpcMainInvokeEvent)).toThrow("Untrusted");
     frame.url = "file:///app/other.html";
@@ -42,16 +52,18 @@ describe("token IPC", () => {
     expect(() => call(IPC.tokenRead)).toThrow("Untrusted");
     frame.url = "not-a-url";
     expect(() => call(IPC.tokenRead)).toThrow("Untrusted");
-    expect(vault.read).not.toHaveBeenCalled();
+    expect(session.token).not.toHaveBeenCalled();
   });
-  it("rejects empty, oversized, nonstring and surplus payloads", async () => {
-    const { vault, event, call } = await setup();
-    for (const payload of ["", "x".repeat(MAX_TOKEN_LENGTH + 1), null, {}, 10]) {
+  it("rejects malformed, oversized, surplus and extended payloads", async () => {
+    const { session, event, call } = await setup();
+    for (const payload of ["token", null, {}, 10, { ...pair, accessToken: "" }, { ...pair, refreshToken: "x".repeat(MAX_TOKEN_LENGTH + 1) }, { ...pair, accessTokenExpiresAt: "soon" }, { ...pair, role: "Admin" }]) {
       expect(() => call(IPC.tokenWrite, event, payload)).toThrow("Invalid token write");
     }
-    expect(() => call(IPC.tokenWrite, event, "ok", "extra")).toThrow("Invalid token write");
+    expect(() => call(IPC.tokenWrite, event, pair, "extra")).toThrow("Invalid token write");
+    for (const payload of ["", "x".repeat(MAX_TOKEN_LENGTH + 1), null, {}]) expect(() => call(IPC.tokenRefused, event, payload)).toThrow("Invalid token refusal");
     expect(() => call(IPC.tokenRead, event, "path")).toThrow("Invalid token read");
     expect(() => call(IPC.tokenClear, event, "path")).toThrow("Invalid token clear");
-    expect(vault.write).not.toHaveBeenCalled();
+    expect(session.signIn).not.toHaveBeenCalled();
+    expect(session.refused).not.toHaveBeenCalled();
   });
 });

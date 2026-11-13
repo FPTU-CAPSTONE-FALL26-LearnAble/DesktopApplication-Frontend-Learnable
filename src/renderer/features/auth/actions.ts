@@ -8,7 +8,8 @@ export function signIn(values: { email: string; password: string }): Promise<voi
   useAuthStore.setState({ user: null, passwordChangeRequired: false });
   const result = await login({ identifier: values.email, password: values.password });
   const user = await currentUser(result.accessToken, result.universityId);
-  try { await tokenStore.set(result.accessToken); }
+  // Main keeps the refresh token from here on; the exam window only ever reads access tokens back.
+  try { await tokenStore.set({ accessToken: result.accessToken, refreshToken: result.refreshToken, accessTokenExpiresAt: result.accessTokenExpiresAt }); }
   catch { throw new ApiFailure({ kind: "storage" }); }
   useAuthStore.getState().setUser(user);
  });
@@ -39,7 +40,9 @@ onAuthenticationRejected((rejectedToken) => {
   // An old in-flight request must not invalidate a subsequent successful sign-in.
   void runAuthOperation(async () => {
     try {
-      if (await tokenStore.get() === rejectedToken) useAuthStore.setState({ user: null });
+      // Main may already have ended the session (renewal refused), in which case nothing is stored any more.
+      const current = await tokenStore.get();
+      if (current === null || current === rejectedToken) useAuthStore.setState({ user: null });
     } catch { useAuthStore.setState({ user: null }); }
   });
 });

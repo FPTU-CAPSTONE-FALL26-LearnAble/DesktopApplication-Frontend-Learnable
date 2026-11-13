@@ -12,6 +12,7 @@ export default defineConfig({
     __ENTRY_PROVIDER_CASES__: readFileSync(process.env.LEARNABLE_ENTRY_CONTRACT_CASES ?? path.resolve(__dirname, "src/renderer/test/contracts/entry.provider.json"), "utf8"),
     __SCHEDULE_PROVIDER_CASES__: readFileSync(process.env.LEARNABLE_SCHEDULE_CONTRACT_CASES ?? path.resolve(__dirname, "src/renderer/test/contracts/schedules.provider.json"), "utf8"),
     __AUTH_PROVIDER_CASES__: readFileSync(process.env.LEARNABLE_AUTH_CONTRACT_CASES ?? path.resolve(__dirname, "src/renderer/test/contracts/auth.provider.json"), "utf8"),
+    __SESSION_PROVIDER_CASES__: readFileSync(process.env.LEARNABLE_SESSION_CONTRACT_CASES ?? path.resolve(__dirname, "src/renderer/test/contracts/session.provider.json"), "utf8"),
   },
   resolve: {
     alias: {

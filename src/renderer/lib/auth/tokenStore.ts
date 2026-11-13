@@ -1,12 +1,19 @@
 import type { LearnableApi } from "@shared/contracts/desktop-api";
+import type { SignInPair } from "@shared/contracts/auth";
 
+/**
+ * The exam window's view of main's sign-in session. It reads the current access token, hands main a freshly issued
+ * pair, and asks main to renew a refused token. It never holds a refresh token and never renews by itself.
+ */
 export interface TokenStore {
   initialize(): Promise<void>;
   get(): Promise<string | null>;
-  set(token: string): Promise<void>;
+  set(pair: SignInPair): Promise<void>;
+  /** Main renews once; the result is the token to retry with, or `null` when there is none. */
+  renew(refused: string): Promise<string | null>;
   clear(): Promise<void>;
 }
-type TokenBridge = Pick<LearnableApi, "readToken" | "writeToken" | "clearToken">;
+type TokenBridge = Pick<LearnableApi, "readToken" | "writeToken" | "renewToken" | "clearToken">;
 interface Options {
   getBridge: () => TokenBridge | undefined;
   legacyStorage: Pick<Storage, "getItem" | "removeItem">;
@@ -14,7 +21,6 @@ interface Options {
 }
 const LEGACY_KEY = "learnable.auth.token";
 
-/** Migration is retryable; delete the legacy token only after successful encryption. */
 export function createTokenStore({ getBridge, legacyStorage, allowMemory = false }: Options): TokenStore {
   let initialized = false;
   let memory: string | null = null;
@@ -31,21 +37,17 @@ export function createTokenStore({ getBridge, legacyStorage, allowMemory = false
   }
   async function initialize(): Promise<void> {
     if (initialized) return;
-    const api = bridge();
-    if (api) {
-      const saved = await api.readToken();
-      const legacy = legacyStorage.getItem(LEGACY_KEY);
-      if (saved === null && legacy !== null) await api.writeToken(legacy);
-      if (legacy !== null) legacyStorage.removeItem(LEGACY_KEY);
-    }
+    // A sign-in an old version left in browser storage has no refresh token and cannot become a session: drop it.
+    if (bridge() && legacyStorage.getItem(LEGACY_KEY) !== null) legacyStorage.removeItem(LEGACY_KEY);
     initialized = true;
   }
   return {
     initialize: () => run(initialize),
     get: () => run(async () => { await initialize(); const api = bridge(); return api ? api.readToken() : memory; }),
-    set: (token) => run(async () => { await initialize(); const api = bridge(); if (api) await api.writeToken(token); else memory = token; }),
+    set: (pair) => run(async () => { await initialize(); const api = bridge(); if (api) await api.writeToken(pair); else memory = pair.accessToken; }),
+    // Not queued behind other operations: main serializes renewal itself, and a waiting read must not block it.
+    renew: async (refused) => { const api = bridge(); return api ? api.renewToken(refused) : null; },
     clear: () => run(async () => {
-      // A corrupt credential must be clearable even when migration cannot read it.
       const api = bridge();
       if (api) {
         await api.clearToken();
@@ -58,7 +60,7 @@ export function createTokenStore({ getBridge, legacyStorage, allowMemory = false
 export const tokenStore = createTokenStore({
   getBridge: () => {
     const api = window.learnable;
-    return typeof api?.readToken === "function" && typeof api.writeToken === "function" && typeof api.clearToken === "function" ? api : undefined;
+    return typeof api?.readToken === "function" && typeof api.writeToken === "function" && typeof api.renewToken === "function" && typeof api.clearToken === "function" ? api : undefined;
   },
   legacyStorage: { getItem: (key) => localStorage.getItem(key), removeItem: (key) => localStorage.removeItem(key) },
   allowMemory: import.meta.env.MODE === "test" || (import.meta.env.DEV && import.meta.env.VITE_BROWSER_DEMO === "true"),
