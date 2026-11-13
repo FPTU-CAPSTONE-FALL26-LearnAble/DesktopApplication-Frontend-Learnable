@@ -74,3 +74,22 @@ it("decodes an already-accepted save replay after deadline as accepted on a subm
     acceptedRevision: 2, status: "Submitted",
   });
 });
+
+it("accepts a provider acknowledgment and operation lookup that gained fields, keeping none of them", async () => {
+  const save = cases.find(c => c.name === "single-save")!, lookup = cases.find(c => c.name === "single-operation-accepted")!;
+  const ack = JSON.parse(save.response), status = JSON.parse(lookup.response);
+  const understoodAck = structuredClone(ack.data), understoodOperation = structuredClone(status.data.operations[0]);
+  Object.assign(ack.data, { addedByBackend: 1 });
+  Object.assign(status.data, { addedByBackend: 1 });
+  Object.assign(status.data.operations[0], { addedByBackend: 1 });
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response(JSON.stringify(ack))).mockResolvedValueOnce(new Response(JSON.stringify(status))));
+  await expect(saveAttemptAnswer(ack.data.attemptId, ack.data.attemptQuestionId, save.request)).resolves.toEqual(understoodAck);
+  await expect(getAnswerOperationStatus(status.data.attemptId, understoodOperation.operationId)).resolves.toEqual(understoodOperation);
+});
+
+it("still refuses an acknowledgment with an unknown attempt status", async () => {
+  const save = cases.find(c => c.name === "single-save")!, ack = JSON.parse(save.response);
+  ack.data.status = "Paused";
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(ack))));
+  await expect(saveAttemptAnswer(ack.data.attemptId, ack.data.attemptQuestionId, save.request)).rejects.toMatchObject({ detail: { kind: "parse" } });
+});

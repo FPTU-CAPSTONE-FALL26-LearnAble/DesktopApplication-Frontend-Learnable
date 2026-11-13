@@ -12,7 +12,7 @@ it.each(["created", "existing"])("handles provider %s start and loads the comple
   const fetcher = vi.fn().mockImplementation(async (_url, init) => new Response(wire.response, { status: init.method === "POST" ? wire.status : 200 }));
   vi.stubGlobal("fetch", fetcher);
   const attempt = await openScheduleAttempt(data.examScheduleId);
-  expect(attempt.attempt).toEqual(data);
+  expect(data).toMatchObject(attempt.attempt!); // Fields the desktop does not understand are dropped.
   expect(attempt.attemptId).toBe(data.attemptId);
   expect(attempt.endsAt).toBe(data.deadlineAt);
   expect(fetcher.mock.calls.map(([url, init]) => [url, init.method ?? "GET"])).toEqual([
@@ -42,6 +42,42 @@ it.each<[string, (data: AttemptSnapshot) => void]>([
   await expect(getAttempt(id)).rejects.toMatchObject({ detail: { kind: "parse" } });
 });
 
+it("loads a snapshot whose answer-key fields are present but empty", async () => {
+  const envelope = JSON.parse(attemptCases.find(c => c.name === "resumed")!.response);
+  const understood = structuredClone(envelope.data);
+  for (const question of envelope.data.questions) {
+    question.referenceAnswer = null;
+    for (const option of question.options) option.isCorrect = null;
+  }
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(envelope))));
+  await expect(getAttempt(understood.attemptId)).resolves.toMatchObject(understood);
+});
+
+it.each(["resumed", "finalized"])("loads a provider %s snapshot that gained fields at every level and keeps none of them", async name => {
+  const envelope = JSON.parse(attemptCases.find(c => c.name === name)!.response);
+  const understood = structuredClone(envelope.data);
+  const data = envelope.data, added = { addedByBackend: "ignored" };
+  Object.assign(data, added);
+  for (const question of data.questions) {
+    for (const node of [question, question.audio, ...question.options, ...question.options.map((o: { audio: unknown }) => o.audio)]) if (node) Object.assign(node, added);
+  }
+  for (const saved of data.answers) { Object.assign(saved, added); Object.assign(saved.answer, added); }
+  if (data.receipt) { Object.assign(data.receipt, added); for (const r of data.receipt.answerRevisions) Object.assign(r, added); }
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(envelope))));
+  await expect(getAttempt(data.attemptId)).resolves.toEqual(understood);
+});
+
+it.each<[string, (data: AttemptSnapshot) => void]>([
+  ["attempt status", data => { Object.assign(data, { status: "Paused" }); }],
+  ["answer kind", data => { Object.assign(data.answers[0].answer, { kind: "Ranking" }); }],
+  ["receipt reason", data => { Object.assign(data.receipt!, { reason: "Invigilator" }); }],
+])("still refuses an unknown %s value", async (_name, mutate) => {
+  const envelope = JSON.parse(attemptCases.find(c => c.name === "finalized")!.response);
+  mutate(envelope.data);
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(envelope))));
+  await expect(getAttempt(envelope.data.attemptId)).rejects.toMatchObject({ detail: { kind: "parse" } });
+});
+
 it.each([401, 403, 409])("preserves a definitive HTTP %s failure without creating or reconciling again", async status => {
   const fetcher = vi.fn(async () => new Response(JSON.stringify({ success: false, data: null, errors: ["EXAM_UNAVAILABLE"] }), { status }));
   vi.stubGlobal("fetch", fetcher);
@@ -64,7 +100,7 @@ it.each(["existing", "resumed", "finalized", "single-created"])("retains the com
   const data = JSON.parse(wire.response).data;
   vi.stubGlobal("fetch", vi.fn(async () => new Response(wire.response, { status: 200 })));
   const result = await openScheduleAttempt(data.examScheduleId, { recoverFirst: true });
-  expect(result.attempt).toEqual(data);
+  expect(data).toMatchObject(result.attempt!);
   expect(result.endsAt).toBe(data.deadlineAt);
 });
 

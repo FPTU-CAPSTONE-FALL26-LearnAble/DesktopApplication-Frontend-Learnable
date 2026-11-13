@@ -37,14 +37,22 @@ try {
   if (contract === "all") {
     // Deliberate corruption is confined to disposable copies of freshly exported cases.
     // Both the HTTP consumer and simulator parity tests must detect each incompatibility.
+    // An additive change (unknown field) must be tolerated; any other drift must be rejected (ADR 0012).
     const source = readFileSync(inputs.LEARNABLE_ATTEMPT_CONTRACT_CASES, "utf8");
-    for (const drift of ["response", "route"]) {
+    const addField = value => {
+      if (Array.isArray(value)) value.forEach(addField);
+      else if (value && typeof value === "object") { for (const nested of Object.values(value)) addField(nested); value.addedByBackend = "ignored"; }
+    };
+    const probes = { response: false, route: false, enum: false, "unknown-field": true };
+    for (const [drift, tolerated] of Object.entries(probes)) {
       const changed = JSON.parse(source);
       for (const wire of changed.cases.filter(c => ["created", "single-created"].includes(c.name))) {
         if (drift === "route") wire.path += "/incompatible";
         else {
           const body = JSON.parse(wire.response);
-          body.data.durationMinutes = "incompatible";
+          if (drift === "response") body.data.durationMinutes = "incompatible";
+          if (drift === "enum") body.data.status = "Paused";
+          if (drift === "unknown-field") addField(body.data);
           wire.response = JSON.stringify(body);
         }
       }
@@ -54,13 +62,15 @@ try {
         cwd: desktop, env: { ...process.env, ...inputs, LEARNABLE_ATTEMPT_CONTRACT_CASES: cases }, encoding: "utf8",
       });
       if (result.error) throw result.error;
-      if (result.status !== 1 || !existsSync(report)) throw new Error(`Drift probe ${drift} did not produce the expected test failure. ${result.stderr}`);
-      const failures = JSON.parse(readFileSync(report, "utf8")).testResults;
+      if (result.status !== (tolerated ? 0 : 1) || !existsSync(report))
+        throw new Error(`Drift probe ${drift} did not produce the expected test ${tolerated ? "success" : "failure"}. ${result.stderr}`);
+      const results = JSON.parse(readFileSync(report, "utf8")).testResults;
       for (const file of ["api/attempt.test.ts", "mocks/providerParity.test.ts"]) {
-        if (!failures.some(test => test.name.replaceAll("\\", "/").endsWith(file) && test.assertionResults.some(assertion => assertion.status === "failed")))
-          throw new Error(`${file} failed to detect incompatible provider ${drift}.`);
+        const ran = results.find(test => test.name.replaceAll("\\", "/").endsWith(file));
+        const failed = ran?.assertionResults.some(assertion => assertion.status === "failed");
+        if (!ran || failed === tolerated) throw new Error(`${file} ${tolerated ? "rejected compatible" : "failed to detect incompatible"} provider ${drift}.`);
       }
-      console.log(`Drift probe passed: consumer and simulated wire checks rejected incompatible provider ${drift}.`);
+      console.log(`Drift probe passed: consumer and simulated wire checks ${tolerated ? "tolerated" : "rejected"} provider ${drift}.`);
     }
   }
 } finally {

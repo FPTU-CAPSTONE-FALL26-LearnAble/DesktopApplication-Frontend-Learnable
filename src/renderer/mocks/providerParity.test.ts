@@ -14,7 +14,8 @@ afterAll(() => server.close());
 afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
 const route = (value: string) => new URL(value, "http://localhost").pathname.replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi, ":id");
 /** Compare wire keys/types independently of identities, clock, content and paper length.
- * Nullability and enum semantics are additionally checked by adapters and behavior tests. */
+ * Nullability and enum semantics are additionally checked by adapters and behavior tests.
+ * The simulator may omit fields the provider added (the desktop ignores them) but never invent one. */
 function compareWire(actual: unknown, expected: unknown) {
   if (actual === null || expected === null) { expect(actual).toBe(expected); return; }
   expect(typeof actual).toBe(typeof expected);
@@ -22,8 +23,8 @@ function compareWire(actual: unknown, expected: unknown) {
     expect(Array.isArray(actual)).toBe(true);
     for (const item of actual as unknown[]) if (expected.length) compareWire(item, expected[0]);
   } else if (typeof expected === "object") {
-    expect(Object.keys(actual as object).sort()).toEqual(Object.keys(expected as object).sort());
-    for (const key of Object.keys(expected as object)) {
+    expect(Object.keys(expected as object)).toEqual(expect.arrayContaining(Object.keys(actual as object)));
+    for (const key of Object.keys(actual as object)) {
       const value = (actual as Record<string, unknown>)[key], reference = (expected as Record<string, unknown>)[key];
       if (key === "audio" && value === null) continue; // The supported demo paper has no recorded audio.
       if (["state", "status", "scheduleStatus", "attendanceStatus", "kind", "questionType", "operationType", "outcome", "reason", "messageCode", "digestVersion"].includes(key)) expect(value).toEqual(reference);

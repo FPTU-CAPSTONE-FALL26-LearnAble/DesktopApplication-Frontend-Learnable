@@ -34,3 +34,30 @@ it.each(["submission-operation-accepted", "submission-operation-absent"])("decod
   vi.stubGlobal("fetch", vi.fn(async () => new Response(provider.response)));
   await expect(getSubmissionOperationStatus(data.attemptId, data.operations[0].operationId)).resolves.toEqual(data.operations[0]);
 });
+
+it("accepts a provider submission result and operation lookup that gained fields, keeping none of them", async () => {
+  const provider = wire("submission-accepted"), envelope = JSON.parse(provider.response), result = envelope.data;
+  const lookup = JSON.parse(wire("submission-operation-accepted").response);
+  const understood = structuredClone(result), understoodOperation = structuredClone(lookup.data.operations[0]);
+  for (const node of [result, result.receipt, ...result.receipt.answerRevisions, ...result.finalAnswerResults, lookup.data, lookup.data.operations[0]])
+    Object.assign(node, { addedByBackend: true });
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response(JSON.stringify(envelope))).mockResolvedValueOnce(new Response(JSON.stringify(lookup))));
+  await expect(submitAttempt(result.receipt.attemptId, result.receipt.deadlineAt, provider.request)).resolves.toEqual(understood);
+  await expect(getSubmissionOperationStatus(lookup.data.attemptId, understoodOperation.operationId)).resolves.toEqual(understoodOperation);
+});
+
+it.each(["outcome", "reason"])("still refuses an unknown final-answer %s value", async field => {
+  const provider = wire("submission-accepted"), envelope = JSON.parse(provider.response), result = envelope.data;
+  if (field === "outcome") result.finalAnswerResults[0].outcome = "Merged";
+  else result.receipt.reason = "Invigilator";
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(envelope))));
+  await expect(submitAttempt(result.receipt.attemptId, result.receipt.deadlineAt, provider.request)).rejects.toMatchObject({ detail: { kind: "parse" } });
+});
+
+it("still sends only the closed submission request", async () => {
+  const provider = wire("submission-accepted"), result = JSON.parse(provider.response).data;
+  const fetcher = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", fetcher);
+  await expect(submitAttempt(result.receipt.attemptId, result.receipt.deadlineAt, { ...provider.request, extra: true } as typeof provider.request)).rejects.toThrow();
+  expect(fetcher).not.toHaveBeenCalled();
+});
