@@ -108,6 +108,7 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
     : !attempt ? "Loading saved answers…"
     : !answeringAllowed ? "Answering suspended. Saved work and the original exam deadline are retained."
     : remainingMs <= 0 ? "The exam deadline has passed. Editing is closed. Pending answers are retained."
+    : state.status === "offline" ? "The exam service cannot be reached. You can keep answering. Your answers are saved on this device and will be sent when the service is reachable."
     : state.status === "saving" ? "Saving answers…" : "Answers saved";
   // Whole-paper validation precedes mapping; no unsupported question is filtered or coerced.
   const questions: ExamQuestion[] = [...snapshot.questions].sort((a, b) => a.position - b.position).map(q => ({

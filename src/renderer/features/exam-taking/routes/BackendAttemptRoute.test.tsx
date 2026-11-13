@@ -112,7 +112,7 @@ it("keeps a restarted view locked until its pending save is verified against the
   } finally { client.clear(); }
 });
 
-it("offers visible recovery after a lost save and closes editing when the provider has finalized", async () => {
+it("recovers by itself after a lost save and closes editing when the provider has finalized", async () => {
   const wire = cases.find(c => c.name === "single-created")!;
   const data = JSON.parse(wire.response).data;
   const first = JSON.parse(cases.find(c => c.name === "single-save")!.response).data;
@@ -131,8 +131,7 @@ it("offers visible recovery after a lost save and closes editing when the provid
     await screen.findByText("Answers saved");
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
     await userEvent.click(screen.getAllByRole("radio")[0]);
-    await userEvent.click(await screen.findByRole("button", { name: "Recover answers" }));
-    await screen.findByText("Submission confirmed. Editing is closed.");
+    await screen.findByText("Submission confirmed. Editing is closed.", undefined, { timeout: 3000 });
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     expect(fetcher).toHaveBeenCalledTimes(5);
   } finally { client.clear(); }
@@ -357,3 +356,53 @@ it("rejects a malformed snapshot on recovery without falling through to legacy q
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
   } finally { client.clear(); }
 });
+
+it("keeps answering through a full outage, says so without alarm, and delivers the retained answers when the service returns", async () => {
+  const created = cases.find(c => c.name === "single-created")!, save = cases.find(c => c.name === "single-save")!;
+  const absent = cases.find(c => c.name === "single-operation-absent")!;
+  const data = JSON.parse(created.response).data;
+  const [first, second] = data.questions[0].options;
+  serverClock.sync(data.serverNow, Date.now(), Date.now());
+  let online = true;
+  const delivered: { option: string; revision: number }[] = [];
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (url, init) => {
+    if (!online) throw new TypeError("lost");
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    if (init?.method === "PUT") {
+      delivered.push({ option: body.answer.selectedOptionIds[0], revision: body.revision });
+      const ack = JSON.parse(save.response);
+      ack.data = { ...ack.data, operationId: body.operationId, acceptedRevision: body.revision };
+      return new Response(JSON.stringify(ack));
+    }
+    if (String(url).endsWith("/operations/status")) {
+      const status = JSON.parse(absent.response);
+      status.data.operations[0].operationId = body.operationIds[0];
+      return new Response(JSON.stringify(status));
+    }
+    return new Response(created.response);
+  }));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  try {
+    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
+      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="outage-ui" />} />
+    </Routes></MemoryRouter></QueryClientProvider>);
+    await screen.findByText("Answers saved");
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+
+    online = false;
+    await userEvent.click(screen.getByRole("radio", { name: first.content }));
+    const notice = await screen.findByText(/cannot be reached/);
+    expect(notice).toHaveAttribute("role", "status");
+    // Past the old retry budget the student is still answering, and no recovery is asked of them.
+    await new Promise(resolve => setTimeout(resolve, 2500));
+    await userEvent.click(screen.getByRole("radio", { name: second.content }));
+    expect(screen.getByRole("radio", { name: second.content })).toBeChecked();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Recover answers" })).not.toBeInTheDocument();
+
+    online = true;
+    expect(await screen.findByText("Answers saved", undefined, { timeout: 12_000 })).toBeInTheDocument();
+    expect(delivered).toEqual([{ option: first.optionId, revision: 1 }, { option: second.optionId, revision: 2 }]);
+    expect(screen.getByText(data.deadlineAt, { selector: "time" })).toBeInTheDocument();
+  } finally { client.clear(); }
+}, 30_000);

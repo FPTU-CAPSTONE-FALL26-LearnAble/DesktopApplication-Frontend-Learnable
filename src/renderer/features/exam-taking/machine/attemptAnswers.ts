@@ -6,7 +6,8 @@ import { AnswerRecoveryRequired, createBackendAnswerStorage, type BackendAnswerR
 import { sameAttemptIdentity } from "./attemptIdentity";
 
 export interface AttemptAnswersState {
-  status: "saved" | "saving" | "storage-error" | "recovery-required" | "hydrating" | "reconciling" | "conflict" | "auth-required" | "finalized";
+  /** `offline`: the exam service cannot be reached. Answering continues; retained answers are sent once it returns. */
+  status: "saved" | "saving" | "offline" | "storage-error" | "recovery-required" | "hydrating" | "reconciling" | "conflict" | "auth-required" | "finalized";
   finalized?: boolean;
   answers: Record<string, string>;
 }
@@ -45,8 +46,15 @@ function mergeRecoveredAnswers(record: BackendAnswerRecord, fresh: AttemptSnapsh
   }
   return { next, conflicts };
 }
-/** Backoff for resending an operation the exam service did not act on; the last delay repeats until it is reachable. */
-const RESEND_DELAYS_MS = [500, 1500, 4000, 10_000];
+/**
+ * Backoff for automatic retries. A failure that is not an outage gets the first three; an outage (or a request the
+ * exam service never acted on) keeps the last delay until the service is reachable again.
+ */
+const RETRY_DELAYS_MS = [500, 1500, 4000, 10_000];
+const BOUNDED_RETRIES = 3;
+/** No answer from the exam service at all, or a server fault: an outage, which may last longer than any retry budget. */
+const isOutage = (error: unknown) => error instanceof ApiFailure
+  && (error.detail.kind === "network" || (error.detail.kind === "server" && (error.detail.status ?? 0) >= 500));
 export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId: string,
   storage: BackendAnswerStorage = createBackendAnswerStorage(candidateId, snapshot.attemptId), answeringAllowed = true,
   signal?: AbortSignal) {
@@ -69,9 +77,13 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
   let recoveryAllowed = false;
   let retryCount = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** The exam service is out of reach. Answering continues into the journal, and nothing here gives up retrying. */
+  let outage = false;
   /** Resends of an operation the exam service did not act on; unbounded, because the outage may outlast the retry budget. */
   let resendCount = 0;
   let resendTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The status while work is in hand: an outage stays announced as one, so a retry never flips what is spoken. */
+  const busy = () => { status = outage ? "offline" : "saving"; };
   let terminal = snapshot.status !== "Active";
   let conflicts = new Set<string>();
   let editingAllowed = answeringAllowed;
@@ -110,26 +122,36 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
       acknowledge();
     } else after();
   };
-  const scheduleRecovery = () => {
-    if (!active || submissionLocked || timer || retryCount >= 3 || status === "auth-required" || status === "conflict" || terminal) return;
-    timer = setTimeout(() => { timer = undefined; void reconcile(); }, [500, 1500, 4000][retryCount++]);
+  const scheduleRecovery = (unbounded = false) => {
+    if (!active || submissionLocked || timer || (!unbounded && retryCount >= BOUNDED_RETRIES) || status === "auth-required" || status === "conflict" || terminal) return;
+    timer = setTimeout(() => { timer = undefined; void reconcile(); }, RETRY_DELAYS_MS[Math.min(retryCount++, RETRY_DELAYS_MS.length - 1)]);
   };
   /** Sends the same pending operation again later. While answering is suspended, resuming sends it instead. */
   const scheduleResend = () => {
     if (!active || resendTimer) return;
-    resendTimer = setTimeout(() => { resendTimer = undefined; pump(); }, RESEND_DELAYS_MS[Math.min(resendCount++, RESEND_DELAYS_MS.length - 1)]);
+    resendTimer = setTimeout(() => { resendTimer = undefined; pump(); }, RETRY_DELAYS_MS[Math.min(resendCount++, RETRY_DELAYS_MS.length - 1)]);
   };
+  /**
+   * A save or check that may or may not have landed. Nothing more is sent until a read-only check settles it. In an
+   * outage the student keeps answering and the check repeats until the service returns; otherwise it is bounded and
+   * answering waits for recovery.
+   */
   const recoveryFailure = (error: unknown) => {
     uncertain = true;
-    if (status !== "storage-error") status = error instanceof ApiFailure && error.detail.kind === "unauthorized" ? "auth-required" : "recovery-required";
+    outage = isOutage(error);
+    if (status !== "storage-error") {
+      status = error instanceof ApiFailure && error.detail.kind === "unauthorized" ? "auth-required"
+        // Before the first check against the server there is nothing safe to edit, so it stays checking.
+        : outage ? (hydrated ? "offline" : "hydrating") : "recovery-required";
+    }
     publish();
-    if (!(error instanceof ApiFailure) || error.detail.kind === "network" || error.detail.kind === "parse"
-      || (error.detail.kind === "server" && (error.detail.status ?? 0) >= 500)) scheduleRecovery();
+    if (outage) scheduleRecovery(true);
+    else if (!(error instanceof ApiFailure) || error.detail.kind === "parse") scheduleRecovery();
   };
   const reconcile = async () => {
     if (!active || sending || reconciling || status === "storage-error" || !recoveryAllowed || terminal) return;
     reconciling = true;
-    status = hydrated ? "reconciling" : "hydrating"; publish();
+    status = !hydrated ? "hydrating" : outage ? "offline" : "reconciling"; publish();
     try {
       const operations = new Map<string, Awaited<ReturnType<typeof getAnswerOperationStatus>>>();
       let lookupError: unknown;
@@ -155,6 +177,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
           commit(merged.next, () => {
             hydrated = true;
             uncertain = false;
+            outage = false;
             conflicts = merged.conflicts;
             status = conflicts.size ? "conflict" : "saving";
             publish();
@@ -170,7 +193,8 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
   const pump = () => {
     if (!active || sending || reconciling || terminal || status === "storage-error" || status === "recovery-required"
       || status === "conflict" || status === "auth-required") return;
-    if (uncertain) { status = "recovery-required"; publish(); return; }
+    // In an outage the scheduled check settles it; anything else needs recovery before another send.
+    if (uncertain) { if (!outage) { status = "recovery-required"; publish(); } return; }
     if ((submissionLocked && !recoveringForSubmission) || (!editingAllowed && !recoveringForSubmission)
       || serverClock.now() >= Date.parse(snapshot.deadlineAt)) return;
     const unsent = record.questions.find(q => q.draft && !q.pending);
@@ -178,14 +202,14 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
       const next = structuredClone(record);
       const current = next.questions.find(q => q.questionId === unsent.questionId)!;
       current.pending = createAnswerOperation(unsent.draft, current.accepted.revision);
-      commit(next, () => { status = "saving"; publish(); pump(); });
+      commit(next, () => { busy(); publish(); pump(); });
       return;
     }
     const question = record.questions.find(q => q.pending);
     if (!question?.pending) { recoveringForSubmission = false; status = "saved"; publish(); return; }
     const operation = question.pending;
     sending = true;
-    status = "saving";
+    busy();
     publish();
     const { editId: _editId, ...payload } = operation;
     void saveAttemptAnswer(snapshot.attemptId, question.questionId, payload).then(ack => {
@@ -203,6 +227,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
         current.pending = null;
         retryCount = 0;
         resendCount = 0;
+        outage = false;
         if (current.draft?.editId === operation.editId) current.draft = null;
         commit(next, () => { status = terminal ? "finalized" : "saving"; publish(); pump(); });
       };
@@ -221,7 +246,8 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
       if (error instanceof ApiFailure && error.detail.kind === "network" && error.detail.unsent) {
         // The exam service did not act on it (its sign-in could not be renewed while out of reach): nothing is
         // uncertain, so the operation stays pending as it is, answering continues, and the same request goes again.
-        status = "saving";
+        outage = true;
+        busy();
         publish();
         scheduleResend();
         return;
@@ -310,7 +336,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
       next.editSequence++;
       current.draft = { editId: next.editSequence, optionId };
       if (!current.pending) current.pending = createAnswerOperation(current.draft, current.accepted.revision);
-      commit(next, () => { if (!reconciling) status = "saving"; publish(); pump(); });
+      commit(next, () => { if (!reconciling) busy(); publish(); pump(); });
     },
     retryStorage() { retry?.(); },
     recover() {

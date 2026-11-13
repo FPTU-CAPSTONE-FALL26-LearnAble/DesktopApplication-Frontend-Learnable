@@ -47,7 +47,7 @@ async function pendingAnswers(candidate = "student", name = "submission-accepted
   vi.stubGlobal("fetch", fetcher);
   const answers = await openAttemptAnswers(data, candidate);
   answers.select(final.attemptQuestionId, final.answer.selectedOptionIds[0]);
-  await vi.waitFor(() => expect(answers.getState().status).toBe("recovery-required"));
+  await vi.waitFor(() => expect(answers.getState().status).toBe("offline"));
   return { answers, fetcher, data };
 }
 

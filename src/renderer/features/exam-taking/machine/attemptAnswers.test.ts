@@ -40,7 +40,7 @@ it("reconciles an accepted pending operation on startup without duplicating its 
   vi.stubGlobal("fetch", fetcher);
   const original = await openAttemptAnswers(data, "restart-accepted");
   original.select(data.questions[0].attemptQuestionId, first.request.answer.selectedOptionIds[0]);
-  await vi.waitFor(() => expect(original.getState().status).toBe("recovery-required"));
+  await vi.waitFor(() => expect(original.getState().status).toBe("offline"));
   original.close();
   fetcher.mockResolvedValueOnce(new Response(wire("single-operation-accepted").response))
     .mockResolvedValueOnce(new Response(wire("single-resumed").response));
@@ -179,7 +179,8 @@ it("recovers a lost accepted response and sends a newer edit only after learning
   const storage = createBackendAnswerStorage("recovery-student", data.attemptId);
   const attempt = await openAttemptAnswers(data, "recovery-student", storage);
   attempt.select(data.questions[0].attemptQuestionId, first.request.answer.selectedOptionIds[0]);
-  await vi.waitFor(() => expect(attempt.getState().status).toBe("recovery-required"));
+  // A lost response is an outage: answering continues while the outcome is checked.
+  await vi.waitFor(() => expect(attempt.getState().status).toBe("offline"));
   attempt.recover();
   await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3));
   attempt.select(data.questions[0].attemptQuestionId, second.request.answer.selectedOptionIds[0]);
@@ -191,16 +192,62 @@ it("recovers a lost accepted response and sends a newer edit only after learning
   attempt.close();
 });
 
-it("bounds automatic retries, replays the immutable request, and recovers when connectivity returns", async () => {
+it("keeps answering through a full outage, keeps retrying by itself, and delivers every retained answer when the service returns", async () => {
+  const data = snapshot(), question = data.questions[0];
+  const [first, second] = question.options;
+  // The exam service cannot be reached at all: every request fails before any answer comes back.
+  let online = false;
+  const puts: { option: string; revision: number }[] = [];
+  let requests = 0;
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (url, init) => {
+    requests++;
+    if (!online) throw new TypeError("lost");
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    if (init?.method === "PUT") {
+      puts.push({ option: body.answer.selectedOptionIds[0], revision: body.revision });
+      const ack = JSON.parse(wire("single-save").response);
+      ack.data = { ...ack.data, operationId: body.operationId, acceptedRevision: body.revision };
+      return new Response(JSON.stringify(ack));
+    }
+    if (String(url).endsWith("/operations/status")) {
+      // Nothing sent during the outage reached the exam service.
+      const absent = JSON.parse(wire("single-operation-absent").response);
+      absent.data.operations[0].operationId = body.operationIds[0];
+      return new Response(JSON.stringify(absent));
+    }
+    return new Response(wire("single-created").response);
+  }));
+  const attempt = await openAttemptAnswers(data, "full-outage");
+  vi.useFakeTimers();
+  attempt.select(question.attemptQuestionId, first.optionId);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(attempt.getState().status).toBe("offline");
+
+  // Well past the old retry budget: still retrying, and the student is still answering.
+  await vi.advanceTimersByTimeAsync(60_000);
+  const during = requests;
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(requests).toBeGreaterThan(during);
+  attempt.select(question.attemptQuestionId, second.optionId);
+  expect(attempt.getState()).toMatchObject({ status: "offline", answers: { [question.attemptQuestionId]: second.optionId } });
+
+  online = true;
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(attempt.getState().status).toBe("saved");
+  expect(puts).toEqual([{ option: first.optionId, revision: 1 }, { option: second.optionId, revision: 2 }]);
+  attempt.close();
+});
+
+it("still bounds automatic retries for a failure that is not an outage, and recovers on request", async () => {
   const data = snapshot(), first = wire("single-save");
   vi.spyOn(crypto, "randomUUID").mockReturnValue(first.request.operationId);
   const puts: string[] = [];
-  let online = false;
+  let healthy = false;
   vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (url, init) => {
     if (init?.method === "PUT") {
       puts.push(String(init.body));
-      if (!online) throw new TypeError("lost");
-      return new Response(first.response);
+      // An answer that cannot be read is not an outage: the save may have landed.
+      return healthy ? new Response(first.response) : new Response("{", { status: 200 });
     }
     return new Response(wire(String(url).endsWith("/operations/status") ? "single-operation-absent" : "single-created").response);
   }));
@@ -211,7 +258,7 @@ it("bounds automatic retries, replays the immutable request, and recovers when c
   expect(puts).toHaveLength(4);
   expect(new Set(puts)).toEqual(new Set([JSON.stringify(first.request)]));
   expect(attempt.getState().status).toBe("recovery-required");
-  online = true;
+  healthy = true;
   attempt.recover();
   await vi.advanceTimersByTimeAsync(1);
   expect(attempt.getState().status).toBe("saved");
@@ -231,7 +278,8 @@ it("keeps a failed newer edit recoverable if reconciliation completes during its
   const storage = createBackendAnswerStorage("recovery-storage", data.attemptId);
   const attempt = await openAttemptAnswers(data, "recovery-storage", storage);
   attempt.select(data.questions[0].attemptQuestionId, first.request.answer.selectedOptionIds[0]);
-  await vi.waitFor(() => expect(attempt.getState().status).toBe("recovery-required"));
+  // A lost response is an outage: answering continues while the outcome is checked.
+  await vi.waitFor(() => expect(attempt.getState().status).toBe("offline"));
   attempt.recover();
   await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3));
   vi.spyOn(storage, "write").mockImplementationOnce(() => { throw new Error("disk full"); });
@@ -286,9 +334,11 @@ it.each(["lookup-unavailable", "auth", "finalized"])("preserves pending work dur
   const storage = createBackendAnswerStorage(outcome, data.attemptId);
   const attempt = await openAttemptAnswers(data, outcome, storage);
   attempt.select(data.questions[0].attemptQuestionId, first.request.answer.selectedOptionIds[0]);
-  await vi.waitFor(() => expect(attempt.getState().status).toBe("recovery-required"));
+  // A lost response is an outage: answering continues while the outcome is checked.
+  await vi.waitFor(() => expect(attempt.getState().status).toBe("offline"));
   attempt.recover();
-  await vi.waitFor(() => expect(attempt.getState().status).toBe(outcome === "finalized" ? "finalized" : outcome === "auth" ? "auth-required" : "recovery-required"));
+  await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3));
+  await vi.waitFor(() => expect(attempt.getState().status).toBe(outcome === "finalized" ? "finalized" : outcome === "auth" ? "auth-required" : "offline"));
   expect(storage.read()?.questions[0].pending?.operationId).toBe(first.request.operationId);
   expect(fetcher).toHaveBeenCalledTimes(3);
   attempt.select(data.questions[0].attemptQuestionId, data.questions[0].options[0].optionId);
@@ -360,12 +410,14 @@ it.each(["lost", "malformed", "stale"])("retains a %s response operation durably
   const storage = createBackendAnswerStorage("student", data.attemptId);
   const attempt = await openAttemptAnswers(data, "student", storage);
   attempt.select(data.questions[0].attemptQuestionId, second.request.answer.selectedOptionIds[0]);
-  await vi.waitFor(() => expect(attempt.getState().status).toBe("recovery-required"));
+  // A lost response is an outage; an unreadable or stale one is not.
+  await vi.waitFor(() => expect(attempt.getState().status).toBe(outcome === "lost" ? "offline" : "recovery-required"));
   const persisted = storage.read();
   expect(persisted?.questions[0]).toMatchObject({ accepted: { revision: 1 }, pending: { operationId: second.request.operationId, baseRevision: 1, revision: 2 } });
   attempt.close();
   const reopened = await openAttemptAnswers(data, "student", storage);
-  expect(reopened.getState().status).toBe("recovery-required");
+  // Reopened during the outage, nothing is safe to edit before the server check, which keeps retrying by itself.
+  expect(reopened.getState().status).toBe(outcome === "lost" ? "hydrating" : "recovery-required");
   expect(storage.read()).toEqual(persisted);
   expect(fetcher).toHaveBeenCalledTimes(3);
   reopened.close();
@@ -459,7 +511,8 @@ it("preserves the storage retry for a newer edit if the in-flight response is lo
   await new Promise(resolve => setTimeout(resolve, 20));
   expect(attempt.getState().status).toBe("storage-error");
   attempt.retryStorage();
-  expect(attempt.getState().status).toBe("recovery-required");
+  // The lost response is an outage: still uncertain, so nothing is sent, but answering is not locked.
+  expect(attempt.getState().status).toBe("offline");
   expect(storage.read()?.questions[0]).toMatchObject({ pending: { operationId: first.request.operationId }, draft: { optionId: second.request.answer.selectedOptionIds[0] } });
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
@@ -507,7 +560,7 @@ it("holds an answer the exam service did not act on while answering is suspended
   vi.useFakeTimers();
   attempt.select(data.questions[0].attemptQuestionId, first.request.answer.selectedOptionIds[0]);
   await vi.advanceTimersByTimeAsync(1);
-  expect(attempt.getState().status).toBe("saving");
+  expect(attempt.getState().status).toBe("offline");
   // The service-disconnected suspension stops answering; the answer stays on this device.
   attempt.setEditingAllowed(false);
   reachable = true;

@@ -34,7 +34,8 @@ it("recovers a durable uncertain save and submission across restart while retain
     return response;
   }));
   first.select(question.attemptQuestionId, question.options[1].optionId);
-  await vi.waitFor(() => expect(first.getState().status).toBe("recovery-required"));
+  // A lost response is an outage: the save stays uncertain until the server is checked.
+  await vi.waitFor(() => expect(first.getState().status).toBe("offline"));
   first.close();
   vi.stubGlobal("fetch", realFetch);
   vi.resetModules();
