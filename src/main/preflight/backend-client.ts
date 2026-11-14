@@ -8,7 +8,34 @@ import { checkApiRoot } from "./api-root";
  * state-changing request may already have committed.
  */
 export class BackendError extends Error {
-  constructor(readonly kind: "http" | "ambiguous" | "config", readonly status = 0) { super(`Backend ${kind} ${status}`); this.name = "BackendError"; }
+  /**
+   * `code` is the stable code a refusal answered with (its first error entry), when it matches the stable-code
+   * pattern. Nothing else from a response body is ever carried (ADR 0006).
+   */
+  constructor(readonly kind: "http" | "ambiguous" | "config", readonly status = 0, readonly code?: string) { super(`Backend ${kind} ${status}`); this.name = "BackendError"; }
+}
+
+const STABLE_CODE = /^[A-Z][A-Z0-9_]{0,63}$/, REFUSAL_BYTES = 4096;
+/** The first error entry of a refusal body, read within a small bound; anything else is never read. */
+async function refusalCode(response: Response): Promise<string | undefined> {
+  const reader = response.body?.getReader();
+  if (!reader) return undefined;
+  try {
+    const chunks: Uint8Array[] = [];
+    let bytes = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > REFUSAL_BYTES) return undefined;
+      chunks.push(value);
+    }
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
+    const errors: unknown = (JSON.parse(text) as { errors?: unknown }).errors;
+    const code = Array.isArray(errors) ? errors[0] : undefined;
+    return typeof code === "string" && STABLE_CODE.test(code) ? code : undefined;
+  } catch { return undefined; }
+  finally { await reader.cancel().catch(() => {}); }
 }
 
 export interface BackendPorts {
@@ -67,8 +94,8 @@ export function createBackendClient(ports: BackendPorts) {
         response = await ports.fetch(`${endpoint()}${path}`, { method, signal: controller.signal, redirect: "error", headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
       } catch (error) { throw error instanceof BackendError ? error : new BackendError("ambiguous"); }
       if (!response.ok) {
-        await response.body?.cancel().catch(() => {});
-        throw new BackendError(response.status >= 500 ? "ambiguous" : "http", response.status);
+        if (response.status >= 500) { await response.body?.cancel().catch(() => {}); throw new BackendError("ambiguous", response.status); }
+        throw new BackendError("http", response.status, await refusalCode(response));
       }
       try {
         const text = await response.text();

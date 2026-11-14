@@ -42,7 +42,7 @@ describe("schedule/attempt API against the simulator", () => {
   it("refuses start before opening then uses the ordinary attempt route without a device endpoint", async () => {
     freezeTime(T0); resetTestDayMock("one", T0);
     const early = await openScheduleAttempt(scheduleId).catch((error: unknown) => error);
-    expect(early).toMatchObject({ detail: { kind: "server", status: 409 } });
+    expect(early).toMatchObject({ detail: { kind: "conflict", status: 409, code: "EXAM_NOT_OPEN" } });
     vi.setSystemTime(T0 + 41000); openMockExam(scheduleId);
     const attempt = await openScheduleAttempt(scheduleId);
     expect(attempt.durationMinutes).toBe(60);
@@ -71,6 +71,6 @@ describe("schedule/attempt API against the simulator", () => {
     freezeTime(T0); resetTestDayMock("startFails", T0);
     const error = await openScheduleAttempt(scheduleId).catch((error: unknown) => error);
     expect(error).toBeInstanceOf(ApiFailure);
-    expect(error).not.toMatchObject({ detail: { kind: "server", status: 409 } });
+    expect(error).not.toMatchObject({ detail: { kind: "conflict" } });
   });
 });

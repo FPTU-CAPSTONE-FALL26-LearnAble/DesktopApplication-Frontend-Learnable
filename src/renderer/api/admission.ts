@@ -1,6 +1,7 @@
 import { envelopeSchema, type SignedPolicy } from "@shared/contracts/preflight";
 import type { Admission, LockdownApi, LockdownState } from "@shared/contracts/lockdown";
 import { z } from "zod";
+import { StartRefused, startRefusalOf } from "@shared/domain/start-refusal";
 import { request } from "./client";
 import { tokenStore } from "@/lib/auth/tokenStore";
 
@@ -132,6 +133,9 @@ export async function admitProtected(preflightId: string, api: LockdownApi = win
 export async function admitSchedule(preflightId: string, scheduleId: string, api: LockdownApi = window.learnable!.lockdown) {
   if (!api) throw new Error("Protected desktop bridge required");
   const entry = await api.requestEntry({ requestId: crypto.randomUUID(), preflightId });
+  // Main released the restrictions because the exam service refused the start for a stable reason.
+  const refusal = entry.ok && entry.state.phase === "Released" ? startRefusalOf(entry.state.reason) : null;
+  if (refusal) throw new StartRefused(refusal);
   const admission = entry.ok && ["Active", "Suspended"].includes(entry.state.phase) ? entry.state.admission : null;
   if (!admission || admission.scheduleId !== scheduleId) throw new Error("Admission unconfirmed. Restrictions released. Reconcile the same attempt; do not create another attempt.");
   return admission;

@@ -3,11 +3,13 @@ import { currentUserSchema } from "@shared/contracts/auth";
 import { entryStatusSchema } from "@shared/contracts/entry-status";
 import { permitsAdmission } from "@shared/domain/entry-status";
 import type { AttemptReceipt } from "@shared/domain/attempt";
+import { isStartRefusal, type StartRefusal } from "@shared/domain/start-refusal";
 import { BackendError, createBackendClient, type BackendPorts } from "../preflight/backend-client";
 import { refusalOf } from "../preflight/schedule-source";
 
-export type AdmissionRefusal = "ineligible" | "not-found" | "unauthorized" | "unavailable" | "mismatch";
-/** Why admission was not confirmed. Carries no response body. */
+/** A start refusal is the exam service's stable code itself; it is the only thing carried from a response body. */
+export type AdmissionRefusal = "ineligible" | "not-found" | "unauthorized" | "unavailable" | "mismatch" | StartRefusal;
+/** Why admission was not confirmed. Carries no response body beyond a start refusal's stable code. */
 export class AdmissionRefused extends Error {
   constructor(readonly reason: AdmissionRefusal) { super(`Admission ${reason}`); this.name = "AdmissionRefused"; }
 }
@@ -98,8 +100,11 @@ export function createAdmissionSource(ports: BackendPorts & { retryDelayMs?: num
       catch (error) {
         if (error instanceof AdmissionRefused) throw error;
         if (!(error instanceof BackendError) || error.kind === "config") throw new AdmissionRefused("unavailable");
-        // The start route enforces room, attendance, seat, camera-policy and timing rules; its definitive refusal means not eligible.
-        // A 409 means another request won the race to create it, so the attempt exists and is looked up, never started again.
+        // The start route enforces room, attendance, seat, camera-policy and timing rules. A conflict carrying a known
+        // start-refusal code is that typed refusal; any other definitive refusal means not eligible.
+        if (error.kind === "http" && error.status === 409 && isStartRefusal(error.code)) throw new AdmissionRefused(error.code);
+        // A conflict with no recognised code may mean another request won the race to create it, so the attempt is
+        // looked up, never started again.
         if (error.kind === "http" && error.status !== 409) throw new AdmissionRefused(error.status === 401 ? "unauthorized" : error.status === 404 ? "unavailable" : "ineligible");
         // Creation may have committed. From here on only a lookup is allowed.
         found = await lookup(scheduleId, token, signal);

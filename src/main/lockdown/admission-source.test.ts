@@ -101,6 +101,22 @@ it("reuses the attempt another request created when the start answers with a con
   expect(h.starts()).toBe(1);
 });
 
+it.each([
+  ["an unrecognised code", JSON.stringify({ success: false, message: "no", data: null, errors: ["SOMETHING_NEW"] })],
+  ["a code that is not first", JSON.stringify({ success: false, message: "no", data: null, errors: ["x", "EXAM_NOT_OPEN"] })],
+  ["an oversized body", JSON.stringify({ success: false, message: "x".repeat(8192), data: null, errors: ["EXAM_NOT_OPEN"] })],
+  ["an unreadable body", "<html>EXAM_NOT_OPEN</html>"],
+])("treats a conflict with %s as a possible creation race: one lookup, never a second start", async (_name, body) => {
+  const h = host({ lookup: [() => failure(404), ok()], start: [() => new Response(body, { status: 409 })] });
+  expect(await h.source.admit(scheduleId)).toMatchObject({ attemptId });
+  expect([h.lookups(), h.starts()]).toEqual([2, 1]);
+});
+
+it("reads a start-refusal code only from a conflict", async () => {
+  const h = host({ lookup: [() => failure(404)], start: [() => new Response(JSON.stringify({ success: false, message: "no", data: null, errors: ["EXAM_NOT_OPEN"] }), { status: 400 })] });
+  expect((await rejected(h.source.admit(scheduleId))).reason).toBe("ineligible");
+});
+
 it("refuses a start the server refuses definitively and does not retry", async () => {
   const h = host({ lookup: [() => failure(404)], start: [() => failure(403)] });
   expect((await rejected(h.source.admit(scheduleId))).reason).toBe("ineligible");

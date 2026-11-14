@@ -1,6 +1,7 @@
 import type { DeviceResult, Event, MachineState, TestDayPorts } from "./types";
 import { examChoiceId } from "@shared/domain/enrollment";
 import { playerAttemptSchema } from "@shared/contracts/exam";
+import { StartRefused } from "@shared/domain/start-refusal";
 import { isBlockedEntry, permitsAdmission, permitsWaiting, type EntryStatus } from "@shared/domain/entry-status";
 
 function isEligibleChoice(status: EntryStatus) {
@@ -107,8 +108,9 @@ export function createTestDayController(opts: {
         if (!ports.protectedAdmission) throw new Error("Signed admission required");
         const attempt = playerAttemptSchema.parse(await ports.protectedAdmission(s.id, preflightId));
         if (active(s) && getState().step === "starting") send({ type: "START_OK", attempt });
-      } catch {
-        if (active(s) && getState().step === "starting") send({ type: "START_FAILED" });
+      } catch (error) {
+        if (active(s) && getState().step === "starting")
+          send(error instanceof StartRefused ? { type: "START_REFUSED", refusal: error.refusal } : { type: "START_FAILED" });
       }
     })();
     admission = { scope: s, promise: pending };

@@ -47,6 +47,12 @@ it("rolls back controls when admission is refused or unconfirmed", async () => {
   expect(b.restricted()).toBe(false);
 });
 
+it.each(["EXAM_NOT_OPEN", "CHECK_IN_REQUIRED", "PAPER_UNAVAILABLE"] as const)("releases a %s start refusal as that typed refusal, exactly as any failed admission", async code => {
+  const b = await bridge(source(async () => { throw new AdmissionRefused(code); }));
+  expect(await b.enter()).toMatchObject({ ok: true, state: { phase: "Released", reason: `start-refused:${code}`, canAnswer: false, admission: null } });
+  expect(b.restricted()).toBe(false);
+});
+
 it("rolls back when admission is not confirmed within the existing 15-second bound", async () => {
   vi.useFakeTimers();
   try {

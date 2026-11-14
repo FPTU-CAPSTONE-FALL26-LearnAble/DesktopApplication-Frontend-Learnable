@@ -8,6 +8,7 @@
  */
 import { permitsAdmission, permitsWaiting, type EntryStatus } from "@shared/domain/entry-status";
 import { examChoiceId } from "@shared/domain/enrollment";
+import { startRefusalOutcome } from "@shared/domain/start-refusal";
 import {
   initialState,
   type Context,
@@ -61,7 +62,10 @@ export function reduce(state: MachineState, event: Event): MachineState {
       if (event.status.examScheduleId !== state.context.enrollment.scheduleId) return state;
       const next = fromEntryStatus(state.context, event.status);
       if (next.step === "ready" && (step === "starting" || step === "startError")) return at(step, next.context);
-      return next;
+      // Refused as not open: the start route needs an opening time, so keep waiting until the room has one.
+      if (next.step === "ready" && step === "waitOpen" && state.context.startRefusal && !event.status.openedAt) return at(step, next.context);
+      // A refusal only explains the screen it sent the student to.
+      return next.step === step ? next : at(next.step, { ...next.context, startRefusal: null });
     }
     if (event.type === "ENTRY_STATUS_FAILED") return at("loading", { ...state.context, entryStatus: null, error: "load" });
     if (event.type === "LOCAL_DEVICES_DONE" && step === "devices" && state.context.entryStatus) {
@@ -116,11 +120,11 @@ export function reduce(state: MachineState, event: Event): MachineState {
 
     case "ready":
       if (event.type === "START_REQUESTED" && context.deviceResult && context.entryStatus)
-        return at("starting", { ...context, error: null });
+        return at("starting", { ...context, error: null, startRefusal: null });
       return keep();
 
     case "startError":
-      if (event.type === "START_REQUESTED") return at("starting", { ...context, error: null });
+      if (event.type === "START_REQUESTED") return at("starting", { ...context, error: null, startRefusal: null });
       return keep();
 
     case "starting":
@@ -128,6 +132,12 @@ export function reduce(state: MachineState, event: Event): MachineState {
         return at("inExam", { ...context, attempt: event.attempt, error: null });
       }
       if (event.type === "START_FAILED") return at("startError", { ...context, error: "start" });
+      if (event.type === "START_REFUSED") {
+        // Not open yet: back to the polling waiting screen. Anything else needs a person, so it stays on the error screen.
+        return startRefusalOutcome(event.refusal) === "wait"
+          ? at("waitOpen", { ...context, error: null, startRefusal: event.refusal })
+          : at("startError", { ...context, error: "refused", startRefusal: event.refusal });
+      }
       return keep();
 
     case "inExam":

@@ -40,7 +40,7 @@ function messageFor(error: unknown): string {
     if (error.detail.kind === "storage") return t.errStorage;
     if (error.detail.kind === "parse") return t.errResponse;
     if (error.detail.kind === "validation") return t.errValidation;
-    if (error.detail.kind === "server") return t.errServer;
+    if (error.detail.kind === "server" || error.detail.kind === "conflict") return t.errServer;
   }
   return t.errNetwork;
 }

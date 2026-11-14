@@ -7,6 +7,7 @@ import { useTestDayState } from "../store/testDayStore";
 import { testDayController } from "../runtime";
 import { formatTime } from "../format";
 import { testDay } from "../strings";
+import { startRefusalOutcome } from "@shared/domain/start-refusal";
 
 const t = testDay.start;
 
@@ -17,8 +18,13 @@ export function StartExamRoute() {
   const camera = useTestDayCamera();
   const failed = step === "startError";
   const opening = step === "ready" || step === "starting";
-  const title = failed ? t.titleError : opening ? t.titleOpening : t.titleWaiting;
-  const message = failed ? t.errStart : context.entryStatus?.announcementText ?? (opening ? t.msg30 : t.msg29);
+  const refusal = failed || step === "waitOpen" ? context.startRefusal ?? null : null;
+  const outcome = refusal ? startRefusalOutcome(refusal) : null;
+  // A closed entry window or a misconfigured exam is not changed by trying again, so no retry is offered for them.
+  const final = refusal === "ENTRY_WINDOW_CLOSED" || outcome === "exam-problem";
+  const title = outcome === "invigilator" ? t.titleInvigilator : outcome === "exam-problem" ? t.titleExamProblem
+    : failed ? t.titleError : opening ? t.titleOpening : t.titleWaiting;
+  const message = refusal ? t.refused[refusal] : failed ? t.errStart : context.entryStatus?.announcementText ?? (opening ? t.msg30 : t.msg29);
   const enrollment = context.enrollment;
   const examLabel = enrollment ? enrollment.examName + " · " + enrollment.subjectCode : "";
   const input = context.deviceResult?.cameraOk && context.deviceResult.gestureAvailable
@@ -29,13 +35,15 @@ export function StartExamRoute() {
     entry: title + ". " + message,
     status: message,
     repeat: title + ". " + message,
-    urgent: failed,
+    urgent: failed || Boolean(refusal),
   });
 
   return (
     <TestDayShell step="start" identity={identity} camera={camera}
-      footer={<TestDayFooter loading={opening} action={failed
-        ? { label: t.retry, onPress: () => void testDayController.retryStart() }
+      footer={<TestDayFooter loading={opening} action={failed && final
+        ? { label: t.seeInvigilator, onPress: () => {}, disabled: true, disabledIcon: <TriangleAlert aria-hidden /> }
+        : failed
+        ? { label: refusal ? t.retryRefused : t.retry, onPress: () => void testDayController.retryStart() }
         : { label: opening ? t.starting : t.waiting, onPress: () => {}, disabled: true,
           disabledIcon: opening ? <LoaderCircle aria-hidden className="motion-safe:animate-spin" /> : <Clock aria-hidden /> }
       } />}

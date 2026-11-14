@@ -3,6 +3,8 @@
  * SRS §5.2 ("All documents, screens and messages are in English").
  * Nguồn: Test-Day Screen-Flow Spec v2 (style B); mã MSG theo spec §6 / SRS §5.3.
  */
+import type { StartRefusal } from "@shared/domain/start-refusal";
+
 const pageTitle = (screen: string) => `${screen} — LearnAble`;
 
 export const testDay = {
@@ -203,6 +205,11 @@ export const testDay = {
     titleWaiting: "Waiting for your lecturer to open the exam",
     titleOpening: "Opening your exam…",
     titleError: "Unable to confirm your exam session",
+    titleInvigilator: "Please see the invigilator",
+    titleExamProblem: "There is a problem with this exam",
+    retryRefused: "Try again",
+    /** Shown in place of a retry when trying again cannot change the refusal. */
+    seeInvigilator: "See the invigilator",
     waiting: "Waiting for lecturer",
     retry: "Retry connection",
     scheduledStart: "Scheduled start",
@@ -233,7 +240,24 @@ export const testDay = {
     ],
     starting: "Opening your exam…",
     errStart:
-      "We could not confirm your exam session. Check your connection and retry. An existing session will be recovered before another start is requested.",
+      "Your exam could not be confirmed. The exam service may be unreachable. Check the connection and retry. An existing session will be recovered before another start is requested.",
+    /** One plain-language message per start refusal the exam service gives. */
+    refused: {
+      EXAM_NOT_OPEN:
+        "The exam has not been opened yet. Please wait here. You will enter automatically when your lecturer opens it.",
+      CHECK_IN_REQUIRED:
+        "You are not checked in at an available seat. Please see the invigilator to be checked in, then try again.",
+      CAMERA_REQUIRED_UNAVAILABLE:
+        "This exam needs a seat with a camera, and your seat has none. Please see the invigilator to be moved to a seat with a camera, then try again.",
+      ENTRY_WINDOW_CLOSED:
+        "The time allowed to start this exam has passed. Please see the invigilator.",
+      EXAM_UNAVAILABLE:
+        "This exam is not available for your enrollment. Please see the invigilator.",
+      PAPER_UNAVAILABLE:
+        "This exam cannot start because it has no paper ready. This is a problem with the exam, not with you or this computer. Please report it to the invigilator.",
+      TIMING_CONFIGURATION_CONFLICT:
+        "This exam cannot start because its time limit does not fit in the rest of the shift. This is a problem with the exam set-up, not with you or this computer. Please report it to the invigilator.",
+    } satisfies Record<StartRefusal, string>,
     errNotStartable: "The exam is not open yet. Please wait.",
   },
 

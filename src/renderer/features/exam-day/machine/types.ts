@@ -12,6 +12,7 @@ import type { PlayerAttempt } from "@shared/domain/exam";
 import type { EntryStatus } from "@shared/domain/entry-status";
 import type { ExamChoice } from "@shared/domain/enrollment";
 import type { ServerClock } from "@/lib/time/serverClock";
+import type { StartRefusal } from "@shared/domain/start-refusal";
 
 export type Step =
   | "signIn" // TD-01
@@ -33,7 +34,8 @@ export type TestDayError =
   | "availability"
   | "load" // không tải được ca thi / trạng thái
   | "entryUnavailable"
-  | "start"; // admission could not be confirmed
+  | "start" // admission could not be confirmed: the exam service could not be reached
+  | "refused"; // the exam service refused to start the attempt for a stable reason
 
 /** What the flow keeps across steps (the TD-04 result is handed to the exam screen). */
 export interface Context {
@@ -50,6 +52,8 @@ export interface Context {
   attempt: PlayerAttempt | null;
   error: TestDayError | null;
   endedReason: EndedReason | null;
+  /** The exam service's last start refusal, kept while the student stays on the screen it sent them to. */
+  startRefusal?: StartRefusal | null;
 }
 
 export interface MachineState {
@@ -73,7 +77,8 @@ export type Event =
   | { type: "CHOOSE_ANOTHER" }
   | { type: "START_REQUESTED" }
   | { type: "START_OK"; attempt: PlayerAttempt }
-  | { type: "START_FAILED" };
+  | { type: "START_FAILED" }
+  | { type: "START_REFUSED"; refusal: StartRefusal };
 
 /** Các port controller phụ thuộc — bản thật ở runtime.ts, bản test là fake. */
 export interface TestDayPorts {

@@ -11,6 +11,8 @@ export type ApiError = (
   | { kind: "unauthorized" }
   | { kind: "not_found" }
   | { kind: "server"; status: number }
+  /** The exam service refused the request because it conflicts with current state; never a server fault. */
+  | { kind: "conflict" }
   | { kind: "parse" }
   | { kind: "forbidden" }
   | { kind: "validation" }
@@ -94,7 +96,7 @@ export async function request<T>(
       if (failure.success) metadata = { code: failure.data.code ?? failure.data.errors?.find((value) => STABLE_ERROR_CODE.test(value)), errors: failure.data.errors ?? undefined, message: failure.data.message.trim().slice(0, 500) || undefined };
     } catch { /* JWT challenges may have no response body. Preserve the HTTP status. */ }
     const kind = res.status === 401 ? "unauthorized" : res.status === 403 ? "forbidden"
-      : res.status === 404 ? "not_found" : res.status === 400 ? "validation" : "server";
+      : res.status === 404 ? "not_found" : res.status === 400 ? "validation" : res.status === 409 ? "conflict" : "server";
     if (res.status === 403 && metadata.code === PASSWORD_CHANGE_REQUIRED && token && suppliedToken === undefined) passwordChangeRequired?.(token);
     throw new ApiFailure({ kind, status: res.status, ...metadata });
   }

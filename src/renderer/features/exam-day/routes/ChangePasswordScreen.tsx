@@ -36,7 +36,7 @@ function messageFor(error: unknown): string {
     return reasons.length ? t.errRejected(reasons.join(" ")) : t.errRejectedUnexplained;
   }
   if (kind === "forbidden") return t.errRefused;
-  if (kind === "server" || kind === "parse" || kind === "not_found") return t.errServer;
+  if (kind === "server" || kind === "conflict" || kind === "parse" || kind === "not_found") return t.errServer;
   return t.errNetwork;
 }
 

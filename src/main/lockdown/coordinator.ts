@@ -15,6 +15,7 @@ import type { createPreflight } from "../preflight/coordinator";
 import type { createDemoRecovery } from "../demo-recovery/coordinator";
 import type { AuditUploadStatus, SecurityLoggingStatus, SignInFailure } from "@shared/contracts/lockdown";
 import type { SignInPair } from "@shared/contracts/auth";
+import { isStartRefusal, startRefusalReason } from "@shared/domain/start-refusal";
 import type { AuditInput, AuditSource, createAuditStore } from "../audit/store";
 
 /** Failure safe to return to the renderer; never carries document content. */
@@ -345,8 +346,10 @@ export function createLockdown(ports: {
       return completeAdmission(admission);
     } catch (error) {
       // A definitive refusal is not an unconfirmed admission; only an unclear outcome asks to reconcile the same attempt.
+      // A typed start refusal is released under its own reason so the exam window can tell the student what to do.
+      const refusal = error instanceof AdmissionRefused && isStartRefusal(error.reason) ? startRefusalReason(error.reason) : null;
       const refused = error instanceof AdmissionRefused && ["ineligible", "unauthorized", "mismatch"].includes(error.reason);
-      return current.phase === "Admitting" ? release(refused ? "admission-refused" : "admission-unconfirmed-reconcile-required") : state();
+      return current.phase === "Admitting" ? release(refusal ?? (refused ? "admission-refused" : "admission-unconfirmed-reconcile-required")) : state();
     }
   }
   /** Shared tail of admission once evidence (signed fixture or main-built) has been checked. */
