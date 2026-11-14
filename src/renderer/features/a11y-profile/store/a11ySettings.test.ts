@@ -3,7 +3,7 @@ import { a11ySettingsStore, applyA11ySettings } from "./a11ySettings";
 import { startReadAloud } from "../services/readAloud";
 
 afterEach(() => {
-  a11ySettingsStore.getState().set({ textScale: 100, readAloud: false, dark: false });
+  a11ySettingsStore.getState().set({ textScale: 100, readAloud: false, dark: false, speechRate: 1, zoom: 100 });
   document.body.innerHTML = "";
 });
 
@@ -15,6 +15,14 @@ describe("persisted Read aloud consent", () => {
     a11ySettingsStore.getState().set({ readAloud: true });
     await a11ySettingsStore.persist.rehydrate();
     expect(a11ySettingsStore.getState().readAloud).toBe(true);
+  });
+});
+
+describe("settings saved before speech rate and zoom existed", () => {
+  it("keep the student's choices, including an explicit Read aloud opt-in, and start speech rate and zoom at their defaults", async () => {
+    localStorage.setItem("learnable.a11y", JSON.stringify({ state: { textScale: 125, dark: true, readAloud: true }, version: 1 }));
+    await a11ySettingsStore.persist.rehydrate();
+    expect(a11ySettingsStore.getState()).toMatchObject({ textScale: 125, dark: true, readAloud: true, speechRate: 1, zoom: 100 });
   });
 });
 

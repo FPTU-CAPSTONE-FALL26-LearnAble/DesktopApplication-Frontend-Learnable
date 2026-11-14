@@ -46,6 +46,8 @@ export const testDay = {
     duration: "Duration",
     minutes: (n: number) => `${n} minutes`,
     today: (date: string) => `Today, ${date}`,
+    preferencesDefaults:
+      "Your saved accessibility preferences could not be loaded, so standard settings are in use. You can change them with the Accessibility button.",
   },
 
   signIn: {

@@ -7,6 +7,7 @@ import { CircleAlert, CircleCheck } from "lucide-react";
 import { ApiFailure } from "@/api/client";
 import { PASSWORD_CHANGE_REQUIRED } from "@shared/contracts/auth";
 import { signIn, useAuthStore } from "@/features/auth";
+import { startFromStudentPreferences } from "@/features/a11y-profile";
 import { Input } from "@/shared/ui/primitives/input";
 import {
   InputGroup,
@@ -75,7 +76,12 @@ function SignInScreen() {
   } = useForm<SignInForm>({ resolver: zodResolver(schema) });
 
   const mutation = useMutation({
-    mutationFn: (values: SignInForm) => signIn(values),
+    mutationFn: async (values: SignInForm) => {
+      const result = await signIn(values);
+      // Read once per sign-in, before any attempt, so the player never changes under the student.
+      if (result === "signed-in") await startFromStudentPreferences();
+      return result;
+    },
     // An account that must change its password stays on this step: the change-password screen takes over.
     onSuccess: (result) => { if (result === "signed-in") void testDayController.signedIn(); },
     onError: () => {

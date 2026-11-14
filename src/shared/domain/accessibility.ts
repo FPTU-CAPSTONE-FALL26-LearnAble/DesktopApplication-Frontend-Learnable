@@ -1,6 +1,13 @@
 export const TEXT_SCALES = [100, 125, 150, 200] as const;
 export type TextScale = (typeof TEXT_SCALES)[number];
 
+/** Page zoom steps, in percent of the standard layout. */
+export const ZOOM_LEVELS = [100, 125, 150, 175, 200] as const;
+export type ZoomLevel = (typeof ZOOM_LEVELS)[number];
+
+/** Reading speeds Read aloud supports, as multiples of the voice's normal speed. */
+export const SPEECH_RATE = { min: 0.5, max: 2 } as const;
+
 export interface A11ySettings {
   textScale: TextScale;
   /**
@@ -9,4 +16,10 @@ export interface A11ySettings {
    */
   readAloud: boolean;
   dark: boolean;
+  /** Read aloud speed, between `SPEECH_RATE.min` and `SPEECH_RATE.max`. */
+  speechRate: number;
+  zoom: ZoomLevel;
 }
+
+/** The player's built-in settings, used when a student's preferences are unavailable. */
+export const DEFAULT_A11Y_SETTINGS: A11ySettings = { textScale: 100, readAloud: false, dark: false, speechRate: 1, zoom: 100 };

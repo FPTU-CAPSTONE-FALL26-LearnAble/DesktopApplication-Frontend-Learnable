@@ -5,11 +5,11 @@ import { createJSONStorage, persist } from "zustand/middleware";
 /**
  * Cỡ chữ theo % — nhân vào thang text-* qua biến CSS --text-scale (styles/index.css).
  * Không đổi font-size của <html>: làm vậy thì mọi khoảng cách rem cũng phình theo
- * và bố cục tràn khung.
+ * và bố cục tràn khung. Zoom phóng cả trang qua --page-zoom.
  */
-import { type A11ySettings } from "@shared/domain/accessibility";
-export { TEXT_SCALES } from "@shared/domain/accessibility";
-export type { TextScale, A11ySettings } from "@shared/domain/accessibility";
+import { DEFAULT_A11Y_SETTINGS, type A11ySettings } from "@shared/domain/accessibility";
+export { TEXT_SCALES, ZOOM_LEVELS } from "@shared/domain/accessibility";
+export type { TextScale, ZoomLevel, A11ySettings } from "@shared/domain/accessibility";
 interface A11ySettingsStore extends A11ySettings {
   set: (patch: Partial<A11ySettings>) => void;
 }
@@ -17,19 +17,21 @@ interface A11ySettingsStore extends A11ySettings {
 export const a11ySettingsStore = createStore<A11ySettingsStore>()(
   persist(
     (set) => ({
-      textScale: 100,
-      readAloud: false,
-      dark: false,
+      ...DEFAULT_A11Y_SETTINGS,
       set: (patch) => set(patch),
     }),
     {
       name: "learnable.a11y",
-      version: 1,
-      // Existing students start with external screen-reader speech. A later
-      // explicit opt-in is retained by this version of the persisted settings.
-      migrate: (saved) => ({ ...(saved as A11ySettings), readAloud: false }),
+      version: 2,
+      // Version 1: existing students start with external screen-reader speech; a later explicit opt-in is kept.
+      // Version 2: speech rate and zoom were added with their defaults.
+      migrate: (saved, version) => ({
+        ...DEFAULT_A11Y_SETTINGS,
+        ...(saved as Partial<A11ySettings>),
+        ...(version < 1 ? { readAloud: false } : {}),
+      }),
       storage: createJSONStorage(() => localStorage),
-      partialize: ({ textScale, readAloud, dark }) => ({ textScale, readAloud, dark }),
+      partialize: ({ textScale, readAloud, dark, speechRate, zoom }) => ({ textScale, readAloud, dark, speechRate, zoom }),
     },
   ),
 );
@@ -38,12 +40,14 @@ export function useA11ySettings<T>(select: (s: A11ySettingsStore) => T): T {
   return useStore(a11ySettingsStore, select);
 }
 
-/** Áp cỡ chữ + giao diện tối lên <html>; gọi một lần khi khởi động. */
+/** Áp cỡ chữ, zoom + giao diện tối lên <html>; gọi một lần khi khởi động. */
 export function applyA11ySettings(): () => void {
-  const apply = ({ textScale, dark }: A11ySettings) => {
+  const apply = ({ textScale, dark, zoom }: A11ySettings) => {
     const root = document.documentElement;
     if (textScale === 100) root.style.removeProperty("--text-scale");
     else root.style.setProperty("--text-scale", String(textScale / 100));
+    if (zoom === 100) root.style.removeProperty("--page-zoom");
+    else root.style.setProperty("--page-zoom", String(zoom / 100));
     root.classList.toggle("dark", dark);
   };
   apply(a11ySettingsStore.getState());

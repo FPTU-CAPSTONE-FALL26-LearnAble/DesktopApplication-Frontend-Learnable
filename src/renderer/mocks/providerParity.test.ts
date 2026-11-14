@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { setupServer } from "msw/node";
 import { handlers, PASSWORD_CHANGE_ACCOUNT, resetPasswordChangeAccount } from "./handlers";
+import { studentPreferencesSchema } from "@shared/contracts/preferences";
 import { openMockExam, resetTestDayMock, reverseMockAbsence } from "./testDay";
 interface Wire { path: string; method?: string; status: number; response: string | unknown; headers?: { location: string | null } }
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: (Wire & { name: string })[] };
@@ -8,6 +9,7 @@ declare const __ENTRY_PROVIDER_CASES__: { cases: (Wire & { name: string })[] };
 declare const __AUTH_PROVIDER_CASES__: { cases: { name: string; login: Wire; me: Wire }[] };
 declare const __SCHEDULE_PROVIDER_CASES__: { pages: Wire[] };
 declare const __SESSION_PROVIDER_CASES__: { cases: (Wire & { name: string })[] };
+declare const __PREFERENCES_PROVIDER_CASES__: { cases: (Wire & { name: string })[] };
 declare const __PASSWORD_PROVIDER_CASES__: { cases: (Wire & { name: string; body: Record<string, string> | null })[] };
 const server = setupServer(...handlers);
 const base = new URL("/api/v1", location.href).href;
@@ -52,6 +54,7 @@ async function capture(provider: Wire, path: string, method = "GET", body?: unkn
   if (data.data?.status === "Submitted") expect(data.data.remainingSeconds).toBe(reference.data.remainingSeconds);
   return data.data;
 }
+const preferencesWire = (name: string) => __PREFERENCES_PROVIDER_CASES__.cases.find(c => c.name === name)!;
 const sessionWire = (name: string) => __SESSION_PROVIDER_CASES__.cases.find(c => c.name === name)!;
 const attemptWire = (name: string) => __ATTEMPT_PROVIDER_CASES__.cases.find(c => c.name === name)!;
 const entryWire = (name: string) => __ENTRY_PROVIDER_CASES__.cases.find(c => c.name === name)!;
@@ -157,4 +160,13 @@ it("aligns the simulated required password change with the provider", async () =
   await capture(wire("me-after-change"), "/auth/me", "GET", undefined, token);
   expect((await capture(wire("login-after-change"), "/auth/login", "POST", { identifier: PASSWORD_CHANGE_ACCOUNT, password: chosen })).mustChangePassword).toBe(false);
   resetPasswordChangeAccount();
+});
+
+it("aligns the simulated student preferences read with the provider", async () => {
+  // The simulated student, like this recorded one, has chosen no voice.
+  const recorded = preferencesWire("preferences-beyond-player");
+  const preferences = await capture(recorded, "/studentprofiles/me/preferences");
+  // The simulator supplies every preference the desktop reads, with values it understands.
+  expect(studentPreferencesSchema.safeParse(preferences).success).toBe(true);
+  await capture(preferencesWire("preferences-expired"), "/studentprofiles/me/preferences", "GET", undefined, "expired-token");
 });

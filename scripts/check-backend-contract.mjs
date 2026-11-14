@@ -15,10 +15,11 @@ const definitions = {
   auth: { provider: "DesktopAuthContractTests", output: "LEARNABLE_AUTH_CONTRACT_OUTPUT", input: "LEARNABLE_AUTH_CONTRACT_CASES", tests: ["src/renderer/api/auth.test.ts", "src/renderer/features/exam-day/routes/SignInRoute.integration.test.tsx"] },
   session: { provider: "DesktopSessionContractTests", output: "LEARNABLE_SESSION_CONTRACT_OUTPUT", input: "LEARNABLE_SESSION_CONTRACT_CASES", tests: ["src/main/session", "src/renderer/features/exam-taking/routes/BackendAttemptRoute.renewal.test.tsx", "src/renderer/mocks/providerParity.test.ts"] },
   password: { provider: "DesktopPasswordChangeContractTests", output: "LEARNABLE_PASSWORD_CONTRACT_OUTPUT", input: "LEARNABLE_PASSWORD_CONTRACT_CASES", tests: ["src/renderer/features/exam-day/routes/ChangePassword.integration.test.tsx", "src/renderer/features/exam-day/routes/SignInRoute.integration.test.tsx", "src/renderer/mocks/providerParity.test.ts"] },
+  preferences: { provider: "DesktopPreferencesContractTests", output: "LEARNABLE_PREFERENCES_CONTRACT_OUTPUT", input: "LEARNABLE_PREFERENCES_CONTRACT_CASES", tests: ["src/renderer/features/exam-day/routes/StudentPreferences.integration.test.tsx", "src/renderer/mocks/providerParity.test.ts"] },
   schedules: { provider: "DesktopScheduleContractTests", output: "LEARNABLE_SCHEDULE_CONTRACT_OUTPUT", input: "LEARNABLE_SCHEDULE_CONTRACT_CASES", tests: ["src/renderer/api/schedules.test.ts", "src/renderer/features/exam-day/routes/Schedules.integration.test.tsx"] },
 };
 const selected = contract === "all" ? Object.entries(definitions) : [[contract, definitions[contract]]];
-if (selected.some(([, definition]) => !definition)) throw new Error("Expected all, auth, session, password, schedules, entry or attempt contract");
+if (selected.some(([, definition]) => !definition)) throw new Error("Expected all, auth, session, password, preferences, schedules, entry or attempt contract");
 const temporary = mkdtempSync(path.join(tmpdir(), `learnable-${contract}-contract-`));
 
 function run(command, args, cwd, env) {
@@ -154,6 +155,23 @@ try {
       expect: {
         "mocks/providerParity.test.ts": drift !== "unknown-field",
         "preflight/schedule-source.contract.test.ts": drift === "route" || drift === "response",
+      },
+    });
+
+    // A moved preferences route or a renamed preference must be rejected by the sign-in replay (which then falls back
+    // to defaults and says so) and by the simulated wire; an unknown field is tolerated.
+    const preferencesSource = readFileSync(inputs.LEARNABLE_PREFERENCES_CONTRACT_CASES, "utf8");
+    for (const drift of ["route", "response", "unknown-field"]) probe({
+      contract: "preferences", input: "LEARNABLE_PREFERENCES_CONTRACT_CASES", source: preferencesSource, drift,
+      mutate: changed => {
+        if (drift === "route") for (const wire of changed.cases.filter(c => c.path.includes("/preferences"))) wire.path = wire.path.replace("/studentprofiles/", "/students/");
+        else if (drift === "response") for (const wire of changed.cases.filter(c => c.name.startsWith("preferences") && c.status === 200)) editResponse(wire, body => { body.data.textSize = body.data.fontSize; delete body.data.fontSize; });
+        else addUnknownField(changed);
+      },
+      tests: ["src/renderer/features/exam-day/routes/StudentPreferences.integration.test.tsx", "src/renderer/mocks/providerParity.test.ts"],
+      expect: {
+        "mocks/providerParity.test.ts": drift !== "unknown-field",
+        "routes/StudentPreferences.integration.test.tsx": drift === "response" ? true : drift === "unknown-field" ? false : null,
       },
     });
   }

@@ -5,6 +5,7 @@ import { CalendarDays, CircleAlert, Info } from "lucide-react";
 import { examChoiceId, type ExamChoice } from "@shared/domain/enrollment";
 import { isBlockedEntry, permitsWaiting, type EntryStatus } from "@shared/domain/entry-status";
 import { serverClock } from "@/lib/time/serverClock";
+import { usePreferencesNotice } from "@/features/a11y-profile";
 import { cn } from "@/shared/ui/cn";
 import { TestDayShell } from "../components/TestDayShell";
 import { TestDayFooter } from "../components/TestDayFooter";
@@ -39,6 +40,18 @@ function detailsOf(e: ExamChoice) {
       { label: c.room, value: e.room, mono: true },
       { label: c.seat, value: e.seat, mono: true },
     ],
+  };
+}
+
+/**
+ * The first screen after sign-in says when the player starts from its defaults instead of the student's preferences:
+ * `speak` adds it to the entry speech and `banner` shows it.
+ */
+function usePreferencesDefaultsNotice() {
+  const shown = usePreferencesNotice((s) => s.usingDefaults);
+  return {
+    speak: (entry: string) => (shown ? `${entry} ${c.preferencesDefaults}` : entry),
+    banner: shown ? <StatusBanner tone="info" icon={<Info />}>{c.preferencesDefaults}</StatusBanner> : null,
   };
 }
 
@@ -146,7 +159,8 @@ function ChooseView({
           : t.statusOne;
 
   const choiceSpeech = several ? t.speakSeveral : selected ? speakOne(selected) : "";
-  const entrySpeech = loadFailed ? status : `${choiceSpeech} ${incomplete ? status : selected ? availabilityLabel(availabilityStatuses?.[examChoiceId(selected)]) : status}`;
+  const preferencesNotice = usePreferencesDefaultsNotice();
+  const entrySpeech = preferencesNotice.speak(loadFailed ? status : `${choiceSpeech} ${incomplete ? status : selected ? availabilityLabel(availabilityStatuses?.[examChoiceId(selected)]) : status}`);
 
   useTestDayScreen({
     pageTitle: t.pageTitle,
@@ -215,6 +229,7 @@ function ChooseView({
         {several ? t.leadSeveral : t.leadOne}
       </p>
 
+      {preferencesNotice.banner}
       {confirming && !loadFailed ? <StatusBanner tone="info">{c.loading}</StatusBanner> : null}
       {entryUnavailable ? <StatusBanner tone="danger" icon={<CircleAlert />}>{c.entryUnavailable}</StatusBanner> : null}
 
@@ -335,9 +350,10 @@ function NoExamView({
       )
     : testDay.noExam.noMore;
 
+  const preferencesNotice = usePreferencesDefaultsNotice();
   useTestDayScreen({
     pageTitle: t.pageTitle,
-    entry: `${testDay.noExam.title}. ${line} ${testDay.noExam.lead}`,
+    entry: preferencesNotice.speak(`${testDay.noExam.title}. ${line} ${testDay.noExam.lead}`),
     status: testDay.noExam.status,
     repeat: `${testDay.noExam.title}. ${line}`,
   });
@@ -357,6 +373,7 @@ function NoExamView({
       <StatusBanner tone="info" icon={<CalendarDays />}>
         {line}
       </StatusBanner>
+      {preferencesNotice.banner}
     </TestDayShell>
   );
 }

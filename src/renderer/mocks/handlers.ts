@@ -26,6 +26,8 @@ const passwordChangeRequiredRefusal = () => HttpResponse.json({ success: false, 
 const refused = (status: 400 | 401 | 404, message: string, errors: string[] | null = null) => HttpResponse.json({ success: false, message, data: null, errors }, { status });
 const bearer = (request: Request) => request.headers.get("Authorization")?.replace(/^Bearer /, "") ?? "";
 const studentProfile = { userId: "00000000-0000-4000-8000-000000000002", universityId: "00000000-0000-4000-8000-000000000001", fullName: "Nguyễn Hữu Phước", email: "sv@fpt.edu.vn", role: "Student" };
+/** The simulated student's saved preferences, in the exam service's serialization. */
+const studentPreferences = { voiceCode: null, speechRate: 1, fontSize: 16, zoomPercent: 100, contrastTheme: "Default", preferredInputMethod: "Keyboard", audioFeedbackEnabled: false };
 export const handlers = [
   http.post(`${BASE}/auth/login`, async ({ request }) => {
     await delay(50);
@@ -68,6 +70,11 @@ export const handlers = [
     passwordChange.password = null;
     passwordChanged = true;
     return HttpResponse.json({ success: true, message: "Password changed. Sign in again.", data: null, errors: null });
+  }),
+  // Read-only, like the desktop's use of it: the simulator offers no way to write preferences.
+  http.get(`${BASE}/studentprofiles/me/preferences`, ({ request }) => {
+    if (bearer(request) !== "mock-jwt-token") return passwordChange.tokens.has(bearer(request)) ? passwordChangeRequiredRefusal() : new HttpResponse(null, { status: 401 });
+    return HttpResponse.json({ success: true, message: "Request processed successfully", errors: null, data: studentPreferences });
   }),
   // Every other protected route refuses an account that must change its password.
   http.all(`${BASE}/*`, ({ request }) => {

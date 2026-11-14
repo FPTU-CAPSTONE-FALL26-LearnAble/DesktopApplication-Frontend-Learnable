@@ -30,6 +30,7 @@ export function startReadAloud(): () => void {
     lastFocus = { target, text };
     synth.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = a11ySettingsStore.getState().speechRate;
     utterance.lang = target.closest("[lang]")?.getAttribute("lang") || document.documentElement.lang || "en";
     synth.speak(utterance);
   };
@@ -79,6 +80,7 @@ export function startReadAloud(): () => void {
     for (const region of messages) {
       const text = region.textContent!.trim();
       const utterance = new SpeechSynthesisUtterance(text);
+      utterance.rate = a11ySettingsStore.getState().speechRate;
       utterance.lang = region.closest("[lang]")?.getAttribute("lang") || document.documentElement.lang || "en";
       synth.speak(utterance);
     }

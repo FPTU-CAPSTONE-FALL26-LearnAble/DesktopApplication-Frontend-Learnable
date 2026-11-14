@@ -21,6 +21,8 @@
 
 :root {
   --text-scale: 1;
+  /* Zoom (Accessibility button, student preferences): enlarges the whole page. */
+  zoom: var(--page-zoom, 1);
 }
 
 code,
