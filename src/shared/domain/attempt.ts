@@ -4,6 +4,7 @@ export interface AnswerOperation {
   operationId: string;
   baseRevision: number;
   revision: number;
+  /** Zero or one option; an empty selection clears the answer. */
   answer: { kind: "Single"; selectedOptionIds: string[] };
 }
 export interface SubmissionRequest {

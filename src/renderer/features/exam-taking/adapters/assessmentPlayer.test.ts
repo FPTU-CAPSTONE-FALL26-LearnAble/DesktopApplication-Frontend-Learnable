@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ExamQuestion } from "@shared/domain/exam";
-import { adaptExamAnswers, adaptExamQuestions, ExamPlayerDataError, examPlayerCapabilities, toExamAnswer } from "./assessmentPlayer";
+import { adaptExamAnswers, adaptExamQuestions, ExamPlayerDataError, toExamAnswer } from "./assessmentPlayer";
 
 const question: ExamQuestion = {
   id: "question/server-17", stem: "Choose a response", stemLang: "vi",
@@ -31,8 +31,7 @@ describe("live exam player adapter", () => {
     expect(() => adaptExamAnswers([question], { [question.id]: value })).toThrow(ExamPlayerDataError);
   });
 
-  it("refuses clearing and unknown question IDs rather than inventing a payload", () => {
-    expect(examPlayerCapabilities.canClearAnswer).toBe(false);
+  it("refuses mapping a clear and unknown question IDs rather than inventing a payload", () => {
     expect(() => toExamAnswer([question], question.id, undefined)).toThrow(/Clearing an answer/);
     expect(() => toExamAnswer([question], "oldQuestion", "opaque-A")).toThrow(ExamPlayerDataError);
     expect(() => toExamAnswer([question], question.id, "Identical label")).toThrow(ExamPlayerDataError);

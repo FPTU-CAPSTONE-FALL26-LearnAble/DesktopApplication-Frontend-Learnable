@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { getAnswerOperationStatus, saveAttemptAnswer } from "./attempt";
+import { getAnswerOperationStatus, getAttempt, saveAttemptAnswer } from "./attempt";
 
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; path: string; request: { operationId: string; baseRevision: number; revision: number; answer: { kind: "Single"; selectedOptionIds: string[] } }; response: string; status: number }[] };
 const cases = __ATTEMPT_PROVIDER_CASES__.cases;
@@ -92,4 +92,22 @@ it("still refuses an acknowledgment with an unknown attempt status", async () =>
   ack.data.status = "Paused";
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(ack))));
   await expect(saveAttemptAnswer(ack.data.attemptId, ack.data.attemptQuestionId, save.request)).rejects.toMatchObject({ detail: { kind: "parse" } });
+});
+
+it("saves a cleared single-choice answer as the recorded empty selection", async () => {
+  const wire = cases.find(c => c.name === "clear-save-empty")!;
+  const ack = JSON.parse(wire.response).data;
+  expect(wire.request.answer.selectedOptionIds).toEqual([]);
+  const fetcher = vi.fn(async () => new Response(wire.response));
+  vi.stubGlobal("fetch", fetcher);
+  await expect(saveAttemptAnswer(ack.attemptId, ack.attemptQuestionId, wire.request)).resolves.toEqual(ack);
+  expect(fetcher.mock.calls[0]).toMatchObject([`/api/v1${wire.path}`, { method: "PUT", body: JSON.stringify(wire.request) }]);
+});
+
+it("reads a cleared answer back as an empty saved selection", async () => {
+  const wire = cases.find(c => c.name === "clear-snapshot")!;
+  const data = JSON.parse(wire.response).data;
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(wire.response)));
+  const snapshot = await getAttempt(data.attemptId);
+  expect(snapshot.answers).toMatchObject([{ revision: 2, answer: { kind: "Single", selectedOptionIds: [] } }]);
 });

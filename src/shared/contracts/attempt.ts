@@ -14,7 +14,8 @@ const answerKeyField = z.null({ message: "Answer key sent to a student" }).optio
 const content = z.string().refine(value => value.trim().length > 0, "Must not be blank");
 export const submissionRequestSchema = z.object({ operationId: id, finalAnswers: z.array(z.object({
   operationId: id, attemptQuestionId: id, baseRevision: revision, revision: positive,
-  answer: z.object({ kind: z.literal("Single"), selectedOptionIds: z.array(id).length(1) }).strict(),
+  // An empty selection clears a single-choice answer.
+  answer: z.object({ kind: z.literal("Single"), selectedOptionIds: z.array(id).max(1) }).strict(),
 }).strict()).max(100) }).strict().superRefine((request, ctx) => {
   if (!unique([request.operationId, ...request.finalAnswers.map(a => a.operationId)])
     || !unique(request.finalAnswers.map(a => a.attemptQuestionId))

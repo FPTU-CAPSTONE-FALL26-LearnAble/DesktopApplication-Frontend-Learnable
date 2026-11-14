@@ -127,7 +127,7 @@ const fail = (code: string, status = 409) => HttpResponse.json({ success: false,
 function authenticated(request: Request) { return request.headers.get("Authorization") === "Bearer mock-jwt-token"; }
 function findAttempt(attemptId: unknown) { return current().schedules.find(s => s.attempt?.attemptId === attemptId)?.attempt; }
 const answerSchema = z.object({ operationId: z.string().uuid(), baseRevision: z.number().int().safe().nonnegative(), revision: z.number().int().safe().positive(),
-  answer: z.object({ kind: z.literal("Single"), selectedOptionIds: z.array(z.string().uuid()).length(1) }).strict(),
+  answer: z.object({ kind: z.literal("Single"), selectedOptionIds: z.array(z.string().uuid()).max(1) }).strict(),
 }).strict().refine(op => op.revision === op.baseRevision + 1);
 const operationKey = (attempt: AttemptSnapshot, operationId: string) => `${attempt.attemptId}:${operationId}`;
 const answerPayload = (questionId: string, operation: AnswerOperation) => JSON.stringify({ questionId, operation });
@@ -136,7 +136,7 @@ function validateAnswer(attempt: AttemptSnapshot, questionId: string, operation:
   if (previous) return previous.payload === answerPayload(questionId, operation) ? null : "OPERATION_ID_REUSED";
   const question = attempt.questions.find(q => q.attemptQuestionId === questionId);
   if (!question) return "RESOURCE_NOT_FOUND";
-  if (!question.options.some(o => o.optionId === operation.answer.selectedOptionIds[0])) return "INVALID_ANSWER";
+  if (operation.answer.selectedOptionIds.some(option => !question.options.some(o => o.optionId === option))) return "INVALID_ANSWER";
   const accepted = attempt.answers.find(a => a.attemptQuestionId === questionId);
   return (accepted?.revision ?? 0) === operation.baseRevision ? null : "ANSWER_REVISION_CONFLICT";
 }

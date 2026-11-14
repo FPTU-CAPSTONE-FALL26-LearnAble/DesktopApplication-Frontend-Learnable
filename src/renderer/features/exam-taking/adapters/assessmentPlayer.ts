@@ -44,7 +44,7 @@ export function adaptExamAnswers(questions: readonly ExamQuestion[], input: unkn
   }));
 }
 
-/** Current saveAnswer accepts only a server option ID; no implicit clear or label conversion. */
+/** Maps a selection to a server option ID; no label conversion. A clear is never mapped here: only a host that saves it may accept it. */
 export function toExamAnswer(questions: readonly ExamQuestion[], questionId: string, value: Answer) {
   const question = questions.find((item) => item.id === questionId);
   if (!question) throw new ExamPlayerDataError("answer");
@@ -54,6 +54,3 @@ export function toExamAnswer(questions: readonly ExamQuestion[], questionId: str
   }
   return { questionId, optionId: value };
 }
-
-/** Live capabilities intentionally remain conservative until the clear-answer contract exists. */
-export const examPlayerCapabilities = { canClearAnswer: false } as const;

@@ -4,10 +4,11 @@ import { openAnswerStorage } from "@/lib/autosave/answerStorage";
 const revision = z.number().int().safe().nonnegative();
 const id = z.string().uuid();
 const accepted = z.object({ revision, optionId: id.nullable(), lastOperationId: id.nullable() }).strict();
-const draft = z.object({ editId: revision, optionId: id }).strict();
+/** A draft with no option is a cleared selection. */
+const draft = z.object({ editId: revision, optionId: id.nullable() }).strict();
 const pending = z.object({
   editId: revision, operationId: id, baseRevision: revision, revision,
-  answer: z.object({ kind: z.literal("Single"), selectedOptionIds: z.array(id).length(1) }).strict(),
+  answer: z.object({ kind: z.literal("Single"), selectedOptionIds: z.array(id).max(1) }).strict(),
 }).strict();
 const recordSchema = z.object({
   version: z.literal(1), candidateId: z.string().min(1), attemptId: id, editSequence: revision,
@@ -22,7 +23,7 @@ const recordSchema = z.object({
     if (q.draft && (q.draft.editId === 0 || q.draft.editId > record.editSequence)) fail();
     if (q.pending && (q.pending.revision !== q.pending.baseRevision + 1 || !q.draft
       || q.pending.editId === 0 || q.pending.editId > q.draft.editId
-      || (q.pending.editId === q.draft.editId && q.pending.answer.selectedOptionIds[0] !== q.draft.optionId))) fail();
+      || (q.pending.editId === q.draft.editId && (q.pending.answer.selectedOptionIds[0] ?? null) !== q.draft.optionId))) fail();
   }
 });
 export type BackendAnswerRecord = z.infer<typeof recordSchema>;

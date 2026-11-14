@@ -1,7 +1,8 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openAttemptAnswers } from "./attemptAnswers";
+import { submissionRequestSchema } from "@shared/contracts/attempt";
 import { createBackendAnswerStorage } from "../persistence/backendAnswerStorage";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
 import { openAnswerStorage } from "@/lib/autosave/answerStorage";
@@ -64,12 +65,12 @@ it.each(["option", "duplicate-question", "revision", "sequence"])("retains an in
   const record = storage.read()!;
   const question = record.questions[0];
   record.editSequence = 1;
-  question.draft = { editId: 1, optionId: data.questions[0].options[0].optionId };
-  question.pending = { editId: 1, operationId: crypto.randomUUID(), baseRevision: 0, revision: 1,
-    answer: { kind: "Single", selectedOptionIds: [question.draft.optionId] } };
-  if (invalid === "option") question.draft.optionId = question.pending.answer.selectedOptionIds[0] = crypto.randomUUID();
+  const draft = question.draft = { editId: 1, optionId: data.questions[0].options[0].optionId };
+  const pending = question.pending = { editId: 1, operationId: crypto.randomUUID(), baseRevision: 0, revision: 1,
+    answer: { kind: "Single" as const, selectedOptionIds: [draft.optionId] } };
+  if (invalid === "option") draft.optionId = pending.answer.selectedOptionIds[0] = crypto.randomUUID();
   if (invalid === "duplicate-question") record.questions.push(structuredClone(question));
-  if (invalid === "revision") question.pending.revision = 5;
+  if (invalid === "revision") pending.revision = 5;
   if (invalid === "sequence") record.editSequence = 0;
   const raw = JSON.stringify(record);
   const key = `learnable.exam.answers.v1:${JSON.stringify(["invalid-startup", data.attemptId])}`;
@@ -572,4 +573,111 @@ it("holds an answer the exam service did not act on while answering is suspended
   expect(puts).toEqual([JSON.stringify(first.request)]);
   expect(attempt.getState().status).toBe("saved");
   attempt.close();
+});
+
+describe("clearing a single-choice answer", () => {
+  const cleared = () => JSON.parse(wire("clear-created").response).data as AttemptSnapshot;
+  const question = (data: AttemptSnapshot) => data.questions[0].attemptQuestionId;
+
+  it("saves the empty selection as the next revision and shows the question unanswered", async () => {
+    const data = cleared(), save = wire("clear-save"), clear = wire("clear-save-empty");
+    const ids = vi.spyOn(crypto, "randomUUID").mockReturnValueOnce(save.request.operationId);
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(save.response));
+    vi.stubGlobal("fetch", fetcher);
+    const attempt = await openAttemptAnswers(data, "clear-saved");
+    attempt.select(question(data), save.request.answer.selectedOptionIds[0]);
+    await vi.waitFor(() => expect(attempt.getState().status).toBe("saved"));
+    ids.mockReturnValueOnce(clear.request.operationId);
+    fetcher.mockResolvedValueOnce(new Response(clear.response));
+    attempt.clear(question(data));
+    expect(attempt.getState().answers).toEqual({});
+    await vi.waitFor(() => expect(attempt.getState().status).toBe("saved"));
+    expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toEqual(clear.request);
+    expect(createBackendAnswerStorage("clear-saved", data.attemptId).read()?.questions[0]).toMatchObject({
+      accepted: { revision: 2, optionId: null }, pending: null, draft: null,
+    });
+    attempt.close();
+  });
+  it("issues no request when clearing a question the exam service holds no answer for", async () => {
+    const data = cleared();
+    const fetcher = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetcher);
+    const attempt = await openAttemptAnswers(data, "clear-unsaved");
+    const before = createBackendAnswerStorage("clear-unsaved", data.attemptId).read();
+    attempt.clear(question(data));
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(attempt.getState()).toEqual({ status: "saved", answers: {} });
+    expect(createBackendAnswerStorage("clear-unsaved", data.attemptId).read()).toEqual(before);
+    expect(fetcher).not.toHaveBeenCalled();
+    attempt.close();
+  });
+  it("retains a clear made while the service is unreachable and settles it from the recorded lookup after a restart", async () => {
+    const data = cleared(), save = wire("clear-save"), clear = wire("clear-save-empty");
+    const ids = vi.spyOn(crypto, "randomUUID").mockReturnValueOnce(save.request.operationId);
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(save.response));
+    vi.stubGlobal("fetch", fetcher);
+    const attempt = await openAttemptAnswers(data, "clear-offline");
+    attempt.select(question(data), save.request.answer.selectedOptionIds[0]);
+    await vi.waitFor(() => expect(attempt.getState().status).toBe("saved"));
+    ids.mockReturnValueOnce(clear.request.operationId);
+    fetcher.mockRejectedValue(new TypeError("unreachable"));
+    attempt.clear(question(data));
+    await vi.waitFor(() => expect(attempt.getState().status).toBe("offline"));
+    expect(attempt.getState().answers).toEqual({});
+    expect(createBackendAnswerStorage("clear-offline", data.attemptId).read()?.questions[0]).toMatchObject({
+      accepted: { revision: 1 }, draft: { optionId: null }, pending: { operationId: clear.request.operationId, answer: { selectedOptionIds: [] } },
+    });
+    attempt.close();
+    fetcher.mockReset();
+    fetcher.mockResolvedValueOnce(new Response(wire("clear-operation-accepted").response))
+      .mockResolvedValueOnce(new Response(wire("clear-snapshot").response));
+    const restored = await openAttemptAnswers(data, "clear-offline");
+    expect(restored.getState()).toEqual({ status: "saved", answers: {} });
+    expect(createBackendAnswerStorage("clear-offline", data.attemptId).read()?.questions[0]).toMatchObject({
+      accepted: { revision: 2, optionId: null, lastOperationId: clear.request.operationId }, draft: null, pending: null,
+    });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    restored.close();
+  });
+
+  it("submits a retained clear as an empty final answer the exam service accepts", async () => {
+    const save = wire("clear-save"), clear = wire("clear-save-empty");
+    const ack = JSON.parse(save.response).data;
+    const data = { ...cleared(), answers: [{ attemptQuestionId: ack.attemptQuestionId, revision: 1, lastOperationId: save.request.operationId,
+      serverSavedAt: ack.serverSavedAt, answer: { kind: "Single" as const, selectedOptionIds: save.request.answer.selectedOptionIds, text: null } }] };
+    const storage = createBackendAnswerStorage("clear-final", data.attemptId);
+    (await openAttemptAnswers(data, "clear-final", storage)).close();
+    const record = storage.read()!;
+    record.editSequence = 1;
+    record.questions[0].draft = { editId: 1, optionId: null };
+    storage.write(record);
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>());
+    const attempt = await openAttemptAnswers(data, "clear-final", storage, false);
+    expect(attempt.getState().answers).toEqual({});
+    vi.spyOn(crypto, "randomUUID").mockReturnValueOnce(clear.request.operationId);
+    const finalAnswers = await attempt.prepareFinalAnswers();
+    expect(finalAnswers).toEqual([{ ...clear.request, attemptQuestionId: question(data) }]);
+    expect(submissionRequestSchema.safeParse({ operationId: crypto.randomUUID(), finalAnswers }).success).toBe(true);
+    attempt.close();
+  });
+  it("queues no second clear while an earlier clear is still waiting for the exam service", async () => {
+    const data = cleared(), save = wire("clear-save"), clear = wire("clear-save-empty");
+    const ids = vi.spyOn(crypto, "randomUUID").mockReturnValueOnce(save.request.operationId);
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(save.response));
+    vi.stubGlobal("fetch", fetcher);
+    const attempt = await openAttemptAnswers(data, "clear-twice");
+    attempt.select(question(data), save.request.answer.selectedOptionIds[0]);
+    await vi.waitFor(() => expect(attempt.getState().status).toBe("saved"));
+    ids.mockReturnValueOnce(clear.request.operationId);
+    let deliver!: (response: Response) => void;
+    fetcher.mockReturnValueOnce(new Promise(resolve => { deliver = resolve; }));
+    attempt.clear(question(data));
+    attempt.clear(question(data));
+    deliver(new Response(clear.response));
+    await vi.waitFor(() => expect(attempt.getState().status).toBe("saved"));
+    // Only this attempt's saves: a recovery timer left by an earlier test may still be checking another attempt.
+    expect(fetcher.mock.calls.filter(([url]) => String(url).includes(data.attemptId))).toHaveLength(2);
+    expect(createBackendAnswerStorage("clear-twice", data.attemptId).read()?.questions[0]).toMatchObject({ accepted: { revision: 2 }, draft: null, pending: null });
+    attempt.close();
+  });
 });

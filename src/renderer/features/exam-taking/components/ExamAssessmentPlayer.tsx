@@ -5,7 +5,6 @@ import {
   adaptExamAnswers,
   adaptExamQuestions,
   ExamPlayerDataError,
-  examPlayerCapabilities,
   toExamAnswer,
 } from "../adapters/assessmentPlayer";
 
@@ -13,10 +12,12 @@ type Props = Omit<AssessmentPlayerProps, "questions" | "answers" | "onAnswerChan
   questions: ExamQuestion[];
   answers: Record<string, string>;
   onAnswerChange: (questionId: string, optionId: string) => void;
+  /** Offered only by a host that can durably save an empty selection; without it, clearing stays unavailable. */
+  onClearAnswer?: (questionId: string) => void;
 };
 
 /** Validated presentation boundary between the live attempt and shared player. */
-export function ExamAssessmentPlayer({ questions, answers, onAnswerChange, ...props }: Props) {
+export function ExamAssessmentPlayer({ questions, answers, onAnswerChange, onClearAnswer, ...props }: Props) {
   const [eventError, setEventError] = useState<ExamPlayerDataError | null>(null);
   let playerQuestions;
   let playerAnswers;
@@ -38,11 +39,15 @@ export function ExamAssessmentPlayer({ questions, answers, onAnswerChange, ...pr
 
   return <AssessmentPlayer
     {...props}
-    {...examPlayerCapabilities}
+    canClearAnswer={Boolean(onClearAnswer)}
     onStartOver={undefined}
     questions={playerQuestions}
     answers={playerAnswers}
     onAnswerChange={(questionId, value) => {
+      if (value === undefined && onClearAnswer && questions.some(q => q.id === questionId)) {
+        onClearAnswer(questionId);
+        return;
+      }
       let answer;
       try {
         answer = toExamAnswer(questions, questionId, value);

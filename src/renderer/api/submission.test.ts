@@ -5,7 +5,7 @@ declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: str
 const wire = (name: string) => __ATTEMPT_PROVIDER_CASES__.cases.find(c => c.name === name)!;
 afterEach(() => vi.unstubAllGlobals());
 
-it.each(["submission-accepted", "submission-replay", "submission-already-accepted", "submission-not-applied", "submission-empty"])("decodes provider %s and sends the operation in the body", async name => {
+it.each(["submission-accepted", "submission-replay", "submission-already-accepted", "submission-not-applied", "submission-empty", "clear-submission"])("decodes provider %s and sends the operation in the body", async name => {
   const provider = wire(name), result = JSON.parse(provider.response).data;
   const fetcher = vi.fn<typeof fetch>(async () => new Response(provider.response));
   vi.stubGlobal("fetch", fetcher);

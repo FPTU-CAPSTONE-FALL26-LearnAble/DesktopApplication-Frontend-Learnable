@@ -145,7 +145,8 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
     <ExamAssessmentPlayer title={title} candidate={{ id: candidateId, name: candidateName ?? candidateId }}
       questions={questions} answers={state.answers} flagged={[]} interactionLocked={!canEdit}
       onGoToSubmission={submission?.canEdit && answeringAllowed ? () => setConfirmOpen(true) : undefined}
-      onAnswerChange={(questionId, optionId) => { if (canEdit && submission?.canEdit) attempt?.select(questionId, optionId); }} onToggleFlag={() => {}} />
+      onAnswerChange={(questionId, optionId) => { if (canEdit && submission?.canEdit) attempt?.select(questionId, optionId); }}
+      onClearAnswer={questionId => { if (canEdit && submission?.canEdit) attempt?.clear(questionId); }} onToggleFlag={() => {}} />
     <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}><DialogContent>
       <DialogTitle>Submit this attempt?</DialogTitle>
       <DialogDescription>Submission closes editing. Pending final answers will be sent with the same durable request until the server confirms their outcome.</DialogDescription>

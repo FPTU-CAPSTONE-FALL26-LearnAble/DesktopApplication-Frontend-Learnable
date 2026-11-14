@@ -12,9 +12,11 @@ export interface AttemptAnswersState {
   answers: Record<string, string>;
 }
 type QuestionRecord = BackendAnswerRecord["questions"][number];
+/** The option an operation selects, or null for an operation that clears the answer. */
+const chosen = (operation: { answer: { selectedOptionIds: string[] } }) => operation.answer.selectedOptionIds[0] ?? null;
 function createAnswerOperation(edit: NonNullable<QuestionRecord["draft"]>, baseRevision: number): NonNullable<QuestionRecord["pending"]> {
   return { editId: edit.editId, operationId: crypto.randomUUID(), baseRevision, revision: baseRevision + 1,
-    answer: { kind: "Single", selectedOptionIds: [edit.optionId] } };
+    answer: { kind: "Single", selectedOptionIds: edit.optionId === null ? [] : [edit.optionId] } };
 }
 
 function mergeRecoveredAnswers(record: BackendAnswerRecord, fresh: AttemptSnapshot,
@@ -30,7 +32,7 @@ function mergeRecoveredAnswers(record: BackendAnswerRecord, fresh: AttemptSnapsh
       // A selection created during these reads has not been sent yet.
       const result = operations.get(op.operationId);
       const matches = baseline.revision === op.revision && baseline.lastOperationId === op.operationId
-        && baseline.optionId === op.answer.selectedOptionIds[0];
+        && baseline.optionId === chosen(op);
       if (result?.found && (result.acceptedRevision !== op.revision || baseline.revision < op.revision)) throw new AnswerRecoveryRequired();
       if (matches || (result?.found && baseline.revision > op.revision && q.draft?.editId === op.editId)) {
         q.pending = null;
@@ -93,7 +95,8 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
   let state: AttemptAnswersState;
   const publish = () => {
     state = { status, ...(terminal ? { finalized: true } : {}), answers: Object.fromEntries(record.questions.flatMap(q => {
-      const option = q.draft?.optionId ?? q.pending?.answer.selectedOptionIds[0] ?? q.accepted.optionId;
+      // The newest intent wins, including a cleared draft over an older selection.
+      const option = q.draft ? q.draft.optionId : q.pending ? chosen(q.pending) : q.accepted.optionId;
       return option ? [[q.questionId, option]] : [];
     })) };
     for (const listener of listeners) listener();
@@ -223,7 +226,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
         if (current.pending?.operationId !== operation.operationId || current.pending.revision !== ack.acceptedRevision) {
           status = "recovery-required"; publish(); return;
         }
-        current.accepted = { revision: ack.acceptedRevision, optionId: operation.answer.selectedOptionIds[0], lastOperationId: operation.operationId };
+        current.accepted = { revision: ack.acceptedRevision, optionId: chosen(operation), lastOperationId: operation.operationId };
         current.pending = null;
         retryCount = 0;
         resendCount = 0;
@@ -268,7 +271,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
           || stored.questions.length !== baseline.questions.length
           || stored.questions.some(q => {
             const question = snapshot.questions.find(b => b.attemptQuestionId === q.questionId);
-            return !question || [q.accepted.optionId, q.draft?.optionId, q.pending?.answer.selectedOptionIds[0]]
+            return !question || [q.accepted.optionId, q.draft?.optionId, q.pending && chosen(q.pending)]
               .some(option => option != null && !question.options.some(o => o.optionId === option));
           })) throw new AnswerRecoveryRequired();
         record = stored;
@@ -292,6 +295,28 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
       retry = status === "storage-error" ? () => { void initialize(); } : null;
     }
     publish();
+  };
+  const edit = (questionId: string, optionId: string | null) => {
+    if (!active || submissionLocked || !hydrated || terminal || !editingAllowed || status === "storage-error" || status === "recovery-required" || status === "conflict" || status === "auth-required" || snapshot.status !== "Active"
+      || serverClock.now() >= Date.parse(snapshot.deadlineAt)) return;
+    const question = snapshot.questions.find(q => q.attemptQuestionId === questionId);
+    if (question?.questionType !== "Single" || (optionId !== null && !question.options.some(o => o.optionId === optionId))) return;
+    const next = structuredClone(record);
+    const current = next.questions.find(q => q.questionId === questionId)!;
+    if (optionId === null) {
+      // Already empty, or about to be: nothing more to send.
+      if ((current.draft ? current.draft.optionId : current.pending ? chosen(current.pending) : current.accepted.optionId) === null) return;
+      // A selection the exam service never received is dropped rather than sent and then cleared.
+      if (!current.pending && current.accepted.optionId === null) {
+        current.draft = null;
+        commit(next, () => { publish(); pump(); });
+        return;
+      }
+    }
+    next.editSequence++;
+    current.draft = { editId: next.editSequence, optionId };
+    if (!current.pending) current.pending = createAnswerOperation(current.draft, current.accepted.revision);
+    commit(next, () => { if (!reconciling) busy(); publish(); pump(); });
   };
   await initialize();
   return {
@@ -326,18 +351,9 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
         return [{ ...operation, attemptQuestionId: q.questionId }];
       });
     },
-    select(questionId: string, optionId: string) {
-      if (!active || submissionLocked || !hydrated || terminal || !editingAllowed || status === "storage-error" || status === "recovery-required" || status === "conflict" || status === "auth-required" || snapshot.status !== "Active"
-        || serverClock.now() >= Date.parse(snapshot.deadlineAt)) return;
-      const question = snapshot.questions.find(q => q.attemptQuestionId === questionId);
-      if (question?.questionType !== "Single" || !question.options.some(o => o.optionId === optionId)) return;
-      const next = structuredClone(record);
-      const current = next.questions.find(q => q.questionId === questionId)!;
-      next.editSequence++;
-      current.draft = { editId: next.editSequence, optionId };
-      if (!current.pending) current.pending = createAnswerOperation(current.draft, current.accepted.revision);
-      commit(next, () => { if (!reconciling) busy(); publish(); pump(); });
-    },
+    select(questionId: string, optionId: string) { edit(questionId, optionId); },
+    /** Leaves the question unanswered. A selection the exam service never received is simply dropped, with no request. */
+    clear(questionId: string) { edit(questionId, null); },
     retryStorage() { retry?.(); },
     recover() {
       if (timer) clearTimeout(timer);
@@ -352,7 +368,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
       for (const q of next.questions) {
         // Explicit confirmation replaces a rejected operation, never an uncertain replay.
         if (q.pending && conflicts.has(q.questionId)) {
-          q.draft ??= { editId: q.pending.editId, optionId: q.pending.answer.selectedOptionIds[0] };
+          q.draft ??= { editId: q.pending.editId, optionId: chosen(q.pending) };
           q.pending = null;
         }
       }
