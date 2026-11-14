@@ -175,13 +175,15 @@ export function createLockdown(ports: {
    * Main asks the backend for the admitted attempt on a fixed cadence. A response main itself received is service
    * contact; a failure is not, and the 30-second window then runs out on its own. The renderer plays no part.
    */
-  function startPolling(admission: Admission) {
+  function startPolling() {
     stopPolling();
     const controller = polling = new AbortController();
     const next = () => {
       pollTimer = setTimeout(async () => {
         if (controller.signal.aborted) return;
-        try { await reconcile(admission, controller.signal); } catch { /* No contact: the reconnection window keeps running. */ }
+        // Read each tick: an extension replaces the held admission, and a poll bound to the old one would never run again.
+        const admission = current.admission;
+        try { if (admission) await reconcile(admission, controller.signal); } catch { /* No contact: the reconnection window keeps running. */ }
         if (!controller.signal.aborted) next();
       }, ports.pollMs ?? 10_000);
     };
@@ -359,7 +361,7 @@ export function createLockdown(ports: {
     setTimers(evidence.deadline);
     // The window runs from the last verified contact: signed status for the fixture, main's own attempt read for a schedule.
     armGrace();
-    if (evidence.schemaVersion === 2) startPolling(evidence);
+    if (evidence.schemaVersion === 2) startPolling();
     if (processForbidden) suspend("forbidden-process-detected", "security");
     if (processUnverifiable) suspend("process-inspection-unavailable", "security");
     if (displayForbidden) return suspend("second-display-attached", "security");
@@ -369,13 +371,16 @@ export function createLockdown(ports: {
   let confirming: Promise<LockdownState> | undefined;
   /** Cancels main's in-flight receipt read when the lockdown ends, so a hung read never outlives release. */
   let receiptRead: AbortController | undefined;
-  async function readReceipt(admission: Admission): Promise<LockdownState> {
+  async function readReceipt(requested: Admission): Promise<LockdownState> {
     const reading = new AbortController();
     receiptRead = reading;
+    const lockdownId = current.lockdownId;
     let read;
-    try { read = await ports.admission!.receipt(admission.scheduleId!, reading.signal); } finally { if (receiptRead === reading) receiptRead = undefined; }
-    // Release or a replaced admission while the read was in flight: the outcome already recorded stands.
-    if (current.admission !== admission || !["Active", "Suspended"].includes(current.phase)) return state();
+    try { read = await ports.admission!.receipt(requested.scheduleId!, reading.signal); } finally { if (receiptRead === reading) receiptRead = undefined; }
+    // Release or another lockdown while the read was in flight: the outcome already recorded stands. An extension that
+    // landed meanwhile only replaces the held admission's deadline, so the receipt is judged against the held one.
+    const admission = current.admission;
+    if (!admission || current.lockdownId !== lockdownId || admission.attemptId !== requested.attemptId || !["Active", "Suspended"].includes(current.phase)) return state();
     const receipt = read.receipt;
     const deadline = receipt ? Date.parse(receipt.deadlineAt) : NaN, submittedAt = receipt ? Date.parse(receipt.submittedAt) : NaN, finalizedAt = receipt ? Date.parse(receipt.finalizedAt) : NaN;
     if (read.status !== "Submitted" || !receipt) { record("submission.unfinished"); throw new LockdownError("invalid-state"); }

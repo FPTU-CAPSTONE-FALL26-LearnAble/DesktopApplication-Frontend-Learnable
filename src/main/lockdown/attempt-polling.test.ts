@@ -108,6 +108,20 @@ it("accepts an approved extension during disconnection and restores answering to
   expect(await b.state()).toMatchObject({ phase: "Active", canAnswer: true, admission: { deadline: 2_401_000 } });
 });
 
+it("keeps polling after an extension, so the connection stays alive and a second extension still applies", async () => {
+  const b = await admitted();
+  b.up({ deadline: 2_401_000 });
+  await b.advance(10_000);
+  expect(await b.state()).toMatchObject({ phase: "Active", admission: { deadline: 2_401_000 } });
+  b.calls.mockClear();
+  await b.advance(60_000);
+  expect(b.calls).toHaveBeenCalled();
+  expect(await b.state()).toMatchObject({ phase: "Active", canAnswer: true, connectivity: "connected", suspensions: [] });
+  b.up({ deadline: 3_001_000 });
+  await b.advance(10_000);
+  expect(await b.state()).toMatchObject({ phase: "Active", admission: { deadline: 3_001_000 } });
+});
+
 it("never shortens a deadline and does not count that response as service contact", async () => {
   const b = await admitted();
   b.up({ deadline: 1_000_000 });
