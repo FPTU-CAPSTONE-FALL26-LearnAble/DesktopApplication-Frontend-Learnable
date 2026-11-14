@@ -25,6 +25,7 @@
     "test:contract:session": "node scripts/check-backend-contract.mjs session",
     "test:contract:password": "node scripts/check-backend-contract.mjs password",
     "test:contract:preferences": "node scripts/check-backend-contract.mjs preferences",
+    "test:contract:gestures": "node scripts/check-backend-contract.mjs gestures",
     "test:contract:schedules": "node scripts/check-backend-contract.mjs schedules",
     "test:contract:entry": "node scripts/check-backend-contract.mjs entry",
     "test:contract:attempt": "node scripts/check-backend-contract.mjs attempt",

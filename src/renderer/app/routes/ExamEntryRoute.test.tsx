@@ -1,3 +1,4 @@
+import { DEFAULT_GESTURE_SETTINGS } from "@shared/domain/gestures";
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -32,7 +33,7 @@ it.each([["other", "candidate"], ["current", "other"]])("rejects admission for a
 });
 it("hands matching devices to the admitted player and locks editing on suspension without discarding its session", async () => {
   const attempt: PlayerAttempt = { attemptId: "current", examName: "Exam", durationMinutes: 90, endsAt: "end" };
-  const deviceResult: DeviceResult = { cameraOk: true, audioOk: true, gestureAvailable: true, cameraDeviceId: "selected", audioOutputDeviceId: "speaker" };
+  const deviceResult: DeviceResult = { cameraOk: true, audioOk: true, gestureAvailable: true, cameraDeviceId: "selected", audioOutputDeviceId: "speaker", gestures: DEFAULT_GESTURE_SETTINGS };
   state.handoff = { attempt, deviceResult, enrollment: undefined };
   const b = desktop(); const view = renderAt("current");
   await waitFor(() => expect(state.exam).toHaveBeenLastCalledWith(expect.objectContaining({ knownAttempt: attempt, deviceResult, answeringAllowed: true, authoritativeDeadline: 1800000 })));

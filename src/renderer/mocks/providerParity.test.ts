@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { setupServer } from "msw/node";
 import { handlers, PASSWORD_CHANGE_ACCOUNT, resetPasswordChangeAccount } from "./handlers";
 import { studentPreferencesSchema } from "@shared/contracts/preferences";
+import { gestureConfigurationSchema } from "@shared/contracts/gestureConfiguration";
 import { openMockExam, resetTestDayMock, reverseMockAbsence } from "./testDay";
 interface Wire { path: string; method?: string; status: number; response: string | unknown; headers?: { location: string | null } }
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: (Wire & { name: string })[] };
@@ -10,6 +11,7 @@ declare const __AUTH_PROVIDER_CASES__: { cases: { name: string; login: Wire; me:
 declare const __SCHEDULE_PROVIDER_CASES__: { pages: Wire[] };
 declare const __SESSION_PROVIDER_CASES__: { cases: (Wire & { name: string })[] };
 declare const __PREFERENCES_PROVIDER_CASES__: { cases: (Wire & { name: string })[] };
+declare const __GESTURE_PROVIDER_CASES__: { cases: (Wire & { name: string })[] };
 declare const __PASSWORD_PROVIDER_CASES__: { cases: (Wire & { name: string; body: Record<string, string> | null })[] };
 const server = setupServer(...handlers);
 const base = new URL("/api/v1", location.href).href;
@@ -169,4 +171,14 @@ it("aligns the simulated student preferences read with the provider", async () =
   // The simulator supplies every preference the desktop reads, with values it understands.
   expect(studentPreferencesSchema.safeParse(preferences).success).toBe(true);
   await capture(preferencesWire("preferences-expired"), "/studentprofiles/me/preferences", "GET", undefined, "expired-token");
+});
+
+it("aligns the simulated gesture configuration read with the provider", async () => {
+  const gestureWire = (name: string) => __GESTURE_PROVIDER_CASES__.cases.find(c => c.name === name)!;
+  const configuration = await capture(gestureWire("configuration-enabled"), "/gesture-configurations/current");
+  // The simulator supplies everything the desktop honours, with values it understands.
+  expect(gestureConfigurationSchema.safeParse(configuration).success).toBe(true);
+  // A disabled configuration has the same shape; the simulator's must match it too.
+  await capture(gestureWire("configuration-disabled"), "/gesture-configurations/current");
+  await capture(gestureWire("configuration-expired"), "/gesture-configurations/current", "GET", undefined, "expired-token");
 });

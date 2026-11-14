@@ -16,10 +16,11 @@ const definitions = {
   session: { provider: "DesktopSessionContractTests", output: "LEARNABLE_SESSION_CONTRACT_OUTPUT", input: "LEARNABLE_SESSION_CONTRACT_CASES", tests: ["src/main/session", "src/renderer/features/exam-taking/routes/BackendAttemptRoute.renewal.test.tsx", "src/renderer/mocks/providerParity.test.ts"] },
   password: { provider: "DesktopPasswordChangeContractTests", output: "LEARNABLE_PASSWORD_CONTRACT_OUTPUT", input: "LEARNABLE_PASSWORD_CONTRACT_CASES", tests: ["src/renderer/features/exam-day/routes/ChangePassword.integration.test.tsx", "src/renderer/features/exam-day/routes/SignInRoute.integration.test.tsx", "src/renderer/mocks/providerParity.test.ts"] },
   preferences: { provider: "DesktopPreferencesContractTests", output: "LEARNABLE_PREFERENCES_CONTRACT_OUTPUT", input: "LEARNABLE_PREFERENCES_CONTRACT_CASES", tests: ["src/renderer/features/exam-day/routes/StudentPreferences.integration.test.tsx", "src/renderer/mocks/providerParity.test.ts"] },
+  gestures: { provider: "DesktopGestureConfigurationContractTests", output: "LEARNABLE_GESTURE_CONTRACT_OUTPUT", input: "LEARNABLE_GESTURE_CONTRACT_CASES", tests: ["src/renderer/features/exam-day/routes/GestureConfiguration.integration.test.tsx", "src/renderer/lib/gesture/gate.test.ts", "src/renderer/mocks/providerParity.test.ts"] },
   schedules: { provider: "DesktopScheduleContractTests", output: "LEARNABLE_SCHEDULE_CONTRACT_OUTPUT", input: "LEARNABLE_SCHEDULE_CONTRACT_CASES", tests: ["src/renderer/api/schedules.test.ts", "src/renderer/features/exam-day/routes/Schedules.integration.test.tsx"] },
 };
 const selected = contract === "all" ? Object.entries(definitions) : [[contract, definitions[contract]]];
-if (selected.some(([, definition]) => !definition)) throw new Error("Expected all, auth, session, password, preferences, schedules, entry or attempt contract");
+if (selected.some(([, definition]) => !definition)) throw new Error("Expected all, auth, session, password, preferences, gestures, schedules, entry or attempt contract");
 const temporary = mkdtempSync(path.join(tmpdir(), `learnable-${contract}-contract-`));
 
 function run(command, args, cwd, env) {
@@ -172,6 +173,23 @@ try {
       expect: {
         "mocks/providerParity.test.ts": drift !== "unknown-field",
         "routes/StudentPreferences.integration.test.tsx": drift === "response" ? true : drift === "unknown-field" ? false : null,
+      },
+    });
+
+    // A moved configuration route or a renamed setting must be rejected by the device check's replay (which then falls
+    // back to the built-in gesture settings and says so) and by the simulated wire; an unknown field is tolerated.
+    const gestureSource = readFileSync(inputs.LEARNABLE_GESTURE_CONTRACT_CASES, "utf8");
+    for (const drift of ["route", "response", "unknown-field"]) probe({
+      contract: "gestures", input: "LEARNABLE_GESTURE_CONTRACT_CASES", source: gestureSource, drift,
+      mutate: changed => {
+        if (drift === "route") for (const wire of changed.cases.filter(c => c.path.startsWith("/gesture-configurations/"))) wire.path = "/gestures/current";
+        else if (drift === "response") for (const wire of changed.cases.filter(c => c.name.startsWith("configuration-") && c.status === 200)) editResponse(wire, body => { body.data.enabled = body.data.isEnabled; delete body.data.isEnabled; });
+        else addUnknownField(changed);
+      },
+      tests: ["src/renderer/features/exam-day/routes/GestureConfiguration.integration.test.tsx", "src/renderer/mocks/providerParity.test.ts"],
+      expect: {
+        "mocks/providerParity.test.ts": drift !== "unknown-field",
+        "routes/GestureConfiguration.integration.test.tsx": drift !== "unknown-field",
       },
     });
   }

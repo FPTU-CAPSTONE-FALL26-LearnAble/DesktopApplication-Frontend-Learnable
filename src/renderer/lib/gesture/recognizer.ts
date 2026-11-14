@@ -1,4 +1,6 @@
 import { FilesetResolver, GestureRecognizer } from "@mediapipe/tasks-vision";
+import type { GestureAction, GestureSettings, RecognizedGesture } from "@shared/domain/gestures";
+import { createGestureGate } from "./gate";
 
 /**
  * FR-05 / FR-30 / RULE-02 — nhận diện cử chỉ CLIENT-SIDE bằng MediaPipe
@@ -15,17 +17,14 @@ const MODEL_URL: string =
   import.meta.env.VITE_GESTURE_MODEL_URL ??
   "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task";
 
-export type GestureAction = "next" | "prev" | "confirm";
+export type { GestureAction } from "@shared/domain/gestures";
 
-/** Cử chỉ MediaPipe → hành động thi. Giữ bảng này nhỏ và dễ học thuộc. */
-const GESTURE_ACTIONS: Record<string, GestureAction> = {
-  Open_Palm: "next", // xòe bàn tay → câu tiếp
-  Closed_Fist: "prev", // nắm tay → câu trước
-  Thumb_Up: "confirm", // giơ ngón cái → chọn phương án kế tiếp của câu hiện tại
+/** MediaPipe's category names for the gestures the exam service knows by code. */
+const GESTURE_CODES: Record<string, RecognizedGesture> = {
+  Open_Palm: "OPEN_PALM",
+  Closed_Fist: "CLOSED_FIST",
+  Thumb_Up: "THUMB_UP",
 };
-
-const MIN_SCORE = 0.7;
-const MIN_INTERVAL_MS = 1200; // chống lặp khi giữ nguyên cử chỉ
 
 export interface GestureController {
   stop(): void;
@@ -35,6 +34,8 @@ export async function startGestureRecognition(opts: {
   video: HTMLVideoElement;
   /** Camera cụ thể (đã đạt ở device check); bỏ trống = mặc định của OS. */
   deviceId?: string;
+  /** Threshold, hold, cooldown, release and bindings: the university's, or the built-in ones. */
+  settings: GestureSettings;
   onAction: (action: GestureAction, gesture: string) => void;
 }): Promise<GestureController> {
   const stream = await navigator.mediaDevices.getUserMedia({
@@ -56,26 +57,16 @@ export async function startGestureRecognition(opts: {
   });
 
   let stopped = false;
-  let lastFiredAt = 0;
-  let lastGesture = "";
+  const gate = createGestureGate(opts.settings);
 
   const loop = (): void => {
     if (stopped) return;
     if (opts.video.readyState >= 2) {
-      const result = recognizer.recognizeForVideo(opts.video, performance.now());
-      const top = result.gestures[0]?.[0];
-      if (top && top.score >= MIN_SCORE) {
-        const action = GESTURE_ACTIONS[top.categoryName];
-        const now = performance.now();
-        const isNew = top.categoryName !== lastGesture;
-        if (action && (isNew || now - lastFiredAt >= MIN_INTERVAL_MS)) {
-          lastFiredAt = now;
-          lastGesture = top.categoryName;
-          opts.onAction(action, top.categoryName);
-        }
-      } else {
-        lastGesture = "";
-      }
+      const now = performance.now();
+      const top = recognizer.recognizeForVideo(opts.video, now).gestures[0]?.[0];
+      const gesture = !top ? null : Object.hasOwn(GESTURE_CODES, top.categoryName) ? GESTURE_CODES[top.categoryName] : top.categoryName;
+      const action = gate(gesture, top?.score ?? 0, now);
+      if (action && gesture) opts.onAction(action, gesture);
     }
     requestAnimationFrame(loop);
   };

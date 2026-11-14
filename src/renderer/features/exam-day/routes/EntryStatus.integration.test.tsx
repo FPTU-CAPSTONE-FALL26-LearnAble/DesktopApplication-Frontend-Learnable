@@ -1,3 +1,4 @@
+import { DEFAULT_GESTURE_SETTINGS } from "@shared/domain/gestures";
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
@@ -28,7 +29,7 @@ it.each([
   const status = entryStatusSchema.parse(JSON.parse(wire.response).data);
   const state = reduce({ step: "loading", context: { ...initialContext,
     enrollment: { scheduleId: status.examScheduleId, examName: "Exam", subjectCode: "Unknown", subjectName: "Unknown", room: "Room", seat: "Unknown", durationMinutes: null, scheduleStatus: "Open", shiftStart: status.serverTime, shiftEnd: status.serverTime, checkInOpensAt: status.serverTime },
-    deviceResult: { cameraOk: true, audioOk: true, gestureAvailable: true, cameraDeviceId: null, audioOutputDeviceId: null },
+    deviceResult: { cameraOk: true, audioOk: true, gestureAvailable: true, cameraDeviceId: null, audioOutputDeviceId: null, gestures: DEFAULT_GESTURE_SETTINGS },
   } }, { type: "ENTRY_STATUS_LOADED", status });
   testDayStore.setState({ state });
   expect(expectedPath(state)).toBe(path);

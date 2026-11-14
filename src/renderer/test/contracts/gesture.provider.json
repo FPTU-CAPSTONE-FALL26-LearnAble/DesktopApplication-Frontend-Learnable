@@ -1,0 +1,44 @@
+{
+  "capturedAt": "2026-11-14T08:37:06.8712453Z",
+  "cases": [
+    {
+      "name": "login",
+      "method": "POST",
+      "path": "/auth/login",
+      "body": {
+        "identifier": "desktop-gesture-student@example.test",
+        "password": "test-host-gesture-password"
+      },
+      "authorization": null,
+      "status": 200,
+      "response": "{\u0022success\u0022:true,\u0022message\u0022:\u0022Login successful\u0022,\u0022data\u0022:{\u0022mustChangePassword\u0022:false,\u0022role\u0022:\u0022Student\u0022,\u0022universityId\u0022:\u002210101010-0000-0000-0000-000000000001\u0022,\u0022accessToken\u0022:\u0022eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6ImE4MGM4NTQ5LTNiMjQtNDg2Yy05NmQ5LTg0YmQzYzlhOGRkNyIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJHZXN0dXJlIENvbnRyYWN0IFN0dWRlbnQiLCJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiOiJkZXNrdG9wLWdlc3R1cmUtc3R1ZGVudEBleGFtcGxlLnRlc3QiLCJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL3dzLzIwMDgvMDYvaWRlbnRpdHkvY2xhaW1zL3JvbGUiOiJTdHVkZW50IiwidW5pdmVyc2l0eV9pZCI6IjEwMTAxMDEwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInNlY3VyaXR5X3ZlcnNpb24iOiIwIiwibXVzdF9jaGFuZ2VfcGFzc3dvcmQiOiJmYWxzZSIsImFjY2Vzc192ZXJzaW9uIjoic3RhZmYtYWRtaW4tdjEiLCJqdGkiOiI1Mjg5N2YwZi1kM2UxLTQzYzEtOTc4ZS05OTk1ZTQ2NzIyZTEiLCJleHAiOjE3OTQ2NDkwMjYsImlzcyI6IkF1ZGlvVGVzdHMiLCJhdWQiOiJBdWRpb1Rlc3RzIn0.-HgM3Lqj5nDpDQ2zhvmiGeAY9sk5iaorP3N7zXxiCo8\u0022,\u0022refreshToken\u0022:\u002297oiYZ9h4kv1\u002BYMYTQynVlLYLi5Pi0hOZtaBmiBmDpUPYW4TwJuaGm9pGELmUhHe8WjpWW/VNzR3PKES0rrOPg==\u0022,\u0022accessTokenExpiresAt\u0022:\u00222026-11-14T09:37:06.5784728Z\u0022},\u0022errors\u0022:null}"
+    },
+    {
+      "name": "configuration-enabled",
+      "method": "GET",
+      "path": "/gesture-configurations/current",
+      "body": null,
+      "authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6ImE4MGM4NTQ5LTNiMjQtNDg2Yy05NmQ5LTg0YmQzYzlhOGRkNyIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJHZXN0dXJlIENvbnRyYWN0IFN0dWRlbnQiLCJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiOiJkZXNrdG9wLWdlc3R1cmUtc3R1ZGVudEBleGFtcGxlLnRlc3QiLCJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL3dzLzIwMDgvMDYvaWRlbnRpdHkvY2xhaW1zL3JvbGUiOiJTdHVkZW50IiwidW5pdmVyc2l0eV9pZCI6IjEwMTAxMDEwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInNlY3VyaXR5X3ZlcnNpb24iOiIwIiwibXVzdF9jaGFuZ2VfcGFzc3dvcmQiOiJmYWxzZSIsImFjY2Vzc192ZXJzaW9uIjoic3RhZmYtYWRtaW4tdjEiLCJqdGkiOiI1Mjg5N2YwZi1kM2UxLTQzYzEtOTc4ZS05OTk1ZTQ2NzIyZTEiLCJleHAiOjE3OTQ2NDkwMjYsImlzcyI6IkF1ZGlvVGVzdHMiLCJhdWQiOiJBdWRpb1Rlc3RzIn0.-HgM3Lqj5nDpDQ2zhvmiGeAY9sk5iaorP3N7zXxiCo8",
+      "status": 200,
+      "response": "{\u0022success\u0022:true,\u0022message\u0022:\u0022Request processed successfully\u0022,\u0022data\u0022:{\u0022settingId\u0022:\u0022b074b02c-1279-4d71-8669-a465ebbf5e3c\u0022,\u0022version\u0022:2,\u0022isEnabled\u0022:true,\u0022preferredHand\u0022:\u0022Right\u0022,\u0022confidenceThreshold\u0022:0.9,\u0022holdDurationMs\u0022:400,\u0022cooldownMs\u0022:1500,\u0022requireRelease\u0022:true,\u0022updatedAt\u0022:\u00222026-11-14T08:37:06.789632\u002B00:00\u0022,\u0022bindings\u0022:[{\u0022bindingId\u0022:\u0022a0b2057b-9968-48ab-95f5-5e383b4b1396\u0022,\u0022gestureCode\u0022:\u0022CLOSED_FIST\u0022,\u0022actionCode\u0022:\u0022NEXT_ITEM\u0022,\u0022isEnabled\u0022:false},{\u0022bindingId\u0022:\u0022e02eaa1c-a9d4-401f-b731-e5467a264fa7\u0022,\u0022gestureCode\u0022:\u0022OPEN_PALM\u0022,\u0022actionCode\u0022:\u0022TOGGLE_OPTION_B\u0022,\u0022isEnabled\u0022:true},{\u0022bindingId\u0022:\u0022b9114cf2-fbde-460e-89ef-3c0aa2f91944\u0022,\u0022gestureCode\u0022:\u0022THUMB_UP\u0022,\u0022actionCode\u0022:\u0022READ_FOCUSED_CONTENT\u0022,\u0022isEnabled\u0022:true},{\u0022bindingId\u0022:\u0022064e35d1-bc25-4288-bad4-7657ab339eb6\u0022,\u0022gestureCode\u0022:\u0022TWO_FINGERS\u0022,\u0022actionCode\u0022:\u0022PREVIOUS_ITEM\u0022,\u0022isEnabled\u0022:true}]},\u0022errors\u0022:null}"
+    },
+    {
+      "name": "configuration-disabled",
+      "method": "GET",
+      "path": "/gesture-configurations/current",
+      "body": null,
+      "authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6ImE4MGM4NTQ5LTNiMjQtNDg2Yy05NmQ5LTg0YmQzYzlhOGRkNyIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJHZXN0dXJlIENvbnRyYWN0IFN0dWRlbnQiLCJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiOiJkZXNrdG9wLWdlc3R1cmUtc3R1ZGVudEBleGFtcGxlLnRlc3QiLCJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL3dzLzIwMDgvMDYvaWRlbnRpdHkvY2xhaW1zL3JvbGUiOiJTdHVkZW50IiwidW5pdmVyc2l0eV9pZCI6IjEwMTAxMDEwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInNlY3VyaXR5X3ZlcnNpb24iOiIwIiwibXVzdF9jaGFuZ2VfcGFzc3dvcmQiOiJmYWxzZSIsImFjY2Vzc192ZXJzaW9uIjoic3RhZmYtYWRtaW4tdjEiLCJqdGkiOiI1Mjg5N2YwZi1kM2UxLTQzYzEtOTc4ZS05OTk1ZTQ2NzIyZTEiLCJleHAiOjE3OTQ2NDkwMjYsImlzcyI6IkF1ZGlvVGVzdHMiLCJhdWQiOiJBdWRpb1Rlc3RzIn0.-HgM3Lqj5nDpDQ2zhvmiGeAY9sk5iaorP3N7zXxiCo8",
+      "status": 200,
+      "response": "{\u0022success\u0022:true,\u0022message\u0022:\u0022Request processed successfully\u0022,\u0022data\u0022:{\u0022settingId\u0022:\u0022358f615e-b0e4-41a5-8d31-29b2ab4c41cf\u0022,\u0022version\u0022:3,\u0022isEnabled\u0022:false,\u0022preferredHand\u0022:\u0022Right\u0022,\u0022confidenceThreshold\u0022:0.9,\u0022holdDurationMs\u0022:400,\u0022cooldownMs\u0022:1500,\u0022requireRelease\u0022:true,\u0022updatedAt\u0022:\u00222026-11-14T08:37:06.860881\u002B00:00\u0022,\u0022bindings\u0022:[{\u0022bindingId\u0022:\u002215bdb6c2-0506-4fa4-a5d4-b379941fbd52\u0022,\u0022gestureCode\u0022:\u0022CLOSED_FIST\u0022,\u0022actionCode\u0022:\u0022NEXT_ITEM\u0022,\u0022isEnabled\u0022:false},{\u0022bindingId\u0022:\u0022670bff68-3d5b-4b8f-a951-b4cfb1c34004\u0022,\u0022gestureCode\u0022:\u0022OPEN_PALM\u0022,\u0022actionCode\u0022:\u0022TOGGLE_OPTION_B\u0022,\u0022isEnabled\u0022:true},{\u0022bindingId\u0022:\u0022aa2ac6c1-901c-456e-affb-dc708560adcb\u0022,\u0022gestureCode\u0022:\u0022THUMB_UP\u0022,\u0022actionCode\u0022:\u0022READ_FOCUSED_CONTENT\u0022,\u0022isEnabled\u0022:true},{\u0022bindingId\u0022:\u0022409dac5d-bbf8-44b9-8c8e-b4cf7ab17d5a\u0022,\u0022gestureCode\u0022:\u0022TWO_FINGERS\u0022,\u0022actionCode\u0022:\u0022PREVIOUS_ITEM\u0022,\u0022isEnabled\u0022:true}]},\u0022errors\u0022:null}"
+    },
+    {
+      "name": "configuration-expired",
+      "method": "GET",
+      "path": "/gesture-configurations/current",
+      "body": null,
+      "authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6ImE4MGM4NTQ5LTNiMjQtNDg2Yy05NmQ5LTg0YmQzYzlhOGRkNyIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJHZXN0dXJlIENvbnRyYWN0IFN0dWRlbnQiLCJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9lbWFpbGFkZHJlc3MiOiJkZXNrdG9wLWdlc3R1cmUtc3R1ZGVudEBleGFtcGxlLnRlc3QiLCJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL3dzLzIwMDgvMDYvaWRlbnRpdHkvY2xhaW1zL3JvbGUiOiJTdHVkZW50IiwidW5pdmVyc2l0eV9pZCI6IjEwMTAxMDEwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMSIsInNlY3VyaXR5X3ZlcnNpb24iOiIwIiwibXVzdF9jaGFuZ2VfcGFzc3dvcmQiOiJmYWxzZSIsImFjY2Vzc192ZXJzaW9uIjoic3RhZmYtYWRtaW4tdjEiLCJqdGkiOiI2N2M4N2ZiYy1iY2EzLTQ4N2EtOGMyMC0wZjk0ZTY5ZjFiMjgiLCJleHAiOjE3OTQ2NDE4MjYsImlzcyI6IkF1ZGlvVGVzdHMiLCJhdWQiOiJBdWRpb1Rlc3RzIn0.NaNV2OV-5MJhENp95k99N2dxYSl9ip3x1O13IaD1HUU",
+      "status": 401,
+      "response": ""
+    }
+  ]
+}

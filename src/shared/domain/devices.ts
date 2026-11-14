@@ -1,3 +1,4 @@
+import type { GestureSettings } from "./gestures";
 export interface DeviceInfo {
   deviceId: string;
   label: string;
@@ -33,7 +34,10 @@ export type CameraProbeResult = CameraProbeOk | CameraProbeFail;
 
 export interface DeviceResult {
   cameraOk: boolean;
+  /** Gesture input is offered: the camera works, the hand model runs and the university enabled gestures. */
   gestureAvailable: boolean;
+  /** The gesture settings read at pre-flight, or the built-in ones when they could not be read. */
+  gestures: GestureSettings;
   audioOk: boolean;
   cameraDeviceId: string | null;
   audioOutputDeviceId: string | null;

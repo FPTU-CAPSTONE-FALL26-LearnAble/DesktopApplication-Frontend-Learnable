@@ -1,3 +1,4 @@
+import { DEFAULT_GESTURE_SETTINGS } from "@shared/domain/gestures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
@@ -28,6 +29,8 @@ vi.mock("../runtime", () => ({ testDayController: controller, signOutAll }));
 const login = vi.hoisted(() => vi.fn());
 const currentUser = vi.hoisted(() => vi.fn());
 vi.mock("@/api/auth", () => ({ login, currentUser }));
+// The gesture configuration has its own replayed test; here it is unreadable and the built-in settings apply.
+vi.mock("@/api/gestureConfiguration", () => ({ readGestureConfiguration: async () => { throw new Error("not under test"); } }));
 const announcements = vi.hoisted(() => vi.fn());
 vi.mock("@/shared/a11y/announcer", () => ({ announce: announcements }));
 
@@ -329,6 +332,7 @@ describe("TD-04 Check devices", () => {
         audioOk: true,
         cameraDeviceId: null,
         audioOutputDeviceId: "out-1",
+        gestures: DEFAULT_GESTURE_SETTINGS,
       }),
     );
   });

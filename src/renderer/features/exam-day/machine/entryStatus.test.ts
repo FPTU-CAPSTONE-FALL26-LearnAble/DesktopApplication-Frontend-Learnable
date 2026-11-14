@@ -1,3 +1,4 @@
+import { DEFAULT_GESTURE_SETTINGS } from "@shared/domain/gestures";
 import { afterEach, expect, it, vi } from "vitest";
 import { getScheduleStatus } from "@/api/testDay";
 import { createTestDayController } from "./controller";
@@ -7,7 +8,7 @@ import type { ExamSchedule } from "@shared/domain/enrollment";
 
 declare const __ENTRY_PROVIDER_CASES__: { cases: { name: string; status: number; response: string }[] };
 const cases = __ENTRY_PROVIDER_CASES__.cases;
-const result = { cameraOk: true, audioOk: true, gestureAvailable: true, cameraDeviceId: "camera", audioOutputDeviceId: "audio" };
+const result = { cameraOk: true, audioOk: true, gestureAvailable: true, cameraDeviceId: "camera", audioOutputDeviceId: "audio", gestures: DEFAULT_GESTURE_SETTINGS };
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 function setup(name: string, secondId?: string) {
   vi.useFakeTimers();

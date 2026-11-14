@@ -1,4 +1,4 @@
-import { Check, Keyboard, LoaderCircle } from "lucide-react";
+import { Check, Info, Keyboard, LoaderCircle } from "lucide-react";
 import { deviceCheck as t } from "../../strings";
 import { ActionBar, CardHeader, ResultList, ResultRow } from "../CardParts";
 import { CameraPreview } from "../CameraPreview";
@@ -10,6 +10,9 @@ import type { DeviceCheckApi } from "./types";
 export function CameraPhase({ dc }: { dc: DeviceCheckApi }) {
   const c = dc.context;
   const checking = dc.phase === "camera";
+  // A university that disabled gesture input is not asked about; its notices are still read out.
+  const gesturesOff = dc.gestures?.settings.enabled === false;
+  const notices = t.gestureNotices(dc.gestures);
 
   return (
     <>
@@ -33,7 +36,7 @@ export function CameraPhase({ dc }: { dc: DeviceCheckApi }) {
             <ResultRow label={t.ui.camera.personInFrame}>
               {t.ui.camera.personDetected}
             </ResultRow>
-            <ResultRow
+            {gesturesOff ? null : <ResultRow
               label={t.ui.camera.handGesture}
               icon={
                 c.result.gestureAvailable ? undefined : (
@@ -49,7 +52,24 @@ export function CameraPhase({ dc }: { dc: DeviceCheckApi }) {
               {c.result.gestureAvailable
                 ? t.ui.camera.gestureReady
                 : t.ui.camera.gestureKeyboard}
-            </ResultRow>
+            </ResultRow>}
+            {notices.length ? (
+              <ResultRow
+                label={t.ui.camera.gestureSettings}
+                icon={
+                  <span
+                    aria-hidden
+                    className="flex size-[1.75em] shrink-0 items-center justify-center self-start rounded-full bg-secondary"
+                  >
+                    <Info className="size-[1em]" />
+                  </span>
+                }
+              >
+                <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                  {notices.map((notice) => <li key={notice}>{notice}</li>)}
+                </ul>
+              </ResultRow>
+            ) : null}
           </ResultList>
         )}
       </div>

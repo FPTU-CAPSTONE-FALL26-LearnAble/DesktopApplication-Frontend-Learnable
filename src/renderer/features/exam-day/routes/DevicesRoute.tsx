@@ -16,16 +16,20 @@ import { testDayController } from "../runtime";
 import type { DeviceResult } from "../machine/types";
 import { formatTime } from "../format";
 import { testDay } from "../strings";
+import { readGestureSetup } from "../gestureSetup";
+import { DEFAULT_GESTURE_SETUP } from "@/lib/gesture/configuration";
+import type { GestureSetup } from "@shared/domain/gestures";
 
 const t = testDay.devices;
 
 /** Pha chờ máy làm (đang dò / chờ trả lời Ctrl+1/2): nút chính tắt. */
 const WAITING_PHASES = new Set<Phase>(["camera", "audio"]);
 
-function toDeviceResult(result: DeviceCheckResult): DeviceResult {
+function toDeviceResult(result: DeviceCheckResult, gestures: GestureSetup): DeviceResult {
   return {
     cameraOk: result.cameraDeviceId !== null,
-    gestureAvailable: result.gestureAvailable,
+    gestureAvailable: result.gestureAvailable && gestures.settings.enabled,
+    gestures: gestures.settings,
     // `done` chỉ tới được khi SV đã nghe thấy âm thử (bất biến của device check).
     audioOk: true,
     cameraDeviceId: result.cameraDeviceId,
@@ -45,6 +49,14 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
   const identity = useTestDayIdentity();
   const pendingRef = useRef(false);
   const [pending, setPending] = useState(false);
+  // Read once per pre-flight, before the camera check asks about gestures; never rejects.
+  const [gestures] = useState(readGestureSetup);
+  // The camera step waits for the read, so it has settled whenever gesture input could be offered. Without a camera
+  // the check can finish first; gestures are unavailable then and the built-in settings are handed on.
+  const gestureSetup = useRef<GestureSetup>(DEFAULT_GESTURE_SETUP);
+  useEffect(() => {
+    void gestures.then((setup) => { gestureSetup.current = setup; });
+  }, [gestures]);
 
   const recordResult = (result: DeviceResult) => {
     if (pendingRef.current) return;
@@ -59,8 +71,9 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
   const dc = useDeviceCheck({
     ports,
     introPrefix: testDay.checkIn.msg12,
+    gestures,
     onDone: (result) => {
-      recordResult(toDeviceResult(result));
+      recordResult(toDeviceResult(result, gestureSetup.current));
     },
   });
 

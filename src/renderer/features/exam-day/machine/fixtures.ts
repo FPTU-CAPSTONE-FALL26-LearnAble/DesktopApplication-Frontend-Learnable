@@ -1,3 +1,4 @@
+import { DEFAULT_GESTURE_SETTINGS } from "@shared/domain/gestures";
 import type { ExamSchedule } from "@shared/domain/enrollment";
 import type { EntryStatus } from "@shared/domain/entry-status";
 import type { DeviceResult } from "./types";
@@ -46,6 +47,7 @@ export const devicesOk: DeviceResult = {
   audioOk: true,
   cameraDeviceId: "cam-1",
   audioOutputDeviceId: "out-1",
+  gestures: DEFAULT_GESTURE_SETTINGS,
 };
 
 export const attempt = {

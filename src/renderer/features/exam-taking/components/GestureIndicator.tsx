@@ -11,10 +11,13 @@ export function GestureIndicator({
   mode,
   starting,
   onToggle,
+  offered = true,
 }: {
   mode: InputMode;
   starting: boolean;
   onToggle: () => void;
+  /** False when the university disabled gesture input: the keyboard is the only input and no switch is shown. */
+  offered?: boolean;
 }) {
   const gestureOn = mode === "gesture";
   return (
@@ -36,9 +39,11 @@ export function GestureIndicator({
         )}
         {gestureOn ? vi.exam.gesture.cameraOn : vi.exam.gesture.cameraOff}
       </p>
-      <Button variant="secondary" onClick={onToggle} disabled={starting} aria-pressed={gestureOn}>
-        {gestureOn ? vi.exam.gesture.keyboard : vi.exam.gesture.gesture}
-      </Button>
+      {offered ? (
+        <Button variant="secondary" onClick={onToggle} disabled={starting} aria-pressed={gestureOn}>
+          {gestureOn ? vi.exam.gesture.keyboard : vi.exam.gesture.gesture}
+        </Button>
+      ) : null}
     </div>
   );
 }

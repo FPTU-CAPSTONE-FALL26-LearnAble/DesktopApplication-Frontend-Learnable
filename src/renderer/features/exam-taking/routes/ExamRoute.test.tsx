@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ExamQuestion, PlayerAttempt } from "@shared/domain/exam";
 import { vi as copy } from "@/shared/strings/vi";
+import { DEFAULT_GESTURE_SETTINGS } from "@shared/domain/gestures";
 import type { DeviceResult } from "@shared/domain/devices";
 import { createAttemptStorage, emptyAttempt } from "../persistence/attemptStorage";
 import { useA11ySettings, applyA11ySettings } from "@/features/a11y-profile";
@@ -69,6 +70,7 @@ const devices: DeviceResult = {
   audioOk: true,
   cameraDeviceId: "cam-1",
   audioOutputDeviceId: "out-1",
+  gestures: DEFAULT_GESTURE_SETTINGS,
 };
 
 function renderAt(attemptId: string, knownAttempt?: PlayerAttempt, deviceResult?: DeviceResult, onExit?: () => Promise<void>) {
@@ -400,6 +402,28 @@ describe("ExamRoute (SCR-23)", () => {
     view.unmount();
     expect(window.learnable?.reportCameraState).toHaveBeenLastCalledWith("off");
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("follows the university's gesture settings, selecting the option a remapped gesture names", async () => {
+    const gestures = { ...DEFAULT_GESTURE_SETTINGS, minScore: 0.9, holdMs: 400, bindings: { OPEN_PALM: "optionB" as const } };
+    renderAt("sess-1", attempt, { ...devices, gestures });
+    await waitFor(() => expect(startGestureRecognition).toHaveBeenCalledWith(expect.objectContaining({ settings: gestures })));
+    await openFirstQuestion();
+    announcements.mockClear();
+    act(() => (startGestureRecognition.mock.calls[0][0] as { onAction: (action: string, gesture: string) => void }).onAction("optionB", "OPEN_PALM"));
+    expect(announcements).toHaveBeenCalledExactlyOnceWith(copy.announce.answerSelected("B"));
+    // A question without a third option ignores a gesture that names one.
+    announcements.mockClear();
+    act(() => (startGestureRecognition.mock.calls[0][0] as { onAction: (action: string, gesture: string) => void }).onAction("optionC", "OPEN_PALM"));
+    expect(announcements).not.toHaveBeenCalled();
+  });
+
+  it("does not offer gesture input when the university disabled it, leaving the keyboard", async () => {
+    renderAt("sess-1", attempt, { ...devices, gestureAvailable: false, gestures: { ...DEFAULT_GESTURE_SETTINGS, enabled: false } });
+    await screen.findByRole("button", { name: "1 Unattempted Multiple choice" });
+    expect(screen.queryByRole("button", { name: copy.exam.gesture.gesture })).not.toBeInTheDocument();
+    expect(screen.getByText(`${copy.exam.gesture.modeLabel}: ${copy.exam.gesture.keyboard}`)).toBeInTheDocument();
+    expect(startGestureRecognition).not.toHaveBeenCalled();
   });
 
   it("stays on the keyboard when the student continued without a camera", async () => {

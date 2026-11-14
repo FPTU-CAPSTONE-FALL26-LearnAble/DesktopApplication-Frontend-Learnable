@@ -7,8 +7,11 @@ export interface Ports {
   camera: {
     /** Đã loại camera ảo (spec §4.2). Thứ tự: mặc định OS trước. */
     list(): Promise<DeviceInfo[]>;
-    /** Dò một camera: có ảnh + đúng 1 người + model bàn tay. */
-    probe(deviceId: string): Promise<CameraProbeResult>;
+    /**
+     * Dò một camera: có ảnh + đúng 1 người + model bàn tay. `gesture: false` (the university disabled gesture input)
+     * skips the hand model and reports gestures unavailable.
+     */
+    probe(deviceId: string, options?: { gesture: boolean }): Promise<CameraProbeResult>;
     /**
      * Mở stream xem trực tiếp cho camera đã đạt (màn `cameraOk`). Tùy chọn: port
      * không có thì UI hiện placeholder. Người gọi PHẢI dừng mọi track khi rời màn.

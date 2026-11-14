@@ -160,7 +160,7 @@ export function createCameraPort(deps?: {
       return kept;
     },
 
-    async probe(deviceId): Promise<CameraProbeResult> {
+    async probe(deviceId, options): Promise<CameraProbeResult> {
       let stream: MediaStream | null = null;
       let video: HTMLVideoElement | null = null;
       try {
@@ -174,7 +174,7 @@ export function createCameraPort(deps?: {
         log("probe: số người =", persons);
         if (persons === 0) return { ok: false, reason: "no-person" };
         if (persons >= 2) return { ok: false, reason: "multiple-persons" };
-        const gestureAvailable = await checkGesture().catch(() => false);
+        const gestureAvailable = options?.gesture === false ? false : await checkGesture().catch(() => false);
         log("probe: model bàn tay chạy được?", gestureAvailable);
         return { ok: true, gestureAvailable };
       } catch (error) {

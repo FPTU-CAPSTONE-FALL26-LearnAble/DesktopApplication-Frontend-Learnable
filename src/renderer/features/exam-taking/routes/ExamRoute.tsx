@@ -10,6 +10,7 @@ import { vi } from "@/shared/strings/vi";
 import type { PlayerAttempt } from "@shared/domain/exam";
 import type { Admission } from "@shared/contracts/lockdown";
 import type { DeviceResult } from "@shared/domain/devices";
+import { DEFAULT_GESTURE_SETTINGS } from "@shared/domain/gestures";
 import { useAttemptInfo, useAttemptQuestions } from "../api/useAttempt";
 import { useAutoSave } from "../hooks/useAutoSave";
 import { useExamTimer } from "../hooks/useExamTimer";
@@ -24,6 +25,9 @@ import { GestureIndicator } from "../components/GestureIndicator";
 import { LegacyAnswersNeedOwnership } from "@/lib/autosave/answerStorage";
 import { VerifiedRelease } from "../components/VerifiedRelease";
 import { BackendAttemptRoute } from "./BackendAttemptRoute";
+
+/** Configured "select option A–D" gestures, as the displayed position of the option. */
+const OPTION_INDEX = { optionA: 0, optionB: 1, optionC: 2, optionD: 3 } as const;
 
 interface Props {
   admission?: Admission;
@@ -114,6 +118,8 @@ function ExamScreen({ admission, attemptId, attempt, deviceResult, candidate, on
   };
   const ready = questionsQuery.isSuccess && autosave.rehydrated && !autosave.error && submission.phase !== "loading";
   const gesture = useGestureInput({
+    // Without a device check (development preview) the built-in gesture settings apply.
+    settings: deviceResult?.gestures ?? DEFAULT_GESTURE_SETTINGS,
     cameraDeviceId: deviceResult?.cameraDeviceId ?? null,
     autoStart: ready && canEdit() && Boolean(deviceResult?.cameraOk && deviceResult.gestureAvailable),
     onAction: (action) => {
@@ -133,6 +139,12 @@ function ExamScreen({ admission, attemptId, attempt, deviceResult, candidate, on
         const nextId = ids[(ids.indexOf(autosave.answers[question.id] ?? "") + 1) % ids.length];
         const option = question.options.find((item) => item.id === nextId);
         if (option) { announce(vi.announce.answerSelected(option.letter)); autosave.setAnswer(question.id, nextId); }
+      }
+      const index = OPTION_INDEX[action as keyof typeof OPTION_INDEX];
+      if (index !== undefined && navigation.view === "question" && question) {
+        // A configured option the current question does not have does nothing.
+        const option = question.options[index];
+        if (option) { announce(vi.announce.answerSelected(option.letter)); autosave.setAnswer(question.id, option.id); }
       }
     },
   });
@@ -183,7 +195,7 @@ function ExamScreen({ admission, attemptId, attempt, deviceResult, candidate, on
       interactionLocked={!canEdit()} status={network ? "Network available" : "Connection lost"}
       timer={timerVisible ? <ExamTimer remainingMs={remainingMs} /> : undefined}
       saveStatus={<SaveStatus state={autosave.saveState} />}
-      inputModeIndicator={<GestureIndicator mode={gesture.mode} starting={gesture.starting} onToggle={gesture.toggle} />}
+      inputModeIndicator={<GestureIndicator mode={gesture.mode} starting={gesture.starting} onToggle={gesture.toggle} offered={gesture.offered} />}
       onAnswerChange={(id, value) => { if (canEdit() && !overlayBlocked.current) autosave.setAnswer(id, value); }}
       onToggleFlag={(id) => { if (canEdit() && !overlayBlocked.current) submission.toggleFlag(id); }}
       optionsOpen={optionsOpen} onOptionsOpenChange={(open) => { overlayBlocked.current = open; setOptionsOpen(open); }}

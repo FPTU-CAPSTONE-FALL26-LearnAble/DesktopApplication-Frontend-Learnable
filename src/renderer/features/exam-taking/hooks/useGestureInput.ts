@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
 import { startGestureRecognition, type GestureAction, type GestureController } from "@/lib/gesture/recognizer";
+import type { GestureSettings } from "@shared/domain/gestures";
 
 export type InputMode = "keyboard" | "gesture";
 
@@ -12,6 +13,8 @@ export type InputMode = "keyboard" | "gesture";
  */
 export function useGestureInput(opts: {
   onAction: (action: GestureAction) => void;
+  /** The university's gesture settings, or the built-in ones. When disabled, gesture input never starts. */
+  settings: GestureSettings;
   /** Camera đã đạt ở TD-04 — mở đúng thiết bị đó; null = mặc định của OS. */
   cameraDeviceId?: string | null;
   /** true → tự bật một lần khi sẵn sàng (TD-04 báo cử chỉ dùng được). */
@@ -39,7 +42,7 @@ export function useGestureInput(opts: {
   }, []);
 
   const start = useCallback(async (): Promise<void> => {
-    if (!videoRef.current || startingRef.current || controllerRef.current) return;
+    if (!opts.settings.enabled || !videoRef.current || startingRef.current || controllerRef.current) return;
     const generation = ++generationRef.current;
     startingRef.current = true;
     setStarting(true);
@@ -47,6 +50,7 @@ export function useGestureInput(opts: {
       const controller = await startGestureRecognition({
         video: videoRef.current,
         deviceId: opts.cameraDeviceId ?? undefined,
+        settings: opts.settings,
         // Gesture use is never logged or sent anywhere.
         onAction: (action) => {
           if (!mountedRef.current || generation !== generationRef.current) return;
@@ -69,7 +73,7 @@ export function useGestureInput(opts: {
         if (mountedRef.current) setStarting(false);
       }
     }
-  }, [opts.cameraDeviceId]);
+  }, [opts.cameraDeviceId, opts.settings]);
 
   const toggle = useCallback((): void => {
     if (mode === "gesture") stop();
@@ -88,5 +92,5 @@ export function useGestureInput(opts: {
     void start();
   }, [opts.autoStart, start]);
 
-  return { mode, starting, toggle, videoRef };
+  return { mode, starting, toggle, videoRef, offered: opts.settings.enabled };
 }

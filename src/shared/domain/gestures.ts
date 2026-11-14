@@ -1,0 +1,49 @@
+/** Gestures the desktop recognizer can produce, by the exam service's gesture code. */
+export type RecognizedGesture = "OPEN_PALM" | "CLOSED_FIST" | "THUMB_UP";
+
+/**
+ * What a gesture does in the exam player: move to the next or previous question, select option A–D of the current
+ * question, or (built-in settings only) cycle to the current question's next option.
+ */
+export type GestureAction = "next" | "prev" | "confirm" | "optionA" | "optionB" | "optionC" | "optionD";
+
+/** How gesture input behaves for an exam. Keyboard input is available whatever these say. */
+export interface GestureSettings {
+  /** False: gesture input is not offered and the device check does not ask for it. */
+  enabled: boolean;
+  /** Lowest recognizer confidence (0–1) that counts as the gesture. */
+  minScore: number;
+  /** How long the gesture must be held before it acts. */
+  holdMs: number;
+  /** Shortest time between two actions. */
+  cooldownMs: number;
+  /** The hand must leave a gesture before that gesture can act again. */
+  requireRelease: boolean;
+  /** The action of each usable binding; a gesture without one does nothing. */
+  bindings: Partial<Record<RecognizedGesture, GestureAction>>;
+}
+
+/** An enabled binding the desktop ignores: it cannot recognise the gesture, or the player has no such action. */
+export interface IgnoredGestureBinding {
+  gestureCode: string;
+  actionCode: string;
+  reason: "gesture" | "action";
+}
+
+/** The gesture settings in force for an exam and what the device check tells the student about them. */
+export interface GestureSetup {
+  settings: GestureSettings;
+  /** "defaults": the university's configuration could not be read and the built-in settings are in use. */
+  source: "configured" | "defaults";
+  ignored: IgnoredGestureBinding[];
+}
+
+/** The desktop's built-in gesture behaviour, used when the university's configuration cannot be read. */
+export const DEFAULT_GESTURE_SETTINGS: GestureSettings = {
+  enabled: true,
+  minScore: 0.7,
+  holdMs: 0,
+  cooldownMs: 1200,
+  requireRelease: false,
+  bindings: { OPEN_PALM: "next", CLOSED_FIST: "prev", THUMB_UP: "confirm" },
+};

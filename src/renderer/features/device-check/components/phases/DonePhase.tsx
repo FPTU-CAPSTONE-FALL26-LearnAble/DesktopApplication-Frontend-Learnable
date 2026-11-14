@@ -40,7 +40,9 @@ export function DonePhase({ dc }: { dc: DeviceCheckApi }) {
           >
             {c.result.gestureAvailable
               ? t.ui.done.inputGesture
-              : t.ui.done.inputKeyboard}
+              : dc.gestures?.settings.enabled === false && dc.gestures.ignored.length === 0
+                ? t.ui.done.inputGesturesOff
+                : t.ui.done.inputKeyboard}
           </ResultRow>
         </ResultList>
       </div>

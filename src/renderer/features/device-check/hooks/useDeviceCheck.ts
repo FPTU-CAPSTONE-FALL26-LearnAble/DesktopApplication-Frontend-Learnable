@@ -18,6 +18,7 @@ import {
   type Ports,
 } from "../machine/types";
 import { deviceCheck } from "../strings";
+import type { GestureSetup } from "@shared/domain/gestures";
 
 const DONE_COUNTDOWN_S = 5; // spec §3: done → đếm ngược 5s rồi sang SCR-22
 const AUDIO_REPEAT_MS = 15_000; // spec §3: audio không bấm phím 15s → đọc lại câu hỏi
@@ -44,6 +45,12 @@ export function useDeviceCheck(opts: {
    * TD-04 dùng để đọc MSG12 "You are checked in…" khi vừa được điểm danh.
    */
   introPrefix?: string;
+  /**
+   * The university's gesture settings, read at pre-flight. The camera check waits for them: disabled gestures are not
+   * checked, and the camera result tells the student about built-in settings or ignored bindings. Without it the check
+   * behaves as before (gestures checked, nothing to report).
+   */
+  gestures?: Promise<GestureSetup>;
 }) {
   const [state, setState] = useState<MachineState>(initialState);
   const [countdown, setCountdown] = useState(DONE_COUNTDOWN_S);
@@ -54,6 +61,19 @@ export function useDeviceCheck(opts: {
   useHeadingContext([opts.introPrefix, deviceCheck.intro].filter(Boolean).join(" "));
 
   const ports = useMemo(() => opts.ports ?? createRealPorts(), [opts.ports]);
+
+  const gesturesPromise = opts.gestures;
+  const [gestures, setGestures] = useState<GestureSetup | undefined>();
+  const gesturesRef = useRef<GestureSetup | undefined>(undefined);
+  useEffect(() => {
+    let current = true;
+    void gesturesPromise?.then((setup) => {
+      if (!current) return;
+      gesturesRef.current = setup;
+      setGestures(setup);
+    });
+    return () => { current = false; };
+  }, [gesturesPromise]);
 
   const dispatch = useCallback((event: Event): MachineState => {
     const prev = stateRef.current;
@@ -74,8 +94,9 @@ export function useDeviceCheck(opts: {
           checkingCamera: deviceCheck.checkingCamera,
           deviceSwitch: deviceCheck.deviceSwitch,
         },
+        gestureInput: gesturesPromise && (async () => (await gesturesPromise).settings.enabled),
       }),
-    [ports, dispatch],
+    [ports, dispatch, gesturesPromise],
   );
 
   // Đọc lời dẫn khi vào mỗi màn (spec §8). Màn `camera` do controller đọc
@@ -87,7 +108,7 @@ export function useDeviceCheck(opts: {
         // Entry context is described by the focused heading above.
         break;
       case "cameraOk":
-        announce(context.result.gestureAvailable ? deviceCheck.cameraOk : `${deviceCheck.cameraOk} ${deviceCheck.handNotDetected}`);
+        announce(deviceCheck.cameraResult(context.result.gestureAvailable, gesturesRef.current));
         break;
       case "cameraError":
         if (context.errorReason)
@@ -191,7 +212,7 @@ export function useDeviceCheck(opts: {
         announce(deviceCheck.intro);
         break;
       case "cameraOk":
-        announce(context.result.gestureAvailable ? deviceCheck.cameraOk : `${deviceCheck.cameraOk} ${deviceCheck.handNotDetected}`);
+        announce(deviceCheck.cameraResult(context.result.gestureAvailable, gesturesRef.current));
         break;
       case "cameraError":
         if (context.errorReason)
@@ -293,6 +314,7 @@ export function useDeviceCheck(opts: {
   return {
     phase: state.phase,
     context: state.context,
+    gestures,
     countdown,
     previewStream,
     primary,

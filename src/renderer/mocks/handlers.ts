@@ -26,6 +26,16 @@ const passwordChangeRequiredRefusal = () => HttpResponse.json({ success: false, 
 const refused = (status: 400 | 401 | 404, message: string, errors: string[] | null = null) => HttpResponse.json({ success: false, message, data: null, errors }, { status });
 const bearer = (request: Request) => request.headers.get("Authorization")?.replace(/^Bearer /, "") ?? "";
 const studentProfile = { userId: "00000000-0000-4000-8000-000000000002", universityId: "00000000-0000-4000-8000-000000000001", fullName: "Nguyễn Hữu Phước", email: "sv@fpt.edu.vn", role: "Student" };
+/** The simulated university's gesture configuration: the desktop's built-in gestures, with thumb up selecting option A. */
+const gestureConfiguration = {
+  settingId: "00000000-0000-4000-8000-0000000000a1", version: 2, isEnabled: true, preferredHand: "Either",
+  confidenceThreshold: 0.7, holdDurationMs: 0, cooldownMs: 1200, requireRelease: false, updatedAt: "2026-11-08T00:00:00+00:00",
+  bindings: [
+    { bindingId: "00000000-0000-4000-8000-0000000000b1", gestureCode: "CLOSED_FIST", actionCode: "PREVIOUS_ITEM", isEnabled: true },
+    { bindingId: "00000000-0000-4000-8000-0000000000b2", gestureCode: "OPEN_PALM", actionCode: "NEXT_ITEM", isEnabled: true },
+    { bindingId: "00000000-0000-4000-8000-0000000000b3", gestureCode: "THUMB_UP", actionCode: "TOGGLE_OPTION_A", isEnabled: true },
+  ],
+};
 /** The simulated student's saved preferences, in the exam service's serialization. */
 const studentPreferences = { voiceCode: null, speechRate: 1, fontSize: 16, zoomPercent: 100, contrastTheme: "Default", preferredInputMethod: "Keyboard", audioFeedbackEnabled: false };
 export const handlers = [
@@ -70,6 +80,11 @@ export const handlers = [
     passwordChange.password = null;
     passwordChanged = true;
     return HttpResponse.json({ success: true, message: "Password changed. Sign in again.", data: null, errors: null });
+  }),
+  // The university's gesture configuration, readable by any signed-in user; the desktop never writes it.
+  http.get(`${BASE}/gesture-configurations/current`, ({ request }) => {
+    if (bearer(request) !== "mock-jwt-token") return passwordChange.tokens.has(bearer(request)) ? passwordChangeRequiredRefusal() : new HttpResponse(null, { status: 401 });
+    return HttpResponse.json({ success: true, message: "Request processed successfully", errors: null, data: gestureConfiguration });
   }),
   // Read-only, like the desktop's use of it: the simulator offers no way to write preferences.
   http.get(`${BASE}/studentprofiles/me/preferences`, ({ request }) => {

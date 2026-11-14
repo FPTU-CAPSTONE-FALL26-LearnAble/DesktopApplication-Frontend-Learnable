@@ -15,6 +15,7 @@ export default defineConfig({
     __SESSION_PROVIDER_CASES__: readFileSync(process.env.LEARNABLE_SESSION_CONTRACT_CASES ?? path.resolve(__dirname, "src/renderer/test/contracts/session.provider.json"), "utf8"),
     __PASSWORD_PROVIDER_CASES__: readFileSync(process.env.LEARNABLE_PASSWORD_CONTRACT_CASES ?? path.resolve(__dirname, "src/renderer/test/contracts/password.provider.json"), "utf8"),
     __PREFERENCES_PROVIDER_CASES__: readFileSync(process.env.LEARNABLE_PREFERENCES_CONTRACT_CASES ?? path.resolve(__dirname, "src/renderer/test/contracts/preferences.provider.json"), "utf8"),
+    __GESTURE_PROVIDER_CASES__: readFileSync(process.env.LEARNABLE_GESTURE_CONTRACT_CASES ?? path.resolve(__dirname, "src/renderer/test/contracts/gesture.provider.json"), "utf8"),
   },
   resolve: {
     alias: {

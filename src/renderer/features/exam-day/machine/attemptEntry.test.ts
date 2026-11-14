@@ -1,3 +1,4 @@
+import { DEFAULT_GESTURE_SETTINGS } from "@shared/domain/gestures";
 import { afterEach, expect, it, vi } from "vitest";
 import { openScheduleAttempt } from "@/api/attempt";
 import { getScheduleStatus } from "@/api/testDay";
@@ -8,7 +9,7 @@ import type { ExamSchedule } from "@shared/domain/enrollment";
 
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; path: string; status: number; response: string }[] };
 const cases = __ATTEMPT_PROVIDER_CASES__.cases;
-const devices = { cameraOk: true, audioOk: true, gestureAvailable: true, cameraDeviceId: "camera", audioOutputDeviceId: "audio" };
+const devices = { cameraOk: true, audioOk: true, gestureAvailable: true, cameraDeviceId: "camera", audioOutputDeviceId: "audio", gestures: DEFAULT_GESTURE_SETTINGS };
 afterEach(() => { vi.unstubAllGlobals(); });
 
 function setup(entryName = "ready-entry", snapshotName = "created", signed = true) {

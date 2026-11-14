@@ -1,3 +1,4 @@
+import { DEFAULT_GESTURE_SETTINGS } from "@shared/domain/gestures";
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
@@ -16,7 +17,7 @@ vi.mock("@/shared/a11y/announcer", () => ({ announce: calls.announce }));
 vi.mock("../runtime", () => ({ testDayController: calls, signOutAll: vi.fn() }));
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; status: number; response: string }[] };
 const wire = (name: string) => __ATTEMPT_PROVIDER_CASES__.cases.find(c => c.name === name)!;
-const devices = { cameraOk: true, audioOk: true, gestureAvailable: true, cameraDeviceId: null, audioOutputDeviceId: null };
+const devices = { cameraOk: true, audioOk: true, gestureAvailable: true, cameraDeviceId: null, audioOutputDeviceId: null, gestures: DEFAULT_GESTURE_SETTINGS };
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.clearAllMocks(); testDayStore.setState({ state: initialState }); });
 
 /**

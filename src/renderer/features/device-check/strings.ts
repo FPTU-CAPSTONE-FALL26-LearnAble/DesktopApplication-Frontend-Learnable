@@ -6,10 +6,30 @@
  * - lời đọc TTS/aria-live (spec §8) — các khóa phẳng, hook dùng.
  * - `ui` — chữ hiển thị trên màn theo wireframe (docs/wireframes).
  */
+import type { GestureSetup } from "@shared/domain/gestures";
 import type {
   AudioErrorReason,
   CameraErrorReason,
 } from "./machine/types";
+
+/** "TWO_FINGERS" → "Two fingers": the exam service's codes read as plain words. */
+const codeName = (code: string): string => {
+  const words = code.toLowerCase().replaceAll("_", " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+/**
+ * What the student is told about the university's gesture configuration once the camera works: that the built-in
+ * settings are in use, and each configured gesture the desktop ignores. Empty when there is nothing to say.
+ */
+function gestureNotices(setup: GestureSetup | undefined): string[] {
+  if (!setup) return [];
+  if (setup.source === "defaults")
+    return ["Your university's gesture settings could not be loaded, so the built-in gesture settings are in use. The keyboard works as usual."];
+  return setup.ignored.map(({ gestureCode, actionCode, reason }) => reason === "gesture"
+    ? `${codeName(gestureCode)} is set to ${codeName(actionCode)}, but this computer cannot recognise that gesture. Use the keyboard for it.`
+    : `${codeName(gestureCode)} is set to ${codeName(actionCode)}, which this exam player does not offer. Use the keyboard for it.`);
+}
 
 const cameraReasonText: Record<CameraErrorReason, string> = {
   "no-camera": "No camera found",
@@ -34,6 +54,14 @@ export const deviceCheck = {
   handNotDetected: "Hand not detected. Keyboard input is now active.", // MSG15
   cameraSkipped:
     "Continuing without a camera. Keyboard input is now active. Your session will be flagged for review.",
+
+  gestureNotices,
+  /** Spoken on the camera result: hand detection is mentioned only when gesture input is offered. */
+  cameraResult: (gestureAvailable: boolean, setup: GestureSetup | undefined): string => [
+    deviceCheck.cameraOk,
+    ...(gestureAvailable || setup?.settings.enabled === false ? [] : [deviceCheck.handNotDetected]),
+    ...gestureNotices(setup),
+  ].join(" "),
 
   deviceSwitch: (label: string, index: number, total: number): string =>
     `${label}, ${index} of ${total}.`,
@@ -96,6 +124,7 @@ export const deviceCheck = {
       personDetected: "1 person detected",
       gestureReady: "Ready — the keyboard works too",
       gestureKeyboard: "Keyboard only — hand not detected",
+      gestureSettings: "Gesture settings",
       band: "Camera is working. One person detected.",
       continue: "Continue",
     },
@@ -157,6 +186,7 @@ export const deviceCheck = {
       input: "Input",
       inputGesture: "Hand gesture + keyboard",
       inputKeyboard: "Keyboard only",
+      inputGesturesOff: "Keyboard — your university has turned hand gestures off",
       band: (seconds: number) =>
         `Moving on in ${seconds} seconds…`,
       goNow: "Complete device check",

@@ -40,8 +40,12 @@ export function createController(opts: {
   dispatch: (event: Event) => void;
   getState: () => MachineState;
   copy: ControllerCopy;
+  /** Whether to check for hand gestures; false when the university disabled gesture input. Defaults to true. */
+  gestureInput?: () => Promise<boolean>;
 }): Controller {
   const { ports, dispatch, getState, copy } = opts;
+  const probe = async (deviceId: string) =>
+    ports.camera.probe(deviceId, { gesture: opts.gestureInput ? await opts.gestureInput() : true });
 
   async function startCamera(): Promise<void> {
     log("startCamera: quét nguồn camera");
@@ -56,7 +60,7 @@ export function createController(opts: {
     // Dò lần lượt (mặc định OS trước); nguồn đầu tiên đạt là thắng (spec §4.3).
     let lastReason: CameraErrorReason = "no-image";
     for (const camera of cameras) {
-      const result = await ports.camera.probe(camera.deviceId);
+      const result = await probe(camera.deviceId);
       if (result.ok) {
         log("startCamera: đạt ở", camera.label);
         dispatch({
@@ -79,7 +83,7 @@ export function createController(opts: {
     ports.announce(
       copy.deviceSwitch(camera.label, context.cameraIndex + 1, context.cameras.length),
     );
-    const result = await ports.camera.probe(camera.deviceId);
+    const result = await probe(camera.deviceId);
     if (result.ok)
       dispatch({
         type: "CAMERA_PASSED",
