@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { getAnswerOperationStatus, getAttempt, saveAttemptAnswer } from "./attempt";
 
-declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; path: string; request: { operationId: string; baseRevision: number; revision: number; answer: { kind: "Single"; selectedOptionIds: string[] } }; response: string; status: number }[] };
+declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; path: string; request: { operationId: string; baseRevision: number; revision: number; answer: { kind: "Single" | "Multiple"; selectedOptionIds: string[] } }; response: string; status: number }[] };
 const cases = __ATTEMPT_PROVIDER_CASES__.cases;
 afterEach(() => vi.unstubAllGlobals());
 
@@ -29,8 +29,8 @@ it.each(["attempt", "operation", "revision", "type", "duplicate", "negative"])("
   await expect(getAnswerOperationStatus(attemptId, operationId)).rejects.toMatchObject({ detail: { kind: "parse" } });
 });
 
-it("saves the exact durable operation through the provider route and envelope", async () => {
-  const wire = cases.find(c => c.name === "single-save")!;
+it.each(["single-save", "multiple-single-save", "multiple-save", "multiple-save-more"])("saves the exact durable operation %s through the provider route and envelope", async name => {
+  const wire = cases.find(c => c.name === name)!;
   const ack = JSON.parse(wire.response).data;
   const fetcher = vi.fn(async () => new Response(wire.response));
   vi.stubGlobal("fetch", fetcher);

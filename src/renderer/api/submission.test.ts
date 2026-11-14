@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { getSubmissionOperationStatus, submitAttempt } from "./attempt";
 
-declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string; request: { operationId: string; finalAnswers: { operationId: string; attemptQuestionId: string; baseRevision: number; revision: number; answer: { kind: "Single"; selectedOptionIds: string[] } }[] } }[] };
+declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string; request: { operationId: string; finalAnswers: { operationId: string; attemptQuestionId: string; baseRevision: number; revision: number; answer: { kind: "Single" | "Multiple"; selectedOptionIds: string[] } }[] } }[] };
 const wire = (name: string) => __ATTEMPT_PROVIDER_CASES__.cases.find(c => c.name === name)!;
 afterEach(() => vi.unstubAllGlobals());
 
-it.each(["submission-accepted", "submission-replay", "submission-already-accepted", "submission-not-applied", "submission-empty", "clear-submission"])("decodes provider %s and sends the operation in the body", async name => {
+it.each(["submission-accepted", "submission-replay", "submission-already-accepted", "submission-not-applied", "submission-empty", "clear-submission", "multiple-submission"])("decodes provider %s and sends the operation in the body", async name => {
   const provider = wire(name), result = JSON.parse(provider.response).data;
   const fetcher = vi.fn<typeof fetch>(async () => new Response(provider.response));
   vi.stubGlobal("fetch", fetcher);
@@ -61,3 +61,20 @@ it("still sends only the closed submission request", async () => {
   await expect(submitAttempt(result.receipt.attemptId, result.receipt.deadlineAt, { ...provider.request, extra: true } as typeof provider.request)).rejects.toThrow();
   expect(fetcher).not.toHaveBeenCalled();
 });
+
+it.each([
+  ["a repeated multiple-response option", (a: Answer) => ({ kind: "Multiple", selectedOptionIds: [a.selectedOptionIds[0], a.selectedOptionIds[0]] })],
+  ["two single-choice options", () => ({ kind: "Single", selectedOptionIds: [crypto.randomUUID(), crypto.randomUUID()] })],
+  ["an essay answer", () => ({ kind: "Essay", text: "not supported" })],
+  ["an extra answer field", (a: Answer) => ({ ...a, text: null })],
+])("refuses to send a final answer with %s", async (_name, change) => {
+  const provider = wire("multiple-submission");
+  const request = structuredClone(provider.request) as unknown as { finalAnswers: { answer: unknown }[] };
+  request.finalAnswers[0].answer = change(provider.request.finalAnswers[0].answer);
+  const fetcher = vi.fn<typeof fetch>();
+  vi.stubGlobal("fetch", fetcher);
+  const { attemptId, deadlineAt } = JSON.parse(provider.response).data.receipt;
+  await expect(submitAttempt(attemptId, deadlineAt, request as never)).rejects.toThrow();
+  expect(fetcher).not.toHaveBeenCalled();
+});
+type Answer = { kind: string; selectedOptionIds: string[] };

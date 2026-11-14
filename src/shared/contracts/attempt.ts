@@ -12,10 +12,16 @@ const unique = (values: string[]) => new Set(values).size === values.length;
 /** Answer-key fields the exam service holds for grading. Unknown fields are ignored, but a value here must never reach a student. */
 const answerKeyField = z.null({ message: "Answer key sent to a student" }).optional();
 const content = z.string().refine(value => value.trim().length > 0, "Must not be blank");
+/**
+ * A saved selection, closed because the exam service rejects unknown request fields. An empty selection clears the
+ * answer; a multiple-response selection is any distinct subset of the options. Essay answers are not supported.
+ */
+export const answerSelectionSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("Single"), selectedOptionIds: z.array(id).max(1) }).strict(),
+  z.object({ kind: z.literal("Multiple"), selectedOptionIds: z.array(id).refine(unique, "Duplicate option") }).strict(),
+]);
 export const submissionRequestSchema = z.object({ operationId: id, finalAnswers: z.array(z.object({
-  operationId: id, attemptQuestionId: id, baseRevision: revision, revision: positive,
-  // An empty selection clears a single-choice answer.
-  answer: z.object({ kind: z.literal("Single"), selectedOptionIds: z.array(id).max(1) }).strict(),
+  operationId: id, attemptQuestionId: id, baseRevision: revision, revision: positive, answer: answerSelectionSchema,
 }).strict()).max(100) }).strict().superRefine((request, ctx) => {
   if (!unique([request.operationId, ...request.finalAnswers.map(a => a.operationId)])
     || !unique(request.finalAnswers.map(a => a.attemptQuestionId))

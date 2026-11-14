@@ -103,3 +103,15 @@ export const demoQuestions: ExamQuestion[] = [
     ],
   },
 ];
+
+/** The multiple-response question the simulator's mixed paper adds after the ten single-choice questions. */
+export const demoMultipleResponseQuestion: ExamQuestion = {
+  id: "q11", kind: "multiple", stemLang: "en",
+  stem: "Which of these are input devices? Select all that apply.",
+  options: [
+    { id: "a", letter: "A", text: "Keyboard" },
+    { id: "b", letter: "B", text: "Monitor" },
+    { id: "c", letter: "C", text: "Mouse" },
+    { id: "d", letter: "D", text: "Speaker" },
+  ],
+};

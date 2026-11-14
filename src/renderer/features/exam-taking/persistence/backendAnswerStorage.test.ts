@@ -6,9 +6,9 @@ import { openAnswerStorage } from "@/lib/autosave/answerStorage";
 const attemptId = "10000000-0000-4000-8000-000000000001";
 const questionId = "10000000-0000-4000-8000-000000000002";
 const optionId = "10000000-0000-4000-8000-000000000003";
-const record = (): BackendAnswerRecord => ({ version: 1, candidateId: "student", attemptId, editSequence: 1,
-  questions: [{ questionId, accepted: { revision: 4, optionId, lastOperationId: "10000000-0000-4000-8000-000000000004" },
-    draft: { editId: 1, optionId }, pending: { editId: 1, operationId: "10000000-0000-4000-8000-000000000005",
+const record = (): BackendAnswerRecord => ({ version: 2, candidateId: "student", attemptId, editSequence: 1,
+  questions: [{ questionId, accepted: { revision: 4, selectedOptionIds: [optionId], lastOperationId: "10000000-0000-4000-8000-000000000004" },
+    draft: { editId: 1, selectedOptionIds: [optionId] }, pending: { editId: 1, operationId: "10000000-0000-4000-8000-000000000005",
       baseRevision: 4, revision: 5, answer: { kind: "Single", selectedOptionIds: [optionId] } } }] });
 beforeEach(() => vi.stubGlobal("indexedDB", new IDBFactory()));
 afterEach(() => { localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -63,4 +63,15 @@ it.each(["unsent", "invalid-question", "invalid-revision", "invalid-timestamp"])
   }
   await expect(createBackendAnswerStorage("student", questionId).checkLegacy()).resolves.toBeUndefined();
   legacy.close();
+});
+
+it("reads a journal written before multiple-response answers as the same one-option selections", () => {
+  const key = `learnable.exam.answers.v1:${JSON.stringify(["student", attemptId])}`;
+  const { accepted, draft, ...question } = record().questions[0];
+  localStorage.setItem(key, JSON.stringify({ ...record(), version: 1, questions: [{ ...question,
+    accepted: { revision: accepted.revision, optionId, lastOperationId: accepted.lastOperationId }, draft: { editId: draft!.editId, optionId } }] }));
+  expect(createBackendAnswerStorage("student", attemptId).read()).toEqual(record());
+  const cleared = { ...record(), version: 1, editSequence: 0, questions: [{ questionId, accepted: { revision: 0, optionId: null, lastOperationId: null }, draft: null, pending: null }] };
+  localStorage.setItem(key, JSON.stringify(cleared));
+  expect(createBackendAnswerStorage("student", attemptId).read()?.questions[0].accepted).toEqual({ revision: 0, selectedOptionIds: [], lastOperationId: null });
 });

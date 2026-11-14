@@ -24,7 +24,7 @@ describe("live exam player adapter", () => {
     expect(toExamAnswer([question], question.id, "opaque-B")).toEqual({ questionId: question.id, optionId: "opaque-B" });
     const unusual = { ...question, id: " q ", options: [{ ...question.options[0], id: " id " }, question.options[1]] };
     expect(adaptExamQuestions([unusual])[0].id).toBe(" q ");
-    expect(toExamAnswer([unusual], " q ", " id ").optionId).toBe(" id ");
+    expect(toExamAnswer([unusual], " q ", " id ")).toEqual({ questionId: " q ", optionId: " id " });
   });
 
   it.each(["Identical label", "A", "", "unknown", ["opaque-A"], null, undefined].map((value) => ({ value })))("rejects an invalid restored current answer: $value", ({ value }) => {
@@ -51,5 +51,17 @@ describe("live exam player adapter", () => {
     [question, question],
   ].map((input) => ({ input })))("rejects malformed or unsupported question data: $input", ({ input }) => {
     expect(() => adaptExamQuestions(input)).toThrow(ExamPlayerDataError);
+  });
+
+  it("maps a multiple-response question to the synced pattern and accepts only a distinct subset of its options", () => {
+    const multiple: ExamQuestion = { ...question, kind: "multiple" };
+    expect(adaptExamQuestions([multiple])[0]).toMatchObject({ kind: "multi", title: "Multiple response" });
+    expect(adaptExamAnswers([multiple], { [multiple.id]: ["opaque-B", "opaque-A"] })).toEqual({ [multiple.id]: ["opaque-B", "opaque-A"] });
+    expect(toExamAnswer([multiple], multiple.id, [])).toEqual({ questionId: multiple.id, optionIds: [] });
+    for (const value of ["opaque-A", ["opaque-A", "opaque-A"], ["unknown"]]) {
+      expect(() => adaptExamAnswers([multiple], { [multiple.id]: value })).toThrow(ExamPlayerDataError);
+      expect(() => toExamAnswer([multiple], multiple.id, value)).toThrow(ExamPlayerDataError);
+    }
+    expect(() => adaptExamQuestions([{ ...question, kind: "essay" }])).toThrow(ExamPlayerDataError);
   });
 });

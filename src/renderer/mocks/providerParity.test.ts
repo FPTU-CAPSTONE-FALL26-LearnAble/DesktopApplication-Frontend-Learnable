@@ -23,7 +23,11 @@ function compareWire(actual: unknown, expected: unknown) {
   expect(typeof actual).toBe(typeof expected);
   if (Array.isArray(expected)) {
     expect(Array.isArray(actual)).toBe(true);
-    for (const item of actual as unknown[]) if (expected.length) compareWire(item, expected[0]);
+    // Items of a mixed array (a paper of several question types) each match some provider item.
+    for (const item of actual as unknown[]) if (expected.length) {
+      const failures = expected.map(reference => { try { compareWire(item, reference); return null; } catch (error) { return error; } });
+      if (failures.every(Boolean)) throw failures[0];
+    }
   } else if (typeof expected === "object") {
     expect(Object.keys(expected as object)).toEqual(expect.arrayContaining(Object.keys(actual as object)));
     for (const key of Object.keys(actual as object)) {
@@ -94,6 +98,35 @@ it("aligns simulated final-answer results, replay and operation recovery with th
   await capture(attemptWire("submission-replay"), `${path}/submit`, "POST", body);
   await capture(attemptWire("submission-operation-accepted"), `${path}/operations/status`, "POST", { operationIds: [body.operationId] });
   await capture(attemptWire("submission-not-applied"), `${path}/submit`, "POST", { operationId: crypto.randomUUID(), finalAnswers: [{ ...final, operationId: crypto.randomUUID() }] });
+});
+
+it("aligns simulated multiple-response saves, conflict, recovery and submission on a mixed paper with the provider", async () => {
+  const schedule = resetTestDayMock("mixed", Date.now() - 120_000).schedules[0].scheduleId;
+  const snapshot = await capture(attemptWire("multiple-created"), `/me/exam-schedules/${schedule}/attempt`, "POST");
+  type Question = { attemptQuestionId: string; questionType: string; options: { optionId: string }[] };
+  const single = snapshot.questions.find((q: Question) => q.questionType === "Single") as Question;
+  const multiple = snapshot.questions.find((q: Question) => q.questionType === "Multiple") as Question;
+  const [a, b, c] = multiple.options.map(o => o.optionId);
+  const path = `/exam-attempts/${snapshot.attemptId}`, answers = (q: Question) => `${path}/answers/${q.attemptQuestionId}`;
+  const save = (baseRevision: number, ...selectedOptionIds: string[]) => ({ operationId: crypto.randomUUID(), baseRevision, revision: baseRevision + 1,
+    answer: { kind: "Multiple", selectedOptionIds: selectedOptionIds.sort() } });
+  await capture(attemptWire("multiple-single-save"), answers(single), "PUT",
+    { operationId: crypto.randomUUID(), baseRevision: 0, revision: 1, answer: { kind: "Single", selectedOptionIds: [single.options[1].optionId] } });
+  await capture(attemptWire("multiple-save"), answers(multiple), "PUT", save(0, a));
+  const more = save(1, a, c);
+  await capture(attemptWire("multiple-save-more"), answers(multiple), "PUT", more);
+  await capture(attemptWire("multiple-operation-accepted"), `${path}/operations/status`, "POST", { operationIds: [more.operationId] });
+  await capture(attemptWire("multiple-operation-absent"), `${path}/operations/status`, "POST", { operationIds: [crypto.randomUUID()] });
+  await capture(attemptWire("multiple-snapshot"), path);
+  await capture(attemptWire("multiple-save-conflict"), answers(multiple), "PUT", save(0, c));
+  // Like the provider, a selection of the wrong kind or with a repeated option is refused.
+  for (const answer of [{ kind: "Single", selectedOptionIds: [b] }, { kind: "Multiple", selectedOptionIds: [b, b] }]) {
+    const refused = await fetch(`${base}${answers(multiple)}`, { method: "PUT", headers: { Authorization: "Bearer mock-jwt-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ operationId: crypto.randomUUID(), baseRevision: 2, revision: 3, answer }) });
+    expect(refused.status).toBe(400);
+  }
+  await capture(attemptWire("multiple-submission"), `${path}/submit`, "POST", { operationId: crypto.randomUUID(),
+    finalAnswers: [{ ...save(2, c), attemptQuestionId: multiple.attemptQuestionId }] });
 });
 
 it("aligns simulated renewal, refused renewal and logout with the provider", async () => {

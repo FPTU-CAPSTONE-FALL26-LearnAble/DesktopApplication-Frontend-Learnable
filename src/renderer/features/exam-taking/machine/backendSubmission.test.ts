@@ -29,8 +29,8 @@ it("recovers the existing receipt when a new save triggers deadline finalization
     expect(controller.getState().receipt).toEqual(JSON.parse(wire("single-finalized").response).data.receipt);
     const retained = createBackendAnswerStorage("deadline", data.attemptId).read()!.questions[0];
     expect(retained.accepted.revision).toBe(2);
-    expect(retained.accepted.optionId).toBe(data.answers[0].answer.selectedOptionIds![0]);
-    expect(retained.draft?.optionId).toBe(lateOption);
+    expect(retained.accepted.selectedOptionIds).toEqual([data.answers[0].answer.selectedOptionIds![0]]);
+    expect(retained.draft?.selectedOptionIds).toEqual([lateOption]);
     expect(retained.pending?.answer.selectedOptionIds).toEqual([lateOption]);
     expect(controller.canEdit).toBe(false);
     expect(fetcher.mock.calls.map(([url, init]) => [String(url), init?.method ?? "GET"])).toEqual([
@@ -131,7 +131,7 @@ it("retains a failed successor write for storage retry while recovering a termin
     expect(answers.getState().status).toBe("storage-error");
     vi.mocked(storage.write).mockImplementation(write);
     answers.retryStorage();
-    expect(storage.read()!.questions[0].draft?.optionId).toBe(successor);
+    expect(storage.read()!.questions[0].draft?.selectedOptionIds).toEqual([successor]);
     expect(storage.read()!.questions[0].accepted.revision).toBe(0);
     expect(fetcher).toHaveBeenCalledTimes(2);
   } finally { controller.close(); answers.close(); }

@@ -84,7 +84,7 @@ it("keeps a restarted view locked until its pending save is verified against the
   initial.close();
   const record = storage.read()!;
   record.editSequence = 1;
-  record.questions[0].draft = { editId: 1, optionId: accepted.answer.selectedOptionIds[0] };
+  record.questions[0].draft = { editId: 1, selectedOptionIds: [accepted.answer.selectedOptionIds[0]] };
   record.questions[0].pending = { editId: 1, operationId: ack.operationId, baseRevision: 0, revision: 1,
     answer: { kind: "Single", selectedOptionIds: [accepted.answer.selectedOptionIds[0]] } };
   storage.write(record);
@@ -138,7 +138,8 @@ it("recovers by itself after a lost save and closes editing when the provider ha
 });
 
 it.each([
-  ["created", /unsupported paper: (?=.*Multiple)(?=.*Essay)/i],
+  // Only an essay question blocks a paper; its multiple-response question is answerable.
+  ["created", /^Unsupported paper: Essay\. Editing is blocked\./],
   ["finalized", /attempt submitted/i],
 ])("shows the provider %s outcome without mounting provisional saves or submission", async (name, message) => {
   const wire = cases.find(c => c.name === name)!;
@@ -302,8 +303,8 @@ it("keeps storage retry available beside a recovered receipt for an unapplied su
     respond(new Response(cases.find(c => c.name === "submission-save-finalized")!.response, { status: 409 }));
     await screen.findByText("Submission confirmed. Editing is closed.");
     await userEvent.click(screen.getByRole("button", { name: "Retry storage" }));
-    expect(createBackendAnswerStorage("failed-successor-ui", data.attemptId).read()?.questions[0].draft?.optionId)
-      .toBe(data.questions[0].options[0].optionId);
+    expect(createBackendAnswerStorage("failed-successor-ui", data.attemptId).read()?.questions[0].draft?.selectedOptionIds)
+      .toEqual([data.questions[0].options[0].optionId]);
     expect(screen.queryByRole("button", { name: "Retry storage" })).not.toBeInTheDocument();
     expect(fetcher).toHaveBeenCalledTimes(3);
   } finally { client.clear(); }

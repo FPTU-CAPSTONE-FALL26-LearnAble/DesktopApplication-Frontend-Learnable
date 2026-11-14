@@ -4,8 +4,11 @@ export interface AnswerOperation {
   operationId: string;
   baseRevision: number;
   revision: number;
-  /** Zero or one option; an empty selection clears the answer. */
-  answer: { kind: "Single"; selectedOptionIds: string[] };
+  /**
+   * The whole selection for the question. Single choice: zero or one option. Multiple response: any distinct subset of
+   * the question's options. An empty selection clears the answer. Essay answers are not supported.
+   */
+  answer: { kind: "Single" | "Multiple"; selectedOptionIds: string[] };
 }
 export interface SubmissionRequest {
   operationId: string;

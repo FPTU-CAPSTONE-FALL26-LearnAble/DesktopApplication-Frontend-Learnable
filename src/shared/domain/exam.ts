@@ -17,8 +17,8 @@ export interface ExamOption {
 }
 export interface ExamQuestion {
   id: string;
-  /** Legacy payloads omit the discriminator; only single choice is supported live. */
-  kind?: "single";
+  /** Legacy payloads omit the discriminator and are single choice. A live attempt may also hold multiple-response questions. */
+  kind?: "single" | "multiple";
   stem: string;
   stemLang?: string;
   options: ExamOption[];

@@ -1,5 +1,7 @@
 import { useState } from "react";
 import type { ExamQuestion } from "@shared/domain/exam";
+import { announce } from "@/shared/a11y/announcer";
+import { examPlayerStrings } from "../strings";
 import { AssessmentPlayer, type AssessmentPlayerProps } from "@/shared/ui/patterns/exam/AssessmentPlayer";
 import {
   adaptExamAnswers,
@@ -10,14 +12,16 @@ import {
 
 type Props = Omit<AssessmentPlayerProps, "questions" | "answers" | "onAnswerChange" | "onStartOver" | "canClearAnswer"> & {
   questions: ExamQuestion[];
-  answers: Record<string, string>;
+  answers: Record<string, string | string[]>;
   onAnswerChange: (questionId: string, optionId: string) => void;
+  /** Offered only by a host that can durably save a multiple-response selection; without it, such a change is refused. */
+  onSelectionChange?: (questionId: string, optionIds: string[]) => void;
   /** Offered only by a host that can durably save an empty selection; without it, clearing stays unavailable. */
   onClearAnswer?: (questionId: string) => void;
 };
 
 /** Validated presentation boundary between the live attempt and shared player. */
-export function ExamAssessmentPlayer({ questions, answers, onAnswerChange, onClearAnswer, ...props }: Props) {
+export function ExamAssessmentPlayer({ questions, answers, onAnswerChange, onSelectionChange, onClearAnswer, ...props }: Props) {
   const [eventError, setEventError] = useState<ExamPlayerDataError | null>(null);
   let playerQuestions;
   let playerAnswers;
@@ -51,12 +55,17 @@ export function ExamAssessmentPlayer({ questions, answers, onAnswerChange, onCle
       let answer;
       try {
         answer = toExamAnswer(questions, questionId, value);
+        if ("optionIds" in answer && !onSelectionChange) throw new ExamPlayerDataError("answer");
       } catch (cause) {
         if (!(cause instanceof ExamPlayerDataError)) throw cause;
         setEventError(cause);
         return;
       }
-      onAnswerChange(answer.questionId, answer.optionId);
+      if ("optionIds" in answer) {
+        onSelectionChange?.(answer.questionId, answer.optionIds);
+        // The synced pattern's legend says several options may be chosen; this says how many now are.
+        announce(examPlayerStrings.selectedCount(answer.optionIds.length));
+      } else onAnswerChange(answer.questionId, answer.optionId);
     }}
   />;
 }

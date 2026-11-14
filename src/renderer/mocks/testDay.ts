@@ -1,12 +1,13 @@
 import { HttpResponse, http } from "msw";
 import type { AnswerOperation, AttemptSnapshot, SubmissionResult } from "@shared/domain/attempt";
-import { submissionRequestSchema } from "@shared/contracts/attempt";
+import { answerSelectionSchema, submissionRequestSchema } from "@shared/contracts/attempt";
 import { z } from "zod";
 import type { EntryStatus } from "@shared/domain/entry-status";
-import { demoQuestions } from "./examQuestions";
+import { demoMultipleResponseQuestion, demoQuestions } from "./examQuestions";
 
 /** Development-only ordinary HTTP simulation. No device, signing, socket or proctoring authority. */
-export const MOCK_SCENARIOS = ["one", "several", "none", "late", "checkedIn", "absent", "inProgress", "startFails", "open"] as const;
+/** `mixed` is the open exam with a paper that also holds a multiple-response question. */
+export const MOCK_SCENARIOS = ["one", "several", "none", "late", "checkedIn", "absent", "inProgress", "startFails", "open", "mixed"] as const;
 export type MockScenario = (typeof MOCK_SCENARIOS)[number];
 const BASE = "/api/v1";
 const MINUTE = 60_000;
@@ -33,12 +34,12 @@ export function resetTestDayMock(scenario: MockScenario = readMockScenario(), no
   });
   const schedules = scenario === "several" ? [make(1), make(2), make(3, now + 5 * 60 * MINUTE, null)]
     : scenario === "none" ? [make(9, now - 20 * MINUTE, null)]
-    : scenario === "open" ? [make(1, now - MINUTE, now - 2 * MINUTE)]
+    : scenario === "open" || scenario === "mixed" ? [make(1, now - MINUTE, now - 2 * MINUTE)]
     : scenario === "absent" ? [{ ...make(1, now + 40_000, null), absent: true }]
     : [make(1, scenario === "late" ? now - 75 * MINUTE : scenario === "inProgress" ? now - 20 * MINUTE : now + 40_000,
       scenario === "checkedIn" || scenario === "inProgress" ? now - MINUTE : scenario === "late" ? now + 3_000 : now + 8_000)];
   state = { scenario, schedules, operations: {} };
-  if (scenario === "open") schedules[0].openedAt = iso(now);
+  if (scenario === "open" || scenario === "mixed") schedules[0].openedAt = iso(now);
   if (scenario === "late" || scenario === "inProgress") schedules[0].openedAt = iso(now - 20 * MINUTE);
   if (scenario === "inProgress") schedules[0].attempt = createAttempt(schedules[0], now - 20 * MINUTE);
   persist();
@@ -50,8 +51,8 @@ function current(): MockState {
     if (saved) state = JSON.parse(saved) as MockState;
   }
   // The open-exam scenario exists so a presenter always finds an enterable exam: renew it once its entry window has closed.
-  if (state?.scenario === "open" && !state.schedules[0]?.attempt
-    && Date.now() >= state.schedules[0].startsAt + 8 * MINUTE) return resetTestDayMock("open");
+  if ((state?.scenario === "open" || state?.scenario === "mixed") && !state.schedules[0]?.attempt
+    && Date.now() >= state.schedules[0].startsAt + 8 * MINUTE) return resetTestDayMock(state.scenario);
   if (state && readMockScenario() !== state.scenario && new URLSearchParams(location.search).has("scenario")) return resetTestDayMock();
   return state ?? resetTestDayMock();
 }
@@ -61,7 +62,8 @@ function createAttempt(schedule: MockSchedule, now = Date.now()): AttemptSnapsho
     examPaperId: id(500), paperVersion: 1, status: "Active", startedAt: iso(now),
     deadlineAt: iso(Math.min(now + 60 * MINUTE, schedule.endsAt)), serverNow: iso(), remainingSeconds: 3600,
     durationMinutes: 60, extraTimeMinutes: 0, snapshotVersion: 1, answers: [], receipt: null,
-    questions: demoQuestions.map((q, index) => ({ attemptQuestionId: id(1000 + index), questionType: "Single", position: index + 1,
+    questions: (current().scenario === "mixed" ? [...demoQuestions, demoMultipleResponseQuestion] : demoQuestions).map((q, index) => ({
+      attemptQuestionId: id(1000 + index), questionType: q.kind === "multiple" ? "Multiple" : "Single", position: index + 1,
       content: q.stem, maxWords: null, audio: null,
       options: q.options.map((o, option) => ({ optionId: id(2000 + index * 10 + option), position: option + 1, label: o.letter, content: o.text, audio: null })),
     })),
@@ -127,7 +129,7 @@ const fail = (code: string, status = 409) => HttpResponse.json({ success: false,
 function authenticated(request: Request) { return request.headers.get("Authorization") === "Bearer mock-jwt-token"; }
 function findAttempt(attemptId: unknown) { return current().schedules.find(s => s.attempt?.attemptId === attemptId)?.attempt; }
 const answerSchema = z.object({ operationId: z.string().uuid(), baseRevision: z.number().int().safe().nonnegative(), revision: z.number().int().safe().positive(),
-  answer: z.object({ kind: z.literal("Single"), selectedOptionIds: z.array(z.string().uuid()).max(1) }).strict(),
+  answer: answerSelectionSchema,
 }).strict().refine(op => op.revision === op.baseRevision + 1);
 const operationKey = (attempt: AttemptSnapshot, operationId: string) => `${attempt.attemptId}:${operationId}`;
 const answerPayload = (questionId: string, operation: AnswerOperation) => JSON.stringify({ questionId, operation });
@@ -136,7 +138,8 @@ function validateAnswer(attempt: AttemptSnapshot, questionId: string, operation:
   if (previous) return previous.payload === answerPayload(questionId, operation) ? null : "OPERATION_ID_REUSED";
   const question = attempt.questions.find(q => q.attemptQuestionId === questionId);
   if (!question) return "RESOURCE_NOT_FOUND";
-  if (operation.answer.selectedOptionIds.some(option => !question.options.some(o => o.optionId === option))) return "INVALID_ANSWER";
+  if (operation.answer.kind !== question.questionType
+    || operation.answer.selectedOptionIds.some(option => !question.options.some(o => o.optionId === option))) return "INVALID_ANSWER";
   const accepted = attempt.answers.find(a => a.attemptQuestionId === questionId);
   return (accepted?.revision ?? 0) === operation.baseRevision ? null : "ANSWER_REVISION_CONFLICT";
 }
@@ -149,7 +152,8 @@ function applyAnswer(attempt: AttemptSnapshot, questionId: string, operation: An
   if (error) return { error };
   if (previous) return { revision: previous.acceptedRevision!, replay: true, savedAt: previous.processedAt };
   const savedAt = iso();
-  const answer = { attemptQuestionId: questionId, answer: { ...operation.answer, text: null }, revision: operation.revision, lastOperationId: operation.operationId, serverSavedAt: savedAt };
+  // Like the exam service, a selection is held in canonical (ordinal) order.
+  const answer = { attemptQuestionId: questionId, answer: { ...operation.answer, selectedOptionIds: [...operation.answer.selectedOptionIds].sort(), text: null }, revision: operation.revision, lastOperationId: operation.operationId, serverSavedAt: savedAt };
   attempt.answers = [...attempt.answers.filter(a => a.attemptQuestionId !== questionId), answer];
   current().operations[key] = { payload, response: null, operationType: "SaveAnswer", acceptedRevision: operation.revision, processedAt: savedAt };
   persist();

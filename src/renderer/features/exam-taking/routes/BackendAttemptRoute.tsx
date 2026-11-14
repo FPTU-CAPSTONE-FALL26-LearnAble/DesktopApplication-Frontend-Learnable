@@ -31,7 +31,8 @@ export function BackendAttemptRoute({ admission, knownAttempt, candidateId, cand
   </main>;
   if (!parsed.success) return <main id="main" className="p-6"><p role="status">Loading exam attempt…</p></main>;
   const snapshot = parsed.data;
-  const unsupported = [...new Set(snapshot.questions.filter(q => q.questionType !== "Single").map(q => q.questionType))];
+  // Single choice and multiple response are answerable; an essay question blocks the whole paper.
+  const unsupported = [...new Set(snapshot.questions.filter(q => q.questionType === "Essay").map(q => q.questionType))];
   const message = snapshot.status === "Submitted" ? admission ? "Checking submission. Editing is closed." : "Attempt submitted. Editing is closed."
     : snapshot.status === "Cancelled" ? "Attempt cancelled. Editing is closed."
     : unsupported.length ? `Unsupported paper: ${unsupported.join(", ")}. Editing is blocked. Contact your examiner. Your attempt and original deadline remain in effect.`
@@ -112,7 +113,7 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
     : state.status === "saving" ? "Saving answers…" : "Answers saved";
   // Whole-paper validation precedes mapping; no unsupported question is filtered or coerced.
   const questions: ExamQuestion[] = [...snapshot.questions].sort((a, b) => a.position - b.position).map(q => ({
-    id: q.attemptQuestionId, kind: "single", stem: q.content,
+    id: q.attemptQuestionId, kind: q.questionType === "Multiple" ? "multiple" : "single", stem: q.content,
     options: [...q.options].sort((a, b) => a.position - b.position).map(o => ({ id: o.optionId, letter: o.label, text: o.content })),
   }));
   if (submissionState.phase === "submitted") {
@@ -146,6 +147,7 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
       questions={questions} answers={state.answers} flagged={[]} interactionLocked={!canEdit}
       onGoToSubmission={submission?.canEdit && answeringAllowed ? () => setConfirmOpen(true) : undefined}
       onAnswerChange={(questionId, optionId) => { if (canEdit && submission?.canEdit) attempt?.select(questionId, optionId); }}
+      onSelectionChange={(questionId, optionIds) => { if (canEdit && submission?.canEdit) attempt?.setSelection(questionId, optionIds); }}
       onClearAnswer={questionId => { if (canEdit && submission?.canEdit) attempt?.clear(questionId); }} onToggleFlag={() => {}} />
     <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}><DialogContent>
       <DialogTitle>Submit this attempt?</DialogTitle>

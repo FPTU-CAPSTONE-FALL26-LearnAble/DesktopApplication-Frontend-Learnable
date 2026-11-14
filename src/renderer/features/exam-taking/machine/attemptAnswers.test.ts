@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openAttemptAnswers } from "./attemptAnswers";
 import { submissionRequestSchema } from "@shared/contracts/attempt";
 import { createBackendAnswerStorage } from "../persistence/backendAnswerStorage";
-import type { AttemptSnapshot } from "@shared/domain/attempt";
+import type { AttemptSnapshot, SubmissionRequest } from "@shared/domain/attempt";
 import { openAnswerStorage } from "@/lib/autosave/answerStorage";
 import { serverClock } from "@/lib/time/serverClock";
 
@@ -65,10 +65,10 @@ it.each(["option", "duplicate-question", "revision", "sequence"])("retains an in
   const record = storage.read()!;
   const question = record.questions[0];
   record.editSequence = 1;
-  const draft = question.draft = { editId: 1, optionId: data.questions[0].options[0].optionId };
+  const draft = question.draft = { editId: 1, selectedOptionIds: [data.questions[0].options[0].optionId] };
   const pending = question.pending = { editId: 1, operationId: crypto.randomUUID(), baseRevision: 0, revision: 1,
-    answer: { kind: "Single" as const, selectedOptionIds: [draft.optionId] } };
-  if (invalid === "option") draft.optionId = pending.answer.selectedOptionIds[0] = crypto.randomUUID();
+    answer: { kind: "Single" as const, selectedOptionIds: [...draft.selectedOptionIds] } };
+  if (invalid === "option") draft.selectedOptionIds[0] = pending.answer.selectedOptionIds[0] = crypto.randomUUID();
   if (invalid === "duplicate-question") record.questions.push(structuredClone(question));
   if (invalid === "revision") pending.revision = 5;
   if (invalid === "sequence") record.editSequence = 0;
@@ -94,7 +94,7 @@ it("retries interrupted startup persistence without losing a newer draft or dupl
   initial.close();
   const record = storage.read()!;
   record.editSequence = 2;
-  record.questions[0].draft = { editId: 2, optionId: second.request.answer.selectedOptionIds[0] };
+  record.questions[0].draft = { editId: 2, selectedOptionIds: [second.request.answer.selectedOptionIds[0]] };
   record.questions[0].pending = { editId: 1, ...first.request, baseRevision: 0, revision: 1, answer: { kind: "Single", selectedOptionIds: first.request.answer.selectedOptionIds } };
   storage.write(record);
   const fetcher = vi.fn<typeof fetch>()
@@ -127,7 +127,7 @@ it("discards an abandoned startup response instead of overwriting newer durable 
   initial.close();
   const record = storage.read()!;
   record.editSequence = 1;
-  record.questions[0].draft = { editId: 1, optionId: first.request.answer.selectedOptionIds[0] };
+  record.questions[0].draft = { editId: 1, selectedOptionIds: [first.request.answer.selectedOptionIds[0]] };
   record.questions[0].pending = { editId: 1, ...first.request, baseRevision: 0, revision: 1,
     answer: { kind: "Single", selectedOptionIds: first.request.answer.selectedOptionIds } };
   storage.write(record);
@@ -140,7 +140,7 @@ it("discards an abandoned startup response instead of overwriting newer durable 
   await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
   opening.abort();
   record.editSequence = 2;
-  record.questions[0].draft = { editId: 2, optionId: data.questions[0].options[1].optionId };
+  record.questions[0].draft = { editId: 2, selectedOptionIds: [data.questions[0].options[1].optionId] };
   storage.write(record);
   respond(new Response(wire("single-resumed").response));
   (await pending).close();
@@ -156,13 +156,13 @@ it("retains an unsent selection over a newer server baseline until explicit conf
   const record = storage.read()!;
   record.editSequence = 1;
   const optionId = data.questions[0].options[1].optionId;
-  record.questions[0].draft = { editId: 1, optionId };
+  record.questions[0].draft = { editId: 1, selectedOptionIds: [optionId] };
   storage.write(record);
   const fetcher = vi.fn<typeof fetch>();
   vi.stubGlobal("fetch", fetcher);
   const restored = await openAttemptAnswers(JSON.parse(wire("single-resumed").response).data, "draft-startup", storage);
   expect(restored.getState()).toEqual({ status: "conflict", answers: { [data.questions[0].attemptQuestionId]: optionId } });
-  expect(storage.read()?.questions[0]).toMatchObject({ accepted: { revision: 1 }, draft: { optionId } });
+  expect(storage.read()?.questions[0]).toMatchObject({ accepted: { revision: 1 }, draft: { selectedOptionIds: [optionId] } });
   expect(fetcher).not.toHaveBeenCalled();
   restored.close();
 });
@@ -189,7 +189,7 @@ it("recovers a lost accepted response and sends a newer edit only after learning
   resume(new Response(wire("single-resumed").response));
   await vi.waitFor(() => expect(attempt.getState().status).toBe("saved"));
   expect(JSON.parse(String(fetcher.mock.calls[3][1]?.body))).toEqual(second.request);
-  expect(storage.read()?.questions[0]).toMatchObject({ accepted: { revision: 2, optionId: second.request.answer.selectedOptionIds[0] }, pending: null, draft: null });
+  expect(storage.read()?.questions[0]).toMatchObject({ accepted: { revision: 2, selectedOptionIds: second.request.answer.selectedOptionIds }, pending: null, draft: null });
   attempt.close();
 });
 
@@ -290,7 +290,7 @@ it("keeps a failed newer edit recoverable if reconciliation completes during its
   expect(attempt.getState().status).toBe("storage-error");
   attempt.retryStorage();
   await vi.waitFor(() => expect(attempt.getState().status).toBe("saved"));
-  expect(storage.read()?.questions[0].accepted.optionId).toBe(second.request.answer.selectedOptionIds[0]);
+  expect(storage.read()?.questions[0].accepted.selectedOptionIds).toEqual(second.request.answer.selectedOptionIds);
   attempt.close();
 });
 
@@ -491,7 +491,7 @@ it("keeps a failed newer edit recoverable when the older acknowledgment arrives"
   expect(attempt.getState().status).toBe("storage-error");
   attempt.retryStorage();
   await vi.waitFor(() => expect(attempt.getState().status).toBe("saved"));
-  expect(storage.read()?.questions[0].accepted).toMatchObject({ revision: 2, optionId: second.request.answer.selectedOptionIds[0] });
+  expect(storage.read()?.questions[0].accepted).toMatchObject({ revision: 2, selectedOptionIds: second.request.answer.selectedOptionIds });
 });
 
 it("preserves the storage retry for a newer edit if the in-flight response is lost", async () => {
@@ -514,7 +514,7 @@ it("preserves the storage retry for a newer edit if the in-flight response is lo
   attempt.retryStorage();
   // The lost response is an outage: still uncertain, so nothing is sent, but answering is not locked.
   expect(attempt.getState().status).toBe("offline");
-  expect(storage.read()?.questions[0]).toMatchObject({ pending: { operationId: first.request.operationId }, draft: { optionId: second.request.answer.selectedOptionIds[0] } });
+  expect(storage.read()?.questions[0]).toMatchObject({ pending: { operationId: first.request.operationId }, draft: { selectedOptionIds: second.request.answer.selectedOptionIds } });
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
 
@@ -594,7 +594,7 @@ describe("clearing a single-choice answer", () => {
     await vi.waitFor(() => expect(attempt.getState().status).toBe("saved"));
     expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toEqual(clear.request);
     expect(createBackendAnswerStorage("clear-saved", data.attemptId).read()?.questions[0]).toMatchObject({
-      accepted: { revision: 2, optionId: null }, pending: null, draft: null,
+      accepted: { revision: 2, selectedOptionIds: [] }, pending: null, draft: null,
     });
     attempt.close();
   });
@@ -625,7 +625,7 @@ describe("clearing a single-choice answer", () => {
     await vi.waitFor(() => expect(attempt.getState().status).toBe("offline"));
     expect(attempt.getState().answers).toEqual({});
     expect(createBackendAnswerStorage("clear-offline", data.attemptId).read()?.questions[0]).toMatchObject({
-      accepted: { revision: 1 }, draft: { optionId: null }, pending: { operationId: clear.request.operationId, answer: { selectedOptionIds: [] } },
+      accepted: { revision: 1 }, draft: { selectedOptionIds: [] }, pending: { operationId: clear.request.operationId, answer: { selectedOptionIds: [] } },
     });
     attempt.close();
     fetcher.mockReset();
@@ -634,7 +634,7 @@ describe("clearing a single-choice answer", () => {
     const restored = await openAttemptAnswers(data, "clear-offline");
     expect(restored.getState()).toEqual({ status: "saved", answers: {} });
     expect(createBackendAnswerStorage("clear-offline", data.attemptId).read()?.questions[0]).toMatchObject({
-      accepted: { revision: 2, optionId: null, lastOperationId: clear.request.operationId }, draft: null, pending: null,
+      accepted: { revision: 2, selectedOptionIds: [], lastOperationId: clear.request.operationId }, draft: null, pending: null,
     });
     expect(fetcher).toHaveBeenCalledTimes(2);
     restored.close();
@@ -649,7 +649,7 @@ describe("clearing a single-choice answer", () => {
     (await openAttemptAnswers(data, "clear-final", storage)).close();
     const record = storage.read()!;
     record.editSequence = 1;
-    record.questions[0].draft = { editId: 1, optionId: null };
+    record.questions[0].draft = { editId: 1, selectedOptionIds: [] };
     storage.write(record);
     vi.stubGlobal("fetch", vi.fn<typeof fetch>());
     const attempt = await openAttemptAnswers(data, "clear-final", storage, false);
@@ -678,6 +678,97 @@ describe("clearing a single-choice answer", () => {
     // Only this attempt's saves: a recovery timer left by an earlier test may still be checking another attempt.
     expect(fetcher.mock.calls.filter(([url]) => String(url).includes(data.attemptId))).toHaveLength(2);
     expect(createBackendAnswerStorage("clear-twice", data.attemptId).read()?.questions[0]).toMatchObject({ accepted: { revision: 2 }, draft: null, pending: null });
+    attempt.close();
+  });
+});
+
+describe("answering a multiple-response question", () => {
+  const mixed = () => JSON.parse(wire("multiple-created").response).data as AttemptSnapshot;
+  const of = (data: AttemptSnapshot, type: "Single" | "Multiple") => data.questions.find(q => q.questionType === type)!.attemptQuestionId;
+  const selection = (name: string) => wire(name).request.answer.selectedOptionIds;
+
+  it("saves each change as the next revision of the whole selection, alongside a single-choice answer", async () => {
+    const data = mixed(), single = wire("multiple-single-save"), first = wire("multiple-save"), more = wire("multiple-save-more");
+    const ids = vi.spyOn(crypto, "randomUUID");
+    const fetcher = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetcher);
+    const attempt = await openAttemptAnswers(data, "multiple-saved");
+    for (const [save, change] of [
+      [single, () => attempt.select(of(data, "Single"), selection("multiple-single-save")[0])],
+      [first, () => attempt.setSelection(of(data, "Multiple"), selection("multiple-save"))],
+      // The player adds an option at the end; the exam service holds selections in canonical order.
+      [more, () => attempt.setSelection(of(data, "Multiple"), [...selection("multiple-save-more")].reverse())],
+    ] as const) {
+      ids.mockReturnValueOnce(save.request.operationId);
+      fetcher.mockResolvedValueOnce(new Response(save.response));
+      change();
+      await vi.waitFor(() => expect(attempt.getState().status).toBe("saved"));
+    }
+    expect(fetcher.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([single.request, first.request, more.request]);
+    expect(attempt.getState().answers).toEqual({
+      [of(data, "Single")]: selection("multiple-single-save")[0],
+      [of(data, "Multiple")]: selection("multiple-save-more"),
+    });
+    attempt.close();
+  });
+  it("retains a change whose response was lost and settles it from the recorded lookup after a restart", async () => {
+    const data = mixed(), first = wire("multiple-save"), more = wire("multiple-save-more");
+    const ids = vi.spyOn(crypto, "randomUUID").mockReturnValueOnce(first.request.operationId);
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(first.response));
+    vi.stubGlobal("fetch", fetcher);
+    const attempt = await openAttemptAnswers(data, "multiple-lost");
+    attempt.setSelection(of(data, "Multiple"), selection("multiple-save"));
+    await vi.waitFor(() => expect(attempt.getState().status).toBe("saved"));
+    ids.mockReturnValueOnce(more.request.operationId);
+    fetcher.mockRejectedValueOnce(new TypeError("lost save response"));
+    attempt.setSelection(of(data, "Multiple"), selection("multiple-save-more"));
+    await vi.waitFor(() => expect(attempt.getState().status).toBe("recovery-required"));
+    expect(attempt.getState().answers).toEqual({ [of(data, "Multiple")]: selection("multiple-save-more") });
+    attempt.close();
+    fetcher.mockReset();
+    fetcher.mockResolvedValueOnce(new Response(wire("multiple-operation-accepted").response))
+      .mockResolvedValueOnce(new Response(wire("multiple-snapshot").response));
+    const restored = await openAttemptAnswers(data, "multiple-lost");
+    expect(restored.getState()).toMatchObject({ status: "saved", answers: { [of(data, "Multiple")]: selection("multiple-save-more") } });
+    expect(createBackendAnswerStorage("multiple-lost", data.attemptId).read()?.questions.find(q => q.questionId === of(data, "Multiple"))).toMatchObject({
+      accepted: { revision: 2, selectedOptionIds: selection("multiple-save-more"), lastOperationId: more.request.operationId }, draft: null, pending: null,
+    });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    restored.close();
+  });
+
+  it("keeps a selection the exam service refused as stale until confirmed, then submits it over the newer revision", async () => {
+    const data = mixed(), conflict = wire("multiple-save-conflict"), submission = wire("multiple-submission") as unknown as { request: SubmissionRequest };
+    vi.spyOn(crypto, "randomUUID").mockReturnValueOnce(conflict.request.operationId)
+      .mockReturnValueOnce(submission.request.finalAnswers[0].operationId as ReturnType<typeof crypto.randomUUID>);
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(conflict.response, { status: 409 }))
+      .mockResolvedValueOnce(new Response(wire("multiple-operation-absent").response))
+      .mockResolvedValueOnce(new Response(wire("multiple-snapshot").response));
+    vi.stubGlobal("fetch", fetcher);
+    const attempt = await openAttemptAnswers(data, "multiple-conflict");
+    attempt.setSelection(of(data, "Multiple"), selection("multiple-save-conflict"));
+    await vi.waitFor(() => expect(attempt.getState().status).toBe("conflict"), { timeout: 3000 });
+    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual(conflict.request);
+    expect(attempt.getState().answers[of(data, "Multiple")]).toEqual(selection("multiple-save-conflict"));
+    attempt.setEditingAllowed(false);
+    attempt.confirmConflict();
+    const finalAnswers = await attempt.prepareFinalAnswers();
+    expect(finalAnswers).toEqual(submission.request.finalAnswers);
+    expect(submissionRequestSchema.safeParse({ operationId: submission.request.operationId, finalAnswers }).success).toBe(true);
+    attempt.close();
+  });
+
+  it("sends nothing for a selection the question cannot hold", async () => {
+    const data = mixed();
+    const fetcher = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetcher);
+    const attempt = await openAttemptAnswers(data, "multiple-invalid");
+    const single = data.questions.find(q => q.questionType === "Single")!;
+    attempt.setSelection(single.attemptQuestionId, single.options.slice(0, 2).map(o => o.optionId));
+    attempt.setSelection(of(data, "Multiple"), [single.options[0].optionId]);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(attempt.getState()).toEqual({ status: "saved", answers: {} });
+    expect(fetcher).not.toHaveBeenCalled();
     attempt.close();
   });
 });
