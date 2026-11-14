@@ -10,6 +10,8 @@ export const userSchema = z.object({
 
 /** Backend error code for an account that must change its password before using protected APIs. */
 export const PASSWORD_CHANGE_REQUIRED = "PASSWORD_CHANGE_REQUIRED";
+/** Backend error code for a password change refused because the current password is wrong. */
+export const CURRENT_PASSWORD_INCORRECT = "CURRENT_PASSWORD_INCORRECT";
 
 export const loginResponseSchema = z.object({
   accessToken: z.string().min(1),

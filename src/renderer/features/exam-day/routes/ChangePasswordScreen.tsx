@@ -1,0 +1,139 @@
+import { useEffect, useRef } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useMutation } from "@tanstack/react-query";
+import { z } from "zod";
+import { CircleAlert } from "lucide-react";
+import { ApiFailure, STABLE_ERROR_CODE } from "@/api/client";
+import { CURRENT_PASSWORD_INCORRECT } from "@shared/contracts/auth";
+import { changePassword, leavePasswordChange } from "@/features/auth";
+import { Button } from "@/shared/ui/primitives/button";
+import { Input } from "@/shared/ui/primitives/input";
+import { TestDayShell } from "../components/TestDayShell";
+import { TestDayFooter } from "../components/TestDayFooter";
+import { StatusBanner } from "../components/StatusBanner";
+import { Field, FieldError } from "../components/FormField";
+import { useTestDayScreen } from "../hooks/useTestDayScreen";
+import { testDay } from "../strings";
+
+const t = testDay.changePassword;
+
+const schema = z.object({
+  currentPassword: z.string().min(1, t.errRequired(t.current)),
+  newPassword: z.string().min(1, t.errRequired(t.next)),
+  confirmPassword: z.string().min(1, t.errRequired(t.confirm)),
+}).refine((values) => values.newPassword === values.confirmPassword, { message: t.errMismatch, path: ["confirmPassword"] });
+type ChangePasswordForm = z.infer<typeof schema>;
+const empty: ChangePasswordForm = { currentPassword: "", newPassword: "", confirmPassword: "" };
+
+/** The exam service explains a rejected password only in prose, with no field it belongs to. */
+function messageFor(error: unknown): string {
+  if (!(error instanceof ApiFailure)) return t.errNetwork;
+  const { kind, code, message, errors } = error.detail;
+  if (code === CURRENT_PASSWORD_INCORRECT) return t.errCurrent;
+  if (kind === "validation") {
+    const reasons = [message, ...(errors ?? []).filter((entry) => !STABLE_ERROR_CODE.test(entry))].filter(Boolean);
+    return reasons.length ? t.errRejected(reasons.join(" ")) : t.errRejectedUnexplained;
+  }
+  if (kind === "forbidden") return t.errRefused;
+  if (kind === "server" || kind === "parse" || kind === "not_found") return t.errServer;
+  return t.errNetwork;
+}
+
+/**
+ * Change a required password (FR-03). Shown in place of the sign-in form only while the sign-in issued to an account
+ * that must change its password is held in memory. Success and an expired sign-in return to the sign-in form, which
+ * explains what happened. Rejections are one focused error summary, never attached to a field.
+ */
+export function ChangePasswordScreen() {
+  const errorSummary = useRef<HTMLSpanElement>(null);
+  const { register, handleSubmit, reset, formState: { errors } } = useForm<ChangePasswordForm>({ resolver: zodResolver(schema), defaultValues: empty });
+  const mutation = useMutation({
+    mutationFn: (values: ChangePasswordForm) => changePassword({ currentPassword: values.currentPassword, newPassword: values.newPassword }),
+    onError: () => reset(empty),
+  });
+  const serverError = mutation.isError ? messageFor(mutation.error) : null;
+
+  useEffect(() => {
+    if (serverError) errorSummary.current?.focus();
+  }, [serverError, mutation.error]);
+
+  // Leaving the screen discards the held sign-in. The deferred check survives React's development remount.
+  useEffect(() => {
+    let mounted = true;
+    return () => {
+      mounted = false;
+      queueMicrotask(() => { if (!mounted) leavePasswordChange(); });
+    };
+  }, []);
+
+  const busy = mutation.isPending;
+  useTestDayScreen({
+    pageTitle: t.pageTitle,
+    entry: `${t.title}. ${t.lead}`,
+    status: busy ? t.changing : serverError ? t.statusAfterError : t.status,
+    repeat: serverError ? `${serverError} ${t.statusAfterError}` : `${t.title}. ${t.lead}`,
+  });
+  const submit = handleSubmit((values) => mutation.mutate(values));
+
+  const passwordField = (name: keyof ChangePasswordForm, label: string, autoComplete: string) => {
+    const error = errors[name];
+    const id = `change-${name}`;
+    return (
+      <Field label={label} htmlFor={id}>
+        <Input
+          id={id}
+          type="password"
+          autoComplete={autoComplete}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? `${id}-error` : undefined}
+          className="h-[2.5em] text-base md:text-base"
+          {...register(name)}
+        />
+        {error ? <FieldError id={`${id}-error`}>{error.message}</FieldError> : null}
+      </Field>
+    );
+  };
+
+  return (
+    <TestDayShell
+      step="signIn"
+      footer={
+        <TestDayFooter
+          action={{ label: busy ? t.changing : t.action, onPress: () => void submit(), disabled: busy, form: "change-password" }}
+          secondary={
+            <Button type="button" variant="secondary" size="xl" disabled={busy} onClick={leavePasswordChange}>
+              {t.back}
+            </Button>
+          }
+        />
+      }
+    >
+      <h1 className="m-0 text-3xl/snug font-semibold outline-none">{t.title}</h1>
+      <p className="m-0 max-w-225 text-base">{t.lead}</p>
+
+      {serverError ? (
+        <StatusBanner tone="danger" icon={<CircleAlert className="text-destructive" />}>
+          <span id="change-password-error" ref={errorSummary} tabIndex={-1} aria-describedby="change-password-again">
+            {testDay.common.errorPrefix} {serverError}
+          </span>
+          <span id="change-password-again" className="sr-only"> {t.statusAfterError}</span>
+        </StatusBanner>
+      ) : null}
+
+      <form
+        id="change-password"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!busy) void submit();
+        }}
+        className="mt-4 flex max-w-[32.5em] flex-col gap-2 text-base"
+      >
+        {passwordField("currentPassword", t.current, "current-password")}
+        {passwordField("newPassword", t.next, "new-password")}
+        {passwordField("confirmPassword", t.confirm, "new-password")}
+      </form>
+    </TestDayShell>
+  );
+}

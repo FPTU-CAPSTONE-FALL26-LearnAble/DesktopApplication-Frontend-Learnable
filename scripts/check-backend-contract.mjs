@@ -14,10 +14,11 @@ const definitions = {
   entry: { provider: "DesktopEntryContract", output: "LEARNABLE_ENTRY_CONTRACT_OUTPUT", input: "LEARNABLE_ENTRY_CONTRACT_CASES", tests: ["src/main/preflight/schedule-source.contract.test.ts", "src/renderer/api/entryStatus.test.ts", "src/renderer/features/exam-day/machine/entryStatus.test.ts", "src/renderer/features/exam-day/routes/EntryStatus.integration.test.tsx"] },
   auth: { provider: "DesktopAuthContractTests", output: "LEARNABLE_AUTH_CONTRACT_OUTPUT", input: "LEARNABLE_AUTH_CONTRACT_CASES", tests: ["src/renderer/api/auth.test.ts", "src/renderer/features/exam-day/routes/SignInRoute.integration.test.tsx"] },
   session: { provider: "DesktopSessionContractTests", output: "LEARNABLE_SESSION_CONTRACT_OUTPUT", input: "LEARNABLE_SESSION_CONTRACT_CASES", tests: ["src/main/session", "src/renderer/features/exam-taking/routes/BackendAttemptRoute.renewal.test.tsx", "src/renderer/mocks/providerParity.test.ts"] },
+  password: { provider: "DesktopPasswordChangeContractTests", output: "LEARNABLE_PASSWORD_CONTRACT_OUTPUT", input: "LEARNABLE_PASSWORD_CONTRACT_CASES", tests: ["src/renderer/features/exam-day/routes/ChangePassword.integration.test.tsx", "src/renderer/features/exam-day/routes/SignInRoute.integration.test.tsx", "src/renderer/mocks/providerParity.test.ts"] },
   schedules: { provider: "DesktopScheduleContractTests", output: "LEARNABLE_SCHEDULE_CONTRACT_OUTPUT", input: "LEARNABLE_SCHEDULE_CONTRACT_CASES", tests: ["src/renderer/api/schedules.test.ts", "src/renderer/features/exam-day/routes/Schedules.integration.test.tsx"] },
 };
 const selected = contract === "all" ? Object.entries(definitions) : [[contract, definitions[contract]]];
-if (selected.some(([, definition]) => !definition)) throw new Error("Expected all, auth, session, schedules, entry or attempt contract");
+if (selected.some(([, definition]) => !definition)) throw new Error("Expected all, auth, session, password, schedules, entry or attempt contract");
 const temporary = mkdtempSync(path.join(tmpdir(), `learnable-${contract}-contract-`));
 
 function run(command, args, cwd, env) {
@@ -97,6 +98,37 @@ try {
         if (!ran || (mustFail && !failed)) throw new Error(`${file} failed to detect incompatible session ${drift}.`);
       }
       console.log(`Drift probe passed: session checks rejected provider ${drift}.`);
+    }
+
+    // A moved change-password route, or a wrong-current-password refusal without its stable code, must be rejected by
+    // the change-password screen's replay and by the simulated wire.
+    const passwordSource = readFileSync(inputs.LEARNABLE_PASSWORD_CONTRACT_CASES, "utf8");
+    for (const drift of ["route", "response", "unknown-field"]) {
+      const tolerated = drift === "unknown-field";
+      const changed = JSON.parse(passwordSource);
+      if (drift === "route") for (const wire of changed.cases.filter(c => c.path === "/auth/change-password")) wire.path = "/auth/password";
+      else if (drift === "response") { const wire = changed.cases.find(c => c.name === "change-rejected-current"); const body = JSON.parse(wire.response); body.errors = null; wire.response = JSON.stringify(body); }
+      else for (const wire of changed.cases.filter(c => c.response !== "")) {
+        const body = JSON.parse(wire.response);
+        body.addedByBackend = "ignored";
+        if (body.data) body.data.addedByBackend = "ignored";
+        wire.response = JSON.stringify(body);
+      }
+      const cases = path.join(temporary, `password-${drift}.json`), report = path.join(temporary, `password-${drift}.results.json`);
+      writeFileSync(cases, JSON.stringify(changed));
+      const files = { "mocks/providerParity.test.ts": !tolerated, "routes/ChangePassword.integration.test.tsx": drift === "response" };
+      const result = spawnSync(process.execPath, ["node_modules/vitest/vitest.mjs", "run", "src/renderer/features/exam-day/routes/ChangePassword.integration.test.tsx", "src/renderer/mocks/providerParity.test.ts", "--reporter=json", `--outputFile=${report}`], {
+        cwd: desktop, env: { ...process.env, ...inputs, LEARNABLE_PASSWORD_CONTRACT_CASES: cases }, encoding: "utf8",
+      });
+      if (result.error) throw result.error;
+      if (result.status !== (tolerated ? 0 : 1) || !existsSync(report)) throw new Error(`Password drift probe ${drift} did not ${tolerated ? "pass" : "fail"}. ${result.stderr}`);
+      const results = JSON.parse(readFileSync(report, "utf8")).testResults;
+      for (const [file, mustFail] of Object.entries(files)) {
+        const ran = results.find(test => test.name.replaceAll("\\", "/").endsWith(file));
+        const failed = ran?.assertionResults.some(assertion => assertion.status === "failed");
+        if (!ran || (mustFail && !failed) || (tolerated && failed)) throw new Error(`${file} ${tolerated ? "rejected compatible" : "failed to detect incompatible"} password-change ${drift}.`);
+      }
+      console.log(`Drift probe passed: password-change checks ${tolerated ? "tolerated" : "rejected"} provider ${drift}.`);
     }
   }
 } finally {

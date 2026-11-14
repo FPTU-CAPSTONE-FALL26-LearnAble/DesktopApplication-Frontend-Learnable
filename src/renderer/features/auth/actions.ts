@@ -1,18 +1,63 @@
 import { runAuthOperation } from "./sessionQueue";
-import { currentUser, login } from "@/api/auth";
+import { changePassword as sendPasswordChange, currentUser, login, revokeRefreshToken } from "@/api/auth";
 import { ApiFailure, onAuthenticationRejected, onPasswordChangeRequired } from "@/api/client";
 import { tokenStore } from "@/lib/auth/tokenStore";
+import { PASSWORD_CHANGE_REQUIRED } from "@shared/contracts/auth";
 import { useAuthStore } from "./store/authStore";
-export function signIn(values: { email: string; password: string }): Promise<void> {
+const signInNotices = { passwordChangeRequired: false, signInEnded: false, passwordChange: null, passwordChangeOutcome: null } as const;
+
+/**
+ * Signs in and saves the sign-in. An account that must change its password is not signed in: its issued sign-in is
+ * kept in memory for the change-password screen and nothing is saved.
+ */
+export function signIn(values: { email: string; password: string }): Promise<"signed-in" | "password-change-required"> {
  return runAuthOperation(async () => {
-  useAuthStore.setState({ user: null, passwordChangeRequired: false, signInEnded: false });
-  const result = await login({ identifier: values.email, password: values.password });
+  useAuthStore.setState({ user: null, ...signInNotices });
+  const result = await login({ identifier: values.email, password: values.password }, { allowPasswordChange: true });
+  if (result.mustChangePassword) {
+    useAuthStore.setState({ passwordChange: { accessToken: result.accessToken, refreshToken: result.refreshToken } });
+    return "password-change-required";
+  }
   const user = await currentUser(result.accessToken, result.universityId);
   // Main keeps the refresh token from here on; the exam window only ever reads access tokens back.
   try { await tokenStore.set({ accessToken: result.accessToken, refreshToken: result.refreshToken, accessTokenExpiresAt: result.accessTokenExpiresAt }); }
   catch { throw new ApiFailure({ kind: "storage" }); }
   useAuthStore.getState().setUser(user);
+  return "signed-in";
  });
+}
+
+/**
+ * Changes the password with the sign-in held for the change-password screen. Success and an expired sign-in both end
+ * the screen and return to sign-in with an explanation; any other refusal is thrown for the screen to show.
+ */
+export function changePassword(values: { currentPassword: string; newPassword: string }): Promise<void> {
+  return runAuthOperation(async () => {
+    const held = useAuthStore.getState().passwordChange;
+    if (held === null) { useAuthStore.setState({ passwordChangeOutcome: "expired" }); return; }
+    try { await sendPasswordChange(held.accessToken, values); }
+    catch (error) {
+      if (error instanceof ApiFailure && error.detail.kind === "unauthorized") {
+        discardHeldSignIn("expired");
+        return;
+      }
+      throw error;
+    }
+    // The exam service ended this sign-in; the student signs in again with the new password.
+    discardHeldSignIn("changed");
+  });
+}
+
+/** Leaves the change-password screen, discarding the sign-in held for it. */
+export function leavePasswordChange(): void {
+  void runAuthOperation(async () => discardHeldSignIn());
+}
+
+/** Forgets the held sign-in and, so no refresh token is left valid behind it (ADR 0013), revokes its refresh token. */
+function discardHeldSignIn(outcome?: "changed" | "expired"): void {
+  const held = useAuthStore.getState().passwordChange;
+  useAuthStore.setState({ passwordChange: null, ...(outcome ? { passwordChangeOutcome: outcome } : {}) });
+  if (held?.refreshToken) void revokeRefreshToken(held.refreshToken);
 }
 
 export function clearSavedSignIn(): Promise<void> {
@@ -32,6 +77,8 @@ export function initializeAuth(): Promise<void> {
     catch (error) {
       if (!(error instanceof ApiFailure)) throw error;
       if (error.detail.kind === "unauthorized" || error.detail.kind === "forbidden" || error.detail.kind === "parse") await tokenStore.clear();
+      // The restored sign-in still works for the change itself: move it out of the vault into memory for that screen.
+      if (error.detail.kind === "forbidden" && error.detail.code === PASSWORD_CHANGE_REQUIRED) useAuthStore.setState({ passwordChange: { accessToken: token } });
     }
   });
 }

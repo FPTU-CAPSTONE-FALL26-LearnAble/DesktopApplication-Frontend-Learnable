@@ -67,18 +67,17 @@ describe("sign-in with provider responses and protected storage", () => {
     expect(localStorage.getItem("learnable.auth.user")).toBeNull();
   });
 
-  it("explains a required password change, stores nothing and never loads schedules", async () => {
+  it("offers the password change for an account that requires it, stores nothing and never loads schedules", async () => {
     const body = structuredClone(sample.login.response) as { data: Record<string, unknown> };
     body.data.mustChangePassword = true;
     const fetcher = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify(body), { status: 200 }));
     vi.stubGlobal("fetch", fetcher);
     showSignIn();
-    expect(await screen.findByText((content) => content.includes(testDay.signIn.errPasswordChange))).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: testDay.changePassword.title })).toHaveFocus();
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(controller.signedIn).not.toHaveBeenCalled();
     expect(bridge.writeToken).not.toHaveBeenCalled();
     expect(useAuthStore.getState().user).toBeNull();
-    expect(document.getElementById("signin-server-error")).toHaveFocus();
     expect(screen.queryByRole("link")).toBeNull();
   });
 

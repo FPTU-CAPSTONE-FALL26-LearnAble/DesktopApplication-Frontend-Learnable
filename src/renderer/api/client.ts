@@ -14,7 +14,10 @@ export type ApiError = (
   | { kind: "parse" }
   | { kind: "forbidden" }
   | { kind: "validation" }
-  | { kind: "storage" }) & { status?: number; code?: string; errors?: string[] };
+  | { kind: "storage" }) & { status?: number; code?: string; errors?: string[]; /** The refusal's prose, bounded; shown to the student only where a screen has no better wording. */ message?: string };
+
+/** The shape of a stable error code in a refusal's error list, as opposed to prose. */
+export const STABLE_ERROR_CODE = /^[A-Z][A-Z0-9_]+$/;
 
 let authenticationRejected: ((token: string) => void) | undefined;
 export function onAuthenticationRejected(handler: (token: string) => void): void {
@@ -85,10 +88,10 @@ export async function request<T>(
   if (res.status === 401 && token && suppliedToken === undefined) authenticationRejected?.(token);
 
   if (!res.ok) {
-    let metadata: { code?: string; errors?: string[] } = {};
+    let metadata: { code?: string; errors?: string[]; message?: string } = {};
     try {
       const failure = apiResponseEnvelopeSchema.safeParse(await res.json());
-      if (failure.success) metadata = { code: failure.data.code ?? failure.data.errors?.find((value) => /^[A-Z][A-Z0-9_]+$/.test(value)), errors: failure.data.errors ?? undefined };
+      if (failure.success) metadata = { code: failure.data.code ?? failure.data.errors?.find((value) => STABLE_ERROR_CODE.test(value)), errors: failure.data.errors ?? undefined, message: failure.data.message.trim().slice(0, 500) || undefined };
     } catch { /* JWT challenges may have no response body. Preserve the HTTP status. */ }
     const kind = res.status === 401 ? "unauthorized" : res.status === 403 ? "forbidden"
       : res.status === 404 ? "not_found" : res.status === 400 ? "validation" : "server";

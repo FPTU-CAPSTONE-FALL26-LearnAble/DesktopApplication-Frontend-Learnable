@@ -68,13 +68,39 @@ export const testDay = {
     errValidation: "Check your email or student code and password, then try again.",
     errServer: "Sign-in is temporarily unavailable. Please try again.",
     errPasswordChange:
-      "Your account needs a new password before you can sit an exam. Exams cannot start from this app until it is changed. Contact your administrator or exam support to change your password, then sign in here again.",
+      "Your account needs a new password before you can sit an exam. Sign in again with your current password and you will be asked to choose a new one.",
+    passwordChanged:
+      "Your password was changed. Sign in again with your new password.",
+    errChangeExpired:
+      "Your sign-in ended before the password was changed, so it was not changed. Sign in again with your current password to try again.",
     errSignInEnded:
       "Your sign-in has ended. Please sign in again to continue.",
     errDeactivated:
       "Your account has been deactivated. Please contact the administrator.", // MSG04
     errNetwork:
       "The server could not be reached. Check the connection and try again.",
+  },
+
+  changePassword: {
+    pageTitle: pageTitle("Change password"),
+    title: "Change your password",
+    lead: "Your account needs a new password before you can sit an exam. Enter the password you just signed in with, then choose a new password and type it twice.",
+    current: "Current password",
+    next: "New password",
+    confirm: "Confirm new password",
+    action: "Change password",
+    changing: "Changing password…",
+    back: "Back to sign in",
+    status: "Enter your current password and a new password to continue.",
+    statusAfterError: "Your password was not changed. Type the passwords again.",
+    errRequired: (field: string) => `The ${field} field is required.`,
+    errMismatch: "The new password and its confirmation are different. Type the same new password in both fields.",
+    errCurrent: "The current password is incorrect. Type the password you just signed in with.",
+    errRejected: (reason: string) => `The new password was not accepted. ${reason}`,
+    errRejectedUnexplained: "The new password was not accepted. Choose a different password and try again.",
+    errRefused: "The exam service refused to change this account's password. Contact your administrator or exam support.",
+    errNetwork: "The server could not be reached, so your password was not changed. Check the connection and try again.",
+    errServer: "Changing the password is temporarily unavailable, so it was not changed. Please try again.",
   },
 
   confirm: {

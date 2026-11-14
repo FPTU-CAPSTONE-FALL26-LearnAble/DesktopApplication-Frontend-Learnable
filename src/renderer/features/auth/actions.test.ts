@@ -74,6 +74,27 @@ describe("authentication persistence ordering", () => {
   });
 });
 
+describe("saved sign-in belongs to an account that must change its password", () => {
+  it("clears the saved sign-in at startup and holds it in memory for the change-password screen", async () => {
+    const { ApiFailure } = await import("@/api/client");
+    const { PASSWORD_CHANGE_REQUIRED } = await import("@shared/contracts/auth");
+    useAuthStore.setState({ user: null, passwordChange: null });
+    mocked.tokens.get.mockResolvedValueOnce("saved-token");
+    mocked.currentUser.mockRejectedValueOnce(new ApiFailure({ kind: "forbidden", status: 403, code: PASSWORD_CHANGE_REQUIRED }));
+    await initializeAuth();
+    expect(mocked.tokens.clear).toHaveBeenCalled();
+    expect(useAuthStore.getState()).toMatchObject({ user: null, passwordChange: { accessToken: "saved-token" } });
+  });
+  it("does not offer a password change for any other refused saved sign-in", async () => {
+    const { ApiFailure } = await import("@/api/client");
+    useAuthStore.setState({ user: null, passwordChange: null });
+    mocked.tokens.get.mockResolvedValueOnce("saved-token");
+    mocked.currentUser.mockRejectedValueOnce(new ApiFailure({ kind: "forbidden", status: 403 }));
+    await initializeAuth();
+    expect(useAuthStore.getState().passwordChange).toBeNull();
+  });
+});
+
 describe("server requires a password change after sign-in", () => {
   const handler = () => registered.passwordChange!;
   it("clears the saved sign-in and flags the account so the sign-in screen can explain", async () => {

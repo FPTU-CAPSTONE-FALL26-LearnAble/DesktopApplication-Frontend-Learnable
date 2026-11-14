@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { setupServer } from "msw/node";
-import { handlers } from "./handlers";
+import { handlers, PASSWORD_CHANGE_ACCOUNT, resetPasswordChangeAccount } from "./handlers";
 import { openMockExam, resetTestDayMock } from "./testDay";
 interface Wire { path: string; method?: string; status: number; response: string | unknown; headers?: { location: string | null } }
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: (Wire & { name: string })[] };
@@ -8,6 +8,7 @@ declare const __ENTRY_PROVIDER_CASES__: { cases: (Wire & { name: string })[] };
 declare const __AUTH_PROVIDER_CASES__: { cases: { name: string; login: Wire; me: Wire }[] };
 declare const __SCHEDULE_PROVIDER_CASES__: { pages: Wire[] };
 declare const __SESSION_PROVIDER_CASES__: { cases: (Wire & { name: string })[] };
+declare const __PASSWORD_PROVIDER_CASES__: { cases: (Wire & { name: string; body: Record<string, string> | null })[] };
 const server = setupServer(...handlers);
 const base = new URL("/api/v1", location.href).href;
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
@@ -33,11 +34,13 @@ function compareWire(actual: unknown, expected: unknown) {
     }
   }
 }
-async function capture(provider: Wire, path: string, method = "GET", body?: unknown) {
+async function capture(provider: Wire, path: string, method = "GET", body?: unknown, token = "mock-jwt-token") {
   expect(route(path)).toBe(route(provider.path));
   expect(method).toBe(provider.method ?? "GET");
-  const response = await fetch(`${base}${path}`, { method, headers: { Authorization: "Bearer mock-jwt-token", "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const response = await fetch(`${base}${path}`, { method, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
   expect(response.status).toBe(provider.status);
+  // An unauthenticated or expired request is answered with an empty body.
+  if (provider.response === "") { expect(await response.text()).toBe(""); return undefined; }
   if (provider.headers?.location) expect(route(response.headers.get("Location")!)).toBe(route(provider.headers.location));
   const data = await response.json();
   const reference = typeof provider.response === "string" ? JSON.parse(provider.response) : provider.response;
@@ -99,4 +102,23 @@ it("aligns simulated renewal, refused renewal and logout with the provider", asy
   await capture(sessionWire("logout"), "/auth/logout", "POST", { refreshToken: renewed.refreshToken });
   await capture(sessionWire("renewal-after-logout"), "/auth/refresh-token", "POST", { refreshToken: renewed.refreshToken });
   await capture(sessionWire("logout-unknown"), "/auth/logout", "POST", { refreshToken: "not-a-refresh-token" });
+});
+
+it("aligns the simulated required password change with the provider", async () => {
+  resetPasswordChangeAccount();
+  const wire = (name: string) => __PASSWORD_PROVIDER_CASES__.cases.find(c => c.name === name)!;
+  const temporary = "temporary-password", chosen = "chosen-password";
+  const issued = await capture(wire("login-required"), "/auth/login", "POST", { identifier: PASSWORD_CHANGE_ACCOUNT, password: temporary });
+  expect(issued.mustChangePassword).toBe(true);
+  const token = issued.accessToken;
+  expect((await capture(wire("me-required"), "/auth/me", "GET", undefined, token)).mustChangePassword).toBe(true);
+  await capture(wire("protected-blocked"), "/me/exam-schedules?page=1&pageSize=20", "GET", undefined, token);
+  await capture(wire("change-rejected-current"), "/auth/change-password", "POST", { currentPassword: "not-the-temporary-password", newPassword: chosen }, token);
+  await capture(wire("change-rejected"), "/auth/change-password", "POST", { currentPassword: temporary, newPassword: "short" }, token);
+  await capture(wire("change-rejected-same"), "/auth/change-password", "POST", { currentPassword: temporary, newPassword: temporary }, token);
+  await capture(wire("change-expired"), "/auth/change-password", "POST", { currentPassword: temporary, newPassword: chosen }, "expired-token");
+  await capture(wire("change-success"), "/auth/change-password", "POST", { currentPassword: temporary, newPassword: chosen }, token);
+  await capture(wire("me-after-change"), "/auth/me", "GET", undefined, token);
+  expect((await capture(wire("login-after-change"), "/auth/login", "POST", { identifier: PASSWORD_CHANGE_ACCOUNT, password: chosen })).mustChangePassword).toBe(false);
+  resetPasswordChangeAccount();
 });

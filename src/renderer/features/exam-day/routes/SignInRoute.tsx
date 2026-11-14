@@ -3,7 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { z } from "zod";
-import { CircleAlert, X } from "lucide-react";
+import { CircleAlert, CircleCheck } from "lucide-react";
 import { ApiFailure } from "@/api/client";
 import { PASSWORD_CHANGE_REQUIRED } from "@shared/contracts/auth";
 import { signIn, useAuthStore } from "@/features/auth";
@@ -14,10 +14,11 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/shared/ui/primitives/input-group";
-import { Label } from "@/shared/ui/primitives/label";
 import { TestDayShell } from "../components/TestDayShell";
 import { TestDayFooter } from "../components/TestDayFooter";
 import { StatusBanner } from "../components/StatusBanner";
+import { Field, FieldError } from "../components/FormField";
+import { ChangePasswordScreen } from "./ChangePasswordScreen";
 import { useTestDayScreen } from "../hooks/useTestDayScreen";
 import { useTestDayState } from "../store/testDayStore";
 import { testDayController } from "../runtime";
@@ -50,12 +51,19 @@ function messageFor(error: unknown): string {
  * TD-02. Errors keep email, clear password and focus the error summary once.
  */
 export function SignInRoute() {
+  // The change-password screen exists only while the sign-in issued for it is held (sign-in or restore reported it).
+  const changingPassword = useAuthStore((s) => s.passwordChange !== null);
+  return changingPassword ? <ChangePasswordScreen /> : <SignInScreen />;
+}
+
+function SignInScreen() {
   const flow = useTestDayState((s) => s);
   const loadFailed = flow.step === "loading" && flow.context.error === "load";
   const passwordChangeRequired = useAuthStore((s) => s.passwordChangeRequired);
   const signInEnded = useAuthStore((s) => s.signInEnded);
+  const changeOutcome = useAuthStore((s) => s.passwordChangeOutcome);
   /** Why the previous sign-in ended, explained until the next attempt to sign in. */
-  const endedBecause = passwordChangeRequired ? t.errPasswordChange : signInEnded ? t.errSignInEnded : null;
+  const endedBecause = changeOutcome === "expired" ? t.errChangeExpired : passwordChangeRequired ? t.errPasswordChange : signInEnded ? t.errSignInEnded : null;
   const [showPassword, setShowPassword] = useState(false);
   const errorSummary = useRef<HTMLSpanElement>(null);
 
@@ -68,7 +76,8 @@ export function SignInRoute() {
 
   const mutation = useMutation({
     mutationFn: (values: SignInForm) => signIn(values),
-    onSuccess: () => void testDayController.signedIn(),
+    // An account that must change its password stays on this step: the change-password screen takes over.
+    onSuccess: (result) => { if (result === "signed-in") void testDayController.signedIn(); },
     onError: () => {
       setValue("password", "");
     },
@@ -76,6 +85,10 @@ export function SignInRoute() {
 
   const busy = mutation.isPending || flow.step === "loading";
   const serverError = mutation.isError ? messageFor(mutation.error) : endedBecause;
+  /** A changed password is confirmed, not reported as an error. */
+  const confirmation = changeOutcome === "changed" && !mutation.isError ? t.passwordChanged : null;
+  /** Read with the heading when the screen opens, so the student hears why they are signing in again. */
+  const entryNotice = mutation.isError ? null : endedBecause ?? confirmation;
   useEffect(() => {
     // Wait until the error description is rendered before focusing it.
     if (serverError) errorSummary.current?.focus();
@@ -88,13 +101,12 @@ export function SignInRoute() {
         ? t.statusAfterError
         : t.status;
 
+  const entry = entryNotice ? `${t.title}. ${entryNotice} ${t.lead}` : `${t.title}. ${t.lead}`;
   useTestDayScreen({
     pageTitle: t.pageTitle,
-    entry: endedBecause && !mutation.isError ? `${t.title}. ${endedBecause} ${t.lead}` : `${t.title}. ${t.lead}`,
+    entry,
     status,
-    repeat: serverError
-      ? `${serverError} ${t.passwordAgain}`
-      : `${t.title}. ${t.lead}`,
+    repeat: serverError ? `${serverError} ${t.passwordAgain}` : entry,
     urgent: loadFailed,
   });
 
@@ -133,6 +145,11 @@ export function SignInRoute() {
           icon={<CircleAlert className="text-destructive" />}
         >
           {testDay.common.errorPrefix} {testDay.common.loadError}
+        </StatusBanner>
+      ) : null}
+      {confirmation && !loadFailed ? (
+        <StatusBanner tone="success" icon={<CircleCheck />}>
+          <span id="signin-confirmation">{confirmation}</span>
         </StatusBanner>
       ) : null}
       {serverError && !loadFailed ? (
@@ -207,51 +224,5 @@ export function SignInRoute() {
         </Field>
       </form>
     </TestDayShell>
-  );
-}
-
-/** Một hàng nhãn + ô nhập; nhãn rộng 8.75em, ô nhập tối thiểu 16em rồi mới xuống dòng. */
-function Field({
-  label,
-  htmlFor,
-  children,
-}: {
-  label: string;
-  htmlFor: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
-      {/* Cao bằng ô nhập (2.5em) để nhãn vẫn thẳng hàng với ô khi có dòng lỗi bên dưới. */}
-      <Label
-        htmlFor={htmlFor}
-        className="min-h-[2.5em] w-[8.75em] text-base font-semibold"
-      >
-        {label}
-      </Label>
-      <div className="flex min-w-[16em] flex-1 flex-col gap-1">{children}</div>
-    </div>
-  );
-}
-
-function FieldError({
-  id,
-  children,
-}: {
-  id: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <p id={id} className="m-0 flex items-center gap-[0.5em] text-base">
-      <X
-        aria-hidden
-        className="size-[1.25em] shrink-0 text-destructive"
-        strokeWidth={2.5}
-      />
-      <span>
-        <span className="sr-only">{testDay.common.errorPrefix} </span>
-        {children}
-      </span>
-    </p>
   );
 }
