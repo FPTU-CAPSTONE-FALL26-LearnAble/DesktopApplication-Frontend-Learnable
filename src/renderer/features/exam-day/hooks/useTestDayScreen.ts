@@ -19,11 +19,13 @@ export function useTestDayScreen(opts: {
   pageTitle: string;
   entry: string | null;
   status: string;
+  /** What counts as a change worth announcing; defaults to the spoken status itself. */
+  announceWhenChanged?: string;
   repeat?: string;
   /** Lời đổi trạng thái gấp (lỗi) đọc assertive. */
   urgent?: boolean;
 }) {
-  const { pageTitle, entry, status, repeat, urgent } = opts;
+  const { pageTitle, entry, status, announceWhenChanged = status, repeat, urgent } = opts;
   const lastStatus = useRef<string | null>(null);
 
   useEffect(() => {
@@ -33,13 +35,13 @@ export function useTestDayScreen(opts: {
 
   useEffect(() => {
     if (lastStatus.current === null) {
-      lastStatus.current = status; // đã nằm trong câu vào màn
+      lastStatus.current = announceWhenChanged; // đã nằm trong câu vào màn
       return;
     }
-    if (lastStatus.current === status) return;
-    lastStatus.current = status;
+    if (lastStatus.current === announceWhenChanged) return;
+    lastStatus.current = announceWhenChanged;
     if (urgent) announce(status, { assertive: true });
-  }, [status, urgent]);
+  }, [status, announceWhenChanged, urgent]);
 
   useKeymap((action) => {
     if (action.kind === "repeat") announce(repeat ?? status);

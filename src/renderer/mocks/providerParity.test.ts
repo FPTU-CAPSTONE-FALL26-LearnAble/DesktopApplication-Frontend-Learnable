@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { setupServer } from "msw/node";
 import { handlers, PASSWORD_CHANGE_ACCOUNT, resetPasswordChangeAccount } from "./handlers";
-import { openMockExam, resetTestDayMock } from "./testDay";
+import { openMockExam, resetTestDayMock, reverseMockAbsence } from "./testDay";
 interface Wire { path: string; method?: string; status: number; response: string | unknown; headers?: { location: string | null } }
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: (Wire & { name: string })[] };
 declare const __ENTRY_PROVIDER_CASES__: { cases: (Wire & { name: string })[] };
@@ -56,9 +56,12 @@ it("aligns simulated sign-in, discovery, entry, answers and deadline receipt wit
   const auth = __AUTH_PROVIDER_CASES__.cases.find(c => c.name === "Student-email")!;
   await capture(auth.login, "/auth/login", "POST", { identifier: "student", password: "demo" });
   await capture(auth.me, "/auth/me");
-  resetTestDayMock("checkedIn", Date.now() - 120_000);
+  resetTestDayMock("absent", Date.now() - 120_000);
   const schedules = await capture(__SCHEDULE_PROVIDER_CASES__.pages[0], "/me/exam-schedules?from=2000-01-01&to=2099-01-01&page=1&pageSize=20");
   const schedule = schedules.items[0].schedule.examScheduleId;
+  await capture(entryWire("absent"), `/me/exam-schedules/${schedule}/entry-status`);
+  reverseMockAbsence(schedule);
+  await capture(entryWire("absent-reversed"), `/me/exam-schedules/${schedule}/entry-status`);
   await capture(entryWire("waiting-for-open"), `/me/exam-schedules/${schedule}/entry-status`);
   openMockExam(schedule);
   await capture(entryWire("ready"), `/me/exam-schedules/${schedule}/entry-status`);

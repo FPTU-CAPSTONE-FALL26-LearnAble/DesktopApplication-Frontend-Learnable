@@ -14,15 +14,24 @@ function source(name: string) {
 }
 const scheduleOf = (name: string) => /exam-schedules\/([^/]+)\//.exec(wire(name).path)![1];
 
-it.each(["waiting-for-open", "ready", "in-progress"])("takes the enrollment from the backend's %s entry status and permits review", async name => {
+it.each(["waiting-for-open", "absent-reversed", "ready", "in-progress"])("takes the enrollment from the backend's %s entry status and permits review", async name => {
   const { source: reader, fetch } = source(name);
   const identity = await reader.read(scheduleOf(name));
   expect(identity.enrollmentId).toBe(JSON.parse(wire(name).response).data.enrollmentId);
   expect(fetch).toHaveBeenCalledWith(`https://api.example.edu/api/v1${wire(name).path}`, expect.anything());
 });
 
-it.each(["not-checked-in", "submitted", "checked-out"])("refuses review for the backend's %s entry status", async name => {
+it.each(["not-checked-in", "absent", "submitted", "checked-out"])("refuses review for the backend's %s entry status", async name => {
   await expect(source(name).source.read(scheduleOf(name))).rejects.toMatchObject({ reason: "ineligible" });
+});
+
+it("refuses review as ineligible (never unavailable) for an unrecognised entry state", async () => {
+  const entry = wire("absent");
+  const body = JSON.parse(entry.response);
+  body.data = { ...body.data, state: "IdentityPending", canEnterWaitingRoom: true, canStartExam: true };
+  const fetch = vi.fn(async (url: string) => url.endsWith("/auth/me") ? new Response(JSON.stringify(me)) : new Response(JSON.stringify(body), { status: 200 }));
+  const reader = createScheduleSource({ baseUrl: "https://api.example.edu/api/v1", token: async () => "token", fetch: fetch as unknown as typeof globalThis.fetch });
+  await expect(reader.read(scheduleOf("absent"))).rejects.toMatchObject({ reason: "ineligible" });
 });
 
 it("treats the backend's unauthenticated response as unauthorized", async () => {

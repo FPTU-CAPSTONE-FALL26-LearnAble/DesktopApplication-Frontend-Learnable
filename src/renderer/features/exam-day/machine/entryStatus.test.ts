@@ -27,13 +27,59 @@ function setup(name: string, secondId?: string) {
 }
 
 it.each([
-  ["not-checked-in", "waitCheckIn"], ["waiting-for-open", "devices"], ["ready", "devices"],
+  ["not-checked-in", "waitCheckIn"], ["absent", "waitCheckIn"], ["absent-reversed", "devices"],
+  ["waiting-for-open", "devices"], ["ready", "devices"],
   ["in-progress", "devices"], ["submitted", "noExam"], ["checked-out", "noExam"],
   ["cancelled", "noExam"], ["closed", "noExam"], ["draft", "noExam"], ["anonymous", "confirmExam"],
 ])("maps provider %s into screen %s without granting unsigned entry", async (name, step) => {
   const t = setup(name);
   await t.controller.signedIn(); await t.controller.confirmExam(t.id);
   expect(t.state().step).toBe(step);
+  t.controller.dispose();
+});
+
+it("keeps polling on the absent screen and moves the student on automatically when the lecturer reverses it", async () => {
+  const t = setup("absent");
+  await t.controller.signedIn(); await t.controller.confirmExam(t.id);
+  expect(t.state().step).toBe("waitCheckIn");
+  expect(t.state().context.entryStatus).toMatchObject({ state: "Absent", messageCode: "STUDENT_ABSENT" });
+
+  const reversed = cases.find(c => c.name === "absent-reversed")!;
+  t.fetcher.mockImplementation(async () => new Response(reversed.response));
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(t.state().step).toBe("devices");
+  expect(t.state().context.entryStatus?.state).toBe("WaitingForOpen");
+
+  await t.controller.devicesDone(result);
+  expect(t.state().step).toBe("waitOpen");
+  const ready = cases.find(c => c.name === "ready")!;
+  t.fetcher.mockImplementation(async () => new Response(ready.response));
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(t.ports.protectedAdmission).toHaveBeenCalledOnce();
+  t.controller.dispose();
+});
+
+it("treats an unrecognised entry state as blocked and polling, gated by the two permission flags", async () => {
+  const t = setup("absent");
+  const custom = (overrides: Record<string, unknown>) => {
+    const body = JSON.parse(cases.find(c => c.name === "absent")!.response);
+    body.data = { ...body.data, ...overrides };
+    return new Response(JSON.stringify(body), { status: 200 });
+  };
+  t.fetcher.mockImplementation(async () => custom({ state: "IdentityPending", messageCode: "EXAM_IDENTITY_PENDING", announcementText: "Chờ xác minh danh tính." }));
+  await t.controller.signedIn(); await t.controller.confirmExam(t.id);
+  expect(t.state().step).toBe("waitCheckIn");
+  expect(t.state().context.entryStatus).toMatchObject({ state: "IdentityPending", announcementText: "Chờ xác minh danh tính." });
+
+  t.fetcher.mockImplementation(async () => custom({ state: "WaitingForOpen", canEnterWaitingRoom: false, canStartExam: false }));
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(t.state().step).toBe("waitCheckIn");
+
+  const reversed = cases.find(c => c.name === "absent-reversed")!;
+  t.fetcher.mockImplementation(async () => new Response(reversed.response));
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(t.state().step).toBe("devices");
+  expect(t.ports.protectedAdmission).not.toHaveBeenCalled();
   t.controller.dispose();
 });
 

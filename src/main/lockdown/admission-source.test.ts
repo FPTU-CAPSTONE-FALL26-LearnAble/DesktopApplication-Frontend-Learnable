@@ -89,8 +89,8 @@ it("reuses one attempt for repeated and concurrent entry", async () => {
   expect(h.starts()).toBe(1);
 });
 
-it.each(["NotCheckedIn", "WaitingForOpen", "Submitted", "CheckedOut", "Unavailable"])("refuses an ineligible student in the %s state before any attempt call", async state => {
-  const h = host({ state });
+it.each(["NotCheckedIn", "Absent", "IdentityPending", "WaitingForOpen", "Submitted", "CheckedOut", "Unavailable"])("refuses an ineligible student in the %s state before any attempt call", async state => {
+  const h = host({ state, entryOverrides: { canEnterWaitingRoom: true, canStartExam: true } });
   expect((await rejected(h.source.admit(scheduleId))).reason).toBe("ineligible");
   expect(h.lookups() + h.starts()).toBe(0);
 });

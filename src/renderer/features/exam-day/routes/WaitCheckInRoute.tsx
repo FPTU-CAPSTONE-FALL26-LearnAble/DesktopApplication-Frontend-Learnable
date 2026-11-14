@@ -1,5 +1,5 @@
 import { Button } from "@/shared/ui/primitives/button";
-import { Clock, LoaderCircle } from "lucide-react";
+import { CircleAlert, Clock, LoaderCircle } from "lucide-react";
 import { TestDayShell } from "../components/TestDayShell";
 import { TestDayFooter } from "../components/TestDayFooter";
 import { StatusBanner } from "../components/StatusBanner";
@@ -12,29 +12,37 @@ import { useTestDayState } from "../store/testDayStore";
 import { testDayController } from "../runtime";
 import { formatTime } from "../format";
 import { testDay } from "../strings";
+import { isBlockedEntry } from "@shared/domain/entry-status";
 import { LogOutButton } from "./ConfirmExamRoute";
 
 const t = testDay.checkIn;
 const c = testDay.common;
 
 /**
- * TD-03 Wait for check-in (SCR-22). Không có việc gì để làm: MSG11 cho tới khi
- * giảng viên điểm danh trên SCR-40 → máy sang TD-04 và TD-04 đọc MSG12 ngay đầu
- * lời dẫn (một câu, vì announce() ghi đè). Nút chính tắt; "Choose another exam"
- * chỉ khi có nhiều ca chọn được.
+ * TD-03 Wait for check-in (SCR-22) and blocked entry states (Absent or unrecognised).
+ * Keeps polling entry status until the student is allowed to wait or start.
  */
 export function WaitCheckInRoute() {
   const { context } = useTestDayState((s) => s);
   const identity = useTestDayIdentity();
   const e = context.enrollment;
   const canChooseAnother = context.availableIds.length > 1;
-  const message = context.entryStatus?.announcementText ?? t.msg11;
+  const entryStatus = context.entryStatus;
+  const blocked = entryStatus ? isBlockedEntry(entryStatus) : false;
+  const title = entryStatus?.state === "Absent" ? t.absentTitle : blocked ? t.blockedTitle : t.title;
+  const lead = blocked ? t.blockedLead : t.lead;
+  const message = entryStatus?.announcementText ?? t.msg11;
+  const spoken = blocked ? `${message} ${lead}` : message;
 
   useTestDayScreen({
     pageTitle: t.pageTitle,
-    entry: `${t.title}. ${message}`,
-    status: message,
-    repeat: `${message} ${t.lead}`,
+    entry: `${title}. ${spoken}`,
+    status: spoken,
+    // Once per state change: a reworded announcement for the same state on a later poll is not spoken again.
+    announceWhenChanged: entryStatus ? `${entryStatus.state}:${entryStatus.messageCode}` : undefined,
+    repeat: `${message} ${lead}`,
+    // Becoming blocked is urgent; the ordinary wait for check-in stays quiet as before.
+    urgent: blocked,
   });
 
   return (
@@ -58,7 +66,7 @@ export function WaitCheckInRoute() {
             </>
           }
           action={{
-            label: t.action,
+            label: blocked ? t.blockedAction : t.action,
             onPress: () => {},
             disabled: true,
             disabledIcon: <Clock aria-hidden className="size-[1.25em]" />,
@@ -67,12 +75,12 @@ export function WaitCheckInRoute() {
       }
     >
       <h1 className="m-0 text-3xl/snug font-semibold outline-none">
-        {t.title}
+        {title}
       </h1>
-      <p className="m-0 max-w-225 text-base">{t.lead}</p>
+      <p className="m-0 max-w-225 text-base">{lead}</p>
       <StatusBanner
-        tone="info"
-        icon={<LoaderCircle className="motion-safe:animate-spin" />}
+        tone={blocked ? "warning" : "info"}
+        icon={blocked ? <CircleAlert /> : <LoaderCircle className="motion-safe:animate-spin" />}
       >
         {message}
       </StatusBanner>

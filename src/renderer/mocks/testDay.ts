@@ -6,7 +6,7 @@ import type { EntryStatus } from "@shared/domain/entry-status";
 import { demoQuestions } from "./examQuestions";
 
 /** Development-only ordinary HTTP simulation. No device, signing, socket or proctoring authority. */
-export const MOCK_SCENARIOS = ["one", "several", "none", "late", "checkedIn", "inProgress", "startFails", "open"] as const;
+export const MOCK_SCENARIOS = ["one", "several", "none", "late", "checkedIn", "absent", "inProgress", "startFails", "open"] as const;
 export type MockScenario = (typeof MOCK_SCENARIOS)[number];
 const BASE = "/api/v1";
 const MINUTE = 60_000;
@@ -15,7 +15,7 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")
 const iso = (time = Date.now()) => new Date(time).toISOString();
 interface MockSchedule {
   scheduleId: string; enrollmentId: string; startsAt: number; endsAt: number; checkInAt: number | null;
-  openedAt: string | null; attempt: AttemptSnapshot | null;
+  absent?: boolean; openedAt: string | null; attempt: AttemptSnapshot | null;
 }
 interface Operation { payload: string; response: unknown; operationType: "SaveAnswer" | "Submit"; acceptedRevision: number | null; processedAt: string }
 interface MockState { scenario: MockScenario; schedules: MockSchedule[]; operations: Record<string, Operation> }
@@ -34,6 +34,7 @@ export function resetTestDayMock(scenario: MockScenario = readMockScenario(), no
   const schedules = scenario === "several" ? [make(1), make(2), make(3, now + 5 * 60 * MINUTE, null)]
     : scenario === "none" ? [make(9, now - 20 * MINUTE, null)]
     : scenario === "open" ? [make(1, now - MINUTE, now - 2 * MINUTE)]
+    : scenario === "absent" ? [{ ...make(1, now + 40_000, null), absent: true }]
     : [make(1, scenario === "late" ? now - 75 * MINUTE : scenario === "inProgress" ? now - 20 * MINUTE : now + 40_000,
       scenario === "checkedIn" || scenario === "inProgress" ? now - MINUTE : scenario === "late" ? now + 3_000 : now + 8_000)];
   state = { scenario, schedules, operations: {} };
@@ -85,22 +86,34 @@ function refresh(attempt: AttemptSnapshot) {
 }
 function entry(schedule: MockSchedule): EntryStatus {
   if (schedule.attempt) refresh(schedule.attempt);
-  const present = schedule.checkInAt !== null && Date.now() >= schedule.checkInAt;
+  const absent = Boolean(schedule.absent);
+  const present = !absent && schedule.checkInAt !== null && Date.now() >= schedule.checkInAt;
   const entryClosed = Date.now() >= schedule.startsAt + 10 * MINUTE || Date.now() >= schedule.endsAt;
+  // Like the exam service, an absence is reported before the closed entry window.
   const value = schedule.attempt ? schedule.attempt.status === "Submitted" ? "Submitted" : "InProgress"
+    : absent ? "Absent"
     : entryClosed || (schedule.openedAt && Date.now() < schedule.startsAt) ? "Unavailable" : !present ? "NotCheckedIn"
       : schedule.openedAt ? "ReadyToStart" : "WaitingForOpen";
   const messages = {
     NotCheckedIn: ["EXAM_CHECK_IN_REQUIRED", "Please wait for check-in."],
+    Absent: ["STUDENT_ABSENT", "Bạn đã được ghi nhận vắng trong ca thi này."],
     WaitingForOpen: ["EXAM_WAITING_FOR_OPEN", "Please wait for the lecturer to open the exam."],
     ReadyToStart: ["EXAM_READY_TO_START", "The exam is open."], InProgress: ["EXAM_IN_PROGRESS", "Recovering your attempt."],
     Submitted: ["EXAM_SUBMITTED", "Your attempt has been submitted."], Unavailable: ["EXAM_ENTRY_CLOSED", "The entry window is closed."],
   };
   return { examScheduleId: schedule.scheduleId, enrollmentId: schedule.enrollmentId, state: value,
     canEnterWaitingRoom: value === "WaitingForOpen" || value === "ReadyToStart", canStartExam: value === "ReadyToStart",
-    scheduleStatus: schedule.openedAt ? "Open" : "Published", attendanceStatus: present ? "Present" : "NotCheckedIn",
+    scheduleStatus: schedule.openedAt ? "Open" : "Published", attendanceStatus: absent ? "Absent" : present ? "Present" : "NotCheckedIn",
     openedAt: schedule.openedAt, attemptId: schedule.attempt?.attemptId ?? null, serverTime: iso(),
     messageCode: messages[value][0], announcementText: messages[value][1] };
+}
+export function reverseMockAbsence(scheduleId: string): boolean {
+  const schedule = current().schedules.find(s => s.scheduleId === scheduleId);
+  if (!schedule || !schedule.absent) return false;
+  schedule.absent = false;
+  schedule.checkInAt = Date.now();
+  persist();
+  return true;
 }
 export function openMockExam(scheduleId: string): boolean {
   const schedule = current().schedules.find(s => s.scheduleId === scheduleId);
@@ -108,6 +121,7 @@ export function openMockExam(scheduleId: string): boolean {
   schedule.openedAt = iso(); persist(); return true;
 }
 export function openAvailableMockExams() { current().schedules.forEach(s => openMockExam(s.scheduleId)); }
+export function reverseAllMockAbsences() { current().schedules.forEach(s => reverseMockAbsence(s.scheduleId)); }
 const ok = (data: unknown, status = 200, headers?: HeadersInit) => HttpResponse.json({ success: true, message: "Request processed successfully", data, errors: null }, { status, headers });
 const fail = (code: string, status = 409) => HttpResponse.json({ success: false, message: code, data: null, errors: [code] }, { status });
 function authenticated(request: Request) { return request.headers.get("Authorization") === "Bearer mock-jwt-token"; }

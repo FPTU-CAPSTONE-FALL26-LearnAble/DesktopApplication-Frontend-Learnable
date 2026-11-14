@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { setupServer } from "msw/node";
 import { handlers } from "./handlers";
-import { openAvailableMockExams, openMockExam, resetTestDayMock } from "./testDay";
+import { openAvailableMockExams, openMockExam, resetTestDayMock, reverseMockAbsence } from "./testDay";
 import { getScheduleStatus, listTodaySchedules } from "@/api/testDay";
 import { openScheduleAttempt } from "@/api/attempt";
 import { tokenStore } from "@/lib/auth/tokenStore";
@@ -73,7 +73,7 @@ it("blocks new entry after cutoff while recovering an existing attempt", async (
 
 it.each([
   ["none", ["Unavailable"]], ["late", ["Unavailable"]],
-  ["one", ["NotCheckedIn"]], ["checkedIn", ["WaitingForOpen"]],
+  ["one", ["NotCheckedIn"]], ["absent", ["Absent"]], ["checkedIn", ["WaitingForOpen"]],
   ["several", ["NotCheckedIn", "NotCheckedIn", "NotCheckedIn"]], ["inProgress", ["InProgress"]],
 ] as const)("reports authoritative entry states for mock %s", async (scenario, expected) => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -84,6 +84,36 @@ it.each([
     const statuses = await Promise.all(schedules.map(schedule => getScheduleStatus(schedule.scheduleId)));
     expect(statuses.map(status => status.state)).toEqual(expected);
   } finally { vi.useRealTimers(); }
+});
+
+it("simulates an absent student and reversal back to checked-in", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2031-03-09T01:00:00Z"));
+  resetTestDayMock("absent");
+  try {
+    const [schedule] = await listTodaySchedules();
+    expect(await getScheduleStatus(schedule.scheduleId)).toMatchObject({
+      state: "Absent",
+      attendanceStatus: "Absent",
+      canEnterWaitingRoom: false,
+      canStartExam: false,
+      messageCode: "STUDENT_ABSENT",
+    });
+    expect(reverseMockAbsence(schedule.scheduleId)).toBe(true);
+    expect(await getScheduleStatus(schedule.scheduleId)).toMatchObject({
+      state: "WaitingForOpen",
+      attendanceStatus: "Present",
+      canEnterWaitingRoom: true,
+      canStartExam: false,
+      messageCode: "EXAM_WAITING_FOR_OPEN",
+    });
+  } finally { vi.useRealTimers(); }
+});
+
+it("reports an absence ahead of the closed entry window, like the exam service", async () => {
+  resetTestDayMock("absent", Date.now() - 20 * 60_000);
+  const [schedule] = await listTodaySchedules();
+  expect(await getScheduleStatus(schedule.scheduleId)).toMatchObject({ state: "Absent", messageCode: "STUDENT_ABSENT" });
 });
 
 it("hides a retained closed schedule without deleting stored state", async () => {

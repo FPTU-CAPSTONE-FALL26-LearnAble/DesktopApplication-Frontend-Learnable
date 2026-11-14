@@ -6,7 +6,7 @@
  * - admission only after the authoritative entry status permits it and devices were checked IN THIS RUN;
  * - vào lại sau crash: kiểm thiết bị luôn chạy lại (spec §5).
  */
-import { permitsAdmission, type EntryStatus } from "@shared/domain/entry-status";
+import { permitsAdmission, permitsWaiting, type EntryStatus } from "@shared/domain/entry-status";
 import { examChoiceId } from "@shared/domain/enrollment";
 import {
   initialState,
@@ -26,13 +26,15 @@ function fromEntryStatus(context: Context, status: EntryStatus): MachineState {
     case "Unavailable": return at("ended", { ...base, endedReason: status.scheduleStatus === "Cancelled" ? "cancelled" : "unavailable" });
     case "Submitted": return at("ended", { ...base, endedReason: "submitted" });
     case "CheckedOut": return at("ended", { ...base, endedReason: "checkedOut" });
-    case "NotCheckedIn": return at("waitCheckIn", base);
-    case "WaitingForOpen": return at(status.canEnterWaitingRoom ? context.deviceResult ? "waitOpen" : "devices" : "waitCheckIn", base);
+    case "WaitingForOpen": return at(permitsWaiting(status) ? context.deviceResult ? "waitOpen" : "devices" : "waitCheckIn", base);
     case "ReadyToStart":
     case "InProgress": {
       if (!permitsAdmission(status)) return at("ended", { ...base, endedReason: "unavailable" });
       return at(context.deviceResult ? "ready" : "devices", base);
     }
+    // NotCheckedIn, Absent and any state the desktop does not recognise: wait on the check-in screen and keep polling.
+    default:
+      return at("waitCheckIn", base);
   }
 }
 

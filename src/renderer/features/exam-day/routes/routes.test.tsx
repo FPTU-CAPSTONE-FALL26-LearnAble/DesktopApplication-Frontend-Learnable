@@ -191,6 +191,52 @@ describe("TD-03 Wait for check-in", () => {
     fireEvent.click(screen.getByRole("button", { name: testDay.checkIn.chooseAnother }));
     expect(controller.chooseAnother).toHaveBeenCalled();
   });
+
+  it("shows the blocked screen for Absent and unknown entry states and announces once per state change", async () => {
+    const absentStatus = {
+      examScheduleId: "sch-1", enrollmentId: "enr-1", state: "Absent" as const,
+      canEnterWaitingRoom: false, canStartExam: false, scheduleStatus: "Published" as const,
+      attendanceStatus: "Absent" as const, openedAt: null, attemptId: null,
+      serverTime: "2030-10-24T02:05:00+00:00", messageCode: "STUDENT_ABSENT",
+      announcementText: "Bạn đã được ghi nhận vắng trong ca thi này.",
+    };
+    seed("waitCheckIn", { enrollments: [one], availableIds: ["sch-1"], enrollment: one, entryStatus: absentStatus });
+    const { container } = renderScreen(<WaitCheckInRoute />);
+    const heading = screen.getByRole("heading", { level: 1, name: testDay.checkIn.absentTitle });
+    expect(heading).toHaveFocus();
+    expect(heading).toHaveAccessibleDescription(expect.stringContaining(absentStatus.announcementText));
+    expect(heading).toHaveAccessibleDescription(expect.stringContaining(testDay.checkIn.blockedLead));
+    expect(screen.getByRole("button", { name: testDay.checkIn.blockedAction })).toBeDisabled();
+    expect(announcements).not.toHaveBeenCalled();
+    await expectNoAxeViolations(container);
+
+    // Same state on next poll does not re-announce.
+    act(() => seed("waitCheckIn", {
+      enrollments: [one], availableIds: ["sch-1"], enrollment: one,
+      entryStatus: { ...absentStatus, serverTime: "2030-10-24T02:05:05+00:00" },
+    }));
+    expect(announcements).not.toHaveBeenCalled();
+
+    // Reworded announcement for the same state is shown but not spoken again.
+    act(() => seed("waitCheckIn", {
+      enrollments: [one], availableIds: ["sch-1"], enrollment: one,
+      entryStatus: { ...absentStatus, announcementText: "Bạn vắng mặt trong ca thi này." },
+    }));
+    expect(screen.getByText("Bạn vắng mặt trong ca thi này.")).toBeInTheDocument();
+    expect(announcements).not.toHaveBeenCalled();
+
+    // State change to an unrecognised entry state announces once.
+    const unknownStatus = {
+      ...absentStatus,
+      state: "IdentityPending",
+      messageCode: "EXAM_IDENTITY_PENDING",
+      announcementText: "Vui lòng liên hệ giám thị tại bàn.",
+    };
+    act(() => seed("waitCheckIn", { enrollments: [one], availableIds: ["sch-1"], enrollment: one, entryStatus: unknownStatus }));
+    expect(screen.getByRole("heading", { level: 1, name: testDay.checkIn.blockedTitle })).toBeInTheDocument();
+    expect(announcements).toHaveBeenCalledOnce();
+    expect(announcements).toHaveBeenCalledWith(`${unknownStatus.announcementText} ${testDay.checkIn.blockedLead}`, { assertive: true });
+  });
 });
 
 function fakeDevicePorts(cameraOk: boolean): Ports {

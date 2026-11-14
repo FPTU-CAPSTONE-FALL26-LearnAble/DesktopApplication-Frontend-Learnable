@@ -1,13 +1,11 @@
 import type { DeviceResult, Event, MachineState, TestDayPorts } from "./types";
 import { examChoiceId } from "@shared/domain/enrollment";
 import { playerAttemptSchema } from "@shared/contracts/exam";
-import { permitsAdmission, type EntryStatus } from "@shared/domain/entry-status";
+import { isBlockedEntry, permitsAdmission, permitsWaiting, type EntryStatus } from "@shared/domain/entry-status";
 
 function isEligibleChoice(status: EntryStatus) {
   return !["Draft", "Closed", "Cancelled"].includes(status.scheduleStatus)
-    && (status.state === "NotCheckedIn"
-      || (status.state === "WaitingForOpen" && status.canEnterWaitingRoom)
-      || permitsAdmission(status));
+    && (status.state === "NotCheckedIn" || isBlockedEntry(status) || permitsWaiting(status) || permitsAdmission(status));
 }
 
 export interface TestDayController {

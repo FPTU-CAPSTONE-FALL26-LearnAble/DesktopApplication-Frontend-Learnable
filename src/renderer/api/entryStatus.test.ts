@@ -16,6 +16,18 @@ it("retains every provider entry decision, attendance, attempt identity and stab
     expect(fetcher.mock.calls[0][0]).toBe(`/api/v1${wire.path}`);
     expect(clock.sync).toHaveBeenCalledWith(expected.serverTime, expect.any(Number), expect.any(Number));
   }
+  const absent = JSON.parse(entryCases.find(c => c.name === "absent")!.response).data;
+  const reversed = JSON.parse(entryCases.find(c => c.name === "absent-reversed")!.response).data;
+  expect(absent).toMatchObject({ state: "Absent", attendanceStatus: "Absent", canEnterWaitingRoom: false, canStartExam: false });
+  expect(reversed).toMatchObject({ state: "WaitingForOpen", attendanceStatus: "Present", canEnterWaitingRoom: true, canStartExam: false });
+});
+
+it("preserves an unrecognised entry state and announcement from the exam service", async () => {
+  const base = JSON.parse(entryCases.find(c => c.name === "absent")!.response);
+  const body = { ...base, data: { ...base.data, state: "IdentityPending", messageCode: "EXAM_IDENTITY_PENDING", announcementText: "Vui lòng xác minh danh tính tại bàn giám thị." } };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status: 200 })));
+  const result = await getScheduleStatus(body.data.examScheduleId);
+  expect(result).toMatchObject({ state: "IdentityPending", messageCode: "EXAM_IDENTITY_PENDING", announcementText: body.data.announcementText });
 });
 
 it("preserves authentication failure and rejects a status belonging to another schedule", async () => {

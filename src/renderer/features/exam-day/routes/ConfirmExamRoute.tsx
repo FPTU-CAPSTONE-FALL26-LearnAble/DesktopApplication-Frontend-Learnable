@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { announce } from "@/shared/a11y/announcer";
 import { CalendarDays, CircleAlert, Info } from "lucide-react";
 import { examChoiceId, type ExamChoice } from "@shared/domain/enrollment";
-import type { EntryStatus } from "@shared/domain/entry-status";
+import { isBlockedEntry, permitsWaiting, type EntryStatus } from "@shared/domain/entry-status";
 import { serverClock } from "@/lib/time/serverClock";
 import { cn } from "@/shared/ui/cn";
 import { TestDayShell } from "../components/TestDayShell";
@@ -42,10 +42,14 @@ function detailsOf(e: ExamChoice) {
   };
 }
 
+/** Without this, an absent or unrecognised choice would read "available now". */
 function availabilityLabel(status?: EntryStatus) {
-  switch (status?.state) {
+  if (!status) return t.availableNow;
+  if (status.state === "Absent") return t.absent;
+  if (isBlockedEntry(status)) return t.blocked;
+  switch (status.state) {
     case "NotCheckedIn": return t.waitingCheckIn;
-    case "WaitingForOpen": return t.waitingOpen;
+    case "WaitingForOpen": return permitsWaiting(status) ? t.waitingOpen : t.waitingCheckIn;
     case "InProgress": return t.resume;
     default: return t.availableNow;
   }

@@ -75,61 +75,87 @@ try {
       console.log(`Drift probe passed: consumer and simulated wire checks ${tolerated ? "tolerated" : "rejected"} provider ${drift}.`);
     }
 
+    /**
+     * Runs one drift probe on a disposable copy of a fresh provider export. `expect` maps each test file (path suffix)
+     * to true (must detect the drift), false (must stay green) or null (not judged); the run must fail exactly when a
+     * file is expected to.
+     */
+    const probe = ({ contract: name, input, source, drift, mutate, tests, expect: expected }) => {
+      const changed = JSON.parse(source);
+      mutate(changed);
+      const cases = path.join(temporary, `${name}-${drift}.json`), report = path.join(temporary, `${name}-${drift}.results.json`);
+      writeFileSync(cases, JSON.stringify(changed));
+      const rejects = Object.values(expected).includes(true);
+      const result = spawnSync(process.execPath, ["node_modules/vitest/vitest.mjs", "run", ...tests, "--reporter=json", `--outputFile=${report}`], {
+        cwd: desktop, env: { ...process.env, ...inputs, [input]: cases }, encoding: "utf8",
+      });
+      if (result.error) throw result.error;
+      if (result.status !== (rejects ? 1 : 0) || !existsSync(report)) throw new Error(`${name} drift probe ${drift} did not ${rejects ? "fail" : "pass"}. ${result.stderr}`);
+      const results = JSON.parse(readFileSync(report, "utf8")).testResults;
+      for (const [file, mustFail] of Object.entries(expected)) {
+        const ran = results.find(test => test.name.replaceAll("\\", "/").endsWith(file));
+        const failed = ran?.assertionResults.some(assertion => assertion.status === "failed");
+        if (!ran || (mustFail === true && !failed) || (mustFail === false && failed))
+          throw new Error(`${file} ${mustFail ? "failed to detect incompatible" : "rejected compatible"} ${name} ${drift}.`);
+      }
+      console.log(`Drift probe passed: ${name} checks ${rejects ? "rejected" : "tolerated"} provider ${drift}.`);
+    };
+    const editResponse = (wire, edit) => { const body = JSON.parse(wire.response); edit(body); wire.response = JSON.stringify(body); };
+    const addUnknownField = changed => {
+      for (const wire of changed.cases.filter(c => c.response !== "")) editResponse(wire, body => {
+        body.addedByBackend = "ignored";
+        if (body.data) body.data.addedByBackend = "ignored";
+      });
+    };
+
     // The session export gets the same treatment: a moved renewal route or a renewal without a refresh token must be
     // rejected by the simulated wire, and the missing refresh token also by main's sign-in session.
     const sessionSource = readFileSync(inputs.LEARNABLE_SESSION_CONTRACT_CASES, "utf8");
-    for (const drift of ["route", "response"]) {
-      const changed = JSON.parse(sessionSource);
-      const wire = changed.cases.find(c => c.name === "renewal");
-      if (drift === "route") wire.path = "/auth/renew";
-      else { const body = JSON.parse(wire.response); delete body.data.refreshToken; wire.response = JSON.stringify(body); }
-      const cases = path.join(temporary, `session-${drift}.json`), report = path.join(temporary, `session-${drift}.results.json`);
-      writeFileSync(cases, JSON.stringify(changed));
-      const files = { "mocks/providerParity.test.ts": true, "session/sign-in-session.test.ts": drift === "response" };
-      const result = spawnSync(process.execPath, ["node_modules/vitest/vitest.mjs", "run", "src/main/session/sign-in-session.test.ts", "src/renderer/mocks/providerParity.test.ts", "--reporter=json", `--outputFile=${report}`], {
-        cwd: desktop, env: { ...process.env, ...inputs, LEARNABLE_SESSION_CONTRACT_CASES: cases }, encoding: "utf8",
-      });
-      if (result.error) throw result.error;
-      if (result.status !== 1 || !existsSync(report)) throw new Error(`Session drift probe ${drift} did not fail. ${result.stderr}`);
-      const results = JSON.parse(readFileSync(report, "utf8")).testResults;
-      for (const [file, mustFail] of Object.entries(files)) {
-        const ran = results.find(test => test.name.replaceAll("\\", "/").endsWith(file));
-        const failed = ran?.assertionResults.some(assertion => assertion.status === "failed");
-        if (!ran || (mustFail && !failed)) throw new Error(`${file} failed to detect incompatible session ${drift}.`);
-      }
-      console.log(`Drift probe passed: session checks rejected provider ${drift}.`);
-    }
+    for (const drift of ["route", "response"]) probe({
+      contract: "session", input: "LEARNABLE_SESSION_CONTRACT_CASES", source: sessionSource, drift,
+      mutate: changed => {
+        const wire = changed.cases.find(c => c.name === "renewal");
+        if (drift === "route") wire.path = "/auth/renew";
+        else editResponse(wire, body => { delete body.data.refreshToken; });
+      },
+      tests: ["src/main/session/sign-in-session.test.ts", "src/renderer/mocks/providerParity.test.ts"],
+      expect: { "mocks/providerParity.test.ts": true, "session/sign-in-session.test.ts": drift === "response" ? true : null },
+    });
 
     // A moved change-password route, or a wrong-current-password refusal without its stable code, must be rejected by
-    // the change-password screen's replay and by the simulated wire.
+    // the change-password screen's replay and by the simulated wire; an unknown field is tolerated.
     const passwordSource = readFileSync(inputs.LEARNABLE_PASSWORD_CONTRACT_CASES, "utf8");
-    for (const drift of ["route", "response", "unknown-field"]) {
-      const tolerated = drift === "unknown-field";
-      const changed = JSON.parse(passwordSource);
-      if (drift === "route") for (const wire of changed.cases.filter(c => c.path === "/auth/change-password")) wire.path = "/auth/password";
-      else if (drift === "response") { const wire = changed.cases.find(c => c.name === "change-rejected-current"); const body = JSON.parse(wire.response); body.errors = null; wire.response = JSON.stringify(body); }
-      else for (const wire of changed.cases.filter(c => c.response !== "")) {
-        const body = JSON.parse(wire.response);
-        body.addedByBackend = "ignored";
-        if (body.data) body.data.addedByBackend = "ignored";
-        wire.response = JSON.stringify(body);
-      }
-      const cases = path.join(temporary, `password-${drift}.json`), report = path.join(temporary, `password-${drift}.results.json`);
-      writeFileSync(cases, JSON.stringify(changed));
-      const files = { "mocks/providerParity.test.ts": !tolerated, "routes/ChangePassword.integration.test.tsx": drift === "response" };
-      const result = spawnSync(process.execPath, ["node_modules/vitest/vitest.mjs", "run", "src/renderer/features/exam-day/routes/ChangePassword.integration.test.tsx", "src/renderer/mocks/providerParity.test.ts", "--reporter=json", `--outputFile=${report}`], {
-        cwd: desktop, env: { ...process.env, ...inputs, LEARNABLE_PASSWORD_CONTRACT_CASES: cases }, encoding: "utf8",
-      });
-      if (result.error) throw result.error;
-      if (result.status !== (tolerated ? 0 : 1) || !existsSync(report)) throw new Error(`Password drift probe ${drift} did not ${tolerated ? "pass" : "fail"}. ${result.stderr}`);
-      const results = JSON.parse(readFileSync(report, "utf8")).testResults;
-      for (const [file, mustFail] of Object.entries(files)) {
-        const ran = results.find(test => test.name.replaceAll("\\", "/").endsWith(file));
-        const failed = ran?.assertionResults.some(assertion => assertion.status === "failed");
-        if (!ran || (mustFail && !failed) || (tolerated && failed)) throw new Error(`${file} ${tolerated ? "rejected compatible" : "failed to detect incompatible"} password-change ${drift}.`);
-      }
-      console.log(`Drift probe passed: password-change checks ${tolerated ? "tolerated" : "rejected"} provider ${drift}.`);
-    }
+    for (const drift of ["route", "response", "unknown-field"]) probe({
+      contract: "password-change", input: "LEARNABLE_PASSWORD_CONTRACT_CASES", source: passwordSource, drift,
+      mutate: changed => {
+        if (drift === "route") for (const wire of changed.cases.filter(c => c.path === "/auth/change-password")) wire.path = "/auth/password";
+        else if (drift === "response") editResponse(changed.cases.find(c => c.name === "change-rejected-current"), body => { body.errors = null; });
+        else addUnknownField(changed);
+      },
+      tests: ["src/renderer/features/exam-day/routes/ChangePassword.integration.test.tsx", "src/renderer/mocks/providerParity.test.ts"],
+      expect: {
+        "mocks/providerParity.test.ts": drift !== "unknown-field",
+        "routes/ChangePassword.integration.test.tsx": drift === "response" ? true : drift === "unknown-field" ? false : null,
+      },
+    });
+
+    // A moved entry-status route or a missing absent announcement is rejected; an unknown field is tolerated;
+    // an unrecognised entry state is caught by simulator parity while main's review still refuses it as ineligible.
+    const entrySource = readFileSync(inputs.LEARNABLE_ENTRY_CONTRACT_CASES, "utf8");
+    for (const drift of ["route", "response", "unknown-field", "unknown-state"]) probe({
+      contract: "entry", input: "LEARNABLE_ENTRY_CONTRACT_CASES", source: entrySource, drift,
+      mutate: changed => {
+        if (drift === "route") for (const wire of changed.cases) wire.path = wire.path.replace("/entry-status", "/entry");
+        else if (drift === "response") editResponse(changed.cases.find(c => c.name === "absent"), body => { delete body.data.announcementText; });
+        else if (drift === "unknown-state") editResponse(changed.cases.find(c => c.name === "absent"), body => { body.data.state = "IdentityPending"; });
+        else addUnknownField(changed);
+      },
+      tests: ["src/main/preflight/schedule-source.contract.test.ts", "src/renderer/mocks/providerParity.test.ts"],
+      expect: {
+        "mocks/providerParity.test.ts": drift !== "unknown-field",
+        "preflight/schedule-source.contract.test.ts": drift === "route" || drift === "response",
+      },
+    });
   }
 } finally {
   rmSync(temporary, { recursive: true, force: true });

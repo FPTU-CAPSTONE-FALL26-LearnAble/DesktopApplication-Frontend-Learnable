@@ -251,7 +251,7 @@ it("keeps a failed sole confirmation uncertain until a new Retry check succeeds"
   controller.dispose();
 });
 
-it.each(["not-checked-in", "waiting-for-open", "ready", "in-progress"])("rechecks %s before continuing through existing prerequisites", async name => {
+it.each(["not-checked-in", "absent", "absent-reversed", "waiting-for-open", "ready", "in-progress"])("rechecks %s before continuing through existing prerequisites", async name => {
   replay(); const choices = (await listTodaySchedules(new Date(2031, 2, 9))).slice(0, 1);
   testDayStore.setState({ state: { step: "signIn", context: initialContext } });
   const fetcher = vi.fn(async () => entryResponse(name, choices[0].scheduleId));
@@ -261,7 +261,7 @@ it.each(["not-checked-in", "waiting-for-open", "ready", "in-progress"])("recheck
   const before = testDayStore.getState().state.context.availabilityStatuses![choices[0].scheduleId];
   await controller.confirmExam(choices[0].scheduleId);
   const state = testDayStore.getState().state;
-  expect(state.step).toBe(name === "not-checked-in" ? "waitCheckIn" : "devices");
+  expect(state.step).toBe(name === "not-checked-in" || name === "absent" ? "waitCheckIn" : "devices");
   expect(state.context.entryStatus?.attemptId).toBe(before.attemptId);
   expect(state.context.enrollment).toMatchObject({ scheduleId: choices[0].scheduleId });
   expect(state.context.enrollment).not.toHaveProperty("enrollmentId");
@@ -306,16 +306,17 @@ it.each(["refresh", "signOut", "dispose", "differentChoice"])("ignores a delayed
   controller.dispose();
 });
 
-it.each(["not-checked-in", "waiting-for-open", "ready", "in-progress", "submitted", "checked-out", "cancelled", "closed", "draft"])("checks provider %s before offering a choice", async name => {
+it.each(["not-checked-in", "absent", "absent-reversed", "waiting-for-open", "ready", "in-progress", "submitted", "checked-out", "cancelled", "closed", "draft"])("checks provider %s before offering a choice", async name => {
   replay(); const choices = await listTodaySchedules(new Date(2031, 2, 9));
   testDayStore.setState({ state: { step: "signIn", context: initialContext } });
   vi.stubGlobal("fetch", vi.fn(async () => entryResponse(name, choices[0].scheduleId)));
   const controller = controllerFor({ listTodaySchedules: async () => [choices[0]] });
   render(<MemoryRouter><ConfirmExamRoute /></MemoryRouter>);
   await act(async () => { await controller.signedIn(); });
-  if (["not-checked-in", "waiting-for-open", "ready", "in-progress"].includes(name)) {
+  if (["not-checked-in", "absent", "absent-reversed", "waiting-for-open", "ready", "in-progress"].includes(name)) {
     expect(screen.getByRole("button", { name: /^Confirm exam/ })).toBeEnabled();
     if (name === "not-checked-in") expect(screen.getByText("Waiting for check-in")).toBeInTheDocument();
+    if (name === "absent") expect(screen.getByText("Recorded as absent")).toBeInTheDocument();
   } else expect(screen.getByRole("heading", { name: "No exam available right now" })).toBeInTheDocument();
   controller.dispose();
 });

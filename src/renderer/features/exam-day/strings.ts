@@ -108,6 +108,8 @@ export const testDay = {
     availabilityIncomplete: "Some exam availability checks failed. Retry to check again.",
     retryAvailability: "Retry",
     waitingCheckIn: "Waiting for check-in",
+    absent: "Recorded as absent",
+    blocked: "Entry blocked",
     waitingOpen: "Waiting for opening",
     resume: "Resume exam",
     pageTitle: pageTitle("Confirm exam"),
@@ -166,11 +168,15 @@ export const testDay = {
   checkIn: {
     pageTitle: pageTitle("Wait for check-in"),
     title: "Wait for check-in",
+    absentTitle: "You are recorded as absent",
+    blockedTitle: "You cannot enter the exam yet",
     lead: "The lecturer will come to your seat and check you in. You don't need to do anything: the app moves on by itself.",
+    blockedLead: "Please contact the invigilator in your room. If they change it, the app will move you on automatically.",
     msg11:
       "You are not checked in yet. Please wait for the lecturer to check you in.", // MSG11
     msg12: "You are checked in. Next, check your camera and speakers.", // MSG12 (đổi)
     action: "Waiting for check-in",
+    blockedAction: "Entry blocked",
     chooseAnother: "Choose another exam",
   },
 

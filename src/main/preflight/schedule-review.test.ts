@@ -55,8 +55,13 @@ it.each(["WaitingForOpen", "ReadyToStart", "InProgress"])("permits review in the
   expect(result.policy).toMatchObject({ scheduleId, enrollmentId });
 });
 
-it.each(["NotCheckedIn", "Submitted", "CheckedOut", "Unavailable"])("refuses review in the %s state without building a policy", async state => {
-  expect(await host({ state }).preflight.prepareSchedule({ scheduleId })).toEqual({ ok: false, reason: "ineligible" });
+it.each(["NotCheckedIn", "Absent", "IdentityPending", "Submitted", "CheckedOut", "Unavailable"])("refuses review in the %s state without building a policy", async state => {
+  expect(await host({ state, entryOverrides: { canEnterWaitingRoom: true, canStartExam: true } }).preflight.prepareSchedule({ scheduleId })).toEqual({ ok: false, reason: "ineligible" });
+});
+
+it("keeps the exam service permission flags as the gate for waiting and starting review", async () => {
+  expect(await host({ state: "WaitingForOpen", entryOverrides: { canEnterWaitingRoom: false } }).preflight.prepareSchedule({ scheduleId })).toEqual({ ok: false, reason: "ineligible" });
+  expect(await host({ state: "ReadyToStart", entryOverrides: { canEnterWaitingRoom: true, canStartExam: false } }).preflight.prepareSchedule({ scheduleId })).toEqual({ ok: false, reason: "ineligible" });
 });
 
 it.each([

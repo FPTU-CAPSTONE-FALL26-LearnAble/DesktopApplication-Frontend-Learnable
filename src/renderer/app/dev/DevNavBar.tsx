@@ -200,6 +200,12 @@ export function DevNavBar({ nav = router }: { nav?: DevNavRouter }) {
             Simulate lecturer opening
           </button>
         ) : null}
+      {import.meta.env.DEV && import.meta.env.VITE_USE_MSW !== "false" && location === TEST_DAY_PATHS.waitCheckIn ? (
+          <button type="button" className={cn(buttonClass, "w-auto px-3")}
+            onClick={() => { void import("@/mocks/testDay").then((mock) => mock.reverseAllMockAbsences()); }}>
+            Simulate lecturer reversing absence
+          </button>
+        ) : null}
     </aside>
   );
 }
