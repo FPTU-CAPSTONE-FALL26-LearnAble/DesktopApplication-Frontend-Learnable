@@ -6,9 +6,13 @@ import { vi } from "@/shared/strings/vi";
 
 export interface AssessmentPlayerShellProps {
   candidate: { id: string; name: string };
-  /** Line under the candidate, e.g. the connection state. Omit before connecting. */
+  /** Line or badge next to the candidate, e.g. the connection state. Omit before connecting. */
   status?: ReactNode;
-  /** Right side of the top bar: a menu button or the current screen name. */
+  /** Optional course or exam metadata shown beside the candidate status. */
+  meta?: ReactNode;
+  /** Centered header slot, e.g. remaining exam time. */
+  center?: ReactNode;
+  /** Right side of the top bar: a settings/options button or current screen name. */
   trailing?: ReactNode;
   /** Extra header content below the top bar, still part of the fixed header. */
   headerContent?: ReactNode;
@@ -26,6 +30,8 @@ export interface AssessmentPlayerShellProps {
 export function AssessmentPlayerShell({
   candidate,
   status,
+  meta,
+  center,
   trailing,
   headerContent,
   footer,
@@ -39,16 +45,37 @@ export function AssessmentPlayerShell({
         className,
       )}
     >
-      <header className="relative shrink-0 border-b border-border bg-background shadow-xs">
-        <div className="flex min-h-16 flex-wrap items-center gap-3 px-4 py-2">
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-muted-foreground">
-              {vi.exam.player.candidate(candidate.id, candidate.name)}
-            </p>
-            {status ? <div>{status}</div> : null}
+      <header className="relative shrink-0">
+        <div className="grid min-h-[60px] grid-cols-[1fr_auto_1fr] items-center gap-4 p-2">
+          <div className="flex min-w-0 items-center gap-3 pl-4">
+            <div className="flex min-w-0 flex-col leading-tight">
+              <p className="truncate text-base font-medium leading-tight text-foreground">
+                {vi.exam.player.candidate(candidate.id, candidate.name)}
+              </p>
+              {status ? (
+                <div className="inline-flex shrink-0 items-center gap-1.5 text-base font-medium leading-tight text-player-connected">
+                  <span
+                    aria-hidden
+                    className="size-2 rounded-full bg-player-connected"
+                  />
+                  <span>{status}</span>
+                </div>
+              ) : null}
+            </div>
           </div>
-          <div className="ml-auto" />
-          {trailing}
+          <div className="flex flex-col items-center text-center leading-tight">
+            {center ? (
+              <div className="text-base font-semibold leading-tight text-foreground">
+                {center}
+              </div>
+            ) : null}
+            {meta ? (
+              <div className="text-base leading-tight text-muted-foreground">
+                {meta}
+              </div>
+            ) : null}
+          </div>
+          <div className="flex items-center justify-end">{trailing}</div>
         </div>
         {headerContent}
       </header>

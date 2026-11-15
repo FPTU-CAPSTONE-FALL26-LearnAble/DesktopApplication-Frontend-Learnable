@@ -1,6 +1,6 @@
 /* SYNCED FROM learnable-web — do not edit in this repo.
    Edit src/shared/... in learnable-web and run pnpm sync:ui. */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { Menu } from "lucide-react";
 import { Button } from "@/shared/ui/primitives/button";
 import { Tabs, TabsContent } from "@/shared/ui/primitives/tabs";
@@ -12,13 +12,14 @@ import {
   type PlayerFilter,
   type PlayerQuestion as PlayerQuestionData,
   type PlayerView,
-  type PlayerNavigation,
 } from "./assessment-player-types";
 import { AssessmentPlayerFooter } from "./AssessmentPlayerFooter";
 import { AssessmentPlayerOverview } from "./AssessmentPlayerOverview";
 import {
   AssessmentPlayerOptions,
+  type ContrastOption,
   type PlayerSetting,
+  type TextScaleOption,
 } from "./AssessmentPlayerOptions";
 import { AssessmentPlayerShell } from "./AssessmentPlayerShell";
 import { PlayerQuestion } from "./PlayerQuestion";
@@ -28,37 +29,24 @@ export interface AssessmentPlayerProps {
   /** Assessment name shown above the contents table. */
   title: string;
   candidate: { id: string; name: string };
+  /** Optional course/exam code displayed in the top bar. */
+  examCode?: string;
+  /** Optional remaining time string displayed centered in the top bar. */
+  remainingTime?: string;
   questions: PlayerQuestionData[];
   answers: Answers;
   flagged: string[];
   onAnswerChange: (questionId: string, value: Answer) => void;
   onToggleFlag: (questionId: string) => void;
-  /** Clears answers and flags; the player then opens the first question. */
+  /** Clears answers and flags; kept optional for host compatibility. */
   onStartOver?: () => void;
-  /** Supply with onNavigationChange for a controlled live attempt. */
-  navigation?: PlayerNavigation;
-  onNavigationChange?: (navigation: PlayerNavigation) => void;
-  /** Omitted until the host knows the actual connection/save state. */
-  status?: ReactNode;
-  timer?: ReactNode;
-  saveStatus?: ReactNode;
-  inputModeIndicator?: ReactNode;
-  /** Prevent answer, reset and flag changes while submitting or expired. */
-  interactionLocked?: boolean;
-  /** Disable until the host can durably clear a response on the server. */
-  canClearAnswer?: boolean;
   selectedSetting?: PlayerSetting;
+  contrast?: ContrastOption;
+  onContrastChange?: (contrast: ContrastOption) => void;
+  textScale?: TextScaleOption;
+  onTextScaleChange?: (textScale: TextScaleOption) => void;
   onGoToSubmission?: () => void;
   onSelectSetting?: (setting: PlayerSetting) => void;
-  enabledSettings?: PlayerSetting[];
-  optionsOpen?: boolean;
-  onOptionsOpenChange?: (open: boolean) => void;
-  /** Host feedback inside the frame, above the scrolling questions. */
-  feedback?: ReactNode;
-  /** Focus the recovered view when a full-page host finishes loading it. */
-  focusOnMount?: boolean;
-  /** Admission context read with the first Contents heading only. */
-  entryDescription?: string;
 }
 
 const filters: PlayerFilter[] = ["all", "unanswered", "flagged"];
@@ -70,64 +58,26 @@ const filters: PlayerFilter[] = ["all", "unanswered", "flagged"];
 export function AssessmentPlayer({
   title,
   candidate,
+  examCode,
+  remainingTime,
   questions,
   answers,
   flagged,
   onAnswerChange,
   onToggleFlag,
-  onStartOver,
   selectedSetting,
+  contrast,
+  onContrastChange,
+  textScale,
+  onTextScaleChange,
   onGoToSubmission,
   onSelectSetting,
-  navigation,
-  onNavigationChange,
-  status,
-  timer,
-  saveStatus,
-  inputModeIndicator,
-  interactionLocked = false,
-  canClearAnswer = true,
-  enabledSettings,
-  optionsOpen: controlledOptionsOpen,
-  onOptionsOpenChange,
-  feedback,
-  focusOnMount = false,
-  entryDescription,
 }: AssessmentPlayerProps) {
-  const [localNavigation, setLocalNavigation] = useState<PlayerNavigation>({
-    questionId: null, view: "contents", filter: "all",
-  });
-  const position = navigation ?? localNavigation;
-  const { view, filter } = position;
-  const [showEntryDescription, setShowEntryDescription] = useState(true);
-  useEffect(() => { if (view !== "contents") setShowEntryDescription(false); }, [view]);
-  const index = Math.max(0, questions.findIndex((q) => q.id === position.questionId));
-  const navigate = (patch: Partial<PlayerNavigation>) => {
-    const next = { ...position, ...patch };
-    if (!navigation) setLocalNavigation(next);
-    onNavigationChange?.(next);
-  };
-  const [localOptionsOpen, setLocalOptionsOpen] = useState(false);
-  const optionsOpen = controlledOptionsOpen ?? localOptionsOpen;
-  const setOptionsOpen = (open: boolean) => {
-    if (controlledOptionsOpen === undefined) setLocalOptionsOpen(open);
-    onOptionsOpenChange?.(open);
-  };
+  const [index, setIndex] = useState(0);
+  const [view, setView] = useState<PlayerView>("contents");
+  const [filter, setFilter] = useState<PlayerFilter>("all");
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const current = questions[index];
-  const mainRef = useRef<HTMLElement>(null);
-  const optionsButtonRef = useRef<HTMLButtonElement>(null);
-  const previousPosition = useRef({ view, questionId: current?.id });
-  const initialFocus = useRef(true);
-  useEffect(() => {
-    const previous = previousPosition.current;
-    previousPosition.current = { view, questionId: current?.id };
-    const first = initialFocus.current;
-    initialFocus.current = false;
-    if (!(first && focusOnMount) && previous.view === view && previous.questionId === current?.id) return;
-    const heading = view === "question" ? mainRef.current?.querySelector<HTMLElement>("h2")
-      : document.getElementById(view === "review" ? "review-heading" : "contents-heading");
-    heading?.focus();
-  }, [view, current?.id, focusOnMount]);
   const answeredCount = questions.filter((question) =>
     answerState(answers[question.id]),
   ).length;
@@ -144,54 +94,33 @@ export function AssessmentPlayer({
   );
 
   const goTo = (nextIndex: number) => {
-    const question = questions[nextIndex];
-    if (question) navigate({ questionId: question.id, view: "question" });
+    setIndex(nextIndex);
+    setView("question");
   };
 
   return (
     <Tabs
       value={filter}
-      onValueChange={(value) => navigate({ filter: value as PlayerFilter })}
+      onValueChange={(value) => setFilter(value as PlayerFilter)}
       className="gap-0"
     >
-      <h1 className="sr-only">{title}</h1>
       <AssessmentPlayerShell
         candidate={candidate}
-        status={status}
+        status={vi.exam.player.connected}
+        meta={examCode}
+        center={remainingTime}
         trailing={
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            {timer}
-            {saveStatus}
-            {inputModeIndicator}
-            <Button
-              ref={optionsButtonRef}
-              data-player-options
-              variant="ghost"
-              size="icon-xl"
-              aria-label={vi.exam.player.openOptions}
-              aria-expanded={optionsOpen}
-              onClick={() => setOptionsOpen(!optionsOpen)}
-            >
-              <Menu aria-hidden />
-            </Button>
-          </div>
-        }
-        headerContent={
-          <AssessmentPlayerOverview
-            entryDescription={showEntryDescription ? entryDescription : undefined}
-            title={title}
-            answeredCount={answeredCount}
-            flaggedCount={questions.filter((question) => flagged.includes(question.id)).length}
-            questionCount={questions.length}
-            view={view}
-            onStartOver={onStartOver ? () => {
-              if (interactionLocked) return;
-              onStartOver();
-              goTo(0);
-            } : undefined}
-            interactionLocked={interactionLocked}
-            onGoToSubmission={onGoToSubmission}
-          />
+          <Button
+            variant="outline"
+            size="xl"
+            className="rounded"
+            aria-label={vi.exam.player.openOptions}
+            aria-expanded={optionsOpen}
+            onClick={() => setOptionsOpen((open) => !open)}
+          >
+            <Menu aria-hidden className="size-[calc(1.25rem*var(--text-scale))]" />
+            <span>{vi.exam.player.options}</span>
+          </Button>
         }
         footer={
           <AssessmentPlayerFooter
@@ -201,7 +130,7 @@ export function AssessmentPlayer({
             questions={questions}
             view={view}
             onGoTo={goTo}
-            onViewChange={(nextView: PlayerView) => navigate({ view: nextView })}
+            onViewChange={setView}
           />
         }
       >
@@ -209,59 +138,58 @@ export function AssessmentPlayer({
           open={optionsOpen}
           onOpenChange={setOptionsOpen}
           selectedSetting={selectedSetting}
+          contrast={contrast}
+          onContrastChange={onContrastChange}
+          textScale={textScale}
+          onTextScaleChange={onTextScaleChange}
           onGoToSubmission={onGoToSubmission}
           onSelectSetting={onSelectSetting}
-          interactionLocked={interactionLocked}
-          enabledSettings={enabledSettings}
-          onRestoreFocus={() => optionsButtonRef.current?.focus()}
         />
-        {feedback}
-        <main ref={mainRef} id="main" className="min-h-0 w-full flex-1 overflow-y-scroll py-4 pl-4">
-          <div className="w-full mx-auto max-w-4xl flex-1">
-            {view === "question" && current ? (
-              <fieldset disabled={interactionLocked} className="min-w-0">
+
+        <main className="flex min-h-0 w-full flex-1 flex-col px-2 pt-0">
+          <div className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto rounded border border-border bg-background px-4 py-8 sm:px-8 sm:py-10">
+            <div className="mx-auto w-full max-w-player">
+              {view === "question" && current ? (
                 <PlayerQuestion
-                  key={current.id}
                   question={current}
                   questionNumber={index + 1}
                   questionCount={questions.length}
                   answer={answers[current.id]}
                   flagged={flagged.includes(current.id)}
-                  onAnswerChange={(value) => {
-                    if (!interactionLocked && !optionsOpen && (canClearAnswer || answerState(value))) {
-                      onAnswerChange(current.id, value);
-                    }
-                  }}
-                  onReset={canClearAnswer ? () => {
-                    if (!interactionLocked && !optionsOpen) onAnswerChange(current.id, undefined);
-                  } : undefined}
-                  onToggleFlag={() => {
-                    if (!interactionLocked && !optionsOpen) onToggleFlag(current.id);
-                  }}
-                  disabled={interactionLocked}
-                  className="mx-auto max-w-4xl"
+                  onAnswerChange={(value) => onAnswerChange(current.id, value)}
+                  onReset={() => onAnswerChange(current.id, undefined)}
+                  onToggleFlag={() => onToggleFlag(current.id)}
+                  className="mx-auto max-w-player"
                 />
-              </fieldset>
-            ) : (
-              <section
-                aria-labelledby={
-                  view === "review" ? "review-heading" : "contents-heading"
-                }
-              >
-                {filters.map((tab) => (
-                  <TabsContent key={tab} value={tab} className="mt-8">
-                    <QuestionContentsTable
-                      questions={questions}
-                      visibleQuestions={visibleQuestions}
-                      answers={answers}
-                      flagged={flagged}
-                      showFlagColumn={view === "contents"}
-                      onOpenQuestion={goTo}
-                    />
-                  </TabsContent>
-                ))}
-              </section>
-            )}
+              ) : (
+                <section
+                  aria-labelledby={
+                    view === "review" ? "review-heading" : "contents-heading"
+                  }
+                >
+                  <AssessmentPlayerOverview
+                    title={title}
+                    answeredCount={answeredCount}
+                    flaggedCount={flagged.length}
+                    questionCount={questions.length}
+                    view={view}
+                    onFinishAndSubmit={onGoToSubmission}
+                  />
+                  {filters.map((tab) => (
+                    <TabsContent key={tab} value={tab} className="mt-5">
+                      <QuestionContentsTable
+                        questions={questions}
+                        visibleQuestions={visibleQuestions}
+                        answers={answers}
+                        flagged={flagged}
+                        showFlagColumn={view === "contents"}
+                        onOpenQuestion={goTo}
+                      />
+                    </TabsContent>
+                  ))}
+                </section>
+              )}
+            </div>
           </div>
         </main>
       </AssessmentPlayerShell>

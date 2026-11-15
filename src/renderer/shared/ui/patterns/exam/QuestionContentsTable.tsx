@@ -1,6 +1,5 @@
 /* SYNCED FROM learnable-web — do not edit in this repo.
    Edit src/shared/... in learnable-web and run pnpm sync:ui. */
-import { Bookmark } from "lucide-react";
 import {
   Table,
   TableBody,
@@ -9,6 +8,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/shared/ui/primitives/table";
+import { cn } from "@/shared/ui/cn";
 import { vi } from "@/shared/strings/vi";
 import {
   answerState,
@@ -22,8 +22,8 @@ export interface QuestionContentsTableProps {
   visibleQuestions: PlayerQuestion[];
   answers: Answers;
   flagged: string[];
-  /** The review table omits the flag column. */
-  showFlagColumn: boolean;
+  /** Kept for compatibility with callers; status badge surfaces flag state. */
+  showFlagColumn?: boolean;
   onOpenQuestion: (index: number) => void;
 }
 
@@ -32,24 +32,32 @@ export function QuestionContentsTable({
   visibleQuestions,
   answers,
   flagged,
-  showFlagColumn,
   onOpenQuestion,
 }: QuestionContentsTableProps) {
   const strings = vi.exam.player;
   return (
-    <section aria-labelledby="section-one-heading">
-      <h3
-        id="section-one-heading"
-        className="border-b border-border bg-secondary px-5 py-4 text-base font-semibold text-foreground"
-      >
+    <section
+      aria-labelledby="section-one-heading"
+      className="overflow-hidden rounded border border-border bg-background"
+    >
+      <h3 id="section-one-heading" className="sr-only">
         {strings.section(1)}
       </h3>
       <Table>
         <TableHeader>
-          <TableRow>
-            <TableHead>{strings.columnQuestion}</TableHead>
-            <TableHead>{strings.columnType}</TableHead>
-            {showFlagColumn ? <TableHead>{strings.columnFlag}</TableHead> : null}
+          <TableRow className="h-10 border-b border-border bg-player-table-header hover:bg-player-table-header">
+            <TableHead className="w-16 pl-5 text-[13px] font-semibold text-muted-foreground">
+              {strings.columnNumber}
+            </TableHead>
+            <TableHead className="w-44 text-[13px] font-semibold text-muted-foreground">
+              {strings.columnStatus}
+            </TableHead>
+            <TableHead className="text-[13px] font-semibold text-muted-foreground">
+              {strings.columnType}
+            </TableHead>
+            <TableHead className="w-24 pr-5 text-right text-[13px] font-semibold text-muted-foreground">
+              {strings.columnAction}
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -57,11 +65,23 @@ export function QuestionContentsTable({
             const number = questions.indexOf(question);
             const answered = answerState(answers[question.id]);
             const isFlagged = flagged.includes(question.id);
+            const badgeStyle = isFlagged
+              ? "border-player-flag-border bg-player-flag text-player-flag-foreground"
+              : answered
+                ? "border-player-accent-soft-border bg-player-accent-soft text-player-accent-soft-foreground"
+                : "border-player-neutral-badge-border bg-player-neutral-badge text-player-neutral-badge-foreground";
+            const badgeLabel = isFlagged
+              ? strings.flaggedBadge
+              : answered
+                ? strings.answered
+                : strings.unattempted;
+
             return (
               <TableRow
                 key={question.id}
                 role="button"
                 tabIndex={0}
+                className="h-[46px] cursor-pointer border-b border-border/60 transition-colors hover:bg-muted/30"
                 aria-label={strings.contentsRowLabel(
                   number + 1,
                   answered,
@@ -76,30 +96,34 @@ export function QuestionContentsTable({
                   }
                 }}
               >
+                <TableCell className="pl-5 text-base font-semibold text-foreground">
+                  {number + 1}
+                </TableCell>
                 <TableCell>
-                  <span>
-                    <span>{number + 1}</span>
-                    <span>
-                      {answered ? strings.answered : strings.unattempted}
-                    </span>
+                  <span
+                    className={cn(
+                      "inline-flex items-center rounded border px-2.5 py-0.5 text-sm font-semibold",
+                      badgeStyle,
+                    )}
+                  >
+                    {badgeLabel}
                   </span>
                 </TableCell>
-                <TableCell>{question.title}</TableCell>
-                {showFlagColumn ? (
-                  <TableCell>
-                    {isFlagged ? (
-                      <Bookmark aria-label={strings.filterFlagged} />
-                    ) : (
-                      "—"
-                    )}
-                  </TableCell>
-                ) : null}
+                <TableCell className="text-base text-foreground">
+                  {question.title}
+                </TableCell>
+                <TableCell className="pr-5 text-right text-base text-muted-foreground">
+                  {strings.viewAction}
+                </TableCell>
               </TableRow>
             );
           })}
           {visibleQuestions.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={showFlagColumn ? 3 : 2}>
+              <TableCell
+                colSpan={4}
+                className="py-8 text-center text-sm text-muted-foreground"
+              >
                 {strings.noMatches}
               </TableCell>
             </TableRow>
