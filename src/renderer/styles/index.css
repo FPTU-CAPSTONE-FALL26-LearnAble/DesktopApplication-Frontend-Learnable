@@ -17,12 +17,26 @@
   --text-3xl: calc(1.875rem * var(--text-scale));
   --text-4xl: calc(2.25rem * var(--text-scale));
   --text-5xl: calc(3rem * var(--text-scale));
+  --container-player: calc(48rem * (1 + (var(--text-scale) - 1) * 0.5));
 }
 
 :root {
   --text-scale: 1;
+  --scrollbar-thumb-color: rgba(0, 0, 0, 0.4);
   /* Zoom (Accessibility button, student preferences): enlarges the whole page. */
   zoom: var(--page-zoom, 1);
+}
+
+.dark {
+  --scrollbar-thumb-color: rgba(255, 255, 255, 0.4);
+}
+
+:root[data-contrast="inverted"] {
+  --scrollbar-thumb-color: rgba(255, 255, 255, 0.45);
+}
+
+:root[data-contrast="yellowOnBlack"] {
+  --scrollbar-thumb-color: rgba(255, 255, 0, 0.45);
 }
 
 code,
@@ -61,6 +75,15 @@ pre {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+:root[data-reduce-motion="true"],
+:root[data-reduce-motion="true"] *,
+:root[data-reduce-motion="true"] *::before,
+:root[data-reduce-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
 }
 
 @custom-variant dark (&:is(.dark *));
@@ -139,4 +162,22 @@ pre {
   html {
     @apply font-sans;
   }
+}
+
+::-webkit-scrollbar {
+  -webkit-appearance: none;
+  width: 17px !important;
+}
+
+::-webkit-scrollbar:vertical {
+  width: 17px;
+}
+
+::-webkit-scrollbar:horizontal {
+  height: 17px;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(0, 0, 0, 0.4); /* CSS variable fallback */
+  background-color: var(--scrollbar-thumb-color, rgba(0, 0, 0, 0.4));
 }
