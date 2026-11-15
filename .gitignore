@@ -9,4 +9,6 @@ release
 coverage
 *.tsbuildinfo
 docs
+.vscode
 .scratch
+.agents

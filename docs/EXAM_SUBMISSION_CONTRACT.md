@@ -28,7 +28,7 @@ The remaining sections describe the legacy frontend session flow and its develop
 { "questionId": "q17", "optionId": "server-option-b", "clientTimestamp": "2026-10-31T03:00:00.000Z" }
 ```
 
-Response: `{ "saved": true }`. Each local edit has a unique revision. The queue serializes local commits and network sends, and only marks the acknowledged revision as synced. The revision is local metadata, not a new wire field. Retried saves preserve the original client timestamp. Backend conflict handling must ensure an older retry cannot replace a later accepted selection. Clearing remains unsupported.
+Response: `{ "saved": true }`. Each local edit has a unique revision. The queue serializes local commits and network sends, and only marks the acknowledged revision as synced. The revision is local metadata, not a new wire field. Retried saves preserve the original client timestamp. Backend conflict handling must ensure an older retry cannot replace a later accepted selection. This legacy save API does not support clearing; the backend attempt route clears a single-choice answer by saving an empty selection.
 
 ## Submit API
 
