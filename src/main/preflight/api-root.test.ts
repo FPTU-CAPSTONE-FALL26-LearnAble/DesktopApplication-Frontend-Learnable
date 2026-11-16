@@ -4,32 +4,27 @@ import { apiRootProblem, httpConnectSources, parseHttpHosts } from "./api-root";
 
 describe("API root at startup", () => {
   it("accepts an absolute HTTPS root, or HTTP for an explicitly allowed host", () => {
-    expect(apiRootProblem("https://api.example.edu/api/v1", { simulator: false, httpHosts: [] })).toBeNull();
-    expect(apiRootProblem("http://10.0.0.5:8080/api/v1", { simulator: false, httpHosts: ["10.0.0.5:8080"] })).toBeNull();
-    expect(apiRootProblem("http://test-server/api/v1", { simulator: false, httpHosts: ["test-server:80"] })).toBeNull();
+    expect(apiRootProblem("https://api.example.edu/api/v1", { httpHosts: [] })).toBeNull();
+    expect(apiRootProblem("http://10.0.0.5:8080/api/v1", { httpHosts: ["10.0.0.5:8080"] })).toBeNull();
+    expect(apiRootProblem("http://test-server/api/v1", { httpHosts: ["test-server:80"] })).toBeNull();
   });
 
   it.each([
     ["", /VITE_API_BASE_URL is not set/],
     ["   ", /VITE_API_BASE_URL is not set/],
     ["/api/v1", /relative.*"\/api\/v1".*absolute HTTPS/],
-  ])("reports a missing or relative root %j clearly when the simulator is off", (root, message) => {
-    expect(apiRootProblem(root, { simulator: false, httpHosts: [] })).toMatch(message);
-  });
-
-  it("keeps a relative root working for the exam window while the simulator is on", () => {
-    expect(apiRootProblem("/api/v1", { simulator: true, httpHosts: [] })).toBeNull();
+  ])("reports a missing or relative root %j clearly", (root, message) => {
+    expect(apiRootProblem(root, { httpHosts: [] })).toMatch(message);
   });
 
   it("names the allowlist setting when HTTP is used for a host that is not on it", () => {
-    const message = apiRootProblem("http://10.0.0.5:8080/api/v1", { simulator: false, httpHosts: [] });
+    const message = apiRootProblem("http://10.0.0.5:8080/api/v1", { httpHosts: [] });
     expect(message).toMatch(/HTTP.*10\.0\.0\.5:8080.*VITE_DEV_HTTP_API_HOSTS/);
-    expect(apiRootProblem("http://10.0.0.5:8080/api/v1", { simulator: true, httpHosts: [] })).toMatch(/VITE_DEV_HTTP_API_HOSTS/);
   });
 
   it("reports credentials, a query or an unsupported scheme in the root", () => {
     for (const root of ["https://u:p@api.example.edu/", "https://api.example.edu/?x=1", "https://api.example.edu/#x", "ftp://api.example.edu/"]) {
-      expect(apiRootProblem(root, { simulator: false, httpHosts: [] })).toMatch(/VITE_API_BASE_URL/);
+      expect(apiRootProblem(root, { httpHosts: [] })).toMatch(/VITE_API_BASE_URL/);
     }
   });
 });

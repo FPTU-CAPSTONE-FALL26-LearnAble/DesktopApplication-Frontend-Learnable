@@ -16,8 +16,8 @@ export default defineConfig(({ command, mode }) => {
         __API_BASE_URL__: JSON.stringify(env.VITE_API_BASE_URL ?? ""),
         // Hosts main may reach over plain HTTP. Like the trust keys, an empty literal in every production build.
         __HTTP_API_HOSTS__: JSON.stringify(command === "serve" ? { "development-http-only": httpHosts } : {}),
-        // Whether the exam window runs against the simulated network (development only), where a relative root is expected.
-        __API_SIMULATOR__: JSON.stringify(command === "serve" && env.VITE_USE_MSW !== "false"),
+        // Development-only opt-in to run real-schedule lockdown under the 5-minute demo recovery profile; empty in every production build.
+        __DEV_SCHEDULE_PROFILE__: JSON.stringify(command === "serve" ? (env.VITE_DEV_SCHEDULE_PROFILE ?? "") : ""),
         __STAFF_KEYS__: JSON.stringify(command === "serve" ? { "staff-development-only": readFileSync(path.resolve(__dirname, "fixtures/staff-issuer/public.pem"), "utf8") } : {}),
         __POLICY_KEYS__: JSON.stringify(command === "serve" ? { "development-only": readFileSync(path.resolve(__dirname, "fixtures/policy-service/public.pem"), "utf8") } : {}),
       },

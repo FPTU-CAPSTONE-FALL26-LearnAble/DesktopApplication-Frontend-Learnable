@@ -8,6 +8,7 @@
   "author": "LearnAble Capstone Team",
   "scripts": {
     "dev": "npm run build:watchdog && electron-vite dev",
+    "mock:backend": "node fixtures/backend-mock/server.mjs",
     "build:watchdog": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-watchdog.ps1",
     "test:recovery": "npm run build:watchdog && node scripts/verify-recovery.mjs",
     "dev:kiosk": "electron-vite dev -- --kiosk",
@@ -69,15 +70,9 @@
     "electron-vite": "3.1.0",
     "fake-indexeddb": "^6.2.7",
     "jsdom": "26.1.0",
-    "msw": "2.10.2",
     "tailwindcss": "4.1.8",
     "typescript": "5.8.3",
     "vite": "6.3.5",
     "vitest": "3.2.2"
-  },
-  "msw": {
-    "workerDirectory": [
-      "src/renderer/public"
-    ]
   }
 }

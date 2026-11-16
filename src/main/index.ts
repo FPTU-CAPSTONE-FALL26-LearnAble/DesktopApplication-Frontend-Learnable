@@ -12,7 +12,7 @@ import { createSignInSession } from "./session/sign-in-session";
 import { createPreflight } from "./preflight/coordinator";
 import { registerPreflightHandlers } from "./preflight/ipc";
 import { createScheduleSource } from "./preflight/schedule-source";
-import { apiRootProblem } from "./preflight/api-root";
+import { apiRootProblem, checkApiRoot } from "./preflight/api-root";
 import { createLockdown } from "./lockdown/coordinator";
 import { createAdmissionSource } from "./lockdown/admission-source";
 import { createAuditStore } from "./audit/store";
@@ -39,12 +39,14 @@ declare const __POLICY_KEYS__: Record<string, string>;
 declare const __STAFF_KEYS__: Record<string, string>;
 declare const __API_BASE_URL__: string;
 declare const __HTTP_API_HOSTS__: Record<string, string[]>;
-declare const __API_SIMULATOR__: boolean;
+declare const __DEV_SCHEDULE_PROFILE__: string;
 startDesktopShell(() => {
   // HTTP is never accepted by a packaged build, whatever was compiled in.
   const httpHosts = app.isPackaged ? [] : Object.values(__HTTP_API_HOSTS__).flat();
-  const apiProblem = apiRootProblem(__API_BASE_URL__, { simulator: !app.isPackaged && __API_SIMULATOR__, httpHosts });
+  const apiCheck = checkApiRoot(__API_BASE_URL__, httpHosts);
+  const apiProblem = apiRootProblem(__API_BASE_URL__, { httpHosts });
   if (apiProblem) console.error(`[LearnAble] ${apiProblem} Schedule review, admission, attempt polling and receipt confirmation will be unavailable.`);
+  const scheduleApiRules = apiCheck.ok ? [`${apiCheck.root}/`] : [];
   const vault = createTokenVault({ filePath: path.join(app.getPath("userData"), "auth-token.enc") });
   const backend = { baseUrl: __API_BASE_URL__, httpHosts, fetch: ((input, init) => net.fetch(input as string, init)) as typeof fetch };
   // One sign-in session for the exam window and main's own calls alike: main alone holds the refresh token (ADR 0013).
@@ -67,6 +69,8 @@ startDesktopShell(() => {
     now: policyNow,
     // Main reads the existing backend itself with the stored sign-in; the renderer cannot supply or alter the result.
     schedule: createScheduleSource(signedInBackend),
+    scheduleProfile: !app.isPackaged && __DEV_SCHEDULE_PROFILE__ === "demo" ? "demo" : undefined,
+    scheduleApiRules,
     observe: async policy => ({
       ...observeSurfaceReadiness({ platform: process.platform, contentProtection: typeof getMainWindow()?.setContentProtection === "function", clipboardClear: typeof clipboard.clear === "function" }),
       "single-display": (await displays.assess()).observation,
@@ -149,7 +153,7 @@ startDesktopShell(() => {
   let cached: { rules: NavigationRules; policy: ReturnType<typeof createResourcePolicy> } | undefined;
   const resourcePolicy = () => {
     const rules = lockdown.navigation() ?? empty;
-    if (cached?.rules !== rules) cached = { rules, policy: createResourcePolicy(rules, { appUrl: getRendererUrl(), allowLoopbackHttp: !app.isPackaged }) };
+    if (cached?.rules !== rules) cached = { rules, policy: createResourcePolicy(rules, { appUrl: getRendererUrl(), allowLoopbackHttp: !app.isPackaged, allowHttpHosts: httpHosts }) };
     return cached.policy;
   };
   // Web clipboard permissions follow the verified policy while restricted; notifications are never granted.

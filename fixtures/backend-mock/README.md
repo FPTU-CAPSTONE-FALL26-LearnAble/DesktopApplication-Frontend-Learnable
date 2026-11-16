@@ -1,0 +1,50 @@
+# Isolated Backend Mock Server
+
+A lightweight, zero-dependency Node.js HTTP server that mirrors the real LearnAble ASP.NET API endpoints (`http://54.79.78.167:8080/swagger/v1/swagger.json`).
+
+## Why this exists
+
+1. **Both Main & Renderer Reach the Same Server:**
+   Service Workers (browser MSW) only intercept requests from the renderer window. Calls from Electron Main (`src/main/session`, `src/main/preflight`, `src/main/lockdown`) bypass MSW completely. This HTTP server provides a single endpoint for both processes.
+2. **Deterministic, No Overkill:**
+   Unlike the in-browser MSW mock, this mock does not maintain complex client-side `localStorage` state machines, moving timer windows that expire while debugging, or synthetic digest simulations.
+3. **Identical Swagger Contract:**
+   Returns standard `ApiResponse<T>` envelopes with the exact field structures, enums, question schemas, and operation tracking expected by the production backend.
+
+## How to run
+
+Start the server:
+```bash
+npm run mock:backend
+```
+Listening on `http://127.0.0.1:4000`.
+
+In `.env.development.local` (or `.env.local`):
+```env
+VITE_API_BASE_URL=http://127.0.0.1:4000/api/v1
+VITE_USE_MSW=false
+VITE_DEV_HTTP_API_HOSTS=127.0.0.1:4000
+VITE_DEV_SCHEDULE_PROFILE=demo
+```
+
+## Available Endpoints
+
+* `GET /health`: Health check
+* `POST /api/v1/auth/login`: Student login (supports `SE1234` / `123`)
+* `POST /api/v1/auth/refresh-token`: Rotates access and refresh tokens
+* `GET /api/v1/auth/me`: Current student profile
+* `GET /api/v1/StudentProfiles/me/preferences`: A11y preferences
+* `GET /api/v1/gesture-configurations/current`: Gesture configuration
+* `GET /api/v1/me/exam-schedules`: Returns active open exam schedule
+* `GET /api/v1/me/exam-schedules/:id/entry-status`: Exam readiness (`ReadyToStart`)
+* `POST /api/v1/me/exam-schedules/:id/attempt`: Starts/fetches attempt snapshot
+* `GET /api/v1/exam-attempts/:id`: Current attempt snapshot with answers
+* `PUT /api/v1/exam-attempts/:id/answers/:questionId`: Saves answer with revision
+* `POST /api/v1/exam-attempts/:id/operations/status`: Operation status poll
+* `POST /api/v1/exam-attempts/:id/submit`: Submits attempt & issues receipt
+
+## Dev Control Hooks
+
+* `POST /dev/reset`: Resets attempt and answers to initial state
+* `POST /dev/empty`: Toggles empty schedules (`items: []`, simulating live backend currently)
+* `POST /dev/extend`: Extends current attempt deadline by N minutes (`{ "minutes": 10 }`)

@@ -1,11 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { router } from "@/app/router";
 import { DevNavBar, type DevNavRouter } from "./DevNavBar";
-const mockOpening = vi.hoisted(() => vi.fn());
-const mockReversal = vi.hoisted(() => vi.fn());
-vi.mock("@/mocks/testDay", () => ({ openAvailableMockExams: mockOpening, reverseAllMockAbsences: mockReversal }));
 afterEach(() => vi.unstubAllEnvs());
 
 type State = DevNavRouter["state"];
@@ -44,32 +41,6 @@ const at = (pathname: string, historyAction: string) =>
   ({ location: { pathname, search: "" }, historyAction }) as unknown as State;
 
 describe("DevNavBar", () => {
-  it("can simulate lecturer opening on the waiting page when mocks are enabled", async () => {
-    vi.stubEnv("VITE_USE_MSW", "true"); mockOpening.mockClear();
-    const { nav } = fakeRouter("/bat-dau-thi"); render(<DevNavBar nav={nav} />);
-    await userEvent.click(screen.getByRole("button", { name: "Simulate lecturer opening" }));
-    await waitFor(() => expect(mockOpening).toHaveBeenCalledOnce());
-  });
-
-  it("can simulate the lecturer reversing an absence on the check-in page when mocks are enabled", async () => {
-    vi.stubEnv("VITE_USE_MSW", "true"); mockReversal.mockClear();
-    const { nav } = fakeRouter("/cho-diem-danh"); render(<DevNavBar nav={nav} />);
-    await userEvent.click(screen.getByRole("button", { name: "Simulate lecturer reversing absence" }));
-    await waitFor(() => expect(mockReversal).toHaveBeenCalledOnce());
-  });
-
-  it("does not expose mock absence reversal when using a real backend", () => {
-    vi.stubEnv("VITE_USE_MSW", "false");
-    const { nav } = fakeRouter("/cho-diem-danh"); render(<DevNavBar nav={nav} />);
-    expect(screen.queryByRole("button", { name: "Simulate lecturer reversing absence" })).not.toBeInTheDocument();
-  });
-
-  it("does not expose mock opening when using a real backend", () => {
-    vi.stubEnv("VITE_USE_MSW", "false");
-    const { nav } = fakeRouter("/bat-dau-thi"); render(<DevNavBar nav={nav} />);
-    expect(screen.queryByRole("button", { name: "Simulate lecturer opening" })).not.toBeInTheDocument();
-  });
-
   beforeEach(() => {
     window.localStorage.clear();
     window.history.replaceState({ idx: 0 }, "");

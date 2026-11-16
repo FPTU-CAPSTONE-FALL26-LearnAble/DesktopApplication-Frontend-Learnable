@@ -19,7 +19,7 @@ export function checkApiRoot(baseUrl: string, httpHosts: readonly string[] = [])
   if (!text) return { ok: false, problem: "VITE_API_BASE_URL is not set. Main needs an absolute HTTPS API root, for example https://exam.example.edu/api/v1." };
   let url: URL;
   try { url = new URL(text); } catch {
-    return { ok: false, problem: `VITE_API_BASE_URL is relative ("${text}"). Main needs an absolute HTTPS API root; a relative root only works for the exam window with the simulator on.` };
+    return { ok: false, problem: `VITE_API_BASE_URL is relative ("${text}"). Main needs an absolute HTTPS API root.` };
   }
   if (url.username || url.password || url.search || url.hash) return { ok: false, problem: "VITE_API_BASE_URL must not contain credentials, a query or a fragment." };
   // `URL.host` omits the default port, so `host:80` is matched explicitly.
@@ -31,14 +31,11 @@ export function checkApiRoot(baseUrl: string, httpHosts: readonly string[] = [])
 }
 
 /**
- * What to report at startup about the configured API root, or `null` when there is nothing to report. With the
- * simulator on, a relative root is expected (the exam window's simulated network uses it); an absolute one is still
- * checked so a disallowed HTTP host is not discovered later as "unavailable".
+ * What to report at startup about the configured API root, or `null` when there is nothing to report.
  */
-export function apiRootProblem(baseUrl: string, options: { simulator: boolean; httpHosts: readonly string[] }): string | null {
+export function apiRootProblem(baseUrl: string, options: { httpHosts: readonly string[] }): string | null {
   const check = checkApiRoot(baseUrl, options.httpHosts);
   if (check.ok) return null;
-  if (options.simulator && !/^[a-z][a-z0-9+.-]*:/i.test(baseUrl.trim())) return null;
   return check.problem;
 }
 

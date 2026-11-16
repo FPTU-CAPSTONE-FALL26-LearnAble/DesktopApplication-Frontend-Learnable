@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { createTokenStore } from "./tokenStore";
-import { pairFor } from "@/mocks/session";
 import type { RenewalOutcome, SignInPair } from "@shared/contracts/auth";
+
+const pairFor = (accessToken: string, refreshToken = `${accessToken}-refresh`): SignInPair => ({
+  accessToken,
+  refreshToken,
+  accessTokenExpiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+});
 
 function setup(saved: string | null = null, legacy: string | null = "legacy") {
   const storage = { getItem: vi.fn(() => legacy), removeItem: vi.fn(() => { legacy = null; }) };

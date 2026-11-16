@@ -7,7 +7,7 @@ import { router } from "@/app/router";
 import "@/styles/index.css";
 
 // Thanh phản hồi dev agentation. Bật khi: đang DEV VÀ không tắt qua cờ
-// VITE_AGENTATION="false" (cùng kiểu opt-out với VITE_USE_MSW). Nạp ĐỘNG để
+// VITE_AGENTATION="false". Nạp ĐỘNG để
 // KHÔNG lọt vào bản đóng gói phòng thi: import.meta.env.DEV được thay tĩnh khi
 // build prod → nhánh này thành dead code và bị loại khỏi bundle. Dùng
 // import.meta.env (không phải process.env) vì renderer Vite không có `process`,
@@ -26,17 +26,9 @@ const DevNavBar = devNavEnabled
   ? lazy(() => import("@/app/dev/DevNavBar").then((m) => ({ default: m.DevNavBar })))
   : null;
 
-async function enableMocking() {
-  // MSW chỉ chạy trong dev (service worker cần http origin — bản file:// không dùng).
-  if (!import.meta.env.DEV || import.meta.env.VITE_USE_MSW === "false") return;
-  const { worker } = await import("@/mocks/browser");
-  await worker.start({ onUnhandledRequest: "bypass" });
-}
-
 const root = createRoot(document.getElementById("root")!);
 async function bootstrap(): Promise<void> {
  try {
-  await enableMocking();
   await initializeAuth();
   root.render(
     <StrictMode>

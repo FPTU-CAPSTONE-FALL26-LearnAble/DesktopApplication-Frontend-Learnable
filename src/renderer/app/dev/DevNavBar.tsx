@@ -2,8 +2,6 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { RouteObject } from "react-router";
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronUp } from "lucide-react";
 import { router } from "@/app/router";
-import { TEST_DAY_PATHS } from "@/features/exam-day";
-import { cn } from "@/shared/ui/cn";
 
 /**
  * Thanh điều hướng CHỈ DÙNG KHI DEV (lùi / tiến / omnibox) để nhảy giữa các màn
@@ -193,19 +191,6 @@ export function DevNavBar({ nav = router }: { nav?: DevNavRouter }) {
       >
         <ChevronUp aria-hidden className="size-4" />
       </button>
-      {import.meta.env.DEV && import.meta.env.VITE_USE_MSW !== "false"
-        && (location === TEST_DAY_PATHS.start || location === TEST_DAY_PATHS.devices) ? (
-          <button type="button" className={cn(buttonClass, "w-auto px-3")}
-            onClick={() => { void import("@/mocks/testDay").then((mock) => mock.openAvailableMockExams()); }}>
-            Simulate lecturer opening
-          </button>
-        ) : null}
-      {import.meta.env.DEV && import.meta.env.VITE_USE_MSW !== "false" && location === TEST_DAY_PATHS.waitCheckIn ? (
-          <button type="button" className={cn(buttonClass, "w-auto px-3")}
-            onClick={() => { void import("@/mocks/testDay").then((mock) => mock.reverseAllMockAbsences()); }}>
-            Simulate lecturer reversing absence
-          </button>
-        ) : null}
-    </aside>
+      </aside>
   );
 }

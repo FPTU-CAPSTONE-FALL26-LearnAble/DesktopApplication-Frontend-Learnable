@@ -13,10 +13,10 @@ const definitions = {
   attempt: { provider: "DesktopAttemptContract", output: "LEARNABLE_ATTEMPT_CONTRACT_OUTPUT", input: "LEARNABLE_ATTEMPT_CONTRACT_CASES", tests: ["src/renderer/api/submission.test.ts", "src/renderer/features/exam-taking/machine/backendSubmission.test.ts", "src/renderer/features/exam-taking/persistence/backendSubmissionStorage.test.ts", "src/renderer/api/attempt.test.ts", "src/renderer/api/answer.test.ts", "src/renderer/features/exam-taking/machine/attemptAnswers.test.ts", "src/renderer/features/exam-taking/persistence/backendAnswerStorage.test.ts", "src/renderer/features/exam-day/machine/attemptEntry.test.ts", "src/renderer/features/exam-day/runtimeAttempt.test.ts", "src/renderer/features/exam-taking/routes/BackendAttemptRoute.test.tsx", "src/renderer/features/exam-taking/routes/BackendAttemptRoute.clear.test.tsx", "src/renderer/features/exam-taking/routes/BackendAttemptRoute.multiple.test.tsx", "src/main/lockdown/admission-source.contract.test.ts", "src/renderer/features/exam-day/routes/StartRefusals.integration.test.tsx"] },
   entry: { provider: "DesktopEntryContract", output: "LEARNABLE_ENTRY_CONTRACT_OUTPUT", input: "LEARNABLE_ENTRY_CONTRACT_CASES", tests: ["src/main/preflight/schedule-source.contract.test.ts", "src/renderer/api/entryStatus.test.ts", "src/renderer/features/exam-day/machine/entryStatus.test.ts", "src/renderer/features/exam-day/routes/EntryStatus.integration.test.tsx"] },
   auth: { provider: "DesktopAuthContractTests", output: "LEARNABLE_AUTH_CONTRACT_OUTPUT", input: "LEARNABLE_AUTH_CONTRACT_CASES", tests: ["src/renderer/api/auth.test.ts", "src/renderer/features/exam-day/routes/SignInRoute.integration.test.tsx"] },
-  session: { provider: "DesktopSessionContractTests", output: "LEARNABLE_SESSION_CONTRACT_OUTPUT", input: "LEARNABLE_SESSION_CONTRACT_CASES", tests: ["src/main/session", "src/renderer/features/exam-taking/routes/BackendAttemptRoute.renewal.test.tsx", "src/renderer/mocks/providerParity.test.ts"] },
-  password: { provider: "DesktopPasswordChangeContractTests", output: "LEARNABLE_PASSWORD_CONTRACT_OUTPUT", input: "LEARNABLE_PASSWORD_CONTRACT_CASES", tests: ["src/renderer/features/exam-day/routes/ChangePassword.integration.test.tsx", "src/renderer/features/exam-day/routes/SignInRoute.integration.test.tsx", "src/renderer/mocks/providerParity.test.ts"] },
-  preferences: { provider: "DesktopPreferencesContractTests", output: "LEARNABLE_PREFERENCES_CONTRACT_OUTPUT", input: "LEARNABLE_PREFERENCES_CONTRACT_CASES", tests: ["src/renderer/features/exam-day/routes/StudentPreferences.integration.test.tsx", "src/renderer/mocks/providerParity.test.ts"] },
-  gestures: { provider: "DesktopGestureConfigurationContractTests", output: "LEARNABLE_GESTURE_CONTRACT_OUTPUT", input: "LEARNABLE_GESTURE_CONTRACT_CASES", tests: ["src/renderer/features/exam-day/routes/GestureConfiguration.integration.test.tsx", "src/renderer/lib/gesture/gate.test.ts", "src/renderer/mocks/providerParity.test.ts"] },
+  session: { provider: "DesktopSessionContractTests", output: "LEARNABLE_SESSION_CONTRACT_OUTPUT", input: "LEARNABLE_SESSION_CONTRACT_CASES", tests: ["src/main/session", "src/renderer/features/exam-taking/routes/BackendAttemptRoute.renewal.test.tsx"] },
+  password: { provider: "DesktopPasswordChangeContractTests", output: "LEARNABLE_PASSWORD_CONTRACT_OUTPUT", input: "LEARNABLE_PASSWORD_CONTRACT_CASES", tests: ["src/renderer/features/exam-day/routes/ChangePassword.integration.test.tsx", "src/renderer/features/exam-day/routes/SignInRoute.integration.test.tsx"] },
+  preferences: { provider: "DesktopPreferencesContractTests", output: "LEARNABLE_PREFERENCES_CONTRACT_OUTPUT", input: "LEARNABLE_PREFERENCES_CONTRACT_CASES", tests: ["src/renderer/features/exam-day/routes/StudentPreferences.integration.test.tsx"] },
+  gestures: { provider: "DesktopGestureConfigurationContractTests", output: "LEARNABLE_GESTURE_CONTRACT_OUTPUT", input: "LEARNABLE_GESTURE_CONTRACT_CASES", tests: ["src/renderer/features/exam-day/routes/GestureConfiguration.integration.test.tsx", "src/renderer/lib/gesture/gate.test.ts"] },
   schedules: { provider: "DesktopScheduleContractTests", output: "LEARNABLE_SCHEDULE_CONTRACT_OUTPUT", input: "LEARNABLE_SCHEDULE_CONTRACT_CASES", tests: ["src/renderer/api/schedules.test.ts", "src/renderer/features/exam-day/routes/Schedules.integration.test.tsx"] },
 };
 const selected = contract === "all" ? Object.entries(definitions) : [[contract, definitions[contract]]];
@@ -36,7 +36,7 @@ try {
   run(dotnet, ["test", "tests/LearnAble.Tests/LearnAble.Tests.csproj", "-c", "Release", "--filter", filter, "--verbosity", "quiet"], backend, exports);
   for (const cases of Object.values(inputs)) if (!existsSync(cases)) throw new Error(`Backend did not produce ${path.basename(cases)}; refusing to use cached fixtures.`);
   const tests = selected.flatMap(([, definition]) => definition.tests);
-  if (contract === "all") tests.push("src/renderer/mocks", "src/renderer/api/testDay.test.ts", "src/renderer/features/exam-day/routes/routes.test.tsx", "src/renderer/features/exam-day/machine/controller.test.ts", "src/renderer/features/exam-taking/components/ExamAssessmentPlayer.test.tsx", "src/renderer/lib/auth/tokenStore.test.ts", "src/main/secure-storage");
+  if (contract === "all") tests.push("src/renderer/features/exam-day/routes/routes.test.tsx", "src/renderer/features/exam-day/machine/controller.test.ts", "src/renderer/features/exam-taking/components/ExamAssessmentPlayer.test.tsx", "src/renderer/lib/auth/tokenStore.test.ts", "src/main/secure-storage");
   run(process.execPath, ["node_modules/vitest/vitest.mjs", "run", ...tests, "--reporter=dot"], desktop, inputs);
   if (contract === "all") {
     // Deliberate corruption is confined to disposable copies of freshly exported cases.
@@ -62,14 +62,14 @@ try {
       }
       const cases = path.join(temporary, `${drift}.json`), report = path.join(temporary, `${drift}.results.json`);
       writeFileSync(cases, JSON.stringify(changed));
-      const result = spawnSync(process.execPath, ["node_modules/vitest/vitest.mjs", "run", "src/renderer/api/attempt.test.ts", "src/renderer/mocks/providerParity.test.ts", "--reporter=json", `--outputFile=${report}`], {
+      const result = spawnSync(process.execPath, ["node_modules/vitest/vitest.mjs", "run", "src/renderer/api/attempt.test.ts", "--reporter=json", `--outputFile=${report}`], {
         cwd: desktop, env: { ...process.env, ...inputs, LEARNABLE_ATTEMPT_CONTRACT_CASES: cases }, encoding: "utf8",
       });
       if (result.error) throw result.error;
       if (result.status !== (tolerated ? 0 : 1) || !existsSync(report))
         throw new Error(`Drift probe ${drift} did not produce the expected test ${tolerated ? "success" : "failure"}. ${result.stderr}`);
       const results = JSON.parse(readFileSync(report, "utf8")).testResults;
-      for (const file of ["api/attempt.test.ts", "mocks/providerParity.test.ts"]) {
+      for (const file of ["api/attempt.test.ts"]) {
         const ran = results.find(test => test.name.replaceAll("\\", "/").endsWith(file));
         const failed = ran?.assertionResults.some(assertion => assertion.status === "failed");
         if (!ran || failed === tolerated) throw new Error(`${file} ${tolerated ? "rejected compatible" : "failed to detect incompatible"} provider ${drift}.`);
@@ -120,8 +120,8 @@ try {
         if (drift === "route") wire.path = "/auth/renew";
         else editResponse(wire, body => { delete body.data.refreshToken; });
       },
-      tests: ["src/main/session/sign-in-session.test.ts", "src/renderer/mocks/providerParity.test.ts"],
-      expect: { "mocks/providerParity.test.ts": true, "session/sign-in-session.test.ts": drift === "response" ? true : null },
+      tests: ["src/main/session/sign-in-session.test.ts"],
+      expect: { "session/sign-in-session.test.ts": drift === "response" ? true : null },
     });
 
     // A moved change-password route, or a wrong-current-password refusal without its stable code, must be rejected by
@@ -134,10 +134,9 @@ try {
         else if (drift === "response") editResponse(changed.cases.find(c => c.name === "change-rejected-current"), body => { body.errors = null; });
         else addUnknownField(changed);
       },
-      tests: ["src/renderer/features/exam-day/routes/ChangePassword.integration.test.tsx", "src/renderer/mocks/providerParity.test.ts"],
+      tests: ["src/renderer/features/exam-day/routes/ChangePassword.integration.test.tsx"],
       expect: {
-        "mocks/providerParity.test.ts": drift !== "unknown-field",
-        "routes/ChangePassword.integration.test.tsx": drift === "response" ? true : drift === "unknown-field" ? false : null,
+                "routes/ChangePassword.integration.test.tsx": drift === "response" ? true : drift === "unknown-field" ? false : null,
       },
     });
 
@@ -152,10 +151,9 @@ try {
         else if (drift === "unknown-state") editResponse(changed.cases.find(c => c.name === "absent"), body => { body.data.state = "IdentityPending"; });
         else addUnknownField(changed);
       },
-      tests: ["src/main/preflight/schedule-source.contract.test.ts", "src/renderer/mocks/providerParity.test.ts"],
+      tests: ["src/main/preflight/schedule-source.contract.test.ts"],
       expect: {
-        "mocks/providerParity.test.ts": drift !== "unknown-field",
-        "preflight/schedule-source.contract.test.ts": drift === "route" || drift === "response",
+                "preflight/schedule-source.contract.test.ts": drift === "route" || drift === "response",
       },
     });
 
@@ -169,10 +167,9 @@ try {
         else if (drift === "response") for (const wire of changed.cases.filter(c => c.name.startsWith("preferences") && c.status === 200)) editResponse(wire, body => { body.data.textSize = body.data.fontSize; delete body.data.fontSize; });
         else addUnknownField(changed);
       },
-      tests: ["src/renderer/features/exam-day/routes/StudentPreferences.integration.test.tsx", "src/renderer/mocks/providerParity.test.ts"],
+      tests: ["src/renderer/features/exam-day/routes/StudentPreferences.integration.test.tsx"],
       expect: {
-        "mocks/providerParity.test.ts": drift !== "unknown-field",
-        "routes/StudentPreferences.integration.test.tsx": drift === "response" ? true : drift === "unknown-field" ? false : null,
+                "routes/StudentPreferences.integration.test.tsx": drift === "response" ? true : drift === "unknown-field" ? false : null,
       },
     });
 
@@ -186,10 +183,9 @@ try {
         else if (drift === "response") for (const wire of changed.cases.filter(c => c.name.startsWith("configuration-") && c.status === 200)) editResponse(wire, body => { body.data.enabled = body.data.isEnabled; delete body.data.isEnabled; });
         else addUnknownField(changed);
       },
-      tests: ["src/renderer/features/exam-day/routes/GestureConfiguration.integration.test.tsx", "src/renderer/mocks/providerParity.test.ts"],
+      tests: ["src/renderer/features/exam-day/routes/GestureConfiguration.integration.test.tsx"],
       expect: {
-        "mocks/providerParity.test.ts": drift !== "unknown-field",
-        "routes/GestureConfiguration.integration.test.tsx": drift !== "unknown-field",
+                "routes/GestureConfiguration.integration.test.tsx": drift !== "unknown-field",
       },
     });
   }

@@ -10,7 +10,9 @@ import { build, createServer } from "vite";
 
 assert.equal(process.platform, "win32");
 process.env.VITE_POLICY_FIXTURE = "true";
-process.env.VITE_USE_MSW = "true";
+process.env.VITE_API_BASE_URL = "http://127.0.0.1:4000/api/v1";
+process.env.VITE_DEV_HTTP_API_HOSTS = "127.0.0.1:4000";
+process.env.VITE_DEV_SCHEDULE_PROFILE = "demo";
 process.env.VITE_AGENTATION = "false";
 process.env.VITE_DEV_NAV = "false";
 delete process.env.ELECTRON_RUN_AS_NODE;
@@ -21,6 +23,9 @@ const renderer = await createServer({ ...config.renderer, server: { host: "local
 const profile = await mkdtemp(path.resolve("out/submission-restart-"));
 const fixture = spawn(process.execPath, ["fixtures/policy-service/server.mjs"], {
   windowsHide: true, stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, POLICY_FIXTURE_PORT: "4319" },
+});
+const mockBackend = spawn(process.execPath, ["fixtures/backend-mock/server.mjs"], {
+  windowsHide: true, stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, MOCK_API_PORT: "4000" },
 });
 
 async function until(check, description) {
@@ -138,6 +143,7 @@ async function enter(run, first, beforeEntry) {
 }
 try {
   await Promise.race([once(fixture.stdout, "data"), once(fixture, "exit").then(() => { throw new Error("Development fixture failed to start"); })]);
+  await Promise.race([once(mockBackend.stdout, "data"), once(mockBackend, "exit").then(() => { throw new Error("Development mock backend failed to start"); })]);
   await renderer.listen();
   let run = await launch();
   const first = await enter(run, true);
@@ -208,5 +214,6 @@ try {
 } finally {
   await stop();
   fixture.kill();
+  mockBackend.kill();
   await renderer.close();
 }
