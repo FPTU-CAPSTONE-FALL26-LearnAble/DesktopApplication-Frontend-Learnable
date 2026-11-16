@@ -37,9 +37,10 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <LiveRegion />
-      <DemoRecoveryPanel />
       <BlockedResourceNotice />
       {children}
+      {/* Floats over the page; after it in the DOM so keyboard focus reaches the page first. */}
+      <DemoRecoveryPanel />
       <Toaster />
     </QueryClientProvider>
   );
