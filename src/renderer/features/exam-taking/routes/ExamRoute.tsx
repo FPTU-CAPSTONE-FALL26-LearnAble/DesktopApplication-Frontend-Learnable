@@ -8,7 +8,8 @@ import type { PlayerSetting } from "@/shared/ui/patterns/exam/AssessmentPlayerOp
 import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
 import type { PlayerAttempt } from "@shared/domain/exam";
-import type { Admission } from "@shared/contracts/lockdown";
+import type { Admission, LockdownState } from "@shared/contracts/lockdown";
+import { examPlayerStrings } from "../strings";
 import type { DeviceResult } from "@shared/domain/devices";
 import { DEFAULT_GESTURE_SETTINGS } from "@shared/domain/gestures";
 import { useAttemptInfo, useAttemptQuestions } from "../api/useAttempt";
@@ -39,12 +40,14 @@ interface Props {
   candidateId?: string;
   candidateName?: string;
   onExit?: () => Promise<void>;
+  /** The lockdown's view of the exam service; see BackendAttemptRoute. */
+  connectivity?: LockdownState["connectivity"];
 }
 
 /** Guarded live player. App composition supplies identity and the exam-day handoff. */
 export function ExamRoute(props: Props = {}) {
   return props.backendAttempt || props.knownAttempt?.attempt
-    ? <BackendAttemptRoute admission={props.admission} knownAttempt={props.knownAttempt} candidateId={props.candidateId} candidateName={props.candidateName} authoritativeDeadline={props.authoritativeDeadline} answeringAllowed={props.answeringAllowed} deviceResult={props.deviceResult ?? null} />
+    ? <BackendAttemptRoute admission={props.admission} knownAttempt={props.knownAttempt} candidateId={props.candidateId} candidateName={props.candidateName} authoritativeDeadline={props.authoritativeDeadline} answeringAllowed={props.answeringAllowed} deviceResult={props.deviceResult ?? null} connectivity={props.connectivity} />
     : <LegacyExamRoute {...props} />;
 }
 
@@ -159,7 +162,7 @@ function ExamScreen({ admission, attemptId, attempt, deviceResult, candidate, on
   const selectSetting = (next: PlayerSetting) => {
     if (next !== "remainingTime") return;
     setTimerVisible((visible) => !visible);
-    announce(timerVisible ? "Remaining time hidden" : "Remaining time shown");
+    announce(timerVisible ? examPlayerStrings.remainingTimeHidden : examPlayerStrings.remainingTimeShown);
   };
   return <>
     <GestureCamera videoRef={gesture.videoRef} debug={gesture.debug} settings={deviceResult?.gestures ?? DEFAULT_GESTURE_SETTINGS} cameraOn={gesture.mode === "gesture"} />
@@ -179,7 +182,7 @@ function ExamScreen({ admission, attemptId, attempt, deviceResult, candidate, on
       onGoToSubmission={requestConfirmation}
       feedback={submission.error ? <div role="alert" className="p-4">
         <p>{submission.error}</p><Button onClick={() => { void submission.retry(); }}>{vi.common.retry}</Button>
-      </div> : !answeringAllowed ? <p role="status" className="p-4">Answering suspended. Saved work and the original exam deadline are retained.</p> : !canEdit() ? <p role="status" className="p-4">Saving answers and confirming submission…</p> : null}
+      </div> : !answeringAllowed ? <p className="p-4">{/* Shown, not spoken: the suspension panel owns that speech. */}Answering suspended. Saved work and the original exam deadline are retained.</p> : !canEdit() ? <p role="status" className="p-4">Saving answers and confirming submission…</p> : null}
     />
     <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
       <DialogContent onCloseAutoFocus={(event) => {
