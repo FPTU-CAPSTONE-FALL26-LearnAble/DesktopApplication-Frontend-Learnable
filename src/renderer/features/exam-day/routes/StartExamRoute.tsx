@@ -46,6 +46,10 @@ export function StartExamRoute({ review, onReview }: { review?: ReactNode; onRev
     status: message,
     repeat: title + ". " + message,
     urgent: alarming,
+    // The heading and message change in place (waiting → opening), so the change is said. Keyed by state, not
+    // wording: a poll that only rewords the same state stays silent.
+    announceChanges: true,
+    announceWhenChanged: [step, refusal ?? "", context.error ?? ""].join("|"),
   });
 
   const action: TestDayAction = reviewing

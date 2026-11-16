@@ -147,6 +147,16 @@ describe("TD-01 Sign in", () => {
 });
 
 describe("TD-02 Confirm exam", () => {
+  it("speaks a failed entry-status check once, through the shell's alert", () => {
+    seed("confirmExam", { enrollment: one, enrollments: [one], availableIds: ["sch-1"] });
+    renderScreen(<ConfirmExamRoute />);
+    announcements.mockClear();
+    act(() => seed("loading", { enrollment: one, enrollments: [one], availableIds: ["sch-1"], error: "load" }));
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("Exam entry could not be verified");
+    expect(announcements).not.toHaveBeenCalledWith(expect.anything(), { assertive: true });
+  });
+
   it("one exam: a card to confirm with Ctrl+Enter", async () => {
     seed("confirmExam", { enrollments: [one, later], availableIds: ["sch-1"] });
     const { container } = renderScreen(<ConfirmExamRoute />);
@@ -367,6 +377,18 @@ describe("TD-05 Automatic exam entry", () => {
     const heading = screen.getByRole("heading", { name: testDay.start.titleError });
     expect(heading).toHaveAccessibleDescription(testDay.start.errStart);
     expect(announcements).toHaveBeenCalledExactlyOnceWith(testDay.start.errStart, { assertive: true });
+  });
+
+  it("says once, politely, that the exam is opening when waiting ends", () => {
+    seed("waitOpen", { enrollment: one, deviceResult: devicesOk });
+    renderScreen(<StartExamRoute />);
+    announcements.mockClear();
+    act(() => seed("ready", { enrollment: one, deviceResult: devicesOk }));
+    expect(screen.getByRole("heading", { name: testDay.start.titleOpening })).toBeInTheDocument();
+    expect(announcements).toHaveBeenCalledExactlyOnceWith(testDay.start.msg30);
+    act(() => seed("starting", { enrollment: one, deviceResult: devicesOk }));
+    expect(announcements).toHaveBeenCalledTimes(2);
+    expect(announcements).toHaveBeenLastCalledWith(testDay.start.msg30);
   });
 
   it("waits for the lecturer without a countdown or a Start action", async () => {
