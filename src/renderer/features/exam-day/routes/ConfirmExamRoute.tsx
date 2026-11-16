@@ -7,7 +7,7 @@ import { isBlockedEntry, permitsWaiting, type EntryStatus } from "@shared/domain
 import { serverClock } from "@/lib/time/serverClock";
 import { usePreferencesNotice } from "@/features/a11y-profile";
 import { cn } from "@/shared/ui/cn";
-import { TestDayShell } from "../components/TestDayShell";
+import { TestDayShell, useEntryStatusFailed } from "../components/TestDayShell";
 import { TestDayFooter } from "../components/TestDayFooter";
 import { StatusBanner } from "../components/StatusBanner";
 import { ExamDetails } from "../components/ExamDetails";
@@ -171,6 +171,8 @@ function ChooseView({
   const choiceSpeech = several ? t.speakSeveral : selected ? speakOne(selected) : "";
   const preferencesNotice = usePreferencesDefaultsNotice();
   const selectedNotice = selected ? availabilityNotice(availabilityStatuses?.[examChoiceId(selected)]) : null;
+  // A failed entry-status check is spoken by the shell's alert alone; this screen does not announce it again.
+  const shellSpeaksFailure = useEntryStatusFailed();
   const entrySpeech = preferencesNotice.speak(loadFailed ? status : `${choiceSpeech} ${incomplete ? status : selected ? selectedNotice?.text ?? "" : status}`.trim());
 
   useTestDayScreen({
@@ -178,7 +180,7 @@ function ChooseView({
     entry: entrySpeech,
     status,
     repeat: entrySpeech,
-    urgent: loadFailed || incomplete || confirming,
+    urgent: !(loadFailed && shellSpeaksFailure) && (loadFailed || incomplete || confirming),
   });
 
   const availabilitySummary = available.map(e => `${examChoiceId(e)}:${availabilityLabel(availabilityStatuses?.[examChoiceId(e)])}`).sort().join("|");

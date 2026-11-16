@@ -11,7 +11,8 @@ import { useTestDayState } from "../store/testDayStore";
  * Lời đọc của một màn test-day (spec S-1, S-2, S-3).
  *
  * Focus owns entry speech: the heading describes its additional entry context.
- * Only urgent changed statuses interrupt; Ctrl+5 explicitly repeats context.
+ * Only urgent changed statuses interrupt; Ctrl+5 explicitly repeats context. A screen whose heading and message
+ * change in place (Start exam) opts into `announceChanges` so ordinary changes are said politely.
  *
  * `entry = null`: màn tự lo lời vào (TD-04 để device check đọc).
  */
@@ -24,8 +25,13 @@ export function useTestDayScreen(opts: {
   repeat?: string;
   /** Lời đổi trạng thái gấp (lỗi) đọc assertive. */
   urgent?: boolean;
+  /**
+   * Also announce, politely, a changed status that is not urgent. Off by default: screens whose ordinary waiting
+   * must stay quiet (WaitCheckIn) leave it off.
+   */
+  announceChanges?: boolean;
 }) {
-  const { pageTitle, entry, status, announceWhenChanged = status, repeat, urgent } = opts;
+  const { pageTitle, entry, status, announceWhenChanged = status, repeat, urgent, announceChanges = false } = opts;
   const lastStatus = useRef<string | null>(null);
 
   useEffect(() => {
@@ -41,7 +47,8 @@ export function useTestDayScreen(opts: {
     if (lastStatus.current === announceWhenChanged) return;
     lastStatus.current = announceWhenChanged;
     if (urgent) announce(status, { assertive: true });
-  }, [status, announceWhenChanged, urgent]);
+    else if (announceChanges) announce(status);
+  }, [status, announceWhenChanged, urgent, announceChanges]);
 
   useKeymap((action) => {
     if (action.kind === "repeat") announce(repeat ?? status);

@@ -457,7 +457,7 @@ describe("ExamRoute (SCR-23)", () => {
   it("does not offer gesture input when the university disabled it, leaving the keyboard", async () => {
     renderAt("sess-1", attempt, { ...devices, gestureAvailable: false, gestures: { ...DEFAULT_GESTURE_SETTINGS, enabled: false } });
     await screen.findByRole("button", { name: "1 Unattempted Multiple choice" });
-    expect(screen.queryByRole("button", { name: copy.exam.gesture.gesture })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Gesture input" })).not.toBeInTheDocument();
     expect(screen.getByText(`${copy.exam.gesture.modeLabel}: ${copy.exam.gesture.keyboard}`)).toBeInTheDocument();
     expect(startGestureRecognition).not.toHaveBeenCalled();
   });

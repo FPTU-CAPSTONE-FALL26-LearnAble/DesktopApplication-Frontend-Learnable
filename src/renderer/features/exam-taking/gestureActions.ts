@@ -83,5 +83,7 @@ export function applyGestureAction(action: GestureAction, target: GestureTarget)
   // In displayed order, like the player's own checkboxes.
   const ordered = question.options.map((item) => item.id).filter((id) => next.includes(id));
   target.setSelection(question.id, ordered);
-  announce(examPlayerStrings.selectedCount(ordered.length));
+  // One announcement: a second call would replace the first before it is heard.
+  const change = next.includes(option.id) ? vi.announce.answerSelected(option.letter) : vi.announce.answerDeselected(option.letter);
+  announce(`${change}, ${examPlayerStrings.selectedCount(ordered.length)}`);
 }

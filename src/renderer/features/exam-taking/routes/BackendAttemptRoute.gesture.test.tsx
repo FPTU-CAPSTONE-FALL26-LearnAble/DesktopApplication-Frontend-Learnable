@@ -81,11 +81,11 @@ it("starts the checked camera with the configured settings and answers a mixed p
     emit("next");
     expect(screen.getByRole("heading", { name: /^Question 2 of 2/ })).toBeInTheDocument();
     emit(optionAction(snapshot, first.request.answer.selectedOptionIds[0]));
-    expect(announce).toHaveBeenLastCalledWith("1 option selected");
+    expect(announce).toHaveBeenLastCalledWith(expect.stringMatching(/^Selected [A-Z], 1 option selected$/));
     await screen.findByText("Answers saved");
     const added = more.request.answer.selectedOptionIds.find(id => id !== first.request.answer.selectedOptionIds[0])!;
     emit(optionAction(snapshot, added));
-    expect(announce).toHaveBeenLastCalledWith("2 options selected");
+    expect(announce).toHaveBeenLastCalledWith(expect.stringMatching(/^Selected [A-Z], 2 options selected$/));
     await screen.findByText("Answers saved");
 
     const puts = fetcher.mock.calls.filter(([, init]) => init?.method === "PUT").map(([, init]) => JSON.parse(String(init?.body)));

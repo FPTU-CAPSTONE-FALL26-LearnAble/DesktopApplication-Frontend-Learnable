@@ -43,7 +43,8 @@ export function useGestureInput(opts: {
   const debugRef = useRef<GestureDebug>({ frame: null, frames: 0, lastAction: null });
   const debug = opts.debug === true;
 
-  const stop = useCallback((): void => {
+  /** `announceOff`: the student turned gestures off, so say the keyboard is back. Never on unmount. */
+  const stop = useCallback((announceOff = false): void => {
     generationRef.current += 1;
     startingRef.current = false;
     const wasOn = controllerRef.current !== null;
@@ -53,6 +54,7 @@ export function useGestureInput(opts: {
     // Main records camera on/off in its private local audit only; nothing leaves this computer (ADR 0011). Only a
     // camera that was reported on is reported off.
     if (wasOn) window.learnable?.reportCameraState("off");
+    if (wasOn && announceOff) announce(`${vi.exam.gesture.cameraOff}. ${vi.exam.gesture.modeLabel}: ${vi.exam.gesture.keyboard}`);
   }, []);
 
   const start = useCallback(async (): Promise<void> => {
@@ -92,13 +94,13 @@ export function useGestureInput(opts: {
   }, [opts.cameraDeviceId, opts.settings, debug]);
 
   const toggle = useCallback((): void => {
-    if (mode === "gesture") stop();
+    if (mode === "gesture") stop(true);
     else void start();
   }, [mode, start, stop]);
 
   useEffect(() => {
     mountedRef.current = true;
-    return () => { mountedRef.current = false; autoStarted.current = false; stop(); };
+    return () => { mountedRef.current = false; autoStarted.current = false; stop(false); };
   }, [stop]);
 
   // Tự bật đúng một lần; SV tắt đi thì không bật lại (RULE-02: cử chỉ là bổ sung).

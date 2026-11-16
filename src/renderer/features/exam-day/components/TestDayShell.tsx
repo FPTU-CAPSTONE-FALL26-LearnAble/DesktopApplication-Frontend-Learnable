@@ -8,6 +8,14 @@ import { StepTabs, type TestDayStep } from "./StepTabs";
 import { useTestDayState } from "../store/testDayStore";
 import { testDayController } from "../runtime";
 
+/**
+ * True while the shell's own alert says that exam entry could not be verified. That alert is the only voice for
+ * this case: screens that also report a load error must not announce it again.
+ */
+export function useEntryStatusFailed(): boolean {
+  return useTestDayState((s) => Boolean(s.context.enrollment?.scheduleId && s.context.error === "load"));
+}
+
 export interface TestDayIdentity {
   name: string;
   studentId: string;
@@ -46,7 +54,7 @@ export function TestDayShell({
   children,
 }: TestDayShellProps) {
   const pageScroll = useA11ySettings((s) => s.textScale >= 150);
-  const statusFailed = useTestDayState((s) => Boolean(s.context.enrollment?.scheduleId && s.context.error === "load"));
+  const statusFailed = useEntryStatusFailed();
 
   return (
     <div
