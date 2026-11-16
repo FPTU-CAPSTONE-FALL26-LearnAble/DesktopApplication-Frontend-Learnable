@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useParams } from "react-router";
 import { getAttempt } from "@/api/attempt";
 import type { PlayerAttempt, ExamQuestion } from "@shared/domain/exam";
@@ -9,15 +9,34 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/shared/
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/shared/ui/primitives/alert-dialog";
 import { ExamTimer } from "../components/ExamTimer";
 import { ExamAssessmentPlayer } from "../components/ExamAssessmentPlayer";
+import type { PlayerSetting } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
+import { announce } from "@/shared/a11y/announcer";
+import { vi } from "@/shared/strings/vi";
+import { examPlayerStrings } from "../strings";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
 import { openAttemptAnswers, type AttemptAnswers, type AttemptAnswersState } from "../machine/attemptAnswers";
 import { useExamTimer } from "../hooks/useExamTimer";
+import { useExamPlayerView } from "../hooks/useExamPlayerView";
 import { openBackendSubmission, type BackendSubmission, type BackendSubmissionState } from "../machine/backendSubmission";
 
-import type { Admission } from "@shared/contracts/lockdown";
+import type { Admission, LockdownState } from "@shared/contracts/lockdown";
+import type { DeviceResult } from "@shared/domain/devices";
+import type { PlayerNavigation } from "@/shared/ui/patterns/exam/assessment-player-types";
 import { VerifiedRelease } from "../components/VerifiedRelease";
-export function BackendAttemptRoute({ admission, knownAttempt, candidateId, candidateName, authoritativeDeadline, answeringAllowed = true }: {
+import { GestureIndicator } from "../components/GestureIndicator";
+import { GestureCamera, GESTURE_PREVIEW } from "../components/GestureCamera";
+import { useGestureInput } from "../hooks/useGestureInput";
+import { applyGestureAction, readFocusedContent } from "../gestureActions";
+import { DEFAULT_GESTURE_SETTINGS } from "@shared/domain/gestures";
+export function BackendAttemptRoute({ admission, knownAttempt, candidateId, candidateName, authoritativeDeadline, answeringAllowed = true, deviceResult = null, connectivity }: {
   admission?: Admission; knownAttempt?: PlayerAttempt; candidateId?: string; candidateName?: string; authoritativeDeadline?: number; answeringAllowed?: boolean;
+  /** The device check's result: gesture settings, and whether the camera and gesture input can be used. */
+  deviceResult?: DeviceResult | null;
+  /**
+   * The lockdown's view of the exam service. When it reports an outage, the app's connectivity banner already speaks,
+   * so this screen stays quiet about the same outage (one spoken message per outage).
+   */
+  connectivity?: LockdownState["connectivity"];
 }) {
   const { attemptId } = useParams<"attemptId">();
   const knownSnapshot = knownAttempt?.attemptId === attemptId ? knownAttempt?.attempt : undefined;
@@ -68,16 +87,24 @@ export function BackendAttemptRoute({ admission, knownAttempt, candidateId, cand
   return <>
     <ActiveAttempt admission={admission} key={JSON.stringify([candidateId, snapshot.attemptId])} snapshot={snapshot}
       candidateId={candidateId} candidateName={candidateName} title={knownAttempt?.examName ?? "Unknown"} authoritativeDeadline={authoritativeDeadline}
-      answeringAllowed={answeringAllowed} onDeadlineChange={setLiveDeadlineAt} />
+      answeringAllowed={answeringAllowed} onDeadlineChange={setLiveDeadlineAt} deviceResult={deviceResult} connectivity={connectivity} />
   </>;
 }
 
 const loadingState: AttemptAnswersState = { status: "saving", answers: {} };
 const loadingSubmission: BackendSubmissionState = { phase: "preparing", result: null, receipt: null, outcomes: [], error: null };
 const noSubscribe = () => () => {};
-function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title, authoritativeDeadline, answeringAllowed, onDeadlineChange }: {
+function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title, authoritativeDeadline, answeringAllowed, onDeadlineChange, deviceResult, connectivity }: {
   admission?: Admission; snapshot: AttemptSnapshot; candidateId: string; candidateName?: string; title: string; authoritativeDeadline?: number; answeringAllowed: boolean; onDeadlineChange?: (deadlineAt: string) => void;
+  deviceResult: DeviceResult | null; connectivity?: LockdownState["connectivity"];
 }) {
+  useEffect(() => { document.title = vi.exam.pageTitle(title); }, [title]);
+  // Controlled so gestures can move through Contents, the questions and Review like the keyboard does.
+  const [navigation, setNavigation] = useState<PlayerNavigation>({ questionId: null, view: "contents", filter: "all" });
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  // Contrast and Text size are chosen inside the Options overlay; the remaining time is shown or hidden in place.
+  const playerView = useExamPlayerView();
+  const [timerVisible, setTimerVisible] = useState(true);
   const [attempt, setAttempt] = useState<AttemptAnswers | null>(null);
   const [submission, setSubmission] = useState<BackendSubmission | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -115,6 +142,21 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
   useEffect(() => { onDeadlineChange?.(effectiveDeadlineAt); }, [effectiveDeadlineAt, onDeadlineChange]);
   useEffect(() => { attempt?.setEditingAllowed(answeringAllowed && Boolean(submission?.canEdit)); }, [attempt, submission, answeringAllowed, submissionState.phase]);
   const { remainingMs } = useExamTimer(effectiveDeadlineAt, () => {});
+  // The snapshot has no duration, so the exam opens by saying how much time is left. Fixed at entry: the clock itself
+  // is never read out every minute.
+  const [entryDescription] = useState(() => examPlayerStrings.entryTimeRemaining(Math.max(1, Math.ceil(remainingMs / 60_000))));
+  // One spoken message per outage: the app's connectivity banner speaks when the lockdown reports one.
+  const lockdownReportsOutage = connectivity !== undefined && connectivity !== "connected";
+  const offline = state.status === "offline";
+  const outageSpokenElsewhere = useRef(false);
+  const wasOffline = useRef(false);
+  useEffect(() => {
+    if (offline && !wasOffline.current) outageSpokenElsewhere.current = lockdownReportsOutage;
+    else if (offline && lockdownReportsOutage) outageSpokenElsewhere.current = true;
+    if (!offline && wasOffline.current && (state.status === "saving" || state.status === "saved")
+      && !outageSpokenElsewhere.current && !lockdownReportsOutage) announce(examPlayerStrings.backOnline);
+    wasOffline.current = offline;
+  }, [offline, lockdownReportsOutage, state.status]);
   useEffect(() => {
     if (remainingMs <= 0 && submission) {
       setConfirmOpen(false);
@@ -174,6 +216,35 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
     id: q.attemptQuestionId, kind: q.questionType === "Multiple" ? "multiple" : "single", stem: q.content,
     options: [...q.options].sort((a, b) => a.position - b.position).map(o => ({ id: o.optionId, letter: o.label, text: o.content })),
   }));
+  // Gestures act only while the student could do the same by keyboard: no dialog or Options menu open.
+  const gestureBlocked = useRef(true);
+  gestureBlocked.current = !canEdit || Boolean(problem) || optionsOpen;
+  const selectSetting = (next: PlayerSetting) => {
+    if (next !== "remainingTime") return;
+    // The button's aria-pressed says whether the time is now hidden.
+    setTimerVisible(visible => !visible);
+  };
+  const submitted = submissionState.phase === "submitted";
+  const gesture = useGestureInput({
+    // Without a device check (development preview) the built-in gesture settings apply.
+    settings: deviceResult?.gestures ?? DEFAULT_GESTURE_SETTINGS,
+    cameraDeviceId: deviceResult?.cameraDeviceId ?? null,
+    debug: GESTURE_PREVIEW,
+    autoStart: Boolean(attempt) && canEdit && Boolean(deviceResult?.cameraOk && deviceResult.gestureAvailable),
+    onAction: (action) => {
+      // Reading changes nothing, so it works whatever is open.
+      if (action === "read") { readFocusedContent(); return; }
+      if (gestureBlocked.current) return;
+      applyGestureAction(action, {
+        questions, navigation, navigate: setNavigation, answers: state.answers,
+        select: (questionId, optionId) => { if (submission?.canEdit) attempt?.select(questionId, optionId); },
+        setSelection: (questionId, optionIds) => { if (submission?.canEdit) attempt?.setSelection(questionId, optionIds); },
+      });
+    },
+  });
+  // The camera goes off once the attempt is submitted; the receipt needs no gestures.
+  const { mode: gestureMode, toggle: toggleGesture } = gesture;
+  useEffect(() => { if (submitted && gestureMode === "gesture") toggleGesture(); }, [submitted, gestureMode, toggleGesture]);
   if (submissionState.phase === "submitted") {
     const receipt = <section aria-label="Submission receipt" className="space-y-4 p-6">
     <p role="status">Submission confirmed. Editing is closed.</p>
@@ -188,20 +259,28 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
     return admission ? <VerifiedRelease key={admission.lockdownId} admission={admission}>{receipt}</VerifiedRelease> : receipt;
   }
   return <>
-    <ExamAssessmentPlayer title={title} candidate={{ id: candidateId, name: candidateName ?? candidateId }}
+    <GestureCamera videoRef={gesture.videoRef} debug={gesture.debug} settings={deviceResult?.gestures ?? DEFAULT_GESTURE_SETTINGS} cameraOn={gesture.mode === "gesture"} />
+    <ExamAssessmentPlayer focusOnMount entryDescription={entryDescription} title={title} candidate={{ id: candidateId, name: candidateName ?? candidateId }}
       questions={questions} answers={state.answers} flagged={[]} interactionLocked={!canEdit}
-      timer={<ExamTimer remainingMs={remainingMs} deadlineAt={effectiveDeadlineAt} />}
+      navigation={navigation} onNavigationChange={setNavigation} optionsOpen={optionsOpen} onOptionsOpenChange={setOptionsOpen}
+      inputModeIndicator={<GestureIndicator mode={gesture.mode} starting={gesture.starting} onToggle={gesture.toggle} offered={gesture.offered} />}
+      timer={timerVisible ? <ExamTimer remainingMs={remainingMs} deadlineAt={effectiveDeadlineAt} /> : undefined}
+      selectedSetting={timerVisible ? undefined : "remainingTime"} onSelectSetting={selectSetting} {...playerView}
       saveStatus={<>
         <span className="text-base text-muted-foreground">{saveStatus}</span>
-        {/* Going offline is said once, politely, without cutting off what the student is hearing. */}
-        <span role="status" className="sr-only">{state.status === "offline" ? OFFLINE_NOTICE : ""}</span>
+        {/* Going offline is said once, politely, without cutting off what the student is hearing; not when the app's
+            connectivity banner is already saying it. */}
+        <span role="status" className="sr-only">{offline && !lockdownReportsOutage ? examPlayerStrings.offlineNotice : ""}</span>
       </>}
       onGoToSubmission={submission?.canEdit && answeringAllowed ? () => setConfirmOpen(true) : undefined}
       onAnswerChange={(questionId, optionId) => { if (canEdit && submission?.canEdit) attempt?.select(questionId, optionId); }}
       onSelectionChange={(questionId, optionIds) => { if (canEdit && submission?.canEdit) attempt?.setSelection(questionId, optionIds); }}
       onClearAnswer={questionId => { if (canEdit && submission?.canEdit) attempt?.clear(questionId); }} onToggleFlag={() => {}} />
     <AlertDialog open={Boolean(problem) && !confirmOpen} onOpenChange={() => {}}>
-      {problem ? <AlertDialogContent>
+      {/* Focus goes to the dialog itself, so a screen reader or Read aloud says its title and message; a new problem
+          mounts a new dialog and is read again. Radix would otherwise look for a Cancel button, which these have none of. */}
+      {problem ? <AlertDialogContent key={problem.title}
+        onOpenAutoFocus={event => { event.preventDefault(); (event.currentTarget as HTMLElement).focus(); }}>
         <AlertDialogHeader>
           <AlertDialogTitle>{problem.title}</AlertDialogTitle>
           <AlertDialogDescription>{problem.message}</AlertDialogDescription>
@@ -220,6 +299,5 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
   </>;
 }
 
-const OFFLINE_NOTICE = "The exam service cannot be reached. You can keep answering. Your answers are saved on this device and will be sent when the service is reachable.";
 interface ProblemAction { label: string; onPress: () => void }
 interface Problem { title: string; message: string; actions: ProblemAction[] }

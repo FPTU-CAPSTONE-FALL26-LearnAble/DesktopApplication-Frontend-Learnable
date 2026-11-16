@@ -31,7 +31,7 @@ export function ExamDetails({
       aria-labelledby={headingId}
       className="flex max-w-[53.75em] flex-col gap-[1.125em] rounded-lg border border-border p-6 text-base"
     >
-      <div className="flex flex-col gap-[0.25em]">
+      <div data-readable className="flex flex-col gap-[0.25em]">
         <span className="font-mono text-base font-semibold text-muted-foreground">
           {code}
         </span>
@@ -51,6 +51,7 @@ export function ExamDetails({
       >
         {items.map((item) => (
           <div
+            data-readable
             key={item.label}
             className="rounded-md bg-secondary px-[1em] py-[0.75em]"
           >

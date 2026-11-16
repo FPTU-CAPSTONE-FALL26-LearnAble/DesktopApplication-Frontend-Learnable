@@ -247,7 +247,13 @@ it.each(["suspended", "deadline"])("keeps %s attempts closed for answer changes"
     </Routes></MemoryRouter></QueryClientProvider>);
     // A dialog in the middle of the screen says why; nothing behind it can be changed. At the deadline the attempt is
     // finalized; this fixture cannot confirm that, so the submission problem is what the student is shown.
-    if (reason === "deadline") expect(await screen.findByRole("alertdialog")).toHaveTextContent(/Submission is unconfirmed/);
+    // "Time is up" comes first and is replaced by the submission problem once the status check fails.
+    if (reason === "deadline") {
+      await waitFor(() => expect(screen.getByRole("alertdialog")).toHaveTextContent(/Submission is unconfirmed/));
+      // The dialog itself holds focus, so a screen reader or Read aloud says its title and message.
+      expect(screen.getByRole("alertdialog")).toHaveFocus();
+      expect(screen.getByRole("alertdialog")).toHaveAccessibleName("Submission problem");
+    }
     else {
       // Suspension is explained by the host's suspension panel; the player only stops answers changing.
       await screen.findByText("Answers saved");
@@ -440,5 +446,47 @@ it("keeps editing open and updates the displayed deadline when authoritativeDead
     const option = data.questions[0].options.find((o: { optionId: string }) => o.optionId === selectedId);
     await userEvent.click(screen.getByRole("radio", { name: option.content }));
     await screen.findByText("Answers saved");
+  } finally { client.clear(); }
+});
+
+it("offers the player's contrast and text size without Language, and hides and shows the remaining time", async () => {
+  const wire = cases.find(c => c.name === "single-resumed")!;
+  const data = JSON.parse(wire.response).data;
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(wire.response)));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const user = userEvent.setup();
+  const root = document.documentElement;
+  try {
+    const view = render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
+      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="student" authoritativeDeadline={Date.parse(data.deadlineAt)} />} />
+    </Routes></MemoryRouter></QueryClientProvider>);
+    await screen.findByText("Answers saved");
+    const options = screen.getByRole("button", { name: "Open options" });
+    await user.click(options);
+    expect(screen.queryByRole("button", { name: "Language" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Text size" }));
+    await user.click(screen.getByRole("radio", { name: "150%" }));
+    expect(root.style.getPropertyValue("--text-scale")).toBe("1.5");
+    await user.click(screen.getByRole("button", { name: "Back to options" }));
+    await user.click(screen.getByRole("button", { name: "Contrast" }));
+    await user.click(screen.getByRole("radio", { name: "Inverted" }));
+    expect(root.dataset.contrast).toBe("inverted");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(options).toHaveFocus());
+
+    expect(screen.getByText("Time remaining")).toBeInTheDocument();
+    await user.click(options);
+    // The button's own pressed state says whether the time is hidden; the route adds no announcement of its own.
+    const toggle = screen.getByRole("button", { name: "Hide or show remaining time" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await user.click(toggle);
+    expect(screen.queryByText("Time remaining")).not.toBeInTheDocument();
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await user.click(toggle);
+    expect(screen.getByText("Time remaining")).toBeInTheDocument();
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    view.unmount();
+    expect(root.dataset.contrast).toBeUndefined();
+    expect(root.style.getPropertyValue("--text-scale")).toBe("");
   } finally { client.clear(); }
 });

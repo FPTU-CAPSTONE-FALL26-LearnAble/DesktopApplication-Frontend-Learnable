@@ -7,7 +7,7 @@ const reasonText: Record<string, string> = {
   "forbidden-process-detected": "A forbidden application is running. Your answers are untouched; closing it alone does not resume the exam.",
   "process-inspection-unavailable": "Forbidden applications could not be checked, so answering is paused until the check works again.",
   "required-window-control-failed": "A required exam window control stopped working.",
-  "required-input-control-failed": "The keyboard controls that restrict switching applications stopped working. Your answers are untouched and answering is paused until staff resume the exam.",
+  "required-input-control-failed": "The keyboard controls that restrict switching applications stopped working. Your answers are untouched. Answering resumes automatically once they work again; no staff action is needed for this reason alone.",
   "service-disconnected": "The exam service could not be reached for 30 seconds. Your answers are saved on this device. Answering resumes automatically once the service is verified again; no staff action is needed for this reason alone.",
   "deadline-expired": "The exam time has ended.",
   "submission-reconciliation": "The exam is already submitted and is being confirmed.",
@@ -22,7 +22,10 @@ const failureText: Record<StaffFailure, string> = {
   "time-uncertain": "Trusted time is uncertain. Refresh service time, then present the code again.",
   "not-restored": "The device is not ready yet. Resolve the problem described above, then try again.",
 };
-const securityReasons = new Set(["forbidden-process-detected", "process-inspection-unavailable", "required-window-control-failed", "required-input-control-failed"]);
+const GENERIC_REASON = "A required exam condition changed.";
+const REASSURANCE = "Your answers are saved and the exam clock keeps running to the original deadline.";
+// Reasons only a staff code clears. Lost keyboard controls resume by themselves once the controls hold again.
+const securityReasons = new Set(["forbidden-process-detected", "process-inspection-unavailable", "required-window-control-failed"]);
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** Counts only. Never implies the service holds a complete record, and never ties answering or leaving to delivery. */
@@ -64,6 +67,7 @@ export function SuspensionPanel({ state, api = window.learnable?.lockdown }: { s
   // A refused sign-in on its own is explained, and announced, by the re-sign-in prompt.
   if (reasons.every(reason => reason === "sign-in-refused")) return null;
   const canResume = reasons.some(reason => securityReasons.has(reason));
+  const reasonKey = [...reasons].sort().join("|");
   async function submit(action: "resume" | "exit") {
     if (!api) return;
     let document;
@@ -94,9 +98,13 @@ export function SuspensionPanel({ state, api = window.learnable?.lockdown }: { s
     finally { if (mounted.current) setBusy(false); }
   }
   return <section aria-labelledby={`${field}-title`} className="border-b border-red-700 bg-red-50 px-4 py-3 text-xl text-slate-950">
-    <h2 id={`${field}-title`} className="font-semibold">Answering is suspended</h2>
-    <p role="alert" className="max-w-prose">Your answers are saved and the exam clock keeps running to the original deadline.</p>
-    <ul className="list-disc pl-6">{reasons.map(reason => <li key={reason}>{reasonText[reason] ?? "A required exam condition changed."}</li>)}</ul>
+    {/* One alert says what happened, why, and that work is safe, with no hidden copy to be read twice. It is keyed by
+        the set of reasons, so it is spoken again only when that set changes, not on every state update. */}
+    <div key={reasonKey} role="alert">
+      <h2 id={`${field}-title`} className="font-semibold">Answering is suspended</h2>
+      <ul className="list-disc pl-6">{reasons.map(reason => <li key={reason}>{reasonText[reason] ?? GENERIC_REASON}</li>)}</ul>
+      <p className="max-w-prose">{REASSURANCE}</p>
+    </div>
     {reasons.includes("forbidden-process-detected") && state.detectedApplications.length > 0 && <p className="max-w-prose font-medium">Close {state.detectedApplications.join(", ")} yourself. The exam app will not close it for you, and your other applications are left alone.</p>}
     {canResume && state.staffChallenge && <p className="max-w-prose">Fix the problem, then ask staff to resume your exam. Staff need the challenge code below on their own device.</p>}
     {state.staffChallenge && <>

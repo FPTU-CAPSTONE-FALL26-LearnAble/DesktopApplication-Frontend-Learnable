@@ -12,6 +12,15 @@ const messages = {
 } as const;
 
 /**
+ * True while the suspension panel explains a 30-second outage itself. Its alert then carries the speech, so this
+ * banner stays visible but silent (one spoken message per change).
+ */
+export function suspensionExplainsOutage(state: LockdownState): boolean {
+  const reasons = state.suspensions.length ? state.suspensions : state.reason ? [state.reason] : [];
+  return state.phase === "Suspended" && reasons.includes("service-disconnected");
+}
+
+/**
  * Measures exam-service reachability by asking for signed status, never by trusting the browser's online flag, and
  * announces connection changes once each. The countdown is deliberately not announced. Main decides what the evidence means.
  */
@@ -46,5 +55,11 @@ export function ServiceConnectivity({ state, api = window.learnable?.lockdown, t
     return () => { stopped = true; clearTimeout(timer); };
   }, [api, transport, live]);
   const text = !live ? "" : state.connectivity === "connected" ? (restored ? messages.restored : "") : messages[state.connectivity];
-  return <div role="status" aria-live="polite" aria-atomic="true" className={text ? "border-b border-amber-500 bg-amber-50 px-4 py-2 text-xl text-slate-950" : "sr-only"}>{text}</div>;
+  const silent = text !== "" && suspensionExplainsOutage(state);
+  const banner = "border-b border-amber-500 bg-amber-50 px-4 py-2 text-xl text-slate-950";
+  // The live region stays mounted so later changes are spoken; a silent banner is shown outside it.
+  return <>
+    <div role="status" aria-atomic="true" className={text && !silent ? banner : "sr-only"}>{silent ? "" : text}</div>
+    {silent ? <div className={banner}>{text}</div> : null}
+  </>;
 }

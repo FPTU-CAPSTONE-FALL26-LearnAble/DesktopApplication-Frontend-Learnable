@@ -107,7 +107,7 @@ describe("the player starts from the student's preferences", () => {
     // High contrast is the player's standard theme.
     expect(root.classList.contains("dark")).toBe(false);
     // Audio feedback turns Read aloud on at the student's speech rate, the fastest the player allows.
-    expect(spokenOnFocus()).toEqual([{ text: "Next question", rate: 2 }]);
+    expect(spokenOnFocus()).toEqual([{ text: "Next question. Button", rate: 2 }]);
   });
 
   it("starts in the standard theme, keeping the other preferences, when the contrast theme is one the desktop does not know", async () => {

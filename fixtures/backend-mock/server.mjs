@@ -56,7 +56,7 @@ const QUESTIONS = [
 
 // Server state (in-memory, reset on server restart or POST /dev/reset)
 let emptySchedules = false;
-let attemptId = id(9001);
+let attemptId = randomUUID(); // New each start, so answers kept on this computer from an earlier run never meet a reset server under the same attempt.
 let attemptStatus = "Active"; // "Active" | "Submitted"
 let attemptDeadline = Date.now() + 60 * 60 * 1000; // 60 minutes
 let attemptStartedAt = Date.now() - 60 * 1000;
@@ -68,6 +68,24 @@ let receipt = null;
 const ACTIVITY_POLICY_VERSION = "activity-policy-v1";
 let activityEnabled = process.env.MOCK_ACTIVITY_ENABLED !== "false";
 let activityConsent = null; // { consentAt, policyVersion }
+// Gesture configuration (GestureConfigurationsController). On by default with one binding per gesture the desktop
+// recognises; start the server with MOCK_GESTURES_ENABLED=false for the backend's seed (off, no bindings).
+// POST /dev/gestures saves a new version, as an Admin would; the next desktop sign-in must update to it.
+let gesturesEnabled = process.env.MOCK_GESTURES_ENABLED !== "false";
+let gestureVersion = gesturesEnabled ? 2 : 1;
+const GESTURE_BINDINGS = [
+  ["OPEN_PALM", "NEXT_ITEM"],
+  ["CLOSED_FIST", "PREVIOUS_ITEM"],
+  ["ONE_FINGER", "TOGGLE_OPTION_A"],
+  ["TWO_FINGERS", "TOGGLE_OPTION_B"],
+  ["THUMB_UP", "TOGGLE_OPTION_C"],
+  ["THUMB_DOWN", "TOGGLE_OPTION_D"],
+].map(([gestureCode, actionCode], index) => ({
+  bindingId: `9b000000-0000-4000-8000-00000000000${index + 1}`,
+  gestureCode,
+  actionCode,
+  isEnabled: true,
+}));
 // Like the real service, no attempt exists until POST .../attempt creates it.
 let attemptStarted = false;
 
@@ -186,6 +204,14 @@ const server = createServer(async (req, res) => {
       ok(res, { emptySchedules }, `Mock schedules toggled (empty: ${emptySchedules})`);
       return;
     }
+    if (pathname === "/dev/gestures" && method === "POST") {
+      const body = await parseJson(req);
+      gesturesEnabled = typeof body.enabled === "boolean" ? body.enabled : !gesturesEnabled;
+      gestureVersion += 1;
+      ok(res, { gesturesEnabled, version: gestureVersion }, `Gesture configuration version ${gestureVersion} saved`);
+      return;
+    }
+
     if (pathname === "/dev/activity" && method === "POST") {
       const body = await parseJson(req);
       activityEnabled = typeof body.enabled === "boolean" ? body.enabled : !activityEnabled;
@@ -287,16 +313,17 @@ const server = createServer(async (req, res) => {
 
     if (pathname === `${BASE}/gesture-configurations/current` && method === "GET") {
       ok(res, {
-        settingId: "9a000000-0000-4000-8000-000000000001",
-        version: 1,
-        isEnabled: false,
+        settingId: `9a000000-0000-4000-8000-${String(gestureVersion).padStart(12, "0")}`,
+        version: gestureVersion,
+        isEnabled: gesturesEnabled,
         preferredHand: "Either",
-        confidenceThreshold: 0.85,
+        // 0.7 like the desktop's built-in settings; the seed's 0.85 misses some poses on ordinary webcams.
+        confidenceThreshold: gesturesEnabled ? 0.7 : 0.85,
         holdDurationMs: 500,
         cooldownMs: 1000,
         requireRelease: true,
         updatedAt: "2026-11-08T00:00:00+00:00",
-        bindings: [],
+        bindings: gesturesEnabled ? GESTURE_BINDINGS : [],
       });
       return;
     }

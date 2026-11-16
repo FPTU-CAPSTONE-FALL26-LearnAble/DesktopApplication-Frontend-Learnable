@@ -48,6 +48,7 @@ export function StepTabs({ current }: { current: TestDayStep }) {
                   isCurrent ? "font-semibold text-foreground" : "font-normal text-muted-foreground",
                 )}
               >
+                <span className="sr-only">{t.stepOf(index + 1, STEP_ORDER.length)} </span>
                 {t.steps[step]}
                 {done ? <span className="sr-only">, {t.stepDone}</span> : null}
               </span>

@@ -2,6 +2,7 @@ import { DEFAULT_GESTURE_SETTINGS } from "@shared/domain/gestures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiFailure } from "@/api/client";
 import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
@@ -15,6 +16,7 @@ import { testDay } from "../strings";
 // Controller thật nói chuyện với mạng — ở test màn hình chỉ cần biết màn gọi gì.
 const controller = vi.hoisted(() => ({
   signedIn: vi.fn(async () => {}),
+  updateGestureSettings: vi.fn(async () => {}),
   retryLoad: vi.fn(async () => {}),
   confirmExam: vi.fn(async () => {}),
   chooseAnother: vi.fn(),
@@ -43,6 +45,7 @@ vi.mock("@/lib/time/serverClock", () => {
 });
 
 const { SignInRoute } = await import("./SignInRoute");
+const { GestureUpdateRoute } = await import("./GestureUpdateRoute");
 const { ConfirmExamRoute } = await import("./ConfirmExamRoute");
 const { WaitCheckInRoute } = await import("./WaitCheckInRoute");
 const { DevicesRoute } = await import("./DevicesRoute");
@@ -81,6 +84,45 @@ afterEach(() => {
 });
 
 describe("TD-01 Sign in", () => {
+  it("with Read aloud on, says where each element is, what it is and what it needs", async () => {
+    const { a11ySettingsStore, startReadAloud, useReadableText } = await import("@/features/a11y-profile");
+    const speak = vi.fn();
+    vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn() });
+    vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; rate = 1; constructor(public text: string) {} });
+    const AppTextStops = () => { useReadableText(document.body); return null; };
+    const user = userEvent.setup();
+    a11ySettingsStore.setState({ readAloud: true });
+    const stop = startReadAloud();
+    try {
+      renderScreen(<><AppTextStops /><SignInRoute /></>);
+      (document.activeElement as HTMLElement).blur();
+      speak.mockClear();
+      for (let i = 0; i < 16; i += 1) await user.tab();
+      const spoken = speak.mock.calls.map(([utterance]) => utterance.text as string);
+      const s = testDay.signIn;
+      expect(spoken).toEqual(expect.arrayContaining([
+        `${testDay.stepsLabel}. ${testDay.stepOf(1, 5)} ${s.title}. Current step`,
+        `${s.title}. Heading level 1. ${s.lead}`,
+        `${s.introLabel}. ${s.lead}`,
+        s.next,
+        `${s.formLabel}. ${s.email}. Edit text. Required`,
+        `${s.password}. Password field. Required`,
+        `${s.showPassword}. Button. Not pressed`,
+        `${testDay.footer.label}. ${testDay.footer.repeatSpoken}`,
+        `${s.action}. Button. Shortcut Control + Enter`,
+      ]));
+      // The form's name is said once, on entering it, not again for the password.
+      expect(spoken.filter((text) => text.includes(s.formLabel))).toHaveLength(1);
+
+      await user.click(screen.getByRole("button", { name: s.showPassword }));
+      expect(speak.mock.lastCall?.[0].text).toBe(`${s.showPassword}. Button. Pressed`);
+    } finally {
+      stop();
+      a11ySettingsStore.setState({ readAloud: false });
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("focuses entry context once and only repeats it on request", () => {
     renderScreen(<SignInRoute />);
     const heading = screen.getByRole("heading", { name: testDay.signIn.title });
@@ -145,6 +187,41 @@ describe("TD-01 Sign in", () => {
 });
 
 describe("TD-02 Confirm exam", () => {
+  it("with Read aloud on, every piece of text can be reached and is read", async () => {
+    const { a11ySettingsStore, useReadableText } = await import("@/features/a11y-profile");
+    const { describeElement } = await import("@/lib/accessibility/describeElement");
+    // The app turns text stops on for the whole page (Providers); this does the same for the screen under test.
+    const AppTextStops = () => { useReadableText(document.body); return null; };
+    seed("confirmExam", { enrollments: [one, later], availableIds: ["sch-1"] });
+    renderScreen(<><AppTextStops /><ConfirmExamRoute /></>);
+    expect(screen.getByText(testDay.confirm.notYours)).not.toHaveAttribute("tabindex");
+    act(() => a11ySettingsStore.setState({ readAloud: true }));
+    try {
+      const spoken: string[] = [];
+      for (let i = 0; i < 30; i += 1) {
+        await userEvent.tab();
+        spoken.push(describeElement(document.activeElement as HTMLElement));
+      }
+      expect(spoken).toEqual(expect.arrayContaining([
+        "Student Name · SE180291", testDay.identity.connected,
+        testDay.confirm.leadOne, `${one.subjectCode}. ${testDay.confirm.examTitle(one.examName, one.subjectName)}`,
+        `${testDay.common.room}. ${one.room}`, testDay.confirm.notYours,
+      ]));
+      expect(spoken.some((text) => text.includes(testDay.common.seat))).toBe(true);
+    } finally { act(() => a11ySettingsStore.setState({ readAloud: false })); }
+    expect(document.querySelector("[data-read-aloud-stop]")).toBeNull();
+  });
+
+  it("speaks a failed entry-status check once, through the shell's alert", () => {
+    seed("confirmExam", { enrollment: one, enrollments: [one], availableIds: ["sch-1"] });
+    renderScreen(<ConfirmExamRoute />);
+    announcements.mockClear();
+    act(() => seed("loading", { enrollment: one, enrollments: [one], availableIds: ["sch-1"], error: "load" }));
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("Exam entry could not be verified");
+    expect(announcements).not.toHaveBeenCalledWith(expect.anything(), { assertive: true });
+  });
+
   it("one exam: a card to confirm with Ctrl+Enter", async () => {
     seed("confirmExam", { enrollments: [one, later], availableIds: ["sch-1"] });
     const { container } = renderScreen(<ConfirmExamRoute />);
@@ -194,6 +271,39 @@ describe("TD-02 Confirm exam", () => {
 });
 
 describe("TD-03 Wait for check-in", () => {
+  it("with Read aloud on, names your details, the opening paragraph, the status and the exam details", async () => {
+    const { a11ySettingsStore, startReadAloud, useReadableText } = await import("@/features/a11y-profile");
+    const speak = vi.fn();
+    vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn() });
+    vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; rate = 1; constructor(public text: string) {} });
+    const AppTextStops = () => { useReadableText(document.body); return null; };
+    const user = userEvent.setup();
+    a11ySettingsStore.setState({ readAloud: true });
+    const stop = startReadAloud();
+    try {
+      seed("waitCheckIn", { enrollments: [one], availableIds: ["sch-1"], enrollment: one });
+      renderScreen(<><AppTextStops /><WaitCheckInRoute /></>);
+      (document.activeElement as HTMLElement).blur();
+      speak.mockClear();
+      for (let i = 0; i < 20; i += 1) await user.tab();
+      const spoken = speak.mock.calls.map(([utterance]) => utterance.text as string);
+      const c = testDay.common;
+      expect(spoken).toEqual(expect.arrayContaining([
+        `${testDay.identity.label}. Student Name · SE180291`,
+        `${c.introLabel}. ${testDay.checkIn.lead}`,
+        `${c.bannerLabel.info}. ${testDay.checkIn.msg11}`,
+        `${c.room}. ${one.room}`,
+      ]));
+      // The exam details are named by their own title, which is read once, not twice.
+      const title = spoken.find((text) => text.includes(one.examName))!;
+      expect(title.split(one.examName)).toHaveLength(2);
+    } finally {
+      stop();
+      a11ySettingsStore.setState({ readAloud: false });
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("shows MSG11, the action is disabled, no 'choose another' with one exam", async () => {
     seed("waitCheckIn", { enrollments: [one], availableIds: ["sch-1"], enrollment: one });
     const { container } = renderScreen(<WaitCheckInRoute />);
@@ -326,7 +436,7 @@ describe("TD-04 Check devices", () => {
       await screen.findByRole("button", { name: /^Continue/ });
       ctrl("Enter"); // done → go now
       await waitFor(() =>
-        expect(controller.devicesDone).toHaveBeenCalledWith({ ...devicesOk, cameraDeviceId: "cam-1" }),
+        expect(controller.devicesDone).toHaveBeenCalledWith({ ...devicesOk, cameraDeviceId: "cam-1", gestureVersion: null }),
       );
     } finally {
       vi.useRealTimers();
@@ -349,6 +459,8 @@ describe("TD-04 Check devices", () => {
         cameraDeviceId: null,
         audioOutputDeviceId: "out-1",
         gestures: DEFAULT_GESTURE_SETTINGS,
+        // These tests run without a gesture configuration, so the built-in settings (no version) are handed on.
+        gestureVersion: null,
       }),
     );
   });
@@ -363,6 +475,18 @@ describe("TD-05 Automatic exam entry", () => {
     const heading = screen.getByRole("heading", { name: testDay.start.titleError });
     expect(heading).toHaveAccessibleDescription(testDay.start.errStart);
     expect(announcements).toHaveBeenCalledExactlyOnceWith(testDay.start.errStart, { assertive: true });
+  });
+
+  it("says once, politely, that the exam is opening when waiting ends", () => {
+    seed("waitOpen", { enrollment: one, deviceResult: devicesOk });
+    renderScreen(<StartExamRoute />);
+    announcements.mockClear();
+    act(() => seed("ready", { enrollment: one, deviceResult: devicesOk }));
+    expect(screen.getByRole("heading", { name: testDay.start.titleOpening })).toBeInTheDocument();
+    expect(announcements).toHaveBeenCalledExactlyOnceWith(testDay.start.msg30);
+    act(() => seed("starting", { enrollment: one, deviceResult: devicesOk }));
+    expect(announcements).toHaveBeenCalledTimes(2);
+    expect(announcements).toHaveBeenLastCalledWith(testDay.start.msg30);
   });
 
   it("waits for the lecturer without a countdown or a Start action", async () => {
@@ -493,5 +617,41 @@ describe("Ended", () => {
     act(() => ctrl("Enter"));
     expect(signOutAll).toHaveBeenCalled();
     await expectNoAxeViolations(container);
+  });
+});
+
+describe("Update hand gesture settings", () => {
+  const configuration = {
+    version: 5, isEnabled: true, confidenceThreshold: 0.7, holdDurationMs: 500, cooldownMs: 1000, requireRelease: true,
+    bindings: [
+      { gestureCode: "OPEN_PALM", actionCode: "NEXT_ITEM", isEnabled: true },
+      { gestureCode: "CLOSED_FIST", actionCode: "PREVIOUS_ITEM", isEnabled: false },
+    ],
+  };
+  afterEach(() => { localStorage.clear(); });
+
+  it("asks a computer without settings to install them, lists what is on and updates with Ctrl+Enter", async () => {
+    seed("gestureUpdate", { gestureUpdate: configuration });
+    const { container } = renderScreen(<GestureUpdateRoute />);
+    const heading = screen.getByRole("heading", { level: 1, name: testDay.gestureUpdate.title });
+    expect(heading).toHaveFocus();
+    expect(heading).toHaveAccessibleDescription(testDay.gestureUpdate.leadFirst);
+    expect(screen.getByText("Version 5")).toBeInTheDocument();
+    expect(screen.getByText(testDay.gestureUpdate.on)).toBeInTheDocument();
+    // Switched-off bindings are not listed.
+    const summary = within(screen.getByRole("region", { name: testDay.gestureUpdate.summaryTitle }));
+    expect(summary.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Open palm: Next item"]);
+    ctrl("Enter");
+    expect(controller.updateGestureSettings).toHaveBeenCalledOnce();
+    await expectNoAxeViolations(container);
+  });
+
+  it("says the settings changed when an older version is installed, and that gestures are off", () => {
+    localStorage.setItem("learnable.gestureConfiguration", JSON.stringify({ ...configuration, version: 4 }));
+    seed("gestureUpdate", { gestureUpdate: { ...configuration, isEnabled: false } });
+    renderScreen(<GestureUpdateRoute />);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleDescription(testDay.gestureUpdate.leadChanged);
+    expect(screen.getByText(testDay.gestureUpdate.off)).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: testDay.gestureUpdate.summaryTitle })).queryByRole("list")).toBeNull();
   });
 });

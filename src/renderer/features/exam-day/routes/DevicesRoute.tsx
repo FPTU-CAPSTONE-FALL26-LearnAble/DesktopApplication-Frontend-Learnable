@@ -21,7 +21,7 @@ import { testDayController } from "../runtime";
 import type { DeviceResult } from "../machine/types";
 import { formatTime } from "../format";
 import { testDay } from "../strings";
-import { readGestureSetup } from "../gestureSetup";
+import { installedGestureSetup } from "../gestureSetup";
 import { DEFAULT_GESTURE_SETUP } from "@/lib/gesture/configuration";
 import type { GestureSetup } from "@shared/domain/gestures";
 
@@ -35,6 +35,7 @@ function toDeviceResult(result: DeviceCheckResult, gestures: GestureSetup): Devi
     cameraOk: result.cameraDeviceId !== null,
     gestureAvailable: result.gestureAvailable && gestures.settings.enabled,
     gestures: gestures.settings,
+    gestureVersion: gestures.version,
     // `done` chỉ tới được khi SV đã nghe thấy âm thử (bất biến của device check).
     audioOk: true,
     cameraDeviceId: result.cameraDeviceId,
@@ -56,8 +57,8 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
   const identity = useTestDayIdentity();
   const pendingRef = useRef(false);
   const [pending, setPending] = useState(false);
-  // Read once per pre-flight, before the camera check asks about gestures; never rejects.
-  const [gestures] = useState(readGestureSetup);
+  // The settings installed on this computer at sign-in (or the built-in ones), fixed for this pre-flight.
+  const [gestures] = useState(() => Promise.resolve(installedGestureSetup()));
   // The camera step waits for the read, so it has settled whenever gesture input could be offered. Without a camera
   // the check can finish first; gestures are unavailable then and the built-in settings are handed on.
   const gestureSetup = useRef<GestureSetup>(DEFAULT_GESTURE_SETUP);

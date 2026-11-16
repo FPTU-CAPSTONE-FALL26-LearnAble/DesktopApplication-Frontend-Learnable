@@ -5,6 +5,7 @@ import { StartRefused } from "@shared/domain/start-refusal";
 import { isBlockedEntry, permitsAdmission, permitsWaiting, type EntryStatus } from "@shared/domain/entry-status";
 import { ApiFailure } from "@/api/client";
 import { EntryReviewRequired } from "./errors";
+import { gestureUpdateNeeded } from "../gestureSetup";
 
 /** The stable code of a refused activity request, when the exam service gave one. */
 const codeOf = (error: unknown) => error instanceof ApiFailure ? error.detail.code : undefined;
@@ -16,6 +17,8 @@ function isEligibleChoice(status: EntryStatus) {
 
 export interface TestDayController {
   signedIn(): Promise<void>;
+  /** The student installs the university's new gesture settings on the update screen, then the flow continues. */
+  updateGestureSettings(): Promise<void>;
   retryLoad(): Promise<void>;
   refreshSchedules(): Promise<void>;
   confirmExam(choiceId: string): Promise<void>;
@@ -247,7 +250,27 @@ export function createTestDayController(opts: {
   }
 
   return {
-    async signedIn() { invalidate(); disposed = false; send({ type: "SIGNED_IN" }); await loadEnrollments(); },
+    async signedIn() {
+      invalidate(); disposed = false; send({ type: "SIGNED_IN" });
+      // First of all, this computer's gesture settings must match the university's latest version.
+      if (ports.gestures) {
+        const epoch = generation;
+        const latest = await ports.gestures.latest();
+        if (disposed || epoch !== generation || getState().step !== "loading") return;
+        if (gestureUpdateNeeded(latest, ports.gestures.installed())) {
+          send({ type: "GESTURE_UPDATE_REQUIRED", configuration: latest! });
+          return;
+        }
+      }
+      await loadEnrollments();
+    },
+    async updateGestureSettings() {
+      const configuration = getState().context.gestureUpdate;
+      if (disposed || getState().step !== "gestureUpdate" || !configuration) return;
+      ports.gestures?.install(configuration);
+      send({ type: "GESTURE_UPDATE_INSTALLED" });
+      await loadEnrollments();
+    },
     async refreshSchedules() {
       if (!["confirmExam", "noExam"].includes(getState().step) && !(getState().step === "loading" && !getState().context.enrollment)) return;
       invalidate();

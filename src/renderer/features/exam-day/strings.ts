@@ -17,8 +17,10 @@ export const testDay = {
   },
   stepsLabel: "Exam steps",
   stepDone: "done",
+  stepOf: (step: number, total: number) => `Step ${step} of ${total}:`,
 
   identity: {
+    label: "Your details",
     connected: "Connected",
     candidate: (name: string, id: string) => `${name} · ${id}`,
     cameraOn: "Camera on",
@@ -28,11 +30,17 @@ export const testDay = {
   footer: {
     repeat: "Repeat",
     repeatKeys: "Ctrl + 5",
+    repeatSpoken: "Press Ctrl + 5 to hear this screen again.",
+    label: "Screen actions",
     primaryKeys: "Ctrl + Enter",
   },
 
   common: {
     errorPrefix: "Error:",
+    /** Names the opening paragraph of a screen, read on entering it. */
+    introLabel: "About this step",
+    /** Names a status banner by what kind of message it is. */
+    bannerLabel: { info: "Status", success: "Done", warning: "Attention", danger: "Problem" },
     loading: "Loading your exams…",
     entryUnavailable: "Your exam is selected. Exam entry is currently unavailable.",
     loadError:
@@ -58,6 +66,8 @@ export const testDay = {
     email: "Email or student code",
     password: "Password",
     showPassword: "Show password",
+    formLabel: "Sign-in form",
+    introLabel: "About signing in",
     hidePassword: "Hide password",
     action: "Sign in",
     signingIn: "Signing in…",
@@ -88,6 +98,7 @@ export const testDay = {
   changePassword: {
     pageTitle: pageTitle("Change password"),
     title: "Change your password",
+    formLabel: "Change password form",
     lead: "Your account needs a new password before you can sit an exam. Enter the password you just signed in with, then choose a new password and type it twice.",
     current: "Current password",
     next: "New password",
@@ -271,6 +282,20 @@ export const testDay = {
         "This exam cannot start because its time limit does not fit in the rest of the shift. This is a problem with the exam set-up, not with you or this computer. Please report it to the invigilator.",
     } satisfies Record<StartRefusal, string>,
     errNotStartable: "The exam is not open yet. Please wait.",
+  },
+
+  gestureUpdate: {
+    pageTitle: pageTitle("Update hand gesture settings"),
+    title: "Update hand gesture settings",
+    leadChanged: "Your university changed the hand gesture settings. Update them on this computer before you continue.",
+    leadFirst: "This computer does not have your university's hand gesture settings yet. Update them before you continue.",
+    summaryTitle: "The new settings",
+    version: (version: number) => `Version ${version}`,
+    off: "Hand gestures are turned off. You will use the keyboard.",
+    on: "Hand gestures are turned on. The keyboard always works too.",
+    none: "No gestures are set.",
+    status: "Press Ctrl+Enter to update.",
+    action: "Update",
   },
 
   consent: {

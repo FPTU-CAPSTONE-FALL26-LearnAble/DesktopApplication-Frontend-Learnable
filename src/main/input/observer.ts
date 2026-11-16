@@ -38,6 +38,12 @@ export interface InputHandlers {
 export const INPUT_COVERAGE = "Alt+Tab, Alt+Esc, Ctrl+Esc, the Windows key (including Task View) and Alt+F4 are blocked while the exam runs. This is not a complete lock: Ctrl+Alt+Del, the Windows security screen and Task Manager stay available, your screen reader's own commands are not blocked, and the app cannot stop every way of leaving the exam.";
 
 /** Verifies and applies ordinary shortcut controls through a bounded companion channel. It never terminates anything. */
+/**
+ * Failed probes in a row before the hook counts as lost. One failure is not proof: the probe's test key press cannot reach
+ * the hook while Start, search or another system screen is in front (the Windows key itself can bring one up).
+ */
+export const PROBE_MISSES_BEFORE_FAILED = 3;
+
 export function createInputObserver(source: InputSource, options: { pollMs?: number; checkLifetimeMs?: number } = {}) {
   return {
     /** Side-effect-free readiness for pre-flight and the rechecks that precede admission. */
@@ -51,12 +57,12 @@ export function createInputObserver(source: InputSource, options: { pollMs?: num
       finally { try { session?.close(); } catch { /* Closing cannot change the verdict. */ } }
     },
     /**
-     * Applies the hook for the restriction session and watches its health. A hook that stops receiving input is reported
-     * once as failed and reinstated; reinstatement is reported as restored, never as authorization. The result's `stop`
-     * releases the companion and may be repeated.
+     * Applies the hook for the restriction session and watches its health. A hook that fails its probe is reinstated at
+     * once and reported as failed after PROBE_MISSES_BEFORE_FAILED failures in a row (a lost companion at once); the next
+     * healthy probe reports it restored. The result's `stop` releases the companion and may be repeated.
      */
     async start(handlers: InputHandlers, lifetimeMs: number): Promise<{ applied: boolean; stop(): void }> {
-      let stopped = false, lost = false, unhealthy = false, generation = 0;
+      let stopped = false, lost = false, unhealthy = false, generation = 0, misses = 0;
       let timer: ReturnType<typeof setInterval> | undefined;
       const safe = (call: () => void) => { try { call(); } catch { /* An observer cannot stop enforcement. */ } };
       const fail = () => { if (!unhealthy && !stopped) { unhealthy = true; safe(() => handlers.failed()); } };
@@ -74,8 +80,8 @@ export function createInputObserver(source: InputSource, options: { pollMs?: num
           const probe = await open.probe();
           if (stopped || lost || mine !== generation) return;
           for (const event of probe.events) safe(() => handlers.blocked(event));
-          if (probe.healthy) { if (unhealthy) { unhealthy = false; safe(() => handlers.restored()); } return; }
-          fail();
+          if (probe.healthy) { misses = 0; if (unhealthy) { unhealthy = false; safe(() => handlers.restored()); } return; }
+          if (++misses >= PROBE_MISSES_BEFORE_FAILED) fail();
           // Try to reinstate; the next healthy probe, not this call, proves it worked.
           await open.enforce();
         } catch { if (!stopped && mine === generation) { lost = true; fail(); } }

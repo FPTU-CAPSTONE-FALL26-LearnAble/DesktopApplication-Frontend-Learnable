@@ -13,6 +13,8 @@ import { StartExamRoute } from "./StartExamRoute";
 import { testDay } from "../strings";
 
 const calls = vi.hoisted(() => ({ announce: vi.fn(), retryStart: vi.fn() }));
+// The brief "opening" step before a refusal is said politely; only the assertive refusal is counted here.
+const urgentCalls = () => calls.announce.mock.calls.filter(([, options]) => options?.assertive);
 vi.mock("@/shared/a11y/announcer", () => ({ announce: calls.announce }));
 vi.mock("../runtime", () => ({ testDayController: calls, signOutAll: vi.fn() }));
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; status: number; response: string }[] };
@@ -59,7 +61,7 @@ it.each([
     expect(testDayStore.getState().state.step).toBe("startError");
     expect(screen.getByRole("heading", { level: 1, name: testDay.start.titleInvigilator })).toBeInTheDocument();
     expect(screen.getByText(message, { selector: ":not([hidden])" })).toBeInTheDocument();
-    expect(calls.announce).toHaveBeenCalledExactlyOnceWith(message, { assertive: true });
+    expect(urgentCalls()).toEqual([[message, { assertive: true }]]);
     expect(message).not.toBe(testDay.start.errStart);
     const retry = name.endsWith("ENTRY_WINDOW_CLOSED") ? testDay.start.seeInvigilator : testDay.start.retryRefused;
     expect(screen.getByRole("button", { name: new RegExp(retry) })).toHaveProperty("disabled", name.endsWith("ENTRY_WINDOW_CLOSED"));
@@ -75,7 +77,7 @@ it.each([
     expect(testDayStore.getState().state.step).toBe("startError");
     expect(screen.getByRole("heading", { level: 1, name: testDay.start.titleExamProblem })).toBeInTheDocument();
     expect(screen.getByText(message, { selector: ":not([hidden])" })).toBeInTheDocument();
-    expect(calls.announce).toHaveBeenCalledExactlyOnceWith(message, { assertive: true });
+    expect(urgentCalls()).toEqual([[message, { assertive: true }]]);
     expect(screen.getByRole("button", { name: new RegExp(testDay.start.seeInvigilator) })).toBeDisabled();
   } finally { controller.dispose(); }
 });
@@ -92,11 +94,13 @@ it("returns the student to the polling waiting screen for a recorded not-open re
     expect(screen.getByText(testDay.start.refused.EXAM_NOT_OPEN, { selector: ":not([hidden])" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: testDay.start.waiting })).toBeDisabled();
     // Polling continues without starting again or repeating the announcement until the exam is opened.
+    const spokenBeforePolls = calls.announce.mock.calls.length;
     await act(() => vi.advanceTimersByTimeAsync(5_000));
     await act(() => vi.advanceTimersByTimeAsync(5_000));
     expect(testDayStore.getState().state.step).toBe("waitOpen");
     expect(api.requestEntry).toHaveBeenCalledOnce();
-    expect(calls.announce).toHaveBeenCalledExactlyOnceWith(testDay.start.refused.EXAM_NOT_OPEN, { assertive: true });
+    expect(urgentCalls()).toEqual([[testDay.start.refused.EXAM_NOT_OPEN, { assertive: true }]]);
+    expect(calls.announce).toHaveBeenCalledTimes(spokenBeforePolls);
   } finally { controller.dispose(); }
 });
 

@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { LiveRegion } from "@/shared/a11y/LiveRegion";
 import { Toaster } from "@/shared/ui/primitives/sonner";
 import { applyA11ySettings } from "@/features/a11y-profile";
-import { startReadAloud } from "@/features/a11y-profile";
+import { startReadAloud, useReadableText } from "@/features/a11y-profile";
 import { DemoRecoveryPanel } from "./DemoRecoveryPanel";
 import { BlockedResourceNotice } from "./BlockedResourceNotice";
 
@@ -24,6 +24,8 @@ const queryClient = new QueryClient({
 });
 
 export function Providers({ children }: { children: ReactNode }) {
+  // While Read aloud is on, every piece of text on every screen (dialogs included) can be focused and so read.
+  useReadableText(document.body);
   // Chạy sau effect của <LiveRegion/> (con chạy trước cha) nên vùng aria-live đã có.
   useEffect(() => {
     const stopApply = applyA11ySettings();

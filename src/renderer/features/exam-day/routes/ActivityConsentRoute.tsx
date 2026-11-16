@@ -48,7 +48,7 @@ export function ActivityConsentRoute() {
       footer={<TestDayFooter loading={busy || activity.status === "accepting"} secondary={<LogOutButton />} action={action} />}
     >
       <h1 className="m-0 text-3xl/snug font-semibold outline-none">{t.title}</h1>
-      {policy ? <p className="m-0 max-w-225 text-base">{t.lead}</p> : null}
+      {policy ? <section aria-label={testDay.common.introLabel}><p className="m-0 max-w-225 text-base">{t.lead}</p></section> : null}
       <StatusBanner tone={failed ? "danger" : "info"}
         icon={failed ? <TriangleAlert /> : busy || activity.status === "accepting"
           ? <LoaderCircle className="motion-safe:animate-spin" /> : <ShieldCheck />}>

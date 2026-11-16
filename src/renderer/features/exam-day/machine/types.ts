@@ -14,9 +14,11 @@ import type { ExamChoice } from "@shared/domain/enrollment";
 import type { ServerClock } from "@/lib/time/serverClock";
 import type { StartRefusal } from "@shared/domain/start-refusal";
 import type { ActivityPolicy } from "@shared/domain/activity";
+import type { GestureConfiguration } from "@shared/contracts/gestureConfiguration";
 
 export type Step =
   | "signIn" // TD-01
+  | "gestureUpdate" // The university changed the hand gesture settings: this computer must update before continuing.
   | "loading" // đang tải ca thi / trạng thái (màn hiện tại giữ nguyên)
   | "confirmExam" // TD-02 (1 hoặc nhiều ca)
   | "noExam" // TD-02 — không có ca nào bây giờ
@@ -59,6 +61,8 @@ export interface Context {
   startRefusal?: StartRefusal | null;
   /** Activity logging consent for the selected schedule. Admission waits until it is satisfied. */
   activity: ActivityConsentState;
+  /** The gesture configuration this computer must install before the flow continues (step `gestureUpdate`). */
+  gestureUpdate?: GestureConfiguration | null;
 }
 
 /**
@@ -81,6 +85,8 @@ export interface MachineState {
 export type Event =
   | { type: "SIGNED_IN" }
   | { type: "SIGNED_OUT" }
+  | { type: "GESTURE_UPDATE_REQUIRED"; configuration: GestureConfiguration }
+  | { type: "GESTURE_UPDATE_INSTALLED" }
   | { type: "CONFIRMATION_CHECKING"; id: string }
   | { type: "CONFIRMATION_CANCELLED" }
   | { type: "AVAILABILITY_LOADED"; enrollments: ExamChoice[]; statuses: Record<string, EntryStatus>; failed: boolean }
@@ -114,6 +120,14 @@ export interface TestDayPorts {
     /** Absent: the exam service is not asked about activity logging and nothing needs accepting. */
     getActivityPolicy?(scheduleId: string, signal?: AbortSignal): Promise<ActivityPolicy>;
     acceptActivityConsent?(scheduleId: string, policyVersion: string, signal?: AbortSignal): Promise<unknown>;
+  };
+  /** Absent: gesture settings are not checked at sign-in (the installed or built-in settings are used). */
+  gestures?: {
+    /** The university's current configuration, or null when it cannot be read. Never rejects. */
+    latest(): Promise<GestureConfiguration | null>;
+    /** The configuration installed on this computer, or null. */
+    installed(): GestureConfiguration | null;
+    install(configuration: GestureConfiguration): void;
   };
 }
 

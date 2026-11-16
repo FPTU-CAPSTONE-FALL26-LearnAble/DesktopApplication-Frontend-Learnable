@@ -34,7 +34,7 @@ VITE_DEV_SCHEDULE_PROFILE=demo
 * `POST /api/v1/auth/refresh-token`: Rotates access and refresh tokens
 * `GET /api/v1/auth/me`: Current student profile
 * `GET /api/v1/StudentProfiles/me/preferences`: A11y preferences
-* `GET /api/v1/gesture-configurations/current`: Gesture configuration
+* `GET /api/v1/gesture-configurations/current`: Gesture configuration. On by default: open palm → next, closed fist → previous, one finger/two fingers/thumb up/thumb down → options A–D (hold 500 ms, 0.7 confidence, release required). Start with `MOCK_GESTURES_ENABLED=false` for the backend's seed (off, no bindings)
 * `GET /api/v1/me/exam-schedules`: Returns active open exam schedule
 * `GET /api/v1/me/exam-schedules/:id/entry-status`: Exam readiness (`ReadyToStart`)
 * `GET /api/v1/me/exam-schedules/:id/activity-policy`: Activity logging policy and whether it is accepted
@@ -50,5 +50,6 @@ VITE_DEV_SCHEDULE_PROFILE=demo
 
 * `POST /dev/reset`: Resets attempt, answers and activity consent to initial state (no attempt started)
 * `POST /dev/empty`: Toggles empty schedules (`items: []`, simulating live backend currently)
+* `POST /dev/gestures`: Saves a new gesture configuration version, turning gestures on/off (`{ "enabled": false }`, or no body to toggle). The next sign-in then asks the student to update this computer's gesture settings
 * `POST /dev/activity`: Turns activity logging on/off (`{ "enabled": false }`, or no body to toggle). On by default; start with `MOCK_ACTIVITY_ENABLED=false` to begin with it off
 * `POST /dev/extend`: Extends current attempt deadline by N minutes (`{ "minutes": 10 }`)

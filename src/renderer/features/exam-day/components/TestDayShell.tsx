@@ -8,6 +8,14 @@ import { StepTabs, type TestDayStep } from "./StepTabs";
 import { useTestDayState } from "../store/testDayStore";
 import { testDayController } from "../runtime";
 
+/**
+ * True while the shell's own alert says that exam entry could not be verified. That alert is the only voice for
+ * this case: screens that also report a load error must not announce it again.
+ */
+export function useEntryStatusFailed(): boolean {
+  return useTestDayState((s) => Boolean(s.context.enrollment?.scheduleId && s.context.error === "load"));
+}
+
 export interface TestDayIdentity {
   name: string;
   studentId: string;
@@ -46,7 +54,7 @@ export function TestDayShell({
   children,
 }: TestDayShellProps) {
   const pageScroll = useA11ySettings((s) => s.textScale >= 150);
-  const statusFailed = useTestDayState((s) => Boolean(s.context.enrollment?.scheduleId && s.context.error === "load"));
+  const statusFailed = useEntryStatusFailed();
 
   return (
     <div
@@ -59,13 +67,13 @@ export function TestDayShell({
         <StepTabs current={step} />
         <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-4 pr-0.5">
           {identity ? (
-            <div className="flex min-w-0 flex-col items-end justify-center gap-1 px-3 py-3 max-sm:basis-full">
-              <span className="text-right text-base font-medium wrap-anywhere">
+            <div role="group" aria-label={t.identity.label} className="flex min-w-0 flex-col items-end justify-center gap-1 px-3 py-3 max-sm:basis-full">
+              <span data-readable className="text-right text-base font-medium wrap-anywhere">
                 {identity.name} ·{" "}
                 <span className="font-mono">{identity.studentId}</span>
               </span>
               <span className="flex flex-wrap justify-end gap-2">
-                <span className="inline-flex items-center gap-2 text-base font-medium text-success-foreground">
+                <span data-readable className="inline-flex items-center gap-2 text-base font-medium text-success-foreground">
                   <span
                     aria-hidden
                     className="size-[0.5em] rounded-full bg-success-foreground"
@@ -74,6 +82,7 @@ export function TestDayShell({
                 </span>
                 {camera ? (
                   <span
+                    data-readable
                     className={cn(
                       "inline-flex min-w-0 items-center gap-[0.5em] rounded-full px-[0.75em] py-[0.25em] text-base font-medium wrap-anywhere [&>svg]:shrink-0",
                       camera.warn

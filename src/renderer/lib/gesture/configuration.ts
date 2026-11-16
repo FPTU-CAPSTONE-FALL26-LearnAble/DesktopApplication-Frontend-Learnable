@@ -4,9 +4,11 @@ import {
   type RecognizedGesture,
 } from "@shared/domain/gestures";
 
-const RECOGNIZED: readonly string[] = ["OPEN_PALM", "CLOSED_FIST", "THUMB_UP"] satisfies RecognizedGesture[];
+const RECOGNIZED: readonly string[] = [
+  "OPEN_PALM", "CLOSED_FIST", "THUMB_UP", "THUMB_DOWN", "TWO_FINGERS", "ONE_FINGER",
+] satisfies RecognizedGesture[];
 
-/** Exam service action codes the player offers. Activation, reading aloud and audio playback have no player equivalent. */
+/** Exam service action codes the player offers. Activation and audio playback have no player equivalent yet. */
 const ACTIONS: Readonly<Record<string, GestureAction>> = {
   NEXT_ITEM: "next",
   PREVIOUS_ITEM: "prev",
@@ -14,10 +16,11 @@ const ACTIONS: Readonly<Record<string, GestureAction>> = {
   TOGGLE_OPTION_B: "optionB",
   TOGGLE_OPTION_C: "optionC",
   TOGGLE_OPTION_D: "optionD",
+  READ_FOCUSED_CONTENT: "read",
 };
 
 /** The built-in settings, in force when the university's configuration could not be read. */
-export const DEFAULT_GESTURE_SETUP: GestureSetup = { settings: DEFAULT_GESTURE_SETTINGS, source: "defaults", ignored: [] };
+export const DEFAULT_GESTURE_SETUP: GestureSetup = { settings: DEFAULT_GESTURE_SETTINGS, source: "defaults", version: null, ignored: [] };
 
 /**
  * The gesture settings a university's configuration gives the desktop. Disabled bindings, and every binding while the
@@ -38,6 +41,7 @@ export function gestureSetupFrom(configuration: GestureConfiguration): GestureSe
   }
   return {
     source: "configured",
+    version: configuration.version ?? null,
     ignored,
     settings: {
       // Gesture input with nothing it can do is not offered.

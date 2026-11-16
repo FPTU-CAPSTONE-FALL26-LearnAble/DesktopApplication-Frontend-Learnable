@@ -1,11 +1,14 @@
-/** Gestures the desktop recognizer can produce, by the exam service's gesture code. */
-export type RecognizedGesture = "OPEN_PALM" | "CLOSED_FIST" | "THUMB_UP";
+/**
+ * Gestures the desktop recognizer can produce, by the exam service's gesture code. The exam service also lists
+ * THREE_FINGERS, FOUR_FINGERS and PINCH, which the recognizer cannot produce yet.
+ */
+export type RecognizedGesture = "OPEN_PALM" | "CLOSED_FIST" | "THUMB_UP" | "THUMB_DOWN" | "TWO_FINGERS" | "ONE_FINGER";
 
 /**
  * What a gesture does in the exam player: move to the next or previous question, select option A–D of the current
- * question, or (built-in settings only) cycle to the current question's next option.
+ * question, read what has focus aloud, or (built-in settings only) cycle to the current question's next option.
  */
-export type GestureAction = "next" | "prev" | "confirm" | "optionA" | "optionB" | "optionC" | "optionD";
+export type GestureAction = "next" | "prev" | "confirm" | "optionA" | "optionB" | "optionC" | "optionD" | "read";
 
 /** How gesture input behaves for an exam. Keyboard input is available whatever these say. */
 export interface GestureSettings {
@@ -35,6 +38,8 @@ export interface GestureSetup {
   settings: GestureSettings;
   /** "defaults": the university's configuration could not be read and the built-in settings are in use. */
   source: "configured" | "defaults";
+  /** The configuration's version; null for the built-in settings or when the exam service did not say. */
+  version: number | null;
   ignored: IgnoredGestureBinding[];
 }
 

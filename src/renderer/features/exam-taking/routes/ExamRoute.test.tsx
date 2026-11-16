@@ -8,7 +8,7 @@ import { vi as copy } from "@/shared/strings/vi";
 import { DEFAULT_GESTURE_SETTINGS } from "@shared/domain/gestures";
 import type { DeviceResult } from "@shared/domain/devices";
 import { createAttemptStorage, emptyAttempt } from "../persistence/attemptStorage";
-import { useA11ySettings, applyA11ySettings } from "@/features/a11y-profile";
+import { useA11ySettings, applyA11ySettings, a11ySettingsStore } from "@/features/a11y-profile";
 import { serverClock } from "@/lib/time/serverClock";
 import { LegacyAnswersNeedOwnership } from "@/lib/autosave/answerStorage";
 
@@ -169,7 +169,8 @@ describe("ExamRoute (SCR-23)", () => {
     expect(queue.enqueue).toHaveBeenCalledTimes(1);
     await user.keyboard("{Tab}");
     expect(screen.getByRole("button", { name: copy.exam.flagQuestion })).toHaveFocus();
-    await user.keyboard("{Tab}{Tab}");
+    // The Previous/Next navigation is no longer an empty Tab stop of its own.
+    await user.keyboard("{Tab}");
     expect(screen.getByRole("button", { name: "Previous" })).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(screen.getByRole("heading", { name: attempt.examName, level: 2 })).toHaveFocus();
@@ -221,7 +222,7 @@ describe("ExamRoute (SCR-23)", () => {
     renderAt("sess-1", attempt); await openFirstQuestion(); const user = userEvent.setup();
     await user.click(screen.getByRole("radio", { name: "ArrayList" }));
     await user.click(screen.getByRole("button", { name: "Open options" }));
-    expect(screen.getByRole("button", { name: "Language" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Language" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: copy.exam.player.goToSubmission }));
     expect(screen.getAllByRole("dialog")).toHaveLength(1);
     expect(screen.getByRole("dialog")).toHaveAccessibleName(copy.exam.submitConfirmTitle);
@@ -230,18 +231,34 @@ describe("ExamRoute (SCR-23)", () => {
     expect(api.submitExam).not.toHaveBeenCalled();
   });
 
-  it("connects text size and appearance to the existing persisted settings", async () => {
-    renderAt("sess-1", attempt); await screen.findByText("candidate - Actual student"); const user = userEvent.setup();
+  it("applies the player's contrast and text size, keeps them for the next exam and gives the app's back on leaving", async () => {
+    const view = renderAt("sess-1", attempt); await screen.findByText("candidate - Actual student"); const user = userEvent.setup();
+    const root = document.documentElement;
     await user.click(screen.getByRole("button", { name: "Open options" }));
     await user.click(screen.getByRole("button", { name: "Text size" }));
-    await user.click(screen.getByRole("radio", { name: "150%" }));
-    expect(document.documentElement.style.getPropertyValue("--text-scale")).toBe("1.5");
-    await user.keyboard("{Escape}");
-    await user.click(screen.getByRole("button", { name: "Open options" }));
+    await user.click(screen.getByRole("radio", { name: "175%" }));
+    expect(screen.getByRole("radio", { name: "175%" })).toHaveAttribute("aria-checked", "true");
+    expect(root.style.getPropertyValue("--text-scale")).toBe("1.75");
+    await user.click(screen.getByRole("button", { name: copy.exam.player.backToOptions }));
     await user.click(screen.getByRole("button", { name: "Contrast" }));
-    await user.click(screen.getByRole("radio", { name: "Dark theme" }));
-    expect(document.documentElement).toHaveClass("dark");
-    expect(JSON.parse(localStorage.getItem("learnable.a11y")!).state).toMatchObject({ textScale: 150, dark: true });
+    await user.click(screen.getByRole("radio", { name: copy.exam.player.contrastYellowOnBlack }));
+    expect(root.dataset.contrast).toBe("yellowOnBlack");
+    expect(JSON.parse(localStorage.getItem("learnable.examPlayerView")!)).toEqual({ contrast: "yellowOnBlack", textScale: 175 });
+    // An unrelated app setting changing does not undo the player's text size.
+    act(() => a11ySettingsStore.getState().set({ readAloud: true }));
+    expect(root.style.getPropertyValue("--text-scale")).toBe("1.75");
+    view.unmount();
+    expect(root.dataset.contrast).toBeUndefined();
+    expect(root.style.getPropertyValue("--text-scale")).toBe("");
+  });
+
+  it("starts the player's text size from the student's app text size", async () => {
+    act(() => a11ySettingsStore.getState().set({ textScale: 200 }));
+    renderAt("sess-1", attempt); await screen.findByText("candidate - Actual student"); const user = userEvent.setup();
+    expect(document.documentElement.style.getPropertyValue("--text-scale")).toBe("1.75");
+    await user.click(screen.getByRole("button", { name: "Open options" }));
+    await user.click(screen.getByRole("button", { name: "Text size" }));
+    expect(screen.getByRole("radio", { name: "175%" })).toHaveAttribute("aria-checked", "true");
   });
 
   it("hides and restores only the visible countdown", async () => {
@@ -250,7 +267,6 @@ describe("ExamRoute (SCR-23)", () => {
     await user.click(screen.getByRole("button", { name: "Open options" }));
     await user.click(screen.getByRole("button", { name: copy.exam.player.toggleRemainingTime }));
     expect(screen.queryByText("Time remaining")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Open options" }));
     await user.click(screen.getByRole("button", { name: copy.exam.player.toggleRemainingTime }));
     expect(screen.getByText("Time remaining")).toBeInTheDocument();
   });
@@ -270,6 +286,24 @@ describe("ExamRoute (SCR-23)", () => {
     emit("prev"); emit("confirm"); expect(queue.enqueue).toHaveBeenCalledTimes(1);
   });
 
+  it("reads what has focus aloud without changing anything, even with options open", async () => {
+    renderAt("sess-1", attempt, devices);
+    await waitFor(() => expect(startGestureRecognition).toHaveBeenCalledOnce());
+    const emit = (action: string) => act(() => (startGestureRecognition.mock.calls[0][0] as { onAction: (action: string, gesture: string) => void }).onAction(action, "test"));
+    emit("next");
+    const heading = screen.getByRole("heading", { name: `Question 1 of 1. ${questions[0].stem}` });
+    await waitFor(() => expect(heading).toHaveFocus());
+    announcements.mockClear();
+    emit("read");
+    expect(announcements).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(questions[0].stem));
+    const options = screen.getByRole("button", { name: "Open options" });
+    await userEvent.click(options);
+    announcements.mockClear();
+    emit("read");
+    expect(announcements).toHaveBeenCalledOnce();
+    expect(queue.enqueue).not.toHaveBeenCalled();
+  });
+
   it("expires with the timer hidden and closes Options before acknowledging submission", async () => {
     const now = Date.now(); const clock = vi.spyOn(serverClock, "now").mockReturnValue(now);
     const user = userEvent.setup();
@@ -278,7 +312,8 @@ describe("ExamRoute (SCR-23)", () => {
     await user.click(screen.getByRole("button", { name: "Open options" }));
     await user.click(screen.getByRole("button", { name: copy.exam.player.toggleRemainingTime }));
     expect(screen.queryByText("Time remaining")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Open options" }));
+    // Options stays open after the toggle, so expiry has to close it.
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
     clock.mockReturnValue(now + 60_001);
     expect(await screen.findByRole("heading", { name: copy.announce.examSubmitted }, { timeout: 2500 })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument(); expect(api.submitExam).toHaveBeenCalledOnce();
@@ -423,7 +458,7 @@ describe("ExamRoute (SCR-23)", () => {
   it("does not offer gesture input when the university disabled it, leaving the keyboard", async () => {
     renderAt("sess-1", attempt, { ...devices, gestureAvailable: false, gestures: { ...DEFAULT_GESTURE_SETTINGS, enabled: false } });
     await screen.findByRole("button", { name: "1 Unattempted Multiple choice" });
-    expect(screen.queryByRole("button", { name: copy.exam.gesture.gesture })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Gesture input" })).not.toBeInTheDocument();
     expect(screen.getByText(`${copy.exam.gesture.modeLabel}: ${copy.exam.gesture.keyboard}`)).toBeInTheDocument();
     expect(startGestureRecognition).not.toHaveBeenCalled();
   });

@@ -120,8 +120,15 @@ export function reduce(state: MachineState, event: Event): MachineState {
       if (event.type === "SIGNED_IN") return at("loading", { ...context, error: null });
       return keep();
 
+    case "gestureUpdate":
+      if (event.type === "GESTURE_UPDATE_INSTALLED") return at("loading", { ...context, gestureUpdate: null, error: null });
+      return keep();
+
     case "loading":
       switch (event.type) {
+        case "GESTURE_UPDATE_REQUIRED":
+          // Only straight after sign-in, before any exam is chosen.
+          return context.enrollment ? keep() : at("gestureUpdate", { ...context, gestureUpdate: event.configuration });
         case "LOAD_RETRIED":
           return at("loading", { ...context, error: null });
         case "ENTRY_UNAVAILABLE":

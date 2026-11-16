@@ -56,13 +56,15 @@ describe("gesture gate", () => {
     expect(run(gate, [["OPEN_PALM", 0.7, 0], ["CLOSED_FIST", 0.7, 1200], ["THUMB_UP", 0.7, 2400]])).toEqual(["next", "prev", "confirm"]);
   });
 
-  it("follows the university's recorded configuration: remapped, switched-off and ignored bindings", () => {
+  it("follows the university's recorded configuration: remapped, added and switched-off bindings", () => {
     const wire = __GESTURE_PROVIDER_CASES__.cases.find((entry) => entry.name === "configuration-enabled")!;
     const configuration = gestureConfigurationSchema.parse(JSON.parse(wire.response).data);
     const gate = createGestureGate(gestureSetupFrom(configuration).settings);
-    // 0.9 confidence, held 400 ms: the open palm now selects option B. The closed fist is switched off and thumb up's
-    // action is not in the player, so neither does anything.
+    // 0.9 confidence, held 400 ms: the open palm now selects option B, two fingers go back and thumb up reads what
+    // has focus. The closed fist is switched off, so it does nothing.
     expect(run(gate, [["OPEN_PALM", 0.89, 0], ["OPEN_PALM", 0.9, 100], ["OPEN_PALM", 0.9, 499], ["OPEN_PALM", 0.9, 500]])).toEqual(["optionB"]);
-    expect(run(gate, [["CLOSED_FIST", 1, 3000], ["CLOSED_FIST", 1, 4000], ["THUMB_UP", 1, 5000], ["THUMB_UP", 1, 6000]])).toEqual([]);
+    expect(run(gate, [["CLOSED_FIST", 1, 3000], ["CLOSED_FIST", 1, 4000]])).toEqual([]);
+    expect(run(gate, [["THUMB_UP", 1, 5000], ["THUMB_UP", 1, 5400]])).toEqual(["read"]);
+    expect(run(gate, [["TWO_FINGERS", 0.95, 8000], ["TWO_FINGERS", 0.95, 8400]])).toEqual(["prev"]);
   });
 });

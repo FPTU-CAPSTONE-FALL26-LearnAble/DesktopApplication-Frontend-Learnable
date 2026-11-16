@@ -142,7 +142,9 @@ function walk(directory) {
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const files = walk(path.join(root, "src")).map((file) => normalize(path.relative(root, file)));
+  // src/renderer/public holds files served as they are (e.g. the MediaPipe runtime), not app source.
+  const files = walk(path.join(root, "src")).map((file) => normalize(path.relative(root, file)))
+    .filter((file) => !file.startsWith("src/renderer/public/"));
   const sources = new Map(files.filter((file) => /\.[cm]?[jt]sx?$/.test(file)).map((file) => [file, fs.readFileSync(path.join(root, file), "utf8")]));
   const errors = checkSources(sources, files);
   if (errors.length) { console.error(errors.join("\n")); process.exitCode = 1; }

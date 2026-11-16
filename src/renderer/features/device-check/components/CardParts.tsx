@@ -76,7 +76,7 @@ export function ResultRow({
   strongLabel?: boolean;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border py-4">
+    <div data-readable className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border py-4">
       <dt
         className={`w-[9em] shrink-0 text-base ${strongLabel ? "font-semibold" : ""}`}
       >
@@ -112,7 +112,7 @@ export function KeyValueRow({
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap gap-x-6 gap-y-2 border-b border-border py-4.5">
+    <div data-readable className="flex flex-wrap gap-x-6 gap-y-2 border-b border-border py-4.5">
       <dt className="w-[9em] shrink-0 text-base font-semibold">{label}</dt>
       <dd className="m-0 min-w-[15em] flex-1 text-base">{children}</dd>
     </div>

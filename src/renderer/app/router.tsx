@@ -7,7 +7,7 @@ import { DesktopHomeDemoRoute } from "@/app/dev/demos/DesktopHomeDemoRoute";
 import { AssessmentPlayerDemoRoute } from "@/app/dev/demos/AssessmentPlayerDemoRoute";
 import { TestDayShellDemoRoute } from "@/app/dev/demos/TestDayShellDemoRoute";
 import { TEST_DAY_PATHS, TestDayGuard } from "@/features/exam-day";
-import { SignInRoute } from "@/features/exam-day";
+import { SignInRoute, GestureUpdateRoute } from "@/features/exam-day";
 import { ConfirmExamRoute } from "@/features/exam-day";
 import { WaitCheckInRoute } from "@/features/exam-day";
 import { DevicesRoute } from "@/features/exam-day";
@@ -30,6 +30,7 @@ export const router = createHashRouter([
     element: <TestDayGuard />,
     children: [
       { path: TEST_DAY_PATHS.signIn, element: <SignInRoute /> },
+      { path: TEST_DAY_PATHS.gestureUpdate, element: <GestureUpdateRoute /> },
       { path: TEST_DAY_PATHS.confirmExam, element: <ConfirmExamRoute /> },
       { path: TEST_DAY_PATHS.waitCheckIn, element: <WaitCheckInRoute /> },
       { path: TEST_DAY_PATHS.devices, element: <DevicesRoute /> },

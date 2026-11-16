@@ -1,11 +1,11 @@
 // @vitest-environment node
 import { randomUUID } from "node:crypto";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { IpcMainInvokeEvent } from "electron";
 import { PREFLIGHT_IPC } from "@shared/contracts/preflight";
 import { LOCKDOWN_IPC } from "@shared/contracts/lockdown";
 import { createBridge } from "../lockdown/test-bridge";
-import type { InputEvent, InputSource } from "./observer";
+import { createInputObserver, PROBE_MISSES_BEFORE_FAILED, type InputEvent, type InputSource } from "./observer";
 
 const handlers = vi.hoisted(() => new Map<string, (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown>());
 vi.mock("electron", () => ({ ipcMain: { handle: (n: string, h: (e: IpcMainInvokeEvent, ...a: unknown[]) => unknown) => handlers.set(n, h), on() {} } }));
@@ -126,13 +126,54 @@ it("suspends an admitted attempt when required hook health is lost, preserving a
   expect(b.lockdown.observations()).toContainEqual(expect.objectContaining({ type: "control.failed", metadata: { id: "input-restrictions" } }));
 });
 
-it("keeps answering suspended after the hook is reinstated; restored coverage alone is not authorization", async () => {
+it("resumes answering by itself once the hook holds again, keeping the loss on record and asking no staff code", async () => {
   const b = await setup();
   await admit(b);
   b.h.state.healthy = false; await settle();
-  b.h.state.healthy = true; await settle();
   expect(await b.state()).toMatchObject({ phase: "Suspended", canAnswer: false, suspensions: ["required-input-control-failed"] });
-  expect(b.lockdown.observations().map(o => o.type)).toContain("required-input-control-failed:restored");
+  b.h.state.healthy = true; await settle();
+  expect(await b.state()).toMatchObject({ phase: "Active", canAnswer: true, suspensions: [], admission: { attemptId: "attempt-1", deadline: 1801000 } });
+  expect(b.lockdown.observations().map(o => o.type)).toEqual(expect.arrayContaining(["required-input-control-failed", "required-input-control-failed:restored", "resumed:input-control"]));
+});
+
+it("keeps other reasons when the hook holds again", async () => {
+  const b = await setup();
+  await admit(b);
+  b.h.state.healthy = false; await settle();
+  b.lockdown.observe("forbidden-process-detected", true);
+  b.h.state.healthy = true; await settle();
+  expect(await b.state()).toMatchObject({ phase: "Suspended", canAnswer: false, suspensions: ["forbidden-process-detected"] });
+});
+
+describe("hook health probes", () => {
+  /** A companion whose probes answer from a script, then stay healthy. */
+  const scripted = (results: boolean[]): InputSource => ({
+    async openInput() {
+      return { async check() { return true; }, async enforce() { return true; }, close() {},
+        async probe() { return { healthy: results.length ? results.shift()! : true, events: [] }; } };
+    },
+  });
+  const run = async (results: boolean[]) => {
+    const failed = vi.fn(), restored = vi.fn();
+    const started = await createInputObserver(scripted(results), { pollMs: 2 }).start({ failed, restored, blocked() {} }, 10_000);
+    await new Promise(resolve => setTimeout(resolve, 80));
+    started.stop();
+    return { failed, restored };
+  };
+
+  it("does not count the hook as lost for fewer failed probes in a row than the limit", async () => {
+    // Start or search in front: the probe's own test key cannot reach a hook that is still working.
+    const { failed, restored } = await run([false, false, true, false, false, true]);
+    expect(PROBE_MISSES_BEFORE_FAILED).toBe(3);
+    expect(failed).not.toHaveBeenCalled();
+    expect(restored).not.toHaveBeenCalled();
+  });
+
+  it("reports the hook lost after the limit, once, and restored at the next healthy probe", async () => {
+    const { failed, restored } = await run([false, false, false, false, true]);
+    expect(failed).toHaveBeenCalledOnce();
+    expect(restored).toHaveBeenCalledOnce();
+  });
 });
 
 it("suspends when the companion dies, and cannot claim restored coverage afterwards", async () => {
