@@ -9,6 +9,7 @@ import { useTestDayState } from "./store/testDayStore";
  */
 export const TEST_DAY_PATHS = {
   signIn: "/dang-nhap",
+  gestureUpdate: "/cap-nhat-cu-chi",
   confirmExam: "/xac-nhan-ca-thi",
   waitCheckIn: "/cho-diem-danh",
   devices: "/kiem-tra-thiet-bi",
@@ -19,6 +20,7 @@ export const TEST_DAY_PATHS = {
 
 const PATH_FOR_STEP: Record<Exclude<Step, "loading" | "inExam">, string> = {
   signIn: TEST_DAY_PATHS.signIn,
+  gestureUpdate: TEST_DAY_PATHS.gestureUpdate,
   confirmExam: TEST_DAY_PATHS.confirmExam,
   noExam: TEST_DAY_PATHS.confirmExam,
   waitCheckIn: TEST_DAY_PATHS.waitCheckIn,

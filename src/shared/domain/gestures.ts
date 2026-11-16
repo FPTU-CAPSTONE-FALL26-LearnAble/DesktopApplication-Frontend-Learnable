@@ -38,6 +38,8 @@ export interface GestureSetup {
   settings: GestureSettings;
   /** "defaults": the university's configuration could not be read and the built-in settings are in use. */
   source: "configured" | "defaults";
+  /** The configuration's version; null for the built-in settings or when the exam service did not say. */
+  version: number | null;
   ignored: IgnoredGestureBinding[];
 }
 

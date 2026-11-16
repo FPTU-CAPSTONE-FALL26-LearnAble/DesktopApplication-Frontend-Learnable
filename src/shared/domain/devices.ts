@@ -38,6 +38,8 @@ export interface DeviceResult {
   gestureAvailable: boolean;
   /** The gesture settings read at pre-flight, or the built-in ones when they could not be read. */
   gestures: GestureSettings;
+  /** The configuration version `gestures` came from; null (or absent) for the built-in settings. */
+  gestureVersion?: number | null;
   audioOk: boolean;
   cameraDeviceId: string | null;
   audioOutputDeviceId: string | null;

@@ -50,5 +50,6 @@ VITE_DEV_SCHEDULE_PROFILE=demo
 
 * `POST /dev/reset`: Resets attempt, answers and activity consent to initial state (no attempt started)
 * `POST /dev/empty`: Toggles empty schedules (`items: []`, simulating live backend currently)
+* `POST /dev/gestures`: Saves a new gesture configuration version, turning gestures on/off (`{ "enabled": false }`, or no body to toggle). The next sign-in then asks the student to update this computer's gesture settings
 * `POST /dev/activity`: Turns activity logging on/off (`{ "enabled": false }`, or no body to toggle). On by default; start with `MOCK_ACTIVITY_ENABLED=false` to begin with it off
 * `POST /dev/extend`: Extends current attempt deadline by N minutes (`{ "minutes": 10 }`)

@@ -15,6 +15,7 @@ import { testDay } from "../strings";
 // Controller thật nói chuyện với mạng — ở test màn hình chỉ cần biết màn gọi gì.
 const controller = vi.hoisted(() => ({
   signedIn: vi.fn(async () => {}),
+  updateGestureSettings: vi.fn(async () => {}),
   retryLoad: vi.fn(async () => {}),
   confirmExam: vi.fn(async () => {}),
   chooseAnother: vi.fn(),
@@ -43,6 +44,7 @@ vi.mock("@/lib/time/serverClock", () => {
 });
 
 const { SignInRoute } = await import("./SignInRoute");
+const { GestureUpdateRoute } = await import("./GestureUpdateRoute");
 const { ConfirmExamRoute } = await import("./ConfirmExamRoute");
 const { WaitCheckInRoute } = await import("./WaitCheckInRoute");
 const { DevicesRoute } = await import("./DevicesRoute");
@@ -326,7 +328,7 @@ describe("TD-04 Check devices", () => {
       await screen.findByRole("button", { name: /^Continue/ });
       ctrl("Enter"); // done → go now
       await waitFor(() =>
-        expect(controller.devicesDone).toHaveBeenCalledWith({ ...devicesOk, cameraDeviceId: "cam-1" }),
+        expect(controller.devicesDone).toHaveBeenCalledWith({ ...devicesOk, cameraDeviceId: "cam-1", gestureVersion: null }),
       );
     } finally {
       vi.useRealTimers();
@@ -349,6 +351,8 @@ describe("TD-04 Check devices", () => {
         cameraDeviceId: null,
         audioOutputDeviceId: "out-1",
         gestures: DEFAULT_GESTURE_SETTINGS,
+        // These tests run without a gesture configuration, so the built-in settings (no version) are handed on.
+        gestureVersion: null,
       }),
     );
   });
@@ -493,5 +497,41 @@ describe("Ended", () => {
     act(() => ctrl("Enter"));
     expect(signOutAll).toHaveBeenCalled();
     await expectNoAxeViolations(container);
+  });
+});
+
+describe("Update hand gesture settings", () => {
+  const configuration = {
+    version: 5, isEnabled: true, confidenceThreshold: 0.7, holdDurationMs: 500, cooldownMs: 1000, requireRelease: true,
+    bindings: [
+      { gestureCode: "OPEN_PALM", actionCode: "NEXT_ITEM", isEnabled: true },
+      { gestureCode: "CLOSED_FIST", actionCode: "PREVIOUS_ITEM", isEnabled: false },
+    ],
+  };
+  afterEach(() => { localStorage.clear(); });
+
+  it("asks a computer without settings to install them, lists what is on and updates with Ctrl+Enter", async () => {
+    seed("gestureUpdate", { gestureUpdate: configuration });
+    const { container } = renderScreen(<GestureUpdateRoute />);
+    const heading = screen.getByRole("heading", { level: 1, name: testDay.gestureUpdate.title });
+    expect(heading).toHaveFocus();
+    expect(heading).toHaveAccessibleDescription(testDay.gestureUpdate.leadFirst);
+    expect(screen.getByText("Version 5")).toBeInTheDocument();
+    expect(screen.getByText(testDay.gestureUpdate.on)).toBeInTheDocument();
+    // Switched-off bindings are not listed.
+    const summary = within(screen.getByRole("region", { name: testDay.gestureUpdate.summaryTitle }));
+    expect(summary.getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Open palm: Next item"]);
+    ctrl("Enter");
+    expect(controller.updateGestureSettings).toHaveBeenCalledOnce();
+    await expectNoAxeViolations(container);
+  });
+
+  it("says the settings changed when an older version is installed, and that gestures are off", () => {
+    localStorage.setItem("learnable.gestureConfiguration", JSON.stringify({ ...configuration, version: 4 }));
+    seed("gestureUpdate", { gestureUpdate: { ...configuration, isEnabled: false } });
+    renderScreen(<GestureUpdateRoute />);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleDescription(testDay.gestureUpdate.leadChanged);
+    expect(screen.getByText(testDay.gestureUpdate.off)).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: testDay.gestureUpdate.summaryTitle })).queryByRole("list")).toBeNull();
   });
 });

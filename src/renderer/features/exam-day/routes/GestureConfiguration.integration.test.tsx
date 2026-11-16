@@ -8,6 +8,7 @@ import type { RenewalOutcome } from "@shared/contracts/auth";
 import { DEFAULT_GESTURE_SETTINGS } from "@shared/domain/gestures";
 import { testDayStore } from "../store/testDayStore";
 import { initialContext } from "../machine/types";
+import { installGestureConfiguration, readLatestGestureConfiguration } from "../gestureSetup";
 import { schedule } from "../machine/fixtures";
 
 const controller = vi.hoisted(() => ({ devicesDone: vi.fn(async () => {}) }));
@@ -42,6 +43,18 @@ function replay(read: Response | Error) {
   return fetcher;
 }
 
+/**
+ * What sign-in does: read the university's configuration (the recorded response) and, when there is one, install it on
+ * this computer as the update screen would. The device check then works from the installed settings and reads nothing.
+ */
+async function signIn(read: Response | Error) {
+  replay(read);
+  const latest = await readLatestGestureConfiguration();
+  if (latest) installGestureConfiguration(latest);
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => { throw new Error(`The device check must not read ${url}`); }));
+  return latest;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -56,6 +69,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -78,7 +92,7 @@ const cameraResults = () => within(screen.getByRole("region", { name: "Is your f
 
 describe("Gesture configuration in the device check", () => {
   it("does not ask for gesture input when the university has disabled it", async () => {
-    replay(gestureResponse(gestureWire("configuration-disabled")));
+    expect(await signIn(gestureResponse(gestureWire("configuration-disabled")))).toMatchObject({ version: 3, isEnabled: false });
     await checkCamera();
     expect(probe).toHaveBeenCalledWith("cam-1", { gesture: false });
     expect(cameraResults().queryByText("Hand gesture input")).not.toBeInTheDocument();
@@ -90,7 +104,7 @@ describe("Gesture configuration in the device check", () => {
   });
 
   it("hands on the configured gesture settings, with nothing to report when every binding is usable", async () => {
-    replay(gestureResponse(gestureWire("configuration-enabled")));
+    expect(await signIn(gestureResponse(gestureWire("configuration-enabled")))).toMatchObject({ version: 2 });
     await checkCamera();
     expect(probe).toHaveBeenCalledWith("cam-1", { gesture: true });
     // Two fingers is recognised and the player reads focused content, so neither is reported.
@@ -103,10 +117,11 @@ describe("Gesture configuration in the device check", () => {
       gestures: { enabled: true, minScore: 0.9, holdMs: 400, cooldownMs: 1500, requireRelease: true, bindings },
     });
     expect((controller.devicesDone.mock.calls[0] as unknown as [{ gestures: { bindings: object } }])[0].gestures.bindings).toEqual(bindings);
+    expect(controller.devicesDone).toHaveBeenCalledWith(expect.objectContaining({ gestureVersion: 2 }));
   });
 
-  it("uses the built-in gesture settings and says so when the configuration cannot be read, without blocking entry", async () => {
-    replay(new TypeError("Failed to fetch"));
+  it("uses the built-in gesture settings and says so when none could be installed, without blocking entry", async () => {
+    expect(await signIn(new TypeError("Failed to fetch"))).toBeNull();
     await checkCamera();
     const notice = "Your university's gesture settings could not be loaded, so the built-in gesture settings are in use. The keyboard works as usual.";
     expect(cameraResults().getByText(notice)).toBeInTheDocument();
@@ -115,7 +130,7 @@ describe("Gesture configuration in the device check", () => {
   });
 
   it("uses the built-in gesture settings when the read is refused as expired", async () => {
-    replay(gestureResponse(gestureWire("configuration-expired")));
+    expect(await signIn(gestureResponse(gestureWire("configuration-expired")))).toBeNull();
     await checkCamera();
     expect(cameraResults().getByText(/could not be loaded/)).toBeInTheDocument();
     expect(await finishCheck()).toMatchObject({ gestures: DEFAULT_GESTURE_SETTINGS });

@@ -20,7 +20,7 @@ const ACTIONS: Readonly<Record<string, GestureAction>> = {
 };
 
 /** The built-in settings, in force when the university's configuration could not be read. */
-export const DEFAULT_GESTURE_SETUP: GestureSetup = { settings: DEFAULT_GESTURE_SETTINGS, source: "defaults", ignored: [] };
+export const DEFAULT_GESTURE_SETUP: GestureSetup = { settings: DEFAULT_GESTURE_SETTINGS, source: "defaults", version: null, ignored: [] };
 
 /**
  * The gesture settings a university's configuration gives the desktop. Disabled bindings, and every binding while the
@@ -41,6 +41,7 @@ export function gestureSetupFrom(configuration: GestureConfiguration): GestureSe
   }
   return {
     source: "configured",
+    version: configuration.version ?? null,
     ignored,
     settings: {
       // Gesture input with nothing it can do is not offered.

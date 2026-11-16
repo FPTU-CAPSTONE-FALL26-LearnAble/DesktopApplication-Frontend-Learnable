@@ -8,6 +8,7 @@ import { testDayStore } from "./store/testDayStore";
 import { admitSchedule } from "@/api/admission";
 import { openAdmittedAttempt } from "@/api/attempt";
 import { acceptActivityConsent, getActivityPolicy } from "@/api/activity";
+import { installGestureConfiguration, installedGestureConfiguration, readLatestGestureConfiguration } from "./gestureSetup";
 
 /** Real schedule discovery and authoritative status polling; signed admission stays required. */
 export const realTestDayPorts: TestDayPorts = {
@@ -33,6 +34,7 @@ export const realTestDayPorts: TestDayPorts = {
     return attempt;
   },
   api: { listTodaySchedules, getScheduleStatus, getActivityPolicy, acceptActivityConsent },
+  gestures: { latest: readLatestGestureConfiguration, installed: installedGestureConfiguration, install: installGestureConfiguration },
 };
 
 /** Controller dùng chung của app, gắn với `testDayStore`. */

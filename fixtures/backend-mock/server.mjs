@@ -70,7 +70,9 @@ let activityEnabled = process.env.MOCK_ACTIVITY_ENABLED !== "false";
 let activityConsent = null; // { consentAt, policyVersion }
 // Gesture configuration (GestureConfigurationsController). On by default with one binding per gesture the desktop
 // recognises; start the server with MOCK_GESTURES_ENABLED=false for the backend's seed (off, no bindings).
-const gesturesEnabled = process.env.MOCK_GESTURES_ENABLED !== "false";
+// POST /dev/gestures saves a new version, as an Admin would; the next desktop sign-in must update to it.
+let gesturesEnabled = process.env.MOCK_GESTURES_ENABLED !== "false";
+let gestureVersion = gesturesEnabled ? 2 : 1;
 const GESTURE_BINDINGS = [
   ["OPEN_PALM", "NEXT_ITEM"],
   ["CLOSED_FIST", "PREVIOUS_ITEM"],
@@ -202,6 +204,14 @@ const server = createServer(async (req, res) => {
       ok(res, { emptySchedules }, `Mock schedules toggled (empty: ${emptySchedules})`);
       return;
     }
+    if (pathname === "/dev/gestures" && method === "POST") {
+      const body = await parseJson(req);
+      gesturesEnabled = typeof body.enabled === "boolean" ? body.enabled : !gesturesEnabled;
+      gestureVersion += 1;
+      ok(res, { gesturesEnabled, version: gestureVersion }, `Gesture configuration version ${gestureVersion} saved`);
+      return;
+    }
+
     if (pathname === "/dev/activity" && method === "POST") {
       const body = await parseJson(req);
       activityEnabled = typeof body.enabled === "boolean" ? body.enabled : !activityEnabled;
@@ -303,8 +313,8 @@ const server = createServer(async (req, res) => {
 
     if (pathname === `${BASE}/gesture-configurations/current` && method === "GET") {
       ok(res, {
-        settingId: gesturesEnabled ? "9a000000-0000-4000-8000-000000000002" : "9a000000-0000-4000-8000-000000000001",
-        version: gesturesEnabled ? 2 : 1,
+        settingId: `9a000000-0000-4000-8000-${String(gestureVersion).padStart(12, "0")}`,
+        version: gestureVersion,
         isEnabled: gesturesEnabled,
         preferredHand: "Either",
         // 0.7 like the desktop's built-in settings; the seed's 0.85 misses some poses on ordinary webcams.

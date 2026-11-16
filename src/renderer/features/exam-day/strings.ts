@@ -273,6 +273,20 @@ export const testDay = {
     errNotStartable: "The exam is not open yet. Please wait.",
   },
 
+  gestureUpdate: {
+    pageTitle: pageTitle("Update hand gesture settings"),
+    title: "Update hand gesture settings",
+    leadChanged: "Your university changed the hand gesture settings. Update them on this computer before you continue.",
+    leadFirst: "This computer does not have your university's hand gesture settings yet. Update them before you continue.",
+    summaryTitle: "The new settings",
+    version: (version: number) => `Version ${version}`,
+    off: "Hand gestures are turned off. You will use the keyboard.",
+    on: "Hand gestures are turned on. The keyboard always works too.",
+    none: "No gestures are set.",
+    status: "Press Ctrl+Enter to update.",
+    action: "Update",
+  },
+
   consent: {
     pageTitle: pageTitle("Exam activity record"),
     title: "Exam activity record",
