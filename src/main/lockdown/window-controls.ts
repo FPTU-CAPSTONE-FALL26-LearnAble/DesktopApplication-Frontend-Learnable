@@ -1,4 +1,4 @@
-import { Menu, type BrowserWindow } from "electron";
+import { Menu, screen, type BrowserWindow } from "electron";
 
 /** Fullscreen supplies a frameless presentation; leaving it restores the ordinary frame.
  * Every mutation registers its inverse first, including partially failing acquisitions. */
@@ -41,8 +41,10 @@ export async function acquireWindowControls(win: BrowserWindow, failed: () => vo
     change(() => win.setAlwaysOnTop(true, "screen-saver"), () => win.setAlwaysOnTop(onTop));
     change(() => win.setClosable(false), () => win.setClosable(closable));
     change(() => win.setMinimizable(false), () => win.setMinimizable(minimizable));
-    change(() => win.setMaximizable(false), () => win.setMaximizable(maximizable));
-    change(() => win.setResizable(false), () => win.setResizable(resizable));
+    // Size limits are lifted while entering (restored on release): Windows keeps a window that cannot be resized, or
+    // that has a minimum size, at its old size while still reporting it as full screen.
+    const [minWidth, minHeight] = win.getMinimumSize();
+    change(() => win.setMinimumSize(0, 0), () => win.setMinimumSize(minWidth, minHeight));
     rollback.push(() => { win.setFullScreen(fullscreen); if (!fullscreen) win.setBounds(bounds); });
     await new Promise<void>((resolve, reject) => {
       const done = () => { clearTimeout(timeout); win.removeListener("enter-full-screen", done); resolve(); };
@@ -52,6 +54,13 @@ export async function acquireWindowControls(win: BrowserWindow, failed: () => vo
       try { win.setFullScreen(true); if (win.isFullScreen()) done(); }
       catch (error) { clearTimeout(timeout); win.removeListener("enter-full-screen", done); reject(error); }
     });
+    // Fill the whole display the window is on, even where the platform reports full screen without resizing.
+    const display = screen.getDisplayMatching(win.getBounds()).bounds;
+    const filled = win.getBounds();
+    if (filled.width < display.width || filled.height < display.height) win.setBounds(display);
+    // Locked only once full screen: from here on any resize or leaving full screen is a failure.
+    change(() => win.setMaximizable(false), () => win.setMaximizable(maximizable));
+    change(() => win.setResizable(false), () => win.setResizable(resizable));
     if (released || win.isDestroyed() || !win.isFullScreen() || win.isResizable() || win.isMinimizable() || win.isMaximizable() || win.isClosable() || !win.isAlwaysOnTop()) throw new Error("Window controls unavailable");
     entering = false;
     return undo;
