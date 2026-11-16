@@ -476,11 +476,15 @@ it("offers the player's contrast and text size without Language, and hides and s
 
     expect(screen.getByText("Time remaining")).toBeInTheDocument();
     await user.click(options);
+    // The button's own pressed state says whether the time is hidden; the route adds no announcement of its own.
     const toggle = screen.getByRole("button", { name: "Hide or show remaining time" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
     await user.click(toggle);
     expect(screen.queryByText("Time remaining")).not.toBeInTheDocument();
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
     await user.click(toggle);
     expect(screen.getByText("Time remaining")).toBeInTheDocument();
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
     view.unmount();
     expect(root.dataset.contrast).toBeUndefined();
     expect(root.style.getPropertyValue("--text-scale")).toBe("");

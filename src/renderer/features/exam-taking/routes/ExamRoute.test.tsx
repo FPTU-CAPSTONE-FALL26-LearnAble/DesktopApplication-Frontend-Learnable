@@ -169,7 +169,8 @@ describe("ExamRoute (SCR-23)", () => {
     expect(queue.enqueue).toHaveBeenCalledTimes(1);
     await user.keyboard("{Tab}");
     expect(screen.getByRole("button", { name: copy.exam.flagQuestion })).toHaveFocus();
-    await user.keyboard("{Tab}{Tab}");
+    // The Previous/Next navigation is no longer an empty Tab stop of its own.
+    await user.keyboard("{Tab}");
     expect(screen.getByRole("button", { name: "Previous" })).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(screen.getByRole("heading", { name: attempt.examName, level: 2 })).toHaveFocus();

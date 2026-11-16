@@ -5,11 +5,9 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogClose } fr
 import { SaveStatus } from "@/shared/ui/patterns/exam/SaveStatus";
 import type { PlayerNavigation } from "@/shared/ui/patterns/exam/assessment-player-types";
 import type { PlayerSetting } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
-import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
 import type { PlayerAttempt } from "@shared/domain/exam";
 import type { Admission, LockdownState } from "@shared/contracts/lockdown";
-import { examPlayerStrings } from "../strings";
 import type { DeviceResult } from "@shared/domain/devices";
 import { DEFAULT_GESTURE_SETTINGS } from "@shared/domain/gestures";
 import { useAttemptInfo, useAttemptQuestions } from "../api/useAttempt";
@@ -161,8 +159,8 @@ function ExamScreen({ admission, attemptId, attempt, deviceResult, candidate, on
   // Contrast and Text size are chosen inside the Options overlay itself; only the remaining time is handled here.
   const selectSetting = (next: PlayerSetting) => {
     if (next !== "remainingTime") return;
+    // The button's aria-pressed says whether the time is now hidden.
     setTimerVisible((visible) => !visible);
-    announce(timerVisible ? examPlayerStrings.remainingTimeHidden : examPlayerStrings.remainingTimeShown);
   };
   return <>
     <GestureCamera videoRef={gesture.videoRef} debug={gesture.debug} settings={deviceResult?.gestures ?? DEFAULT_GESTURE_SETTINGS} cameraOn={gesture.mode === "gesture"} />

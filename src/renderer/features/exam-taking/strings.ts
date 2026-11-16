@@ -8,9 +8,6 @@ export const examPlayerStrings = {
   cannotClear: "Clearing an answer is not supported by this exam yet. Your saved answer has been retained.",
   /** Read with the contents heading when the live exam opens. */
   entryTimeRemaining: (minutes: number) => `Time remaining: about ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`,
-  /** Spoken when the remaining-time button hides or shows the clock. */
-  remainingTimeHidden: "Remaining time hidden",
-  remainingTimeShown: "Remaining time shown",
   /** Said once, politely, when answers can no longer reach the service and no lockdown banner already says so. */
   offlineNotice: "The exam service cannot be reached. You can keep answering. Your answers are saved on this device and will be sent when the service is reachable.",
   /** Said once when saving resumes after an outage that only this screen reported. */

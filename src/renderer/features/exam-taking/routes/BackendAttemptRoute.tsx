@@ -221,8 +221,8 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
   gestureBlocked.current = !canEdit || Boolean(problem) || optionsOpen;
   const selectSetting = (next: PlayerSetting) => {
     if (next !== "remainingTime") return;
+    // The button's aria-pressed says whether the time is now hidden.
     setTimerVisible(visible => !visible);
-    announce(timerVisible ? examPlayerStrings.remainingTimeHidden : examPlayerStrings.remainingTimeShown);
   };
   const submitted = submissionState.phase === "submitted";
   const gesture = useGestureInput({
