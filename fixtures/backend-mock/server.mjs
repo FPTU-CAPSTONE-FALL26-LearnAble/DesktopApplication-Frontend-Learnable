@@ -56,7 +56,7 @@ const QUESTIONS = [
 
 // Server state (in-memory, reset on server restart or POST /dev/reset)
 let emptySchedules = false;
-let attemptId = id(9001);
+let attemptId = randomUUID(); // New each start, so answers kept on this computer from an earlier run never meet a reset server under the same attempt.
 let attemptStatus = "Active"; // "Active" | "Submitted"
 let attemptDeadline = Date.now() + 60 * 60 * 1000; // 60 minutes
 let attemptStartedAt = Date.now() - 60 * 1000;
