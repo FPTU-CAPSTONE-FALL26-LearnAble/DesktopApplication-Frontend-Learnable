@@ -171,3 +171,16 @@ it("says lost keyboard controls resume by themselves and asks no staff code for 
   await userEvent.type(screen.getByLabelText("Staff authorization code"), token);
   expect(screen.getByRole("button", { name: "Resume answering" })).toBeDisabled();
 });
+
+it("says in one alert what happened and that work is safe, again only when the reasons change", () => {
+  const first = { ...base, suspensions: ["process-inspection-unavailable"] };
+  const { rerender } = render(<SuspensionPanel state={first} api={api({ ok: true, state: base })} />);
+  const alert = screen.getByRole("alert");
+  expect(alert).toHaveTextContent(/^Answering is suspended\s*Forbidden applications could not be checked.*Your answers are saved and the exam clock keeps running/);
+  // A later update with the same reasons keeps the same alert, so nothing is spoken again.
+  rerender(<SuspensionPanel state={{ ...first, sequence: 7, suspensions: ["process-inspection-unavailable"] }} api={api({ ok: true, state: base })} />);
+  expect(screen.getByRole("alert")).toBe(alert);
+  rerender(<SuspensionPanel state={{ ...first, sequence: 8, suspensions: ["process-inspection-unavailable", "deadline-expired"] }} api={api({ ok: true, state: base })} />);
+  expect(screen.getByRole("alert")).not.toBe(alert);
+  expect(screen.getByRole("alert")).toHaveTextContent(/The exam time has ended\./);
+});

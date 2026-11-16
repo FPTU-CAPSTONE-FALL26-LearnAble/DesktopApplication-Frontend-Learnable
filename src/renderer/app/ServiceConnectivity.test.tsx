@@ -3,6 +3,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import type { LockdownApi, LockdownResult, LockdownState } from "@shared/contracts/lockdown";
 import { ServiceUnreachableError } from "@/api/admission";
 import { ServiceConnectivity } from "./ServiceConnectivity";
+import { SuspensionPanel } from "./SuspensionPanel";
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -54,8 +55,9 @@ it("keeps trying while suspended for connectivity and announces each state chang
   rerender(<ServiceConnectivity state={{ ...active, sequence: 7, connectivity: "interrupted", graceEndsAt: 31_000 }} api={api} transport={transport} />);
   expect(region.textContent).toBe(interrupted);
   rerender(<ServiceConnectivity state={{ ...active, sequence: 8, phase: "Suspended", canAnswer: false, connectivity: "disconnected", suspensions: ["service-disconnected"], reason: "service-disconnected" }} api={api} transport={transport} />);
-  expect(region.textContent).toMatch(/paused/i);
-  expect(region.textContent).toMatch(/saved on this device/i);
+  // The suspension panel speaks a 30-second outage; the banner stays on screen without speaking.
+  expect(region).toBeEmptyDOMElement();
+  expect(screen.getByText(/Answering is paused/)).toBeVisible();
   const calls = transport.mock.calls.length;
   await tick(6_000);
   expect(transport.mock.calls.length).toBeGreaterThan(calls);
@@ -82,4 +84,18 @@ it("does not overlap requests and stops on unmount", async () => {
   unmount(); release();
   await tick(60_000);
   expect(transport).toHaveBeenCalledTimes(1);
+});
+
+it("leaves outage text in exactly one live region when an interruption becomes a suspension", () => {
+  const interrupted: LockdownState = { ...active, sequence: 6, connectivity: "interrupted", graceEndsAt: 31_000 };
+  const suspended: LockdownState = { ...active, sequence: 7, phase: "Suspended", canAnswer: false, connectivity: "disconnected", suspensions: ["service-disconnected"], reason: "service-disconnected" };
+  const both = (state: LockdownState) => <><ServiceConnectivity state={state} api={undefined} /><SuspensionPanel state={state} api={undefined} /></>;
+  const { rerender } = render(both(interrupted));
+  const spoken = () => [...globalThis.document.querySelectorAll('[role="status"], [role="alert"]')]
+    .filter(node => /exam service|30 seconds/.test(node.textContent ?? ""));
+  expect(spoken()).toHaveLength(1);
+  rerender(both(suspended));
+  expect(spoken()).toHaveLength(1);
+  expect(spoken()[0]).toHaveAttribute("role", "alert");
+  expect(spoken()[0]).toHaveTextContent(/Answering is suspended\s*The exam service could not be reached for 30 seconds/);
 });
