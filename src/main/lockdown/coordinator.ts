@@ -24,7 +24,11 @@ export class LockdownError extends Error {
 /** Observations a controlled demo source may raise. They are not a production command surface. */
 export const securityObservations = ["forbidden-process-detected", "process-inspection-unavailable", "required-input-control-failed"] as const;
 export type SecurityObservation = typeof securityObservations[number];
-type Kind = "security" | "deadline" | "submission" | "connectivity" | "sign-in";
+/**
+ * `input`: the shortcut hook stopped holding. It pauses answering like a security reason but clears itself once the hook
+ * is proven healthy again: losing it is the computer's doing, never the student's, so no staff code is asked for.
+ */
+type Kind = "security" | "input" | "deadline" | "submission" | "connectivity" | "sign-in";
 
 /** Owns restrictions and verifies service evidence before changing them. */
 export function createLockdown(ports: {
@@ -298,7 +302,7 @@ export function createLockdown(ports: {
           failed: () => {
             record("control.failed", { id: "input-restrictions" });
             if (!requiredInput) return;
-            if (current.phase === "Active" || current.phase === "Suspended") suspend("required-input-control-failed", "security");
+            if (current.phase === "Active" || current.phase === "Suspended") suspend("required-input-control-failed", "input");
             else if (current.phase === "Arming" || current.phase === "Admitting") release("required-input-control-failed");
           },
           restored: () => { if (["Active", "Suspended"].includes(current.phase)) observeSecurity("required-input-control-failed", false); },
@@ -411,8 +415,15 @@ export function createLockdown(ports: {
   }
   function observeSecurity(observation: SecurityObservation, present: boolean) {
     if (!securityObservations.includes(observation) || !["Active", "Suspended"].includes(current.phase)) return state();
-    if (present) return suspend(observation, "security");
+    const input = observation === "required-input-control-failed";
+    if (present) return suspend(observation, input ? "input" : "security");
     const held = suspensions.get(observation);
+    if (input) {
+      if (!held) return state();
+      suspensions.delete(observation);
+      record(`${observation}:restored`);
+      return suspensions.size ? publish("Suspended", [...suspensions.keys()][0], "input-control-cleared") : publish("Active", null, "resumed:input-control");
+    }
     if (!held || held.restored) return state();
     suspensions.set(observation, { ...held, restored: true });
     return publish(current.phase, current.reason, `${observation}:restored`);

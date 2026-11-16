@@ -7,7 +7,7 @@ const reasonText: Record<string, string> = {
   "forbidden-process-detected": "A forbidden application is running. Your answers are untouched; closing it alone does not resume the exam.",
   "process-inspection-unavailable": "Forbidden applications could not be checked, so answering is paused until the check works again.",
   "required-window-control-failed": "A required exam window control stopped working.",
-  "required-input-control-failed": "The keyboard controls that restrict switching applications stopped working. Your answers are untouched and answering is paused until staff resume the exam.",
+  "required-input-control-failed": "The keyboard controls that restrict switching applications stopped working. Your answers are untouched. Answering resumes automatically once they work again; no staff action is needed for this reason alone.",
   "service-disconnected": "The exam service could not be reached for 30 seconds. Your answers are saved on this device. Answering resumes automatically once the service is verified again; no staff action is needed for this reason alone.",
   "deadline-expired": "The exam time has ended.",
   "submission-reconciliation": "The exam is already submitted and is being confirmed.",
@@ -22,7 +22,8 @@ const failureText: Record<StaffFailure, string> = {
   "time-uncertain": "Trusted time is uncertain. Refresh service time, then present the code again.",
   "not-restored": "The device is not ready yet. Resolve the problem described above, then try again.",
 };
-const securityReasons = new Set(["forbidden-process-detected", "process-inspection-unavailable", "required-window-control-failed", "required-input-control-failed"]);
+// Reasons only a staff code clears. Lost keyboard controls resume by themselves once the controls hold again.
+const securityReasons = new Set(["forbidden-process-detected", "process-inspection-unavailable", "required-window-control-failed"]);
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** Counts only. Never implies the service holds a complete record, and never ties answering or leaving to delivery. */

@@ -8,7 +8,7 @@ import { SuspensionPanel } from "./SuspensionPanel";
 afterEach(cleanup);
 const envelope = { keyId: "staff-test", payload: "{}", signature: `${"A".repeat(86)}==` };
 const token = encodeStaffToken(envelope);
-const base: LockdownState = { phase: "Suspended", sequence: 6, lockdownId: "00000000-0000-4000-8000-000000000001", deviceChallenge: "a".repeat(64), policyChallenge: "b".repeat(64), examId: "exam", candidateId: "candidate", policyId: "policy", policyVersion: 1, demoDeadline: 300000, admission: null, canAnswer: false, reason: "required-input-control-failed", suspensions: ["required-input-control-failed", "deadline-expired"], detectedApplications: [], staffChallenge: "LA-CHAL1.example", connectivity: "connected", statusChallenge: null, graceEndsAt: null };
+const base: LockdownState = { phase: "Suspended", sequence: 6, lockdownId: "00000000-0000-4000-8000-000000000001", deviceChallenge: "a".repeat(64), policyChallenge: "b".repeat(64), examId: "exam", candidateId: "candidate", policyId: "policy", policyVersion: 1, demoDeadline: 300000, admission: null, canAnswer: false, reason: "process-inspection-unavailable", suspensions: ["process-inspection-unavailable", "deadline-expired"], detectedApplications: [], staffChallenge: "LA-CHAL1.example", connectivity: "connected", statusChallenge: null, graceEndsAt: null };
 function api(result: LockdownResult) {
   return { requestResume: vi.fn(async () => result), requestStaffExit: vi.fn(async () => result) } as unknown as LockdownApi & { requestResume: ReturnType<typeof vi.fn>; requestStaffExit: ReturnType<typeof vi.fn> };
 }
@@ -17,7 +17,7 @@ it("explains every concurrent reason, preserves the deadline message and offers 
   render(<SuspensionPanel state={base} api={api({ ok: true, state: base })} />);
   expect(screen.getByRole("heading", { name: "Answering is suspended" })).toBeVisible();
   expect(screen.getByRole("alert")).toHaveTextContent("original deadline");
-  expect(screen.getByText(/keyboard controls that restrict switching applications stopped working/)).toBeVisible();
+  expect(screen.getByText(/Forbidden applications could not be checked/)).toBeVisible();
   expect(screen.getByText("The exam time has ended.")).toBeVisible();
   expect(screen.getByLabelText("Staff challenge code")).toHaveValue("LA-CHAL1.example");
   expect(screen.getByLabelText("Staff authorization code")).toBeVisible();
@@ -152,7 +152,7 @@ it("leaves a refused sign-in alone to the re-sign-in prompt, and lists it alongs
   const refused = { ...base, reason: "sign-in-refused", suspensions: ["sign-in-refused"], staffChallenge: null };
   const { rerender } = render(<SuspensionPanel state={refused} api={api({ ok: true, state: base })} />);
   expect(screen.queryByRole("heading", { name: "Answering is suspended" })).not.toBeInTheDocument();
-  rerender(<SuspensionPanel state={{ ...refused, reason: "required-input-control-failed", suspensions: ["required-input-control-failed", "sign-in-refused"] }} api={api({ ok: true, state: base })} />);
+  rerender(<SuspensionPanel state={{ ...refused, reason: "process-inspection-unavailable", suspensions: ["process-inspection-unavailable", "sign-in-refused"] }} api={api({ ok: true, state: base })} />);
   expect(screen.getByText(/sign in again/i)).toBeVisible();
 });
 
@@ -161,5 +161,13 @@ it("shows a staff failure message but never a re-sign-in failure code as staff t
   render(<SuspensionPanel state={base} api={failing} />);
   await userEvent.type(screen.getByLabelText("Staff authorization code"), token);
   await userEvent.click(screen.getByRole("button", { name: "Resume answering" }));
-  expect(await screen.findByText(/could not be checked/)).toBeVisible();
+  expect(await screen.findByText(/Staff authorization could not be checked/)).toBeVisible();
+});
+
+it("says lost keyboard controls resume by themselves and asks no staff code for them", async () => {
+  const lost = { ...base, reason: "required-input-control-failed", suspensions: ["required-input-control-failed"] };
+  render(<SuspensionPanel state={lost} api={api({ ok: true, state: base })} />);
+  expect(screen.getByText(/keyboard controls that restrict switching applications stopped working/)).toHaveTextContent(/resumes automatically/);
+  await userEvent.type(screen.getByLabelText("Staff authorization code"), token);
+  expect(screen.getByRole("button", { name: "Resume answering" })).toBeDisabled();
 });
