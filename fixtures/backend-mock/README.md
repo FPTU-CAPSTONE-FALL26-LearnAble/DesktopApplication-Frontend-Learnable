@@ -37,7 +37,10 @@ VITE_DEV_SCHEDULE_PROFILE=demo
 * `GET /api/v1/gesture-configurations/current`: Gesture configuration
 * `GET /api/v1/me/exam-schedules`: Returns active open exam schedule
 * `GET /api/v1/me/exam-schedules/:id/entry-status`: Exam readiness (`ReadyToStart`)
-* `POST /api/v1/me/exam-schedules/:id/attempt`: Starts/fetches attempt snapshot
+* `GET /api/v1/me/exam-schedules/:id/activity-policy`: Activity logging policy and whether it is accepted
+* `POST /api/v1/me/exam-schedules/:id/activity-consent`: Accepts the policy (`{ "accepted": true, "policyVersion": "activity-policy-v1" }`)
+* `GET /api/v1/me/exam-schedules/:id/attempt`: Existing attempt snapshot (404 until one is started)
+* `POST /api/v1/me/exam-schedules/:id/attempt`: Starts the attempt; `409 ACTIVITY_CONSENT_REQUIRED` while activity logging is on and not accepted
 * `GET /api/v1/exam-attempts/:id`: Current attempt snapshot with answers
 * `PUT /api/v1/exam-attempts/:id/answers/:questionId`: Saves answer with revision
 * `POST /api/v1/exam-attempts/:id/operations/status`: Operation status poll
@@ -45,6 +48,7 @@ VITE_DEV_SCHEDULE_PROFILE=demo
 
 ## Dev Control Hooks
 
-* `POST /dev/reset`: Resets attempt and answers to initial state
+* `POST /dev/reset`: Resets attempt, answers and activity consent to initial state (no attempt started)
 * `POST /dev/empty`: Toggles empty schedules (`items: []`, simulating live backend currently)
+* `POST /dev/activity`: Turns activity logging on/off (`{ "enabled": false }`, or no body to toggle). On by default; start with `MOCK_ACTIVITY_ENABLED=false` to begin with it off
 * `POST /dev/extend`: Extends current attempt deadline by N minutes (`{ "minutes": 10 }`)

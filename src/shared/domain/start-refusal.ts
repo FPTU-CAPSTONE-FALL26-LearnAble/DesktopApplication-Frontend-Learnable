@@ -1,9 +1,10 @@
 /**
  * Why the exam service would not start an attempt, by its stable refusal code, and what the student does about it:
- * wait for the exam to open, see the invigilator, or report that the exam itself is misconfigured.
+ * wait for the exam to open, accept the activity policy, see the invigilator, or report that the exam itself is misconfigured.
  */
 export const START_REFUSALS = {
   EXAM_NOT_OPEN: "wait",
+  ACTIVITY_CONSENT_REQUIRED: "consent",
   CHECK_IN_REQUIRED: "invigilator",
   CAMERA_REQUIRED_UNAVAILABLE: "invigilator",
   ENTRY_WINDOW_CLOSED: "invigilator",

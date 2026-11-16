@@ -13,6 +13,7 @@ import type { EntryStatus } from "@shared/domain/entry-status";
 import type { ExamChoice } from "@shared/domain/enrollment";
 import type { ServerClock } from "@/lib/time/serverClock";
 import type { StartRefusal } from "@shared/domain/start-refusal";
+import type { ActivityPolicy } from "@shared/domain/activity";
 
 export type Step =
   | "signIn" // TD-01
@@ -21,6 +22,7 @@ export type Step =
   | "noExam" // TD-02 — không có ca nào bây giờ
   | "waitCheckIn" // TD-03
   | "devices" // TD-04
+  | "consent" // Activity logging consent, when the exam service requires it before an attempt starts.
   | "waitOpen" // TD-05 — chờ mở đề
   | "ready" // Transient eligibility; the controller opens the attempt automatically.
   | "starting" // TD-05 — admission in flight
@@ -35,6 +37,7 @@ export type TestDayError =
   | "load" // không tải được ca thi / trạng thái
   | "entryUnavailable"
   | "start" // admission could not be confirmed: the exam service could not be reached
+  | "review" // admission waits for the student to review the exam rules (pre-flight); expected, not a failure
   | "refused"; // the exam service refused to start the attempt for a stable reason
 
 /** What the flow keeps across steps (the TD-04 result is handed to the exam screen). */
@@ -54,7 +57,21 @@ export interface Context {
   endedReason: EndedReason | null;
   /** The exam service's last start refusal, kept while the student stays on the screen it sent them to. */
   startRefusal?: StartRefusal | null;
+  /** Activity logging consent for the selected schedule. Admission waits until it is satisfied. */
+  activity: ActivityConsentState;
 }
+
+/**
+ * - `unchecked`: the policy has not been read for this schedule (or must be read again).
+ * - `loading` / `accepting`: a read or the acceptance is in flight.
+ * - `required`: logging is on and this version is not accepted yet; the student is asked.
+ * - `failed`: the read or the acceptance did not succeed; the student can try again.
+ * - `satisfied`: logging is off, or this version is accepted.
+ */
+export type ActivityConsentState =
+  | { status: "unchecked" | "loading" | "satisfied" }
+  | { status: "required" | "accepting"; policy: ActivityPolicy }
+  | { status: "failed"; during: "load" | "accept"; policy?: ActivityPolicy; code?: string };
 
 export interface MachineState {
   step: Step;
@@ -78,7 +95,14 @@ export type Event =
   | { type: "START_REQUESTED" }
   | { type: "START_OK"; attempt: PlayerAttempt }
   | { type: "START_FAILED" }
-  | { type: "START_REFUSED"; refusal: StartRefusal };
+  | { type: "START_NEEDS_REVIEW" }
+  | { type: "START_REFUSED"; refusal: StartRefusal }
+  | { type: "ACTIVITY_POLICY_REQUESTED" }
+  | { type: "ACTIVITY_POLICY_LOADED"; policy: ActivityPolicy }
+  | { type: "ACTIVITY_POLICY_FAILED"; code?: string }
+  | { type: "ACTIVITY_CONSENT_REQUESTED" }
+  | { type: "ACTIVITY_CONSENT_ACCEPTED" }
+  | { type: "ACTIVITY_CONSENT_FAILED"; code?: string };
 
 /** Các port controller phụ thuộc — bản thật ở runtime.ts, bản test là fake. */
 export interface TestDayPorts {
@@ -87,6 +111,9 @@ export interface TestDayPorts {
   api: {
     listTodaySchedules(): Promise<ExamChoice[]>;
     getScheduleStatus?(scheduleId: string, clock?: Pick<ServerClock, "sync">, signal?: AbortSignal): Promise<EntryStatus>;
+    /** Absent: the exam service is not asked about activity logging and nothing needs accepting. */
+    getActivityPolicy?(scheduleId: string, signal?: AbortSignal): Promise<ActivityPolicy>;
+    acceptActivityConsent?(scheduleId: string, policyVersion: string, signal?: AbortSignal): Promise<unknown>;
   };
 }
 
@@ -99,6 +126,7 @@ export const initialContext: Context = {
   attempt: null,
   error: null,
   endedReason: null,
+  activity: { status: "unchecked" },
 };
 
 export const initialState: MachineState = { step: "signIn", context: initialContext };

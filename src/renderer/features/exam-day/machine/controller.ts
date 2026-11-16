@@ -3,6 +3,11 @@ import { examChoiceId } from "@shared/domain/enrollment";
 import { playerAttemptSchema } from "@shared/contracts/exam";
 import { StartRefused } from "@shared/domain/start-refusal";
 import { isBlockedEntry, permitsAdmission, permitsWaiting, type EntryStatus } from "@shared/domain/entry-status";
+import { ApiFailure } from "@/api/client";
+import { EntryReviewRequired } from "./errors";
+
+/** The stable code of a refused activity request, when the exam service gave one. */
+const codeOf = (error: unknown) => error instanceof ApiFailure ? error.detail.code : undefined;
 
 function isEligibleChoice(status: EntryStatus) {
   return !["Draft", "Closed", "Cancelled"].includes(status.scheduleStatus)
@@ -16,6 +21,10 @@ export interface TestDayController {
   confirmExam(choiceId: string): Promise<void>;
   chooseAnother(): void;
   devicesDone(result: DeviceResult): Promise<void>;
+  /** Read the activity policy again after a failure (or after a refused acceptance). */
+  retryActivityPolicy(): Promise<void>;
+  /** The student accepts the activity policy shown on the consent screen. */
+  acceptActivityConsent(): Promise<void>;
   /** Recovery only: reconcile an existing attempt before retrying admission. */
   retryStart(preflightId?: string): Promise<void>;
   signOut(): void;
@@ -36,6 +45,7 @@ export function createTestDayController(opts: {
   let scheduled: Promise<void> | null = null;
   let statusAbort: AbortController | null = null;
   let poll: ReturnType<typeof setTimeout> | null = null;
+  let activityAbort: AbortController | null = null;
 
   const stopPolling = () => {
     statusAbort?.abort(); statusAbort = null;
@@ -44,6 +54,7 @@ export function createTestDayController(opts: {
   };
   const invalidate = () => {
     generation++; stopPolling(); admission = null; scheduled = null;
+    activityAbort?.abort(); activityAbort = null;
     if (getState().context.confirmingId) dispatch({ type: "CONFIRMATION_CANCELLED" });
   };
   const scope = (): Scope | null => {
@@ -70,6 +81,58 @@ export function createTestDayController(opts: {
     dispatch(event);
     if (getState().step === "ended") invalidate();
     else if (getState().step === "inExam") stopPolling();
+    // Reaching the consent screen with nothing read yet (first time, or after a consent refusal) reads the policy.
+    else if (getState().step === "consent" && getState().context.activity.status === "unchecked") void loadActivityPolicy();
+  }
+
+  /** Reads the schedule's activity policy. Satisfied policies continue straight on to waiting or admission. */
+  async function loadActivityPolicy(): Promise<void> {
+    const s = scope();
+    if (!s || !active(s) || getState().step !== "consent") return;
+    const status = getState().context.activity.status;
+    if (status !== "unchecked" && status !== "failed") return;
+    const read = ports.api.getActivityPolicy;
+    dispatch({ type: "ACTIVITY_POLICY_REQUESTED" });
+    if (!read) {
+      // No activity logging on this exam service: nothing to accept.
+      send({ type: "ACTIVITY_POLICY_LOADED", policy: { enabled: false, policyVersion: "", retentionDays: 0, consentAccepted: false,
+        uploadGraceSeconds: 0, maxBatchSize: 0, maxMetadataBytes: 0, flushIntervalSeconds: 0, flushJitterSeconds: 0, eventTypes: [] } });
+      await scheduleAdmission();
+      return;
+    }
+    activityAbort?.abort();
+    const abort = new AbortController(); activityAbort = abort;
+    try {
+      const policy = await read(s.id, abort.signal);
+      if (!active(s) || abort.signal.aborted) return;
+      send({ type: "ACTIVITY_POLICY_LOADED", policy });
+      await scheduleAdmission();
+    } catch (error) {
+      if (active(s) && !abort.signal.aborted) send({ type: "ACTIVITY_POLICY_FAILED", code: codeOf(error) });
+    } finally {
+      if (activityAbort === abort) activityAbort = null;
+    }
+  }
+
+  async function acceptActivity(): Promise<void> {
+    const s = scope();
+    const activity = getState().context.activity;
+    if (!s || !active(s) || getState().step !== "consent" || activity.status !== "required") return;
+    const accept = ports.api.acceptActivityConsent;
+    if (!accept) return;
+    send({ type: "ACTIVITY_CONSENT_REQUESTED" });
+    activityAbort?.abort();
+    const abort = new AbortController(); activityAbort = abort;
+    try {
+      await accept(s.id, activity.policy.policyVersion, abort.signal);
+      if (!active(s) || abort.signal.aborted) return;
+      send({ type: "ACTIVITY_CONSENT_ACCEPTED" });
+      await scheduleAdmission();
+    } catch (error) {
+      if (active(s) && !abort.signal.aborted) send({ type: "ACTIVITY_CONSENT_FAILED", code: codeOf(error) });
+    } finally {
+      if (activityAbort === abort) activityAbort = null;
+    }
   }
 
   function scheduleAdmission(): Promise<void> {
@@ -110,7 +173,8 @@ export function createTestDayController(opts: {
         if (active(s) && getState().step === "starting") send({ type: "START_OK", attempt });
       } catch (error) {
         if (active(s) && getState().step === "starting")
-          send(error instanceof StartRefused ? { type: "START_REFUSED", refusal: error.refusal } : { type: "START_FAILED" });
+          send(error instanceof StartRefused ? { type: "START_REFUSED", refusal: error.refusal }
+            : error instanceof EntryReviewRequired ? { type: "START_NEEDS_REVIEW" } : { type: "START_FAILED" });
       }
     })();
     admission = { scope: s, promise: pending };
@@ -245,6 +309,8 @@ export function createTestDayController(opts: {
       send({ type: "LOCAL_DEVICES_DONE", result });
       return scheduleAdmission();
     },
+    retryActivityPolicy: () => loadActivityPolicy(),
+    acceptActivityConsent: () => acceptActivity(),
     retryStart: preflightId => admit(true, preflightId),
     signOut() { invalidate(); send({ type: "SIGNED_OUT" }); },
     dispose() { disposed = true; invalidate(); },

@@ -2,10 +2,12 @@ import { toast } from "@/shared/ui/primitives/sonner";
 import { getScheduleStatus, listTodaySchedules } from "@/api/testDay";
 import { useAuthStore } from "@/features/auth";
 import { createTestDayController } from "./machine/controller";
+import { EntryReviewRequired } from "./machine/errors";
 import type { TestDayPorts } from "./machine/types";
 import { testDayStore } from "./store/testDayStore";
 import { admitSchedule } from "@/api/admission";
 import { openAdmittedAttempt } from "@/api/attempt";
+import { acceptActivityConsent, getActivityPolicy } from "@/api/activity";
 
 /** Real schedule discovery and authoritative status polling; signed admission stays required. */
 export const realTestDayPorts: TestDayPorts = {
@@ -20,7 +22,7 @@ export const realTestDayPorts: TestDayPorts = {
     // Main admitted the student to the attempt itself. Nothing in the renderer can start an attempt.
     const reusable = existing && live && existing.schemaVersion === 2 && existing.scheduleId === scheduleId
       && current.candidateId === user.id && existing.candidateId === user.id && existing.lockdownId === current.lockdownId;
-    if (!reusable && !preflightId) throw new Error("Review and acknowledge the exam rules before entry");
+    if (!reusable && !preflightId) throw new EntryReviewRequired();
     // A failed ordinary read must not try to arm an already admitted desktop again.
     const admitted = reusable ? existing : await admitSchedule(preflightId!, scheduleId);
     if (admitted.candidateId !== user.id) throw new Error("Admission scope mismatch");
@@ -30,7 +32,7 @@ export const realTestDayPorts: TestDayPorts = {
     if (!checked?.ok) throw new Error("Attempt could not be reconciled with the admission");
     return attempt;
   },
-  api: { listTodaySchedules, getScheduleStatus },
+  api: { listTodaySchedules, getScheduleStatus, getActivityPolicy, acceptActivityConsent },
 };
 
 /** Controller dùng chung của app, gắn với `testDayStore`. */

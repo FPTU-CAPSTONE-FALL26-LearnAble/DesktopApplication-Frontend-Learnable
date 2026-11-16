@@ -63,8 +63,17 @@ let attemptStartedAt = Date.now() - 60 * 1000;
 let answers = new Map(); // questionId -> { kind, selectedOptionIds, text, revision, lastOperationId, serverSavedAt }
 let operations = new Map(); // operationId -> { operationType, revision, processedAt, payload }
 let receipt = null;
+// Activity logging consent (ActivityConsentController). On by default so the consent step can be exercised;
+// start the server with MOCK_ACTIVITY_ENABLED=false, or POST /dev/activity, to turn it off.
+const ACTIVITY_POLICY_VERSION = "activity-policy-v1";
+let activityEnabled = process.env.MOCK_ACTIVITY_ENABLED !== "false";
+let activityConsent = null; // { consentAt, policyVersion }
+// Like the real service, no attempt exists until POST .../attempt creates it.
+let attemptStarted = false;
 
 function resetState() {
+  activityConsent = null;
+  attemptStarted = false;
   emptySchedules = false;
   attemptId = randomUUID();
   attemptStatus = "Active";
@@ -175,6 +184,12 @@ const server = createServer(async (req, res) => {
     if (pathname === "/dev/empty" && method === "POST") {
       emptySchedules = !emptySchedules;
       ok(res, { emptySchedules }, `Mock schedules toggled (empty: ${emptySchedules})`);
+      return;
+    }
+    if (pathname === "/dev/activity" && method === "POST") {
+      const body = await parseJson(req);
+      activityEnabled = typeof body.enabled === "boolean" ? body.enabled : !activityEnabled;
+      ok(res, { activityEnabled, consent: activityConsent }, `Activity logging ${activityEnabled ? "enabled" : "disabled"}`);
       return;
     }
     if (pathname === "/dev/extend" && method === "POST") {
@@ -357,7 +372,7 @@ const server = createServer(async (req, res) => {
         scheduleStatus: "Open",
         attendanceStatus: "Present",
         openedAt: iso(Date.now() - 10 * 60 * 1000),
-        attemptId: attemptStatus === "Active" ? attemptId : null,
+        attemptId: attemptStarted && attemptStatus === "Active" ? attemptId : null,
         serverTime: iso(),
         messageCode: attemptStatus === "Submitted" ? "EXAM_SUBMITTED" : "EXAM_READY_TO_START",
         announcementText: attemptStatus === "Submitted" ? "Your attempt has been submitted." : "The exam is open.",
@@ -366,12 +381,82 @@ const server = createServer(async (req, res) => {
     }
 
     // ------------------------------------------------------------------------
+    // 4b. Activity Logging Consent (ActivityConsentController)
+    // ------------------------------------------------------------------------
+    const activityPolicyMatch = pathname.match(new RegExp(`^${BASE}/me/exam-schedules/([^/]+)/activity-policy$`));
+    if (activityPolicyMatch && method === "GET") {
+      if (activityPolicyMatch[1] !== SCHEDULE_ID) {
+        fail(res, 404, "Exam activity resource not found.", "ACTIVITY_NOT_FOUND");
+        return;
+      }
+      ok(res, {
+        enabled: activityEnabled,
+        policyVersion: ACTIVITY_POLICY_VERSION,
+        retentionDays: 30,
+        consentAccepted: activityConsent?.policyVersion === ACTIVITY_POLICY_VERSION,
+        uploadGraceSeconds: 600,
+        maxBatchSize: 100,
+        maxMetadataBytes: 2048,
+        flushIntervalSeconds: 5,
+        flushJitterSeconds: 5,
+        eventTypes: ["APP_SESSION_STARTED", "APP_SESSION_RECOVERED", "APP_SESSION_ENDED", "QUESTION_OPENED", "ANSWER_CHANGED",
+          "SUBMIT_REQUESTED", "EXAM_WINDOW_FOCUS_LOST", "EXAM_WINDOW_FOCUS_GAINED", "EXAM_WINDOW_MINIMIZED", "EXAM_WINDOW_RESTORED",
+          "FULLSCREEN_EXITED", "FULLSCREEN_ENTERED", "KEY_SHORTCUT_USED", "COPY_ATTEMPTED", "PASTE_ATTEMPTED", "CUT_ATTEMPTED",
+          "FOREGROUND_APP_CHANGED", "MONITORED_APP_STARTED", "MONITORED_APP_STOPPED", "NETWORK_DISCONNECTED", "NETWORK_RECONNECTED",
+          "CAMERA_UNAVAILABLE", "CAMERA_RESTORED", "RECORDING_INTERRUPTED", "RECORDING_RESUMED"],
+      });
+      return;
+    }
+    const activityConsentMatch = pathname.match(new RegExp(`^${BASE}/me/exam-schedules/([^/]+)/activity-consent$`));
+    if (activityConsentMatch && method === "POST") {
+      const body = await parseJson(req);
+      const extra = Object.keys(body).filter((key) => !["accepted", "policyVersion"].includes(key));
+      if (body.accepted !== true || typeof body.policyVersion !== "string" || !body.policyVersion.trim() || body.policyVersion.length > 100 || extra.length) {
+        fail(res, 400, "Accept a valid activity policy version.", "INVALID_ACTIVITY_CONSENT");
+        return;
+      }
+      if (activityConsentMatch[1] !== SCHEDULE_ID) {
+        fail(res, 404, "Exam activity resource not found.", "ACTIVITY_NOT_FOUND");
+        return;
+      }
+      if (!attemptStarted && !activityEnabled) {
+        fail(res, 503, "Activity logging is disabled.", "ACTIVITY_DISABLED");
+        return;
+      }
+      if (body.policyVersion !== ACTIVITY_POLICY_VERSION) {
+        fail(res, 400, "Accept the version returned by activity-policy.", "INVALID_ACTIVITY_CONSENT");
+        return;
+      }
+      if (activityConsent?.policyVersion !== body.policyVersion) {
+        if (attemptStarted) {
+          fail(res, 409, "Consent cannot change after an attempt starts.", "ACTIVITY_CONSENT_LOCKED");
+          return;
+        }
+        activityConsent = { consentAt: iso(), policyVersion: body.policyVersion };
+      }
+      ok(res, { scheduleId: SCHEDULE_ID, ...activityConsent });
+      return;
+    }
+
+    // ------------------------------------------------------------------------
     // 5. Attempt Start / Lookup from Schedule
     // ------------------------------------------------------------------------
     const schedAttemptMatch = pathname.match(new RegExp(`^${BASE}/me/exam-schedules/([^/]+)/attempt$`));
-    if (schedAttemptMatch && (method === "GET" || method === "POST")) {
-      const snapshot = buildAttemptSnapshot();
-      ok(res, snapshot, method === "POST" ? "Attempt created" : "Attempt found");
+    if (schedAttemptMatch && method === "GET") {
+      if (!attemptStarted) {
+        fail(res, 404, "Attempt not found");
+        return;
+      }
+      ok(res, buildAttemptSnapshot(), "Attempt found");
+      return;
+    }
+    if (schedAttemptMatch && method === "POST") {
+      if (!attemptStarted && activityEnabled && activityConsent?.policyVersion !== ACTIVITY_POLICY_VERSION) {
+        fail(res, 409, "Accept the activity policy before starting the exam.", "ACTIVITY_CONSENT_REQUIRED");
+        return;
+      }
+      attemptStarted = true;
+      ok(res, buildAttemptSnapshot(), "Attempt created");
       return;
     }
 
@@ -381,7 +466,7 @@ const server = createServer(async (req, res) => {
     const attemptMatch = pathname.match(new RegExp(`^${BASE}/exam-attempts/([^/]+)$`));
     if (attemptMatch && method === "GET") {
       const reqAttemptId = attemptMatch[1];
-      if (reqAttemptId !== attemptId) {
+      if (!attemptStarted || reqAttemptId !== attemptId) {
         fail(res, 404, "Attempt not found");
         return;
       }

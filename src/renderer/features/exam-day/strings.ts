@@ -207,6 +207,11 @@ export const testDay = {
     titleWaiting: "Waiting for your lecturer to open the exam",
     titleOpening: "Opening your exam…",
     titleError: "Unable to confirm your exam session",
+    titleReview: "Review the exam rules",
+    /** Admission waits for the rules review; nothing went wrong. */
+    review:
+      "Before you enter, check the exam rules and that this computer is ready. Then press Enter protected exam.",
+    reviewAction: "Check exam rules",
     titleInvigilator: "Please see the invigilator",
     titleExamProblem: "There is a problem with this exam",
     retryRefused: "Try again",
@@ -218,6 +223,8 @@ export const testDay = {
     scheduledEnd: "Scheduled end",
     lead: (exam: string) =>
       `${exam}. You will enter automatically when your lecturer opens the exam.`,
+    /** Once entry stopped (an error, a refusal or the rules review), nothing happens automatically. */
+    leadStopped: (exam: string) => `${exam}.`,
     msg29: "Your devices are ready. Please wait for your lecturer to open the exam.",
     msg30: "The exam is open. Opening your exam automatically…",
     msg13: (minutes: number) =>
@@ -247,6 +254,8 @@ export const testDay = {
     refused: {
       EXAM_NOT_OPEN:
         "The exam has not been opened yet. Please wait here. You will enter automatically when your lecturer opens it.",
+      ACTIVITY_CONSENT_REQUIRED:
+        "The exam service needs you to accept the exam activity record before the exam can start.",
       CHECK_IN_REQUIRED:
         "You are not checked in at an available seat. Please see the invigilator to be checked in, then try again.",
       CAMERA_REQUIRED_UNAVAILABLE:
@@ -261,6 +270,42 @@ export const testDay = {
         "This exam cannot start because its time limit does not fit in the rest of the shift. This is a problem with the exam set-up, not with you or this computer. Please report it to the invigilator.",
     } satisfies Record<StartRefusal, string>,
     errNotStartable: "The exam is not open yet. Please wait.",
+  },
+
+  consent: {
+    pageTitle: pageTitle("Exam activity record"),
+    title: "Exam activity record",
+    lead: "During this exam the app keeps a record of what happens on this computer. Please read what is recorded, then press I agree.",
+    recordedTitle: "What is recorded",
+    recorded: [
+      "When the exam app starts, recovers and closes",
+      "Which question you open and when your answers change (when, not what you typed)",
+      "When the exam window loses focus, is minimised or leaves full screen",
+      "Keyboard shortcuts, and attempts to copy, cut or paste",
+      "When another application comes to the front, and when monitored applications start or stop",
+      "When the network or the camera is lost and comes back",
+    ],
+    whoTitle: "Who can see it",
+    who: "The lecturers assigned to invigilate this exam, and examiners.",
+    keptTitle: "How long it is kept",
+    kept: (days: number) => `${days} ${days === 1 ? "day" : "days"} after the exam shift ends.`,
+    decline: "If you do not agree, do not press I agree. Tell the invigilator; the exam cannot start without it.",
+    loading: "Checking whether this exam keeps an activity record…",
+    status: "Read the activity record notice, then press Ctrl+Enter to agree.",
+    accepting: "Saving your agreement…",
+    agree: "I agree",
+    checking: "Checking…",
+    saving: "Saving…",
+    retry: "Try again",
+    errLoad: "The activity record notice could not be loaded. Check the connection and try again.",
+    errAccept: "Your agreement could not be saved. Check the connection and try again.",
+    /** Refusals where trying again will not help without a person. */
+    errBlocked: {
+      ACTIVITY_NOT_FOUND: "No enrollment was found for you in this exam. Please see the invigilator.",
+      ACTIVITY_FORBIDDEN: "Your account cannot accept the activity record for this exam. Please see the invigilator.",
+      ACTIVITY_NOT_ALLOWED: "The activity record cannot be accepted for this exam right now. Please see the invigilator.",
+      ACTIVITY_CONSENT_LOCKED: "Your exam has already started, so the activity record can no longer be changed. Please see the invigilator.",
+    } as Record<string, string>,
   },
 
   ended: {

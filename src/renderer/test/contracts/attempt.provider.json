@@ -704,6 +704,13 @@
       "response": "{\u0022success\u0022:false,\u0022message\u0022:\u0022The exam room has not been opened.\u0022,\u0022data\u0022:null,\u0022errors\u0022:[\u0022EXAM_NOT_OPEN\u0022]}"
     },
     {
+      "name": "start-refused-ACTIVITY_CONSENT_REQUIRED",
+      "method": "POST",
+      "path": "/me/exam-schedules/5b0e7c1a-3f7e-4d6a-9c2b-8e1f4a6d2c90/attempt",
+      "status": 409,
+      "response": "{\u0022success\u0022:false,\u0022message\u0022:\u0022Accept the activity policy before starting the exam.\u0022,\u0022data\u0022:null,\u0022errors\u0022:[\u0022ACTIVITY_CONSENT_REQUIRED\u0022]}"
+    },
+    {
       "name": "start-refused-CHECK_IN_REQUIRED",
       "method": "POST",
       "path": "/me/exam-schedules/bf9d0cbc-f651-4217-9504-823ac1322e85/attempt",

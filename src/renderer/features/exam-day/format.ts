@@ -30,3 +30,9 @@ export function formatCountdown(ms: number): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
+
+/** Schedule discovery fills fields the exam service does not send with this placeholder. */
+const UNKNOWN = "Unknown";
+/** The exam's label for a sentence: its name, then its subject code when the exam service gave one. */
+export const examLabel = (exam: { examName: string; subjectCode: string }): string =>
+  [exam.examName, exam.subjectCode].filter((part) => part && part !== UNKNOWN).join(" · ");

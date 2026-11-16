@@ -49,3 +49,15 @@ it("blocks unknown required checks and reports service verification failures acc
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   expect(api.requestEntry).not.toHaveBeenCalled();
 });
+
+it("embedded in another screen: one level below its heading, a focusable heading and no internal identifiers", async () => {
+  const api = { prepare: vi.fn(), prepareSchedule: vi.fn(), requestEntry: vi.fn() };
+  const scheduleId = "00000000-0000-4000-8000-000000000001";
+  const { container } = render(<main><h1>Review the exam rules</h1><PreflightPanel embedded scope={{ scheduleId }} api={api} /></main>);
+  expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  const heading = screen.getByRole("heading", { level: 2, name: "Exam policy and readiness" });
+  expect(heading).toHaveAttribute("tabindex", "-1");
+  expect(screen.getByRole("region", { name: "Exam policy and readiness" })).toBeInTheDocument();
+  expect(container).not.toHaveTextContent(scheduleId);
+  await expectNoAxeViolations(container);
+});

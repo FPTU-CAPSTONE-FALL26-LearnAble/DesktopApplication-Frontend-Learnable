@@ -30,6 +30,8 @@ it.each([
   const state = reduce({ step: "loading", context: { ...initialContext,
     enrollment: { scheduleId: status.examScheduleId, examName: "Exam", subjectCode: "Unknown", subjectName: "Unknown", room: "Room", seat: "Unknown", durationMinutes: null, scheduleStatus: "Open", shiftStart: status.serverTime, shiftEnd: status.serverTime, checkInOpensAt: status.serverTime },
     deviceResult: { cameraOk: true, audioOk: true, gestureAvailable: true, cameraDeviceId: null, audioOutputDeviceId: null, gestures: DEFAULT_GESTURE_SETTINGS },
+    // Devices checked and nothing left to accept: this maps the entry decision alone (consent has its own tests).
+    activity: { status: "satisfied" },
   } }, { type: "ENTRY_STATUS_LOADED", status });
   testDayStore.setState({ state });
   expect(expectedPath(state)).toBe(path);

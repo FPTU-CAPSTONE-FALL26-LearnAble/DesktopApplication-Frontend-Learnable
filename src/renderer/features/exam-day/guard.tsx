@@ -12,6 +12,7 @@ export const TEST_DAY_PATHS = {
   confirmExam: "/xac-nhan-ca-thi",
   waitCheckIn: "/cho-diem-danh",
   devices: "/kiem-tra-thiet-bi",
+  consent: "/dong-y-ghi-nhan-hoat-dong",
   start: "/bat-dau-thi",
   ended: "/ca-thi-ket-thuc",
 } as const;
@@ -22,6 +23,7 @@ const PATH_FOR_STEP: Record<Exclude<Step, "loading" | "inExam">, string> = {
   noExam: TEST_DAY_PATHS.confirmExam,
   waitCheckIn: TEST_DAY_PATHS.waitCheckIn,
   devices: TEST_DAY_PATHS.devices,
+  consent: TEST_DAY_PATHS.consent,
   waitOpen: TEST_DAY_PATHS.start,
   ready: TEST_DAY_PATHS.start,
   starting: TEST_DAY_PATHS.start,

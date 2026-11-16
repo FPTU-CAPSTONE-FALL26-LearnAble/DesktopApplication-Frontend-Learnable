@@ -20,6 +20,8 @@ const controller = vi.hoisted(() => ({
   chooseAnother: vi.fn(),
   devicesDone: vi.fn(async () => {}),
   retryStart: vi.fn(async () => {}),
+  retryActivityPolicy: vi.fn(async () => {}),
+  acceptActivityConsent: vi.fn(async () => {}),
   signOut: vi.fn(),
   dispose: vi.fn(),
 }));
@@ -45,6 +47,7 @@ const { ConfirmExamRoute } = await import("./ConfirmExamRoute");
 const { WaitCheckInRoute } = await import("./WaitCheckInRoute");
 const { DevicesRoute } = await import("./DevicesRoute");
 const { StartExamRoute } = await import("./StartExamRoute");
+const { ActivityConsentRoute } = await import("./ActivityConsentRoute");
 const { EndedRoute } = await import("./EndedRoute");
 
 const ctrl = (key: string) => fireEvent.keyDown(window, { key, ctrlKey: true });
@@ -377,6 +380,92 @@ describe("TD-05 Automatic exam entry", () => {
     expect(screen.getByText(testDay.start.errStart, { selector: ':not([hidden])' })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: new RegExp(testDay.start.retry) })).not.toBeDisabled();
     ctrl("Enter"); expect(controller.retryStart).toHaveBeenCalledOnce();
+  });
+});
+
+describe("TD-05 Exam rules review before entry", () => {
+  it("is the expected way in: calm wording, the review inside the screen and a footer action that leads to it", async () => {
+    const onReview = vi.fn();
+    seed("startError", { enrollment: one, deviceResult: devicesOk, error: "review" });
+    const { container } = renderScreen(<StartExamRoute review={<section aria-label="Rules review"><h2>Exam policy and readiness</h2></section>} onReview={onReview} />);
+    expect(screen.getByRole("heading", { level: 1, name: testDay.start.titleReview })).toHaveAccessibleDescription(testDay.start.review);
+    expect(screen.queryByText(testDay.start.errStart)).not.toBeInTheDocument();
+    expect(screen.queryByText(/You will enter automatically/)).not.toBeInTheDocument();
+    // The review sits in the screen's content, before the footer.
+    const review = screen.getByRole("region", { name: "Rules review" });
+    expect(review.compareDocumentPosition(screen.getByRole("contentinfo")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    ctrl("Enter");
+    expect(onReview).toHaveBeenCalledOnce();
+    expect(controller.retryStart).not.toHaveBeenCalled();
+    await expectNoAxeViolations(container);
+  });
+
+  it("is not announced as an urgent failure", () => {
+    seed("starting", { enrollment: one, deviceResult: devicesOk });
+    renderScreen(<StartExamRoute review={<p>review</p>} onReview={() => {}} />);
+    announcements.mockClear();
+    act(() => seed("startError", { enrollment: one, deviceResult: devicesOk, error: "review" }));
+    expect(announcements).not.toHaveBeenCalledWith(expect.anything(), { assertive: true });
+  });
+
+  it("keeps the review out of connection failures, and the lead stops promising automatic entry", () => {
+    seed("startError", { enrollment: one, deviceResult: devicesOk, error: "start" });
+    renderScreen(<StartExamRoute review={<p>review content</p>} onReview={() => {}} />);
+    expect(screen.queryByText("review content")).not.toBeInTheDocument();
+    expect(screen.queryByText(/You will enter automatically/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: new RegExp(testDay.start.retry) })).toBeEnabled();
+  });
+
+  it("leaves an unknown subject code out of the exam label", () => {
+    seed("waitOpen", { enrollment: schedule("sch-9", { examName: "Final Exam", subjectCode: "Unknown" }), deviceResult: devicesOk });
+    renderScreen(<StartExamRoute />);
+    expect(screen.getByText(testDay.start.lead("Final Exam"))).toBeInTheDocument();
+    expect(screen.queryByText(/Unknown/)).not.toBeInTheDocument();
+  });
+});
+
+describe("Exam activity record consent", () => {
+  const policy = { enabled: true, policyVersion: "activity-policy-v1", retentionDays: 30, consentAccepted: false, uploadGraceSeconds: 600,
+    maxBatchSize: 100, maxMetadataBytes: 2048, flushIntervalSeconds: 5, flushJitterSeconds: 5, eventTypes: [] };
+  const c = testDay.consent;
+
+  it("explains what is recorded, who sees it and for how long; I agree is the primary action", async () => {
+    seed("consent", { enrollment: one, deviceResult: devicesOk, activity: { status: "required", policy } });
+    const { container } = renderScreen(<ActivityConsentRoute />);
+    expect(screen.getByRole("heading", { level: 1, name: c.title })).toBeInTheDocument();
+    for (const name of [c.recordedTitle, c.whoTitle, c.keptTitle]) expect(screen.getByRole("heading", { level: 2, name })).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: c.recordedTitle })).getAllByRole("listitem")).toHaveLength(c.recorded.length);
+    expect(screen.getByText(c.kept(30))).toBeInTheDocument();
+    ctrl("Enter");
+    expect(controller.acceptActivityConsent).toHaveBeenCalledOnce();
+    await expectNoAxeViolations(container);
+  });
+
+  it.each(["loading", "unchecked"] as const)("%s cannot be agreed to yet", (status) => {
+    seed("consent", { enrollment: one, deviceResult: devicesOk, activity: { status } });
+    renderScreen(<ActivityConsentRoute />);
+    expect(screen.getByRole("button", { name: new RegExp(c.checking) })).toBeDisabled();
+    ctrl("Enter");
+    expect(controller.acceptActivityConsent).not.toHaveBeenCalled();
+  });
+
+  it("offers Try again after a failed read and announces it urgently", () => {
+    seed("consent", { enrollment: one, deviceResult: devicesOk, activity: { status: "loading" } });
+    renderScreen(<ActivityConsentRoute />);
+    announcements.mockClear();
+    act(() => seed("consent", { enrollment: one, deviceResult: devicesOk, activity: { status: "failed", during: "load" } }));
+    expect(announcements).toHaveBeenCalledExactlyOnceWith(c.errLoad, { assertive: true });
+    ctrl("Enter");
+    expect(controller.retryActivityPolicy).toHaveBeenCalledOnce();
+  });
+
+  it("sends the student to the invigilator when trying again cannot help", () => {
+    seed("consent", { enrollment: one, deviceResult: devicesOk, activity: { status: "failed", during: "accept", policy, code: "ACTIVITY_CONSENT_LOCKED" } });
+    renderScreen(<ActivityConsentRoute />);
+    expect(screen.getByText(c.errBlocked.ACTIVITY_CONSENT_LOCKED!, { selector: ':not([hidden])' })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: new RegExp(testDay.start.seeInvigilator) })).toBeDisabled();
+    ctrl("Enter");
+    expect(controller.retryActivityPolicy).not.toHaveBeenCalled();
   });
 });
 
