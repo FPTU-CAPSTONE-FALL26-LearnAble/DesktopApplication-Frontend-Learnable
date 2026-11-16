@@ -41,7 +41,9 @@ export function GestureUpdateRoute() {
         action={{ label: t.action, onPress: () => void testDayController.updateGestureSettings(), disabled: !configuration }} />}
     >
       <h1 className="m-0 text-3xl/snug font-semibold outline-none">{t.title}</h1>
-      <p className="m-0 max-w-225 text-base">{lead}</p>
+      <section aria-label={testDay.common.introLabel}>
+        <p className="m-0 max-w-225 text-base">{lead}</p>
+      </section>
       <StatusBanner tone="info" icon={<Hand />}>{t.status}</StatusBanner>
       {configuration ? (
         <section aria-labelledby="gesture-update-summary" className="flex max-w-225 flex-col gap-2 text-base">

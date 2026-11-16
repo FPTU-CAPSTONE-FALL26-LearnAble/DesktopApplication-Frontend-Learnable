@@ -1,4 +1,4 @@
-import { describeElement } from "@/lib/accessibility/describeElement";
+import { describeElement, enteredAreas } from "@/lib/accessibility/describeElement";
 import { a11ySettingsStore } from "../store/a11ySettings";
 
 /**
@@ -9,14 +9,19 @@ export function startReadAloud(): () => void {
   const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
   if (!synth) return () => {};
   let lastFocus: { target: HTMLElement; text: string } | undefined;
+  /** Where focus was before, so entering a named area (a form, a dialog) says its name once. */
+  let previousTarget: Element | null = null;
   let stateTimer: ReturnType<typeof setTimeout> | undefined;
   const speakFocus = (event: { target: EventTarget | null }) => {
     if (!a11ySettingsStore.getState().readAloud || !(event.target instanceof HTMLElement)) return;
     const target = event.target;
-    const text = describeElement(target);
-    if (!text) return;
-    if (lastFocus?.target === target && lastFocus.text === text) return;
-    lastFocus = { target, text };
+    const own = describeElement(target);
+    if (!own) return;
+    if (lastFocus?.target === target && lastFocus.text === own) return;
+    const entered = previousTarget === target ? [] : enteredAreas(previousTarget, target);
+    previousTarget = target;
+    const text = [...entered, own].join(". ");
+    lastFocus = { target, text: own };
     synth.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.rate = a11ySettingsStore.getState().speechRate;
@@ -76,7 +81,7 @@ export function startReadAloud(): () => void {
   });
 
   observer.observe(document.body, { childList: true, characterData: true, subtree: true,
-    attributes: true, attributeFilter: ["aria-checked"] });
+    attributes: true, attributeFilter: ["aria-checked", "aria-pressed"] });
 
   const stopWhenOff = a11ySettingsStore.subscribe((s, prev) => {
     if (prev.readAloud && !s.readAloud) {

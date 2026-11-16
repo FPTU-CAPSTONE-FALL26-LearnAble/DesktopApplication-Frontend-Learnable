@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/shared/ui/cn";
+import { testDay } from "../strings";
 
 export type StatusBannerTone = "info" | "success" | "warning" | "danger";
 
@@ -27,7 +28,10 @@ export function StatusBanner({
   className?: string;
 }) {
   return (
+    // Named by the kind of message, so Read aloud says "Status. …" or "Problem. …" when the banner is reached.
     <div
+      role="group"
+      aria-label={testDay.common.bannerLabel[tone]}
       className={cn(
         "flex max-w-[45.5em] items-center gap-[0.75em] rounded-lg px-[1.1em] py-[0.9em] text-[calc(1.375rem*var(--text-scale))]/snug font-semibold",
         toneClass[tone],
@@ -39,7 +43,7 @@ export function StatusBanner({
           {icon}
         </span>
       ) : null}
-      <span>{children}</span>
+      <span data-readable>{children}</span>
     </div>
   );
 }

@@ -62,10 +62,12 @@ export function TestDayFooter({
   }, shortcut);
 
   return (
-    <footer className="min-h-24 flex shrink-0 flex-wrap items-center justify-end gap-x-2 gap-y-3 border-t border-border px-12 py-4">
-      <span className="mr-auto inline-flex items-center gap-[0.625em] text-base text-muted-foreground">
-        <Kbd size="exam">{t.footer.repeatKeys}</Kbd>
-        {t.footer.repeat}
+    <footer aria-label={t.footer.label} className="min-h-24 flex shrink-0 flex-wrap items-center justify-end gap-x-2 gap-y-3 border-t border-border px-12 py-4">
+      <span data-readable className="mr-auto inline-flex items-center gap-[0.625em] text-base text-muted-foreground">
+        <Kbd size="exam" aria-hidden>{t.footer.repeatKeys}</Kbd>
+        <span aria-hidden>{t.footer.repeat}</span>
+        {/* Spoken as a sentence, not "Ctrl + 5 Repeat". */}
+        <span className="sr-only">{t.footer.repeatSpoken}</span>
       </span>
       {leading}
       <Button
@@ -89,7 +91,8 @@ export function TestDayFooter({
       >
         {unavailable ? action.disabledIcon : null}
         {action.label}
-        {unavailable ? null : <Kbd size="exam">{action.shortcut?.keys ?? t.footer.primaryKeys}</Kbd>}
+        {/* Shown, not part of the name: aria-keyshortcuts says the shortcut. */}
+        {unavailable ? null : <Kbd size="exam" aria-hidden>{action.shortcut?.keys ?? t.footer.primaryKeys}</Kbd>}
       </Button>
       {secondary}
     </footer>

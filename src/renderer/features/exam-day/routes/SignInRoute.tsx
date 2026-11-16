@@ -142,8 +142,10 @@ function SignInScreen() {
       <h1 className="m-0 text-3xl/snug font-semibold outline-none">
         {t.title}
       </h1>
-      <p className="m-0 max-w-225 text-base">{t.lead}</p>
-      <p className="m-0 max-w-225 text-base">{t.next}</p>
+      <section aria-label={t.introLabel} className="flex flex-col gap-5.5">
+        <p className="m-0 max-w-225 text-base">{t.lead}</p>
+        <p className="m-0 max-w-225 text-base">{t.next}</p>
+      </section>
 
       {loadFailed ? (
         <StatusBanner
@@ -169,6 +171,7 @@ function SignInScreen() {
 
       <form
         id="signin"
+        aria-label={t.formLabel}
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
@@ -183,6 +186,7 @@ function SignInScreen() {
             id="email"
             type="text"
             autoComplete="username"
+            aria-required="true"
             aria-invalid={Boolean(errors.email)}
             aria-describedby={errors.email ? "email-error" : undefined}
             className="h-[2.5em] text-base md:text-base"
@@ -199,6 +203,7 @@ function SignInScreen() {
               id="password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
+              aria-required="true"
               aria-invalid={Boolean(errors.password) || Boolean(serverError)}
               aria-describedby={
                 errors.password
@@ -214,6 +219,10 @@ function SignInScreen() {
               <InputGroupButton
                 variant="secondary"
                 className="h-[2.5em] px-[0.75em] rounded-sm"
+                // One name with a pressed state, so it never reads "Hide password, pressed".
+                aria-label={t.showPassword}
+                aria-pressed={showPassword}
+                aria-controls="password"
                 onClick={() => setShowPassword((v) => !v)}
               >
                 {showPassword ? t.hidePassword : t.showPassword}

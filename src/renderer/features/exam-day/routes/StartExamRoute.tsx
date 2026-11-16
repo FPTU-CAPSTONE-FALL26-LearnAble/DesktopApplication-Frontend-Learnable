@@ -66,7 +66,7 @@ export function StartExamRoute({ review, onReview }: { review?: ReactNode; onRev
       footer={<TestDayFooter loading={opening} action={action} />}
     >
       <h1 className="m-0 text-3xl/snug font-semibold outline-none">{title}</h1>
-      {exam ? <p className="m-0 max-w-225 text-base">{lead}</p> : null}
+      {exam ? <section aria-label={testDay.common.introLabel}><p className="m-0 max-w-225 text-base">{lead}</p></section> : null}
       <StatusBanner tone={alarming ? "danger" : "info"}
         icon={alarming ? <TriangleAlert /> : reviewing ? <ShieldCheck />
           : opening ? <LoaderCircle aria-hidden className="motion-safe:animate-spin" /> : <Clock />}>
@@ -85,7 +85,7 @@ export function StartExamRoute({ review, onReview }: { review?: ReactNode; onRev
 }
 
 function Tile({ label, value }: { label: string; value: string }) {
-  return <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-5 text-card-foreground">
+  return <div data-readable className="flex flex-col gap-2 rounded-xl border border-border bg-card p-5 text-card-foreground">
     <dt className="m-0 text-sm text-muted-foreground">{label}</dt>
     <dd className="m-0 text-xl font-semibold">{value}</dd>
   </div>;

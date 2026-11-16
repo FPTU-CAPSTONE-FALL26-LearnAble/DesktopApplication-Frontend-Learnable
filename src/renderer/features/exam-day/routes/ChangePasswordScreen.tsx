@@ -85,6 +85,7 @@ export function ChangePasswordScreen() {
           id={id}
           type="password"
           autoComplete={autoComplete}
+          aria-required="true"
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${id}-error` : undefined}
           className="h-[2.5em] text-base md:text-base"
@@ -110,7 +111,9 @@ export function ChangePasswordScreen() {
       }
     >
       <h1 className="m-0 text-3xl/snug font-semibold outline-none">{t.title}</h1>
-      <p className="m-0 max-w-225 text-base">{t.lead}</p>
+      <section aria-label={testDay.common.introLabel}>
+        <p className="m-0 max-w-225 text-base">{t.lead}</p>
+      </section>
 
       {serverError ? (
         <StatusBanner tone="danger" icon={<CircleAlert className="text-destructive" />}>
@@ -123,6 +126,7 @@ export function ChangePasswordScreen() {
 
       <form
         id="change-password"
+        aria-label={t.formLabel}
         noValidate
         onSubmit={(event) => {
           event.preventDefault();

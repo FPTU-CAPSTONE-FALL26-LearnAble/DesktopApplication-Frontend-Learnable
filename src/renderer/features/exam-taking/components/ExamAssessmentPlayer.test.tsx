@@ -69,7 +69,7 @@ describe("ExamAssessmentPlayer", () => {
       expect(speak).not.toHaveBeenCalled();
       act(() => settings.current.set({ readAloud: true }));
       act(() => options[1].focus());
-      expect(speak).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: "Same label. Not selected", lang: "vi" }));
+      expect(speak).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: "Choose one option. Same label. Not selected", lang: "vi" }));
     } finally {
       stop();
       act(() => settings.current.set({ readAloud: false }));

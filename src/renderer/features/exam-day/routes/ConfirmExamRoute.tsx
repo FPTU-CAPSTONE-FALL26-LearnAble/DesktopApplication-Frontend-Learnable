@@ -238,9 +238,11 @@ function ChooseView({
       <h1 data-confirm-exam tabIndex={-1} className="m-0 text-3xl/snug font-semibold outline-none">
         {loadFailed ? t.availabilityError : several ? t.titleSeveral : t.titleOne}
       </h1>
-      <p className="m-0 max-w-225 text-base">
-        {several ? t.leadSeveral : t.leadOne}
-      </p>
+      <section aria-label={c.introLabel}>
+        <p className="m-0 max-w-225 text-base">
+          {several ? t.leadSeveral : t.leadOne}
+        </p>
+      </section>
 
       {preferencesNotice.banner}
       {confirming && !loadFailed ? <StatusBanner tone="info">{c.loading}</StatusBanner> : null}
@@ -375,7 +377,9 @@ function NoExamView({
       <h1 className="m-0 text-3xl/snug font-semibold outline-none">
         {testDay.noExam.title}
       </h1>
-      <p className="m-0 max-w-225 text-base">{testDay.noExam.lead}</p>
+      <section aria-label={c.introLabel}>
+        <p className="m-0 max-w-225 text-base">{testDay.noExam.lead}</p>
+      </section>
       <StatusBanner tone="info" icon={<CalendarDays />}>
         {line}
       </StatusBanner>

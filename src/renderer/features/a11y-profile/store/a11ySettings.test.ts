@@ -51,7 +51,7 @@ describe("startReadAloud", () => {
     document.querySelector("h1")!.focus();
     a11ySettingsStore.getState().set({ readAloud: true });
     const stop = startReadAloud();
-    expect(speak).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: "Sign in" }));
+    expect(speak).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: "Sign in. Heading level 1" }));
     stop();
     vi.unstubAllGlobals();
   });
@@ -79,7 +79,7 @@ describe("startReadAloud", () => {
     expect(speak).not.toHaveBeenCalled();
     a11ySettingsStore.getState().set({ readAloud: true });
     document.querySelector("h2")!.focus();
-    expect(speak).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: "Câu hỏi gốc. Question 1 of 2", lang: "vi" }));
+    expect(speak).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: "Câu hỏi gốc. Heading level 2. Question 1 of 2", lang: "vi" }));
     stop();
     vi.unstubAllGlobals();
   });

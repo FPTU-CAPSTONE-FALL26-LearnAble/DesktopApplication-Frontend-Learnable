@@ -2,6 +2,7 @@ import { DEFAULT_GESTURE_SETTINGS } from "@shared/domain/gestures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiFailure } from "@/api/client";
 import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
@@ -83,6 +84,45 @@ afterEach(() => {
 });
 
 describe("TD-01 Sign in", () => {
+  it("with Read aloud on, says where each element is, what it is and what it needs", async () => {
+    const { a11ySettingsStore, startReadAloud, useReadableText } = await import("@/features/a11y-profile");
+    const speak = vi.fn();
+    vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn() });
+    vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; rate = 1; constructor(public text: string) {} });
+    const AppTextStops = () => { useReadableText(document.body); return null; };
+    const user = userEvent.setup();
+    a11ySettingsStore.setState({ readAloud: true });
+    const stop = startReadAloud();
+    try {
+      renderScreen(<><AppTextStops /><SignInRoute /></>);
+      (document.activeElement as HTMLElement).blur();
+      speak.mockClear();
+      for (let i = 0; i < 16; i += 1) await user.tab();
+      const spoken = speak.mock.calls.map(([utterance]) => utterance.text as string);
+      const s = testDay.signIn;
+      expect(spoken).toEqual(expect.arrayContaining([
+        `${testDay.stepsLabel}. ${testDay.stepOf(1, 5)} ${s.title}. Current step`,
+        `${s.title}. Heading level 1. ${s.lead}`,
+        `${s.introLabel}. ${s.lead}`,
+        s.next,
+        `${s.formLabel}. ${s.email}. Edit text. Required`,
+        `${s.password}. Password field. Required`,
+        `${s.showPassword}. Button. Not pressed`,
+        `${testDay.footer.label}. ${testDay.footer.repeatSpoken}`,
+        `${s.action}. Button. Shortcut Control + Enter`,
+      ]));
+      // The form's name is said once, on entering it, not again for the password.
+      expect(spoken.filter((text) => text.includes(s.formLabel))).toHaveLength(1);
+
+      await user.click(screen.getByRole("button", { name: s.showPassword }));
+      expect(speak.mock.lastCall?.[0].text).toBe(`${s.showPassword}. Button. Pressed`);
+    } finally {
+      stop();
+      a11ySettingsStore.setState({ readAloud: false });
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("focuses entry context once and only repeats it on request", () => {
     renderScreen(<SignInRoute />);
     const heading = screen.getByRole("heading", { name: testDay.signIn.title });
@@ -147,6 +187,31 @@ describe("TD-01 Sign in", () => {
 });
 
 describe("TD-02 Confirm exam", () => {
+  it("with Read aloud on, every piece of text can be reached and is read", async () => {
+    const { a11ySettingsStore, useReadableText } = await import("@/features/a11y-profile");
+    const { describeElement } = await import("@/lib/accessibility/describeElement");
+    // The app turns text stops on for the whole page (Providers); this does the same for the screen under test.
+    const AppTextStops = () => { useReadableText(document.body); return null; };
+    seed("confirmExam", { enrollments: [one, later], availableIds: ["sch-1"] });
+    renderScreen(<><AppTextStops /><ConfirmExamRoute /></>);
+    expect(screen.getByText(testDay.confirm.notYours)).not.toHaveAttribute("tabindex");
+    act(() => a11ySettingsStore.setState({ readAloud: true }));
+    try {
+      const spoken: string[] = [];
+      for (let i = 0; i < 30; i += 1) {
+        await userEvent.tab();
+        spoken.push(describeElement(document.activeElement as HTMLElement));
+      }
+      expect(spoken).toEqual(expect.arrayContaining([
+        "Student Name · SE180291", testDay.identity.connected,
+        testDay.confirm.leadOne, `${one.subjectCode}. ${testDay.confirm.examTitle(one.examName, one.subjectName)}`,
+        `${testDay.common.room}. ${one.room}`, testDay.confirm.notYours,
+      ]));
+      expect(spoken.some((text) => text.includes(testDay.common.seat))).toBe(true);
+    } finally { act(() => a11ySettingsStore.setState({ readAloud: false })); }
+    expect(document.querySelector("[data-read-aloud-stop]")).toBeNull();
+  });
+
   it("speaks a failed entry-status check once, through the shell's alert", () => {
     seed("confirmExam", { enrollment: one, enrollments: [one], availableIds: ["sch-1"] });
     renderScreen(<ConfirmExamRoute />);
@@ -206,6 +271,39 @@ describe("TD-02 Confirm exam", () => {
 });
 
 describe("TD-03 Wait for check-in", () => {
+  it("with Read aloud on, names your details, the opening paragraph, the status and the exam details", async () => {
+    const { a11ySettingsStore, startReadAloud, useReadableText } = await import("@/features/a11y-profile");
+    const speak = vi.fn();
+    vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn() });
+    vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; rate = 1; constructor(public text: string) {} });
+    const AppTextStops = () => { useReadableText(document.body); return null; };
+    const user = userEvent.setup();
+    a11ySettingsStore.setState({ readAloud: true });
+    const stop = startReadAloud();
+    try {
+      seed("waitCheckIn", { enrollments: [one], availableIds: ["sch-1"], enrollment: one });
+      renderScreen(<><AppTextStops /><WaitCheckInRoute /></>);
+      (document.activeElement as HTMLElement).blur();
+      speak.mockClear();
+      for (let i = 0; i < 20; i += 1) await user.tab();
+      const spoken = speak.mock.calls.map(([utterance]) => utterance.text as string);
+      const c = testDay.common;
+      expect(spoken).toEqual(expect.arrayContaining([
+        `${testDay.identity.label}. Student Name · SE180291`,
+        `${c.introLabel}. ${testDay.checkIn.lead}`,
+        `${c.bannerLabel.info}. ${testDay.checkIn.msg11}`,
+        `${c.room}. ${one.room}`,
+      ]));
+      // The exam details are named by their own title, which is read once, not twice.
+      const title = spoken.find((text) => text.includes(one.examName))!;
+      expect(title.split(one.examName)).toHaveLength(2);
+    } finally {
+      stop();
+      a11ySettingsStore.setState({ readAloud: false });
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("shows MSG11, the action is disabled, no 'choose another' with one exam", async () => {
     seed("waitCheckIn", { enrollments: [one], availableIds: ["sch-1"], enrollment: one });
     const { container } = renderScreen(<WaitCheckInRoute />);

@@ -77,7 +77,9 @@ export function WaitCheckInRoute() {
       <h1 className="m-0 text-3xl/snug font-semibold outline-none">
         {title}
       </h1>
-      <p className="m-0 max-w-225 text-base">{lead}</p>
+      <section aria-label={testDay.common.introLabel}>
+        <p className="m-0 max-w-225 text-base">{lead}</p>
+      </section>
       <StatusBanner
         tone={blocked ? "warning" : "info"}
         icon={blocked ? <CircleAlert /> : <LoaderCircle className="motion-safe:animate-spin" />}

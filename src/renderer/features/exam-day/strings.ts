@@ -17,8 +17,10 @@ export const testDay = {
   },
   stepsLabel: "Exam steps",
   stepDone: "done",
+  stepOf: (step: number, total: number) => `Step ${step} of ${total}:`,
 
   identity: {
+    label: "Your details",
     connected: "Connected",
     candidate: (name: string, id: string) => `${name} · ${id}`,
     cameraOn: "Camera on",
@@ -28,11 +30,17 @@ export const testDay = {
   footer: {
     repeat: "Repeat",
     repeatKeys: "Ctrl + 5",
+    repeatSpoken: "Press Ctrl + 5 to hear this screen again.",
+    label: "Screen actions",
     primaryKeys: "Ctrl + Enter",
   },
 
   common: {
     errorPrefix: "Error:",
+    /** Names the opening paragraph of a screen, read on entering it. */
+    introLabel: "About this step",
+    /** Names a status banner by what kind of message it is. */
+    bannerLabel: { info: "Status", success: "Done", warning: "Attention", danger: "Problem" },
     loading: "Loading your exams…",
     entryUnavailable: "Your exam is selected. Exam entry is currently unavailable.",
     loadError:
@@ -58,6 +66,8 @@ export const testDay = {
     email: "Email or student code",
     password: "Password",
     showPassword: "Show password",
+    formLabel: "Sign-in form",
+    introLabel: "About signing in",
     hidePassword: "Hide password",
     action: "Sign in",
     signingIn: "Signing in…",
@@ -88,6 +98,7 @@ export const testDay = {
   changePassword: {
     pageTitle: pageTitle("Change password"),
     title: "Change your password",
+    formLabel: "Change password form",
     lead: "Your account needs a new password before you can sit an exam. Enter the password you just signed in with, then choose a new password and type it twice.",
     current: "Current password",
     next: "New password",
