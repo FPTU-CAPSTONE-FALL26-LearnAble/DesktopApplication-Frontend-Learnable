@@ -6,7 +6,8 @@ import { vi } from "@/shared/strings/vi";
  * Đồng hồ đếm ngược SCR-03. KHÔNG aria-live — đọc mỗi giây là tra tấn NVDA;
  * các mốc phút được useExamTimer announce qua kênh chung.
  */
-export function ExamTimer({ remainingMs }: { remainingMs: number }) {
+/** `deadlineAt`: the deadline being counted down to, kept on the clock as machine-readable `datetime`. */
+export function ExamTimer({ remainingMs, deadlineAt }: { remainingMs: number; deadlineAt?: string }) {
   const totalSeconds = Math.floor(remainingMs / 1000);
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
@@ -24,7 +25,9 @@ export function ExamTimer({ remainingMs }: { remainingMs: number }) {
     >
       <Clock aria-hidden className="size-5" />
       <span className="sr-only">{`${vi.exam.timerLabel}: about ${spokenMinutes} ${spokenMinutes === 1 ? "minute" : "minutes"}`}</span>
-      <span aria-hidden>{String(minutes).padStart(2, "0")}:{String(seconds).padStart(2, "0")}</span>
+      {/* Visible label: the clock alone does not say what it counts. */}
+      <span aria-hidden className="font-medium">{vi.exam.timerLabel}</span>
+      <time aria-hidden dateTime={deadlineAt}>{String(minutes).padStart(2, "0")}:{String(seconds).padStart(2, "0")}</time>
     </p>
   );
 }

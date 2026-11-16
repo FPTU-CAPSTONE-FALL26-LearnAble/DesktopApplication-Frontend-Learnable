@@ -100,7 +100,7 @@ it("pauses for a re-sign-in when renewal is refused mid-attempt, rejects another
     expect(screen.getByRole("radio", { name: first.content })).toBeChecked();
     expect(delivered).toEqual([]);
     // The deadline stays on screen while the student signs in again.
-    expect(screen.getByText(data.deadlineAt).getAttribute("datetime")).toBe(data.deadlineAt);
+    expect(document.querySelector(`time[datetime="${data.deadlineAt}"]`)).toBeInTheDocument();
 
     // Another account is rejected; the prompt stays and nothing is sent under it.
     await signInAs("someone-else@example.edu", "their password");
@@ -115,6 +115,6 @@ it("pauses for a re-sign-in when renewal is refused mid-attempt, rejects another
     expect(screen.queryByRole("region", { name: "Sign in again to continue" })).not.toBeInTheDocument();
     expect(screen.queryByText("Sign-in screen")).not.toBeInTheDocument();
     expect(clearToken).not.toHaveBeenCalled();
-    expect(screen.getByText(data.deadlineAt).getAttribute("datetime")).toBe(data.deadlineAt);
+    expect(document.querySelector(`time[datetime="${data.deadlineAt}"]`)).toBeInTheDocument();
   } finally { client.clear(); }
 }, 30_000);

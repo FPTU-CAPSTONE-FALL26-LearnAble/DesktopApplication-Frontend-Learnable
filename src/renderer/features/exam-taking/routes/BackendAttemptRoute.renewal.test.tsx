@@ -123,6 +123,6 @@ it("keeps answering through an outage across the token expiry and delivers the r
     expect(screen.queryByText(/sign in again/i)).not.toBeInTheDocument();
     expect(clearToken).not.toHaveBeenCalled();
     // The deadline stays the one the attempt was read with.
-    expect(screen.getByText(data.deadlineAt).getAttribute("datetime")).toBe(data.deadlineAt);
+    expect(document.querySelector(`time[datetime="${data.deadlineAt}"]`)).toBeInTheDocument();
   } finally { client.clear(); }
 }, 30_000);

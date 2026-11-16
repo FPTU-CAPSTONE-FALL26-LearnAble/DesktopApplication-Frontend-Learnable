@@ -6,6 +6,8 @@ import type { PlayerAttempt, ExamQuestion } from "@shared/domain/exam";
 import { attemptSnapshotSchema } from "@shared/contracts/attempt";
 import { Button } from "@/shared/ui/primitives/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/shared/ui/primitives/dialog";
+import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/shared/ui/primitives/alert-dialog";
+import { ExamTimer } from "../components/ExamTimer";
 import { ExamAssessmentPlayer } from "../components/ExamAssessmentPlayer";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
 import { openAttemptAnswers, type AttemptAnswers, type AttemptAnswersState } from "../machine/attemptAnswers";
@@ -53,16 +55,17 @@ export function BackendAttemptRoute({ admission, knownAttempt, candidateId, cand
     : "Your attempt and original deadline remain in effect.";
   const details = <>
     <p role={unsupported.length && snapshot.status === "Active" ? "alert" : "status"}>{message}</p>
-    <dl><dt>Attempt</dt><dd>{snapshot.attemptId}</dd><dt>Deadline</dt><dd><time dateTime={displayedDeadlineAt}>{displayedDeadlineAt}</time></dd>
-      {snapshot.receipt && !admission ? <><dt>Receipt</dt><dd>{snapshot.receipt.receiptId}</dd><dt>Submitted at</dt><dd>{snapshot.receipt.submittedAt}</dd></> : null}</dl>
+    {/* Internal identifiers are for development only; students never need them. */}
+    {import.meta.env.DEV ? <dl><dt>Attempt</dt><dd>{snapshot.attemptId}</dd><dt>Deadline</dt><dd><time dateTime={displayedDeadlineAt}>{displayedDeadlineAt}</time></dd></dl> : null}
+    {snapshot.receipt && !admission ? <dl><dt>Receipt</dt><dd>{snapshot.receipt.receiptId}</dd><dt>Submitted at</dt><dd>{snapshot.receipt.submittedAt}</dd></dl> : null}
   </>;
   if (unsupported.length || snapshot.status === "Cancelled") return <main id="main" className="space-y-4 p-6">
     {admission && snapshot.receipt ? <VerifiedRelease key={admission.lockdownId} admission={admission}>
       <dl><dt>Receipt</dt><dd>{snapshot.receipt.receiptId}</dd><dt>Submitted at</dt><dd>{snapshot.receipt.submittedAt}</dd></dl>
     </VerifiedRelease> : details}
   </main>;
+  // An active attempt shows only the exam: time, save state and problems live inside the player.
   return <>
-    <section aria-label="Attempt status" className="space-y-4 p-6">{details}</section>
     <ActiveAttempt admission={admission} key={JSON.stringify([candidateId, snapshot.attemptId])} snapshot={snapshot}
       candidateId={candidateId} candidateName={candidateName} title={knownAttempt?.examName ?? "Unknown"} authoritativeDeadline={authoritativeDeadline}
       answeringAllowed={answeringAllowed} onDeadlineChange={setLiveDeadlineAt} />
@@ -124,16 +127,47 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
   const authenticationRequired = state.status === "auth-required";
   const finalized = state.status === "finalized";
   const canEdit = Boolean(attempt) && Boolean(submission?.canEdit) && !confirmOpen && state.status !== "hydrating" && !storageError && !recoveryRequired && !conflict && !authenticationRequired && !finalized && answeringAllowed && remainingMs > 0;
-  const message = storageError ? "Local answer storage failed. Existing answers are retained. Retry storage before continuing."
-    : finalized ? "The server has finalized this attempt. Editing is closed. Pending answers are retained; receipt recovery is required."
-    : authenticationRequired ? "Sign in again to recover answers. Pending work is retained."
-    : conflict ? "The server has a newer answer revision. Your local selection is retained. Confirm before saving it over the recovered server answer, or contact your examiner."
-    : recoveryRequired ? "Answer recovery required. Pending answers are retained. Recover answers to check the server before retrying, or contact your examiner."
-    : state.status === "reconciling" || state.status === "hydrating" ? "Checking saved answers with the server…"
+  const canSubmit = Boolean(attempt) && submissionState.phase === "editing" && answeringAllowed && remainingMs > 0
+    && !storageError && !conflict && !authenticationRequired && state.status !== "hydrating";
+  const submitAction: ProblemAction = { label: "Submit attempt", onPress: () => setConfirmOpen(true) };
+  /**
+   * Anything that stops the student answering is a dialog in the middle of the screen, with what to do next. It
+   * cannot be dismissed: it closes when the problem is resolved.
+   */
+  const problem: Problem | null = storageError ? {
+      title: "Answers could not be stored",
+      message: "Local answer storage failed. Existing answers are retained. Retry storage before continuing.",
+      actions: [{ label: "Retry storage", onPress: () => { if (attempt) attempt.retryStorage(); else setRetry(value => value + 1); } }] }
+    : finalized ? {
+      title: "This attempt is closed",
+      message: "The server has finalized this attempt. Editing is closed. Pending answers are retained; receipt recovery is required.",
+      actions: canSubmit ? [submitAction] : [] }
+    // A refused sign-in is handled by the app's own "Sign in again" panel, which must stay reachable.
+    : authenticationRequired ? null
+    : conflict ? {
+      title: "Your answer changed on the server",
+      message: "The server has a newer answer revision. Your local selection is retained. Confirm before saving it over the recovered server answer, or contact your examiner.",
+      actions: [{ label: "Save my retained selection", onPress: () => attempt?.confirmConflict() }] }
+    : recoveryRequired ? {
+      title: "Answers need recovering",
+      message: "Answer recovery required. Pending answers are retained. Recover answers to check the server before retrying, or contact your examiner.",
+      actions: [{ label: "Recover answers", onPress: () => attempt?.recover() }, ...(canSubmit ? [submitAction] : [])] }
+    : submissionState.error || submissionState.phase === "recovery-required" || submissionState.phase === "storage-error" ? {
+      title: "Submission problem",
+      message: submissionState.error ?? "Your submission could not be confirmed. Your answers are retained.",
+      actions: [{ label: "Recover submission", onPress: () => void submission?.retry() }] }
+    : attempt && remainingMs <= 0 ? {
+      title: "Time is up",
+      message: "The exam deadline has passed. Editing is closed. Pending answers are retained.", actions: [] }
+    // Paused answering (suspension, re-sign-in, lost connection) is explained by the host's own panels, which stay
+    // reachable; a dialog here would cover them.
+    : submission && submissionState.phase !== "editing" ? {
+      title: "Submitting your exam", message: "Checking submission. Editing remains closed.", actions: [] }
+    : null;
+  // Ordinary save state, shown quietly in the top bar.
+  const saveStatus = state.status === "reconciling" || state.status === "hydrating" ? "Checking saved answers…"
     : !attempt ? "Loading saved answers…"
-    : !answeringAllowed ? "Answering suspended. Saved work and the original exam deadline are retained."
-    : remainingMs <= 0 ? "The exam deadline has passed. Editing is closed. Pending answers are retained."
-    : state.status === "offline" ? "The exam service cannot be reached. You can keep answering. Your answers are saved on this device and will be sent when the service is reachable."
+    : state.status === "offline" ? "Offline. Answers are kept on this device."
     : state.status === "saving" ? "Saving answers…" : "Answers saved";
   // Whole-paper validation precedes mapping; no unsupported question is filtered or coerced.
   const questions: ExamQuestion[] = [...snapshot.questions].sort((a, b) => a.position - b.position).map(q => ({
@@ -154,25 +188,29 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
     return admission ? <VerifiedRelease key={admission.lockdownId} admission={admission}>{receipt}</VerifiedRelease> : receipt;
   }
   return <>
-    <section aria-label="Submission status" className="space-y-4 p-6">
-      {submissionState.error ? <p role="alert">{submissionState.error}</p> : submissionState.phase !== "editing" ? <p role="status">Checking submission. Editing remains closed.</p> : null}
-      {submissionState.phase === "recovery-required" || submissionState.phase === "storage-error"
-        ? <Button onClick={() => void submission?.retry()}>Recover submission</Button>
-        : submissionState.phase === "editing" && answeringAllowed ? <Button disabled={!attempt || remainingMs <= 0 || storageError || conflict || authenticationRequired || state.status === "hydrating"}
-          onClick={() => setConfirmOpen(true)}>Submit attempt</Button> : null}
-    </section>
-    <section aria-label="Answer status" className="space-y-4 p-6">
-      <p role={storageError || recoveryRequired || conflict || authenticationRequired ? "alert" : "status"}>{message}</p>
-      {storageError ? <Button onClick={() => { if (attempt) attempt.retryStorage(); else setRetry(value => value + 1); }}>Retry storage</Button> : null}
-      {recoveryRequired || authenticationRequired ? <Button onClick={() => attempt?.recover()}>Recover answers</Button> : null}
-      {conflict ? <Button onClick={() => attempt?.confirmConflict()}>Save my retained selection</Button> : null}
-    </section>
     <ExamAssessmentPlayer title={title} candidate={{ id: candidateId, name: candidateName ?? candidateId }}
       questions={questions} answers={state.answers} flagged={[]} interactionLocked={!canEdit}
+      timer={<ExamTimer remainingMs={remainingMs} deadlineAt={effectiveDeadlineAt} />}
+      saveStatus={<>
+        <span className="text-base text-muted-foreground">{saveStatus}</span>
+        {/* Going offline is said once, politely, without cutting off what the student is hearing. */}
+        <span role="status" className="sr-only">{state.status === "offline" ? OFFLINE_NOTICE : ""}</span>
+      </>}
       onGoToSubmission={submission?.canEdit && answeringAllowed ? () => setConfirmOpen(true) : undefined}
       onAnswerChange={(questionId, optionId) => { if (canEdit && submission?.canEdit) attempt?.select(questionId, optionId); }}
       onSelectionChange={(questionId, optionIds) => { if (canEdit && submission?.canEdit) attempt?.setSelection(questionId, optionIds); }}
       onClearAnswer={questionId => { if (canEdit && submission?.canEdit) attempt?.clear(questionId); }} onToggleFlag={() => {}} />
+    <AlertDialog open={Boolean(problem) && !confirmOpen} onOpenChange={() => {}}>
+      {problem ? <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{problem.title}</AlertDialogTitle>
+          <AlertDialogDescription>{problem.message}</AlertDialogDescription>
+        </AlertDialogHeader>
+        {problem.actions.length ? <AlertDialogFooter>
+          {problem.actions.map(action => <Button key={action.label} onClick={action.onPress}>{action.label}</Button>)}
+        </AlertDialogFooter> : null}
+      </AlertDialogContent> : null}
+    </AlertDialog>
     <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}><DialogContent>
       <DialogTitle>Submit this attempt?</DialogTitle>
       <DialogDescription>Submission closes editing. Pending final answers will be sent with the same durable request until the server confirms their outcome.</DialogDescription>
@@ -181,3 +219,7 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
     </DialogContent></Dialog>
   </>;
 }
+
+const OFFLINE_NOTICE = "The exam service cannot be reached. You can keep answering. Your answers are saved on this device and will be sent when the service is reachable.";
+interface ProblemAction { label: string; onPress: () => void }
+interface Problem { title: string; message: string; actions: ProblemAction[] }

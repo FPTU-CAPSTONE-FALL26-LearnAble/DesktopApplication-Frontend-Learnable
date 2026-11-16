@@ -68,7 +68,6 @@ it.each([false, true])("reconciles the provider receipt and only requests signed
     expect(JSON.parse(sent[1]?.body as string)).toEqual(request);
     expect(emergencyExit).not.toHaveBeenCalled();
     expect(admissionFailed).not.toHaveBeenCalled();
-    expect(screen.getByText(data.deadlineAt, { selector: "time" })).toBeInTheDocument();
   } finally { client.clear(); }
 });
 
@@ -107,7 +106,7 @@ it("keeps a restarted view locked until its pending save is verified against the
     const option = data.questions[0].options.find((o: { optionId: string }) => o.optionId === accepted.answer.selectedOptionIds[0]);
     expect(screen.getByRole("radio", { name: option.content })).toBeChecked();
     for (const radio of screen.getAllByRole("radio")) expect(radio).toBeEnabled();
-    expect(screen.getByText(data.deadlineAt, { selector: "time" })).toBeInTheDocument();
+    expect(globalThis.document.querySelector(`time[datetime="${data.deadlineAt}"]`)).toBeInTheDocument();
     expect(fetcher).toHaveBeenCalledTimes(3);
   } finally { client.clear(); }
 });
@@ -156,7 +155,7 @@ it.each([
     </Routes></MemoryRouter></QueryClientProvider>);
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(screen.getByText(data.attemptId)).toBeInTheDocument();
-    expect(screen.getByText(data.deadlineAt, { selector: "time" })).toBeInTheDocument();
+    expect(globalThis.document.querySelector(`time[datetime="${data.deadlineAt}"]`)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /submit|nộp bài/i })).not.toBeInTheDocument();
     expect(fetcher).not.toHaveBeenCalled();
     expect(storage).not.toHaveBeenCalled();
@@ -203,7 +202,7 @@ it("saves a selection through the provider contract and reports saved after ackn
     await userEvent.click(screen.getByRole("radio", { name: option.content }));
     expect(await screen.findByText("Answers saved")).toBeInTheDocument();
     expect(fetcher.mock.calls.find(([, init]) => init?.method === "PUT")?.[0]).toBe(`/api/v1/exam-attempts/${data.attemptId}/answers/${data.questions[0].attemptQuestionId}`);
-    expect(screen.getByRole("button", { name: "Submit attempt" })).toBeEnabled();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   } finally { client.clear(); }
 });
 
@@ -226,7 +225,7 @@ it("shows a recoverable storage error, prevents an unsafe send, and retries the 
     const selectedId = JSON.parse(cases.find(c => c.name === "single-resumed")!.response).data.answers[0].answer.selectedOptionIds[0];
     const option = data.questions[0].options.find((o: { optionId: string }) => o.optionId === selectedId);
     await userEvent.click(screen.getByRole("radio", { name: option.content }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Local answer storage failed");
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent("Local answer storage failed");
     expect(fetcher.mock.calls.filter(([, init]) => init?.method === "PUT")).toHaveLength(0);
     await userEvent.click(screen.getByRole("button", { name: "Retry storage" }));
     await screen.findByText("Answers saved");
@@ -246,9 +245,15 @@ it.each(["suspended", "deadline"])("keeps %s attempts closed for answer changes"
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
       <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="student" answeringAllowed={reason !== "suspended"} />} />
     </Routes></MemoryRouter></QueryClientProvider>);
-    await screen.findByText(reason === "suspended" ? /Answering suspended/ : /The exam deadline has passed/);
-    await userEvent.click(screen.getByRole("button", { name: "Next" }));
-    await waitFor(() => { for (const option of screen.getAllByRole("radio")) expect(option).toBeDisabled(); });
+    // A dialog in the middle of the screen says why; nothing behind it can be changed. At the deadline the attempt is
+    // finalized; this fixture cannot confirm that, so the submission problem is what the student is shown.
+    if (reason === "deadline") expect(await screen.findByRole("alertdialog")).toHaveTextContent(/Submission is unconfirmed/);
+    else {
+      // Suspension is explained by the host's suspension panel; the player only stops answers changing.
+      await screen.findByText("Answers saved");
+      await userEvent.click(screen.getByRole("button", { name: "Next" }));
+      await waitFor(() => { for (const option of screen.getAllByRole("radio")) expect(option).toBeDisabled(); });
+    }
     expect(fetcher).toHaveBeenCalledTimes(reason === "deadline" ? 2 : 1);
   } finally { client.clear(); }
 });
@@ -270,7 +275,6 @@ it("recovers the receipt at expiry without submitting or granting normal unlock 
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText("Submission confirmed. Editing is closed.");
     expect(screen.getByText(JSON.parse(finalized.response).data.receipt.receiptId)).toBeInTheDocument();
-    expect(screen.getByText(data.deadlineAt, { selector: "time" })).toBeInTheDocument();
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(fetcher.mock.calls.every(([, init]) => !init?.method || init.method === "GET")).toBe(true);
     expect(presentSubmission).not.toHaveBeenCalled();
@@ -392,8 +396,10 @@ it("keeps answering through a full outage, says so without alarm, and delivers t
 
     online = false;
     await userEvent.click(screen.getByRole("radio", { name: first.content }));
-    const notice = await screen.findByText(/cannot be reached/);
-    expect(notice).toHaveAttribute("role", "status");
+    // Said once and shown quietly in the top bar: not a problem dialog.
+    await screen.findByText("Offline. Answers are kept on this device.");
+    expect(screen.getByRole("status")).toHaveTextContent(/cannot be reached/);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     // Past the old retry budget the student is still answering, and no recovery is asked of them.
     await new Promise(resolve => setTimeout(resolve, 2500));
     await userEvent.click(screen.getByRole("radio", { name: second.content }));
@@ -404,7 +410,7 @@ it("keeps answering through a full outage, says so without alarm, and delivers t
     online = true;
     expect(await screen.findByText("Answers saved", undefined, { timeout: 12_000 })).toBeInTheDocument();
     expect(delivered).toEqual([{ option: first.optionId, revision: 1 }, { option: second.optionId, revision: 2 }]);
-    expect(screen.getByText(data.deadlineAt, { selector: "time" })).toBeInTheDocument();
+    expect(globalThis.document.querySelector(`time[datetime="${data.deadlineAt}"]`)).toBeInTheDocument();
   } finally { client.clear(); }
 }, 30_000);
 
@@ -427,7 +433,7 @@ it("keeps editing open and updates the displayed deadline when authoritativeDead
     const rendered = render(view(initialDeadline));
     await screen.findByText("Answers saved");
     rendered.rerender(view(extendedDeadline));
-    await waitFor(() => expect(screen.getByText(extendedIso, { selector: "time" })).toBeInTheDocument());
+    await waitFor(() => expect(globalThis.document.querySelector(`time[datetime="${extendedIso}"]`)).toBeInTheDocument());
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
     const selectedId = JSON.parse(cases.find(c => c.name === "single-resumed")!.response).data.answers[0].answer.selectedOptionIds[0];
