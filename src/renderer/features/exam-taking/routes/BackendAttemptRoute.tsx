@@ -9,9 +9,12 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/shared/
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/shared/ui/primitives/alert-dialog";
 import { ExamTimer } from "../components/ExamTimer";
 import { ExamAssessmentPlayer } from "../components/ExamAssessmentPlayer";
+import type { PlayerSetting } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
+import { announce } from "@/shared/a11y/announcer";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
 import { openAttemptAnswers, type AttemptAnswers, type AttemptAnswersState } from "../machine/attemptAnswers";
 import { useExamTimer } from "../hooks/useExamTimer";
+import { useExamPlayerView } from "../hooks/useExamPlayerView";
 import { openBackendSubmission, type BackendSubmission, type BackendSubmissionState } from "../machine/backendSubmission";
 
 import type { Admission } from "@shared/contracts/lockdown";
@@ -91,6 +94,9 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
   // Controlled so gestures can move through Contents, the questions and Review like the keyboard does.
   const [navigation, setNavigation] = useState<PlayerNavigation>({ questionId: null, view: "contents", filter: "all" });
   const [optionsOpen, setOptionsOpen] = useState(false);
+  // Contrast and Text size are chosen inside the Options overlay; the remaining time is shown or hidden in place.
+  const playerView = useExamPlayerView();
+  const [timerVisible, setTimerVisible] = useState(true);
   const [attempt, setAttempt] = useState<AttemptAnswers | null>(null);
   const [submission, setSubmission] = useState<BackendSubmission | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -190,6 +196,11 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
   // Gestures act only while the student could do the same by keyboard: no dialog or Options menu open.
   const gestureBlocked = useRef(true);
   gestureBlocked.current = !canEdit || Boolean(problem) || optionsOpen;
+  const selectSetting = (next: PlayerSetting) => {
+    if (next !== "remainingTime") return;
+    setTimerVisible(visible => !visible);
+    announce(timerVisible ? "Remaining time hidden" : "Remaining time shown");
+  };
   const submitted = submissionState.phase === "submitted";
   const gesture = useGestureInput({
     // Without a device check (development preview) the built-in gesture settings apply.
@@ -230,7 +241,8 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
       questions={questions} answers={state.answers} flagged={[]} interactionLocked={!canEdit}
       navigation={navigation} onNavigationChange={setNavigation} optionsOpen={optionsOpen} onOptionsOpenChange={setOptionsOpen}
       inputModeIndicator={<GestureIndicator mode={gesture.mode} starting={gesture.starting} onToggle={gesture.toggle} offered={gesture.offered} />}
-      timer={<ExamTimer remainingMs={remainingMs} deadlineAt={effectiveDeadlineAt} />}
+      timer={timerVisible ? <ExamTimer remainingMs={remainingMs} deadlineAt={effectiveDeadlineAt} /> : undefined}
+      selectedSetting={timerVisible ? undefined : "remainingTime"} onSelectSetting={selectSetting} {...playerView}
       saveStatus={<>
         <span className="text-base text-muted-foreground">{saveStatus}</span>
         {/* Going offline is said once, politely, without cutting off what the student is hearing. */}

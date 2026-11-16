@@ -16,9 +16,9 @@ import { useAutoSave } from "../hooks/useAutoSave";
 import { useExamTimer } from "../hooks/useExamTimer";
 import { useSubmission } from "../hooks/useSubmission";
 import { useGestureInput } from "../hooks/useGestureInput";
+import { useExamPlayerView } from "../hooks/useExamPlayerView";
 import type { SubmissionReceipt } from "../persistence/attemptStorage";
 import { ExamAssessmentPlayer } from "../components/ExamAssessmentPlayer";
-import { ExamPlayerSettings } from "../components/ExamPlayerSettings";
 import { ExamReceipt } from "../components/ExamReceipt";
 import { ExamTimer } from "../components/ExamTimer";
 import { GestureIndicator } from "../components/GestureIndicator";
@@ -90,7 +90,7 @@ function ExamScreen({ admission, attemptId, attempt, deviceResult, candidate, on
   const questionsQuery = useAttemptQuestions(attemptId);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const [setting, setSetting] = useState<"contrast" | "textSize" | null>(null);
+  const playerView = useExamPlayerView();
   const [timerVisible, setTimerVisible] = useState(true);
   const [recoveringLegacy, setRecoveringLegacy] = useState(false);
   const network = useNetworkStatus();
@@ -101,8 +101,8 @@ function ExamScreen({ admission, attemptId, attempt, deviceResult, candidate, on
 
   // Refs also block events arriving between a dialog action and React's next render.
   const overlayBlocked = useRef(false);
-  overlayBlocked.current = confirmOpen || optionsOpen || setting !== null;
-  const closeOverlays = () => { overlayBlocked.current = true; setConfirmOpen(false); setOptionsOpen(false); setSetting(null); };
+  overlayBlocked.current = confirmOpen || optionsOpen;
+  const closeOverlays = () => { overlayBlocked.current = true; setConfirmOpen(false); setOptionsOpen(false); };
   const { remainingMs } = useExamTimer(attempt.endsAt, () => { closeOverlays(); void submission.expire(); });
   const expired = remainingMs <= 0;
   const canEdit = () => answeringAllowed && !expired && submission.canEdit() && !autosave.error;
@@ -155,14 +155,11 @@ function ExamScreen({ admission, attemptId, attempt, deviceResult, candidate, on
     if (!canEdit()) return;
     overlayBlocked.current = true; setOptionsOpen(false); setConfirmOpen(true);
   };
+  // Contrast and Text size are chosen inside the Options overlay itself; only the remaining time is handled here.
   const selectSetting = (next: PlayerSetting) => {
-    setOptionsOpen(false);
-    if (next === "remainingTime") {
-      setTimerVisible((visible) => !visible);
-      announce(timerVisible ? "Remaining time hidden" : "Remaining time shown");
-    } else if (next === "contrast" || next === "textSize") {
-      overlayBlocked.current = true; setSetting(next);
-    }
+    if (next !== "remainingTime") return;
+    setTimerVisible((visible) => !visible);
+    announce(timerVisible ? "Remaining time hidden" : "Remaining time shown");
   };
   return <>
     <GestureCamera videoRef={gesture.videoRef} debug={gesture.debug} settings={deviceResult?.gestures ?? DEFAULT_GESTURE_SETTINGS} cameraOn={gesture.mode === "gesture"} />
@@ -178,13 +175,12 @@ function ExamScreen({ admission, attemptId, attempt, deviceResult, candidate, on
       onAnswerChange={(id, value) => { if (canEdit() && !overlayBlocked.current) autosave.setAnswer(id, value); }}
       onToggleFlag={(id) => { if (canEdit() && !overlayBlocked.current) submission.toggleFlag(id); }}
       optionsOpen={optionsOpen} onOptionsOpenChange={(open) => { overlayBlocked.current = open; setOptionsOpen(open); }}
-      selectedSetting={setting ?? undefined} onSelectSetting={selectSetting} enabledSettings={["contrast", "textSize", "remainingTime"]}
+      selectedSetting={timerVisible ? undefined : "remainingTime"} onSelectSetting={selectSetting} {...playerView}
       onGoToSubmission={requestConfirmation}
       feedback={submission.error ? <div role="alert" className="p-4">
         <p>{submission.error}</p><Button onClick={() => { void submission.retry(); }}>{vi.common.retry}</Button>
       </div> : !answeringAllowed ? <p role="status" className="p-4">Answering suspended. Saved work and the original exam deadline are retained.</p> : !canEdit() ? <p role="status" className="p-4">Saving answers and confirming submission…</p> : null}
     />
-    <ExamPlayerSettings setting={setting} onClose={() => setSetting(null)} />
     <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
       <DialogContent onCloseAutoFocus={(event) => {
         event.preventDefault(); document.querySelector<HTMLButtonElement>("[data-player-options]")?.focus();

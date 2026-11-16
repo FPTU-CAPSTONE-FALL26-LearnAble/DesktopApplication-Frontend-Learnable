@@ -448,3 +448,41 @@ it("keeps editing open and updates the displayed deadline when authoritativeDead
     await screen.findByText("Answers saved");
   } finally { client.clear(); }
 });
+
+it("offers the player's contrast and text size without Language, and hides and shows the remaining time", async () => {
+  const wire = cases.find(c => c.name === "single-resumed")!;
+  const data = JSON.parse(wire.response).data;
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(wire.response)));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const user = userEvent.setup();
+  const root = document.documentElement;
+  try {
+    const view = render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
+      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="student" authoritativeDeadline={Date.parse(data.deadlineAt)} />} />
+    </Routes></MemoryRouter></QueryClientProvider>);
+    await screen.findByText("Answers saved");
+    const options = screen.getByRole("button", { name: "Open options" });
+    await user.click(options);
+    expect(screen.queryByRole("button", { name: "Language" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Text size" }));
+    await user.click(screen.getByRole("radio", { name: "150%" }));
+    expect(root.style.getPropertyValue("--text-scale")).toBe("1.5");
+    await user.click(screen.getByRole("button", { name: "Back to options" }));
+    await user.click(screen.getByRole("button", { name: "Contrast" }));
+    await user.click(screen.getByRole("radio", { name: "Inverted" }));
+    expect(root.dataset.contrast).toBe("inverted");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(options).toHaveFocus());
+
+    expect(screen.getByText("Time remaining")).toBeInTheDocument();
+    await user.click(options);
+    const toggle = screen.getByRole("button", { name: "Hide or show remaining time" });
+    await user.click(toggle);
+    expect(screen.queryByText("Time remaining")).not.toBeInTheDocument();
+    await user.click(toggle);
+    expect(screen.getByText("Time remaining")).toBeInTheDocument();
+    view.unmount();
+    expect(root.dataset.contrast).toBeUndefined();
+    expect(root.style.getPropertyValue("--text-scale")).toBe("");
+  } finally { client.clear(); }
+});

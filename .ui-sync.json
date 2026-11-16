@@ -1,12 +1,12 @@
 {
   "source": "learnable-web",
-  "sourceCommit": "1e88f2105a6294a021a8a2ff28e0be47b95f6912",
+  "sourceCommit": "66e26eb4ef76db506afadaa325bd5ce4c61a7eac",
   "syncedDirs": [
     "ui",
     "a11y",
     "tokens",
     "strings"
   ],
-  "treeHash": "9aa628bf2933895f55ffae61494196f9cb4f8f82a3c44c576d81de0d262f20fc",
-  "syncedAt": "2026-11-16T05:06:00.832Z"
+  "treeHash": "34d10cd004736447c860f0f687c1626b8040c8397475de2514af569b846e77c5",
+  "syncedAt": "2026-11-16T16:02:58.718Z"
 }
