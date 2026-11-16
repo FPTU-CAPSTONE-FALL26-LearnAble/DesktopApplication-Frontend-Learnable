@@ -1,94 +1,58 @@
-import { Check, Info, Keyboard, LoaderCircle } from "lucide-react";
+import { Check, Info, LoaderCircle } from "lucide-react";
 import { deviceCheck as t } from "../../strings";
-import { ActionBar, CardHeader, ResultList, ResultRow } from "../CardParts";
+import { ActionBar } from "../CardParts";
 import { CameraPreview } from "../CameraPreview";
-import { DeviceSelectRow } from "../DeviceSelectRow";
-import { StatusBand } from "../StatusBand";
+import { DeviceChange } from "../DeviceChange";
+import { StepHeading } from "../DeviceCheckPage";
 import type { DeviceCheckApi } from "./types";
 
-/** `camera` (đang dò) và `cameraOk` dùng chung một màn; chỉ kết quả + nút khác nhau. */
+/**
+ * `camera` (checking) and `cameraOk` share one step: heading, live preview, one
+ * status line, then the camera in use. The status line is not a live region:
+ * the hook announces each change once through the shared announcer.
+ */
 export function CameraPhase({ dc }: { dc: DeviceCheckApi }) {
   const c = dc.context;
   const checking = dc.phase === "camera";
-  // A university that disabled gesture input is not asked about; its notices are still read out.
-  const gesturesOff = dc.gestures?.settings.enabled === false;
   const notices = t.gestureNotices(dc.gestures);
+  const current = c.cameras[c.cameraIndex];
 
   return (
     <>
-      <CardHeader title={t.ui.camera.title} />
-      <div className="flex flex-col gap-6 px-10 pt-6 pb-8">
-        <DeviceSelectRow
-          label={t.ui.camera.selectLabel}
-          devices={c.cameras}
-          index={c.cameraIndex}
-          defaultSuffix={t.ui.device.autoSelected}
-          onSelect={dc.selectCamera}
-          onPrev={dc.prevDevice}
-          onNext={dc.nextDevice}
-        />
-        <CameraPreview stream={dc.previewStream} />
-        {checking ? null : (
-          <ResultList label={t.ui.camera.resultsLabel}>
-            <ResultRow label={t.ui.camera.imageReceived}>
-              {t.ui.camera.passed}
-            </ResultRow>
-            <ResultRow label={t.ui.camera.personInFrame}>
-              {t.ui.camera.personDetected}
-            </ResultRow>
-            {gesturesOff ? null : <ResultRow
-              label={t.ui.camera.handGesture}
-              icon={
-                c.result.gestureAvailable ? undefined : (
-                  <span
-                    aria-hidden
-                    className="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-secondary"
-                  >
-                    <Keyboard className="size-[1em]" />
-                  </span>
-                )
-              }
-            >
-              {c.result.gestureAvailable
-                ? t.ui.camera.gestureReady
-                : t.ui.camera.gestureKeyboard}
-            </ResultRow>}
-            {notices.length ? (
-              <ResultRow
-                label={t.ui.camera.gestureSettings}
-                icon={
-                  <span
-                    aria-hidden
-                    className="flex size-[1.75em] shrink-0 items-center justify-center self-start rounded-full bg-secondary"
-                  >
-                    <Info className="size-[1em]" />
-                  </span>
-                }
-              >
-                <ul className="m-0 flex list-none flex-col gap-2 p-0">
-                  {notices.map((notice) => <li key={notice}>{notice}</li>)}
-                </ul>
-              </ResultRow>
-            ) : null}
-          </ResultList>
-        )}
-      </div>
+      <StepHeading>{t.ui.camera.title}</StepHeading>
+      <CameraPreview stream={dc.previewStream} />
       {checking ? (
-        <StatusBand
-          icon={<LoaderCircle className="motion-safe:animate-spin" />}
-        >
+        <p className="m-0 flex items-center gap-3 text-lg font-semibold">
+          <LoaderCircle aria-hidden className="size-[1.25em] shrink-0 motion-safe:animate-spin" />
           {t.ui.camera.checking}
-        </StatusBand>
+        </p>
       ) : (
-        <StatusBand tone="success" icon={<Check strokeWidth={2.5} />}>
-          {t.ui.camera.band}
-        </StatusBand>
+        <p className="m-0 flex items-center gap-3 text-lg font-semibold text-success-foreground">
+          <span aria-hidden className="flex size-[1.6em] shrink-0 items-center justify-center rounded-full bg-success">
+            <Check className="size-[0.9em]" strokeWidth={3} />
+          </span>
+          {t.ui.camera.inFrame}
+        </p>
       )}
-      <ActionBar
-        onClick={dc.primary}
-        label={t.ui.camera.continue}
-        disabled={checking}
-      />
+      {!checking && notices.length ? (
+        <ul aria-label={t.ui.camera.gestureSettings} className="m-0 flex list-none flex-col gap-2 p-0 text-base">
+          {notices.map((notice) => (
+            <li key={notice} className="flex gap-3">
+              <Info aria-hidden className="mt-[0.2em] size-[1.1em] shrink-0" />
+              {notice}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {current ? (
+        <DeviceChange
+          label={<>{t.ui.camera.current} <strong className="font-semibold text-foreground">{current.label}</strong></>}
+          action={t.ui.camera.change}
+          count={c.cameras.length}
+          onChange={dc.changeDevice}
+        />
+      ) : null}
+      <ActionBar onClick={dc.primary} label={t.ui.camera.continue} disabled={checking} />
     </>
   );
 }

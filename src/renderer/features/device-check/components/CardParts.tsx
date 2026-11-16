@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { Check, TriangleAlert } from "lucide-react";
+import { Check } from "lucide-react";
 import { Button, Kbd } from "@/shared/ui/primitives";
 
 /**
@@ -8,42 +8,11 @@ import { Button, Kbd } from "@/shared/ui/primitives";
  */
 
 /**
- * true khi device check nằm trong khung test-day (TD-04): màn đã có <h1> riêng
- * nên tiêu đề thẻ thành <h2>, và nút chính đã ở footer (quy tắc S-4 "một nút
- * chính, không đổi chỗ") nên ActionBar trong thẻ ẩn đi.
+ * true khi device check nằm trong khung test-day (TD-04): nút chính (và các nút
+ * trả lời / hẹn giờ) đã ở footer (quy tắc S-4 "một nút chính, không đổi chỗ")
+ * nên các nút đó trong nội dung ẩn đi.
  */
 export const EmbeddedContext = createContext(false);
-
-export function CardHeader({
-  title,
-  lead,
-  warn,
-}: {
-  title: string;
-  lead?: string;
-  warn?: boolean;
-}) {
-  const Heading = useContext(EmbeddedContext) ? "h2" : "h1";
-  return (
-    <div className="flex flex-col gap-2.5 px-10 pt-10">
-      <Heading
-        tabIndex={-1}
-        className="flex items-center gap-3 text-base font-medium outline-none"
-      >
-        {warn ? (
-          <TriangleAlert
-            aria-hidden
-            className="size-[2.25em] shrink-0 text-destructive"
-          />
-        ) : null}
-        {title}
-      </Heading>
-      {lead ? (
-        <p className="max-w-prose text-base text-muted-foreground">{lead}</p>
-      ) : null}
-    </div>
-  );
-}
 
 /** Nút chính của màn (Ctrl+Enter) — size `xl` của codebase, chip phím trên nền primary. */
 
@@ -63,7 +32,7 @@ export function ActionBar({
   const hidden = useContext(EmbeddedContext);
   if (hidden) return null;
   return (
-    <div className="flex justify-center px-10 pt-7 pb-8">
+    <div className="flex pt-2">
       <Button
         size="xl"
         onClick={onClick}
@@ -102,19 +71,19 @@ export function ResultRow({
 }: {
   label: string;
   children: ReactNode;
-  /** Mặc định: badge ✓ thành công. Truyền icon khác cho kết quả trung tính. */
+  /** Mặc định: badge ✓ thành công. Truyền icon khác cho kết quả trung tính, `null` để bỏ. */
   icon?: ReactNode;
   strongLabel?: boolean;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border py-4">
       <dt
-        className={`w-[16em] shrink-0 text-base ${strongLabel ? "font-semibold" : ""}`}
+        className={`w-[9em] shrink-0 text-base ${strongLabel ? "font-semibold" : ""}`}
       >
         {label}
       </dt>
       <dd className="m-0 flex items-center gap-[0.625em] text-base font-medium">
-        {icon ?? (
+        {icon !== undefined ? icon : (
           <span
             aria-hidden
             className="flex size-[1.75em] shrink-0 items-center justify-center rounded-full bg-success text-success-foreground"
@@ -144,7 +113,7 @@ export function KeyValueRow({
 }) {
   return (
     <div className="flex flex-wrap gap-x-6 gap-y-2 border-b border-border py-4.5">
-      <dt className="w-[12.5em] shrink-0 text-base font-semibold">{label}</dt>
+      <dt className="w-[9em] shrink-0 text-base font-semibold">{label}</dt>
       <dd className="m-0 min-w-[15em] flex-1 text-base">{children}</dd>
     </div>
   );

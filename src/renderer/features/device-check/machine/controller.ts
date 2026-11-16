@@ -22,6 +22,11 @@ export interface ControllerCopy {
   checkingCamera: string;
   /** "‹tên thiết bị›, N / M." (spec §8 "Device switch"). */
   deviceSwitch(label: string, index: number, total: number): string;
+  /**
+   * Said each time the test sound starts on an output: the question itself, naming the output. Without it the
+   * device-switch line is said, which drowns the question out.
+   */
+  outputPlaying?(label: string, index: number, total: number): string;
 }
 
 export interface Controller {
@@ -110,9 +115,8 @@ export function createController(opts: {
     const output = context.outputs[context.outputIndex];
     if (!output) return;
     log("playCurrentOutput:", output.label, context.outputIndex + 1, "/", context.outputs.length);
-    ports.announce(
-      copy.deviceSwitch(output.label, context.outputIndex + 1, context.outputs.length),
-    );
+    const say = copy.outputPlaying ?? copy.deviceSwitch;
+    ports.announce(say(output.label, context.outputIndex + 1, context.outputs.length));
     await ports.audio.playTone(output.deviceId);
   }
 

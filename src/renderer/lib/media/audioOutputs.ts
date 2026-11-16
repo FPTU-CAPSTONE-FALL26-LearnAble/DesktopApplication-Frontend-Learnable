@@ -57,6 +57,25 @@ function sineWavBlobUrl(
   return URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
 }
 
+/**
+ * Windows lists each output up to three times: the real device, "Default - …" and "Communications - …". The student
+ * hears one entry per device: the system default first (played without setSinkId), named without the prefix, and
+ * no copies of it.
+ */
+export function distinctOutputs(devices: Pick<MediaDeviceInfo, "deviceId" | "label" | "groupId">[]): { deviceId: string; label: string }[] {
+  const plain = (label: string) => label.replace(/^(Default|Communications) - /, "");
+  const usable = devices.filter((device) => device.deviceId !== "communications");
+  const fallback = usable.find((device) => device.deviceId === "default");
+  const ordered = fallback ? [fallback, ...usable.filter((device) => device !== fallback)] : usable;
+  const seen = new Set<string>();
+  return ordered.flatMap((device) => {
+    const key = device.groupId ? `g:${device.groupId}` : `l:${plain(device.label)}`;
+    if (device.label && seen.has(key)) return [];
+    seen.add(key);
+    return [{ deviceId: device.deviceId, label: plain(device.label) || "Speaker" }];
+  });
+}
+
 export function createAudioPort(): Ports["audio"] {
   const toneUri = sineWavBlobUrl();
   let current: HTMLAudioElement | null = null;
@@ -64,12 +83,7 @@ export function createAudioPort(): Ports["audio"] {
   return {
     async list() {
       const devices = await navigator.mediaDevices.enumerateDevices();
-      const outputs = devices
-        .filter((device) => device.kind === "audiooutput")
-        .map((device) => ({
-          deviceId: device.deviceId,
-          label: device.label || "Speaker",
-        }));
+      const outputs = distinctOutputs(devices.filter((device) => device.kind === "audiooutput"));
       log("list:", outputs.length, "loa:", outputs.map((o) => o.label));
       return outputs;
     },

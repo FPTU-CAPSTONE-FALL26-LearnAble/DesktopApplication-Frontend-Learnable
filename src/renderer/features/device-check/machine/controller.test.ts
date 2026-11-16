@@ -13,6 +13,7 @@ import {
 const copy: ControllerCopy = {
   checkingCamera: "checking",
   deviceSwitch: (label, index, total) => `${label} ${index}/${total}`,
+  outputPlaying: (label, index, total) => `${label} ${index}/${total}`,
 };
 
 const cam = (id: string): DeviceInfo => ({ deviceId: id, label: `cam ${id}` });

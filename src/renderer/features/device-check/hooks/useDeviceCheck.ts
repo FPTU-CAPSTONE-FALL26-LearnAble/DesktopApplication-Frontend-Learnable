@@ -54,6 +54,8 @@ export function useDeviceCheck(opts: {
 }) {
   const [state, setState] = useState<MachineState>(initialState);
   const [countdown, setCountdown] = useState(DONE_COUNTDOWN_S);
+  /** Ctrl+3 on the ready step: the student stays until they press Continue (WCAG 2.2.1). */
+  const [timerStopped, setTimerStopped] = useState(false);
   const stateRef = useRef(state);
 
   const onDoneRef = useRef(opts.onDone);
@@ -93,6 +95,7 @@ export function useDeviceCheck(opts: {
         copy: {
           checkingCamera: deviceCheck.checkingCamera,
           deviceSwitch: deviceCheck.deviceSwitch,
+          outputPlaying: (label) => deviceCheck.audioQuestion(label),
         },
         gestureInput: gesturesPromise && (async () => (await gesturesPromise).settings.enabled),
       }),
@@ -118,7 +121,7 @@ export function useDeviceCheck(opts: {
           );
         break;
       case "audio":
-        announce(deviceCheck.audioQuestion);
+        // Asked by the controller when the test sound starts, naming the output (outputPlaying).
         break;
       case "audioError":
         if (context.errorReason)
@@ -132,17 +135,19 @@ export function useDeviceCheck(opts: {
           );
         break;
       case "done":
-        announce(deviceCheck.done);
+        announce(deviceCheck.done(DONE_COUNTDOWN_S));
         break;
     }
   }, [state.phase]);
 
-  // done → đếm ngược 5s rồi điều hướng (spec §3). Ctrl+Enter đi ngay.
+  // done → đếm ngược 5s rồi điều hướng (spec §3). Ctrl+Enter đi ngay; Ctrl+3 dừng hẳn.
   useEffect(() => {
     if (state.phase !== "done") {
       setCountdown(DONE_COUNTDOWN_S);
+      setTimerStopped(false);
       return;
     }
+    if (timerStopped) return;
     setCountdown(DONE_COUNTDOWN_S);
     const id = setInterval(() => {
       setCountdown((value) => {
@@ -156,7 +161,7 @@ export function useDeviceCheck(opts: {
       });
     }, 1000);
     return () => clearInterval(id);
-  }, [state.phase]);
+  }, [state.phase, timerStopped]);
 
   // cameraOk: mở hình trực tiếp của camera đã đạt; rời màn / unmount → dừng mọi
   // track để không giữ camera sang màn sau. Cờ `cancelled` chặn stream về muộn.
@@ -188,7 +193,8 @@ export function useDeviceCheck(opts: {
   // audio: 15s không thao tác → đọc lại câu hỏi (reset mỗi khi state đổi).
   useEffect(() => {
     if (state.phase !== "audio") return;
-    const id = setTimeout(() => announce(deviceCheck.audioQuestion), AUDIO_REPEAT_MS);
+    const output = state.context.outputs[state.context.outputIndex]?.label;
+    const id = setTimeout(() => announce(deviceCheck.audioQuestion(output)), AUDIO_REPEAT_MS);
     return () => clearTimeout(id);
   }, [state]);
 
@@ -219,8 +225,8 @@ export function useDeviceCheck(opts: {
           announce(deviceCheck.cameraError(context.errorReason as CameraErrorReason));
         break;
       case "audio":
-        announce(deviceCheck.audioQuestion);
-        void controller.playCurrentOutput();
+        // Ctrl+5 only repeats the question; Ctrl+3 plays the sound again (replay).
+        announce(deviceCheck.audioQuestion(context.outputs[context.outputIndex]?.label));
         break;
       case "audioError":
         if (context.errorReason)
@@ -233,10 +239,26 @@ export function useDeviceCheck(opts: {
           );
         break;
       case "done":
-        announce(deviceCheck.done);
+        announce(timerStoppedRef.current ? deviceCheck.timerStopped : deviceCheck.done(countdownRef.current));
         break;
     }
   }, [controller]);
+
+  /** Speaker step: play the test sound again on the current output (asks the question again too). */
+  const replay = useCallback(() => {
+    if (stateRef.current.phase === "audio") void controller.playCurrentOutput();
+  }, [controller]);
+
+  const timerStoppedRef = useRef(timerStopped);
+  timerStoppedRef.current = timerStopped;
+  const countdownRef = useRef(countdown);
+  countdownRef.current = countdown;
+
+  const stopTimer = useCallback(() => {
+    if (stateRef.current.phase !== "done" || timerStoppedRef.current) return;
+    setTimerStopped(true);
+    announce(deviceCheck.timerStopped);
+  }, []);
 
   const skipCamera = useCallback(() => {
     if (stateRef.current.phase !== "cameraError") return;
@@ -267,6 +289,12 @@ export function useDeviceCheck(opts: {
     else if (next.phase === "audio") void controller.playCurrentOutput();
   }, [controller, dispatch]);
 
+  /** Ctrl+4 / "Change camera" / "Change output": only while a device is being checked. */
+  const changeDevice = useCallback(() => {
+    const { phase } = stateRef.current;
+    if (phase === "camera" || phase === "cameraOk" || phase === "audio") nextDevice();
+  }, [nextDevice]);
+
   const selectCamera = useCallback(
     (index: number) => {
       const next = dispatch({ type: "SELECT_CAMERA", index });
@@ -295,6 +323,12 @@ export function useDeviceCheck(opts: {
         case "choice":
           if (action.n === 1) heard();
           else if (action.n === 2) notHeard();
+          else if (action.n === 3) {
+            // Ctrl+3: play the sound again on the speaker step, stop the countdown on the ready step.
+            if (stateRef.current.phase === "audio") replay();
+            else stopTimer();
+          }
+          else changeDevice(); // Ctrl+4: next camera / next output
           break;
         case "prev":
           prevDevice();
@@ -306,7 +340,7 @@ export function useDeviceCheck(opts: {
           break; // không dùng ở device check
       }
     },
-    [primary, repeat, heard, notHeard, prevDevice, nextDevice],
+    [primary, repeat, heard, notHeard, prevDevice, nextDevice, stopTimer, changeDevice, replay],
   );
 
   useKeymap(onAction);
@@ -316,6 +350,10 @@ export function useDeviceCheck(opts: {
     context: state.context,
     gestures,
     countdown,
+    timerStopped,
+    stopTimer,
+    changeDevice,
+    replay,
     previewStream,
     primary,
     repeat,

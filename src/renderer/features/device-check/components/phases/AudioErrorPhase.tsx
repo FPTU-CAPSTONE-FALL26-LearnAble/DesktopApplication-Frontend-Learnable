@@ -1,13 +1,12 @@
-import { X } from "lucide-react";
+import { TriangleAlert, X } from "lucide-react";
 import { deviceCheck as t } from "../../strings";
 import {
   ActionBar,
-  CardHeader,
   FixSteps,
   KeyValueList,
   KeyValueRow,
 } from "../CardParts";
-import { StatusBand } from "../StatusBand";
+import { StepHeading } from "../DeviceCheckPage";
 import type { DeviceCheckApi } from "./types";
 
 export function AudioErrorPhase({ dc }: { dc: DeviceCheckApi }) {
@@ -16,12 +15,11 @@ export function AudioErrorPhase({ dc }: { dc: DeviceCheckApi }) {
 
   return (
     <>
-      <CardHeader
-        title={t.ui.audioError.title}
-        lead={t.ui.audioError.lead}
-        warn
-      />
-      <div className="px-10 pt-6 pb-9">
+      <StepHeading>
+        <TriangleAlert aria-hidden className="size-[1.2em] shrink-0 text-destructive" />
+        {t.ui.audioError.title}
+      </StepHeading>
+      <div>
         <KeyValueList>
           <KeyValueRow label={t.ui.audioError.outputsTriedLabel}>
             {c.errorReason === "no-output" || tried.length === 0
@@ -37,12 +35,10 @@ export function AudioErrorPhase({ dc }: { dc: DeviceCheckApi }) {
           </KeyValueRow>
         </KeyValueList>
       </div>
-      <StatusBand
-        tone="danger"
-        icon={<X className="text-destructive" strokeWidth={2.5} />}
-      >
+      <p className="m-0 flex items-center gap-2 text-base font-semibold">
+        <X aria-hidden className="size-[1.1em] shrink-0 text-destructive" strokeWidth={2.5} />
         {t.ui.audioError.band(c.audioAttempts + 1)}
-      </StatusBand>
+      </p>
       <ActionBar onClick={dc.primary} label={t.ui.audioError.tryAgain} />
     </>
   );

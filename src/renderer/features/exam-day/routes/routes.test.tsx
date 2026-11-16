@@ -305,7 +305,7 @@ describe("TD-04 Check devices", () => {
     controller.devicesDone.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
     renderScreen(<DevicesRoute ports={fakeDevicePorts(true)} />);
     ctrl("Enter"); await screen.findByRole("button", { name: /^Continue/ });
-    ctrl("Enter"); await screen.findByRole("button", { name: /Answer with/ });
+    ctrl("Enter"); await screen.findByRole("button", { name: /Yes, I hear it/ });
     ctrl("1"); const next = await screen.findByRole("button", { name: /^Continue/ });
     fireEvent.click(next);
     expect(next).toBeDisabled(); expect(next).toHaveAttribute("aria-busy", "true");
@@ -321,7 +321,7 @@ describe("TD-04 Check devices", () => {
       ctrl("Enter"); // intro → camera → cameraOk
       await screen.findByRole("button", { name: /^Continue/ });
       ctrl("Enter"); // → audio
-      await screen.findByRole("button", { name: /Answer with/ });
+      await screen.findByRole("button", { name: /Yes, I hear it/ });
       ctrl("1"); // heard → done
       await screen.findByRole("button", { name: /^Continue/ });
       ctrl("Enter"); // done → go now
@@ -337,7 +337,7 @@ describe("TD-04 Check devices", () => {
     renderScreen(<DevicesRoute ports={fakeDevicePorts(false)} />);
     ctrl("Enter");
     fireEvent.click(await screen.findByRole("button", { name: /Continue without camera/ }));
-    await screen.findByRole("button", { name: /Answer with/ });
+    await screen.findByRole("button", { name: /Yes, I hear it/ });
     ctrl("1");
     await screen.findByRole("button", { name: /^Continue/ });
     ctrl("Enter");

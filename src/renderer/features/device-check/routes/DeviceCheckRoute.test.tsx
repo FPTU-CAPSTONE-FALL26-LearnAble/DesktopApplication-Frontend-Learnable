@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { DeviceCheckRoute } from "./DeviceCheckRoute";
 import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
@@ -58,7 +58,7 @@ describe("DeviceCheckRoute", () => {
     renderRoute(fakePorts({ probe: () => ({ ok: true, gestureAvailable: false }) }));
     announcements.mockClear();
     ctrl("Enter");
-    await screen.findByRole("button", { name: t.ui.camera.continue });
+    await screen.findByText(t.ui.camera.inFrame);
     expect(announcements).toHaveBeenCalledExactlyOnceWith(`${t.cameraOk} ${t.handNotDetected}`);
   });
 
@@ -139,20 +139,82 @@ describe("DeviceCheckRoute", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("bước hiện tại được đánh dấu aria-current, gợi ý phím nằm dưới thanh bước", async () => {
+  it("marks the current step in the progress list and says which steps are done", async () => {
     renderRoute(fakePorts());
-    const nav = screen.getByRole("navigation", { name: t.ui.stepsLabel });
-    const hints = screen.getByRole("group", { name: t.ui.hints.label });
-    expect(
-      nav.compareDocumentPosition(hints) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    const progress = screen.getByRole("list", { name: t.ui.progressLabel });
+    expect(progress.querySelector('[aria-current="step"]')).toHaveTextContent(t.ui.steps.camera);
 
+    ctrl("Enter"); // → cameraOk
+    await screen.findByText(t.ui.camera.inFrame);
+    ctrl("Enter"); // → audio
+    await screen.findByRole("heading", { name: t.ui.audio.title });
+    expect(progress.querySelector('[aria-current="step"]')).toHaveTextContent(t.ui.steps.speakers);
+    expect(within(progress).getByText(`, ${t.ui.stepDone}`)).toBeInTheDocument();
+  });
+
+  it("asks whether the sound was heard, naming the output, each time the test sound starts", async () => {
+    const said = vi.fn();
+    const ports = { ...fakePorts({ outputs: [{ deviceId: "o1", label: "Headphones" }, { deviceId: "o2", label: "Speakers" }] }), announce: said };
+    renderRoute(ports);
+    ctrl("Enter");
+    await screen.findByText(t.ui.camera.inFrame);
+    ctrl("Enter"); // → audio
+    await waitFor(() => expect(said).toHaveBeenLastCalledWith(t.audioQuestion("Headphones")));
+    ctrl("2"); // not heard → next output
+    await waitFor(() => expect(said).toHaveBeenLastCalledWith(t.audioQuestion("Speakers")));
+    expect(said.mock.calls.flat().join(" ")).not.toMatch(/\d of \d/);
+  });
+
+  it("on the speaker step Ctrl+5 only repeats the question and Ctrl+3 plays the sound again", async () => {
+    const playTone = vi.fn(async () => {});
+    const base = fakePorts();
+    renderRoute({ ...base, audio: { ...base.audio, playTone } });
+    ctrl("Enter");
+    await screen.findByText(t.ui.camera.inFrame);
+    ctrl("Enter"); // → audio, plays once
+    await waitFor(() => expect(playTone).toHaveBeenCalledTimes(1));
+    announcements.mockClear();
+    ctrl("5");
+    expect(announcements).toHaveBeenCalledWith(t.audioQuestion("Out 1"));
+    await Promise.resolve();
+    expect(playTone).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: /Play again/ })).toHaveAttribute("aria-keyshortcuts", "Control+3");
+    ctrl("3");
+    await waitFor(() => expect(playTone).toHaveBeenCalledTimes(2));
+  });
+
+  it("moves focus to each new step's heading", async () => {
+    renderRoute(fakePorts());
     ctrl("Enter"); // → camera
-    await waitFor(() =>
-      expect(nav.querySelector('[aria-current="step"]')).toHaveTextContent(
-        t.ui.steps.camera,
-      ),
-    );
+    await waitFor(() => expect(screen.getByRole("heading", { name: t.ui.camera.title })).toHaveFocus());
+    await screen.findByText(t.ui.camera.inFrame);
+    ctrl("Enter"); // → audio
+    await waitFor(() => expect(screen.getByRole("heading", { name: t.ui.audio.title })).toHaveFocus());
+  });
+
+  it("changes the camera with Ctrl+4 and offers the button only when there is another camera", async () => {
+    const cameras = [{ deviceId: "c1", label: "Cam 1" }, { deviceId: "c2", label: "Cam 2" }];
+    renderRoute(fakePorts({ cameras }));
+    ctrl("Enter");
+    await screen.findByText(t.ui.camera.inFrame);
+    expect(screen.getByRole("button", { name: /Change camera/ })).toHaveAttribute("aria-keyshortcuts", "Control+4");
+    ctrl("4");
+    await screen.findByText("Cam 2");
+  });
+
+  it("stops the countdown on the ready step with Ctrl+3", async () => {
+    renderRoute(fakePorts());
+    ctrl("Enter");
+    await screen.findByText(t.ui.camera.inFrame);
+    ctrl("Enter");
+    await screen.findByRole("heading", { name: t.ui.audio.title });
+    ctrl("1");
+    await screen.findByRole("button", { name: /Stop timer/ });
+    announcements.mockClear();
+    ctrl("3");
+    expect(await screen.findByText(t.ui.done.stopped)).toBeInTheDocument();
+    expect(announcements).toHaveBeenCalledWith(t.timerStopped);
+    expect(screen.queryByRole("button", { name: /Stop timer/ })).toBeNull();
   });
 
   it("camera lỗi → hiện lý do, vẫn ở device check", async () => {

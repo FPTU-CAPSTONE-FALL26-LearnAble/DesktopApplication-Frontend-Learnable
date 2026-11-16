@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { Card } from "@/shared/ui/primitives";
+import { Button, Kbd } from "@/shared/ui/primitives";
 import { useDeviceCheck } from "@/features/device-check";
 import type {
   DeviceCheckResult,
   Phase,
   Ports,
 } from "@/features/device-check";
-import { EmbeddedContext } from "@/features/device-check";
-import { PhaseContent } from "@/features/device-check";
+import {
+  DeviceCheckPage,
+  DoneTimer,
+  EmbeddedContext,
+  PhaseContent,
+  deviceCheckStrings,
+} from "@/features/device-check";
 import { TestDayShell } from "../components/TestDayShell";
 import { TestDayFooter } from "../components/TestDayFooter";
 import { useTestDayIdentity } from "../hooks/useTestDayScreen";
@@ -22,8 +27,8 @@ import type { GestureSetup } from "@shared/domain/gestures";
 
 const t = testDay.devices;
 
-/** Pha chờ máy làm (đang dò / chờ trả lời Ctrl+1/2): nút chính tắt. */
-const WAITING_PHASES = new Set<Phase>(["camera", "audio"]);
+/** Pha chờ máy làm (đang dò camera): nút chính tắt. */
+const WAITING_PHASES = new Set<Phase>(["camera"]);
 
 function toDeviceResult(result: DeviceCheckResult, gestures: GestureSetup): DeviceResult {
   return {
@@ -39,9 +44,11 @@ function toDeviceResult(result: DeviceCheckResult, gestures: GestureSetup): Devi
 
 /**
  * TD-04 Check devices (SCR-21, FR-37) trong khung test-day: dùng lại nguyên các
- * pha của device check (máy trạng thái + port thiết bị đã test), chỉ chuyển nút
- * chính xuống footer (S-4). Phím do hook device check giữ (Ctrl+Enter, Ctrl+1/2,
- * Ctrl+←/→, Ctrl+5), nên footer tắt shortcut riêng để không bấm hai lần.
+ * pha của device check (máy trạng thái + port thiết bị đã test) và bố cục chung
+ * (tiêu đề, thanh tiến độ, nội dung bước); các nút hành động nằm ở footer (S-4):
+ * ở bước loa nút chính là "Yes, I hear it" (Ctrl+1) kèm "No" (Ctrl+2), ở bước
+ * cuối là đếm ngược + "Stop timer" (Ctrl+3). Phím do hook device check giữ
+ * (Ctrl+Enter, Ctrl+1..4, Ctrl+5), nên footer tắt shortcut riêng.
  * Completion records readiness locally; authoritative entry status controls TD-05.
  */
 export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
@@ -83,9 +90,10 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
   }, []);
 
   const e = context.enrollment;
-  const lead = context.entryStatus?.canStartExam
-    ? t.leadLate
-    : t.lead(e ? formatTime(e.shiftStart) : "");
+  const timing = !e ? undefined : context.entryStatus?.canStartExam
+    ? t.leadLate(formatTime(e.shiftEnd))
+    : t.lead(formatTime(e.shiftStart));
+  const audio = deviceCheckStrings.ui.audio;
 
   return (
     <TestDayShell
@@ -95,25 +103,27 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
         <TestDayFooter
           shortcut={false}
           loading={WAITING_PHASES.has(dc.phase) || pending}
+          leading={dc.phase === "done" ? <DoneTimer dc={dc} /> : undefined}
           action={{
             label: t.actions[dc.phase],
-            onPress: dc.primary,
+            onPress: dc.phase === "audio" ? dc.heard : dc.primary,
             disabled: WAITING_PHASES.has(dc.phase),
+            shortcut: dc.phase === "audio" ? { keys: "Ctrl + 1", aria: "Control+1" } : undefined,
           }}
+          secondary={dc.phase === "audio" ? (
+            <Button size="xl" variant="outline" className="max-h-[3.5em]" onClick={dc.notHeard} aria-keyshortcuts="Control+2">
+              {audio.no}
+              <Kbd size="exam" aria-hidden>Ctrl + 2</Kbd>
+            </Button>
+          ) : undefined}
         />
       }
     >
-      <h1 className="m-0 text-3xl/snug font-semibold outline-none">
-        {t.title}
-      </h1>
-      <p className="m-0 max-w-225 text-base">{lead}</p>
-      <div className="max-w-[56em] text-base">
-        <Card className="w-full gap-0 rounded-2xl py-0 text-base">
-          <EmbeddedContext.Provider value>
-            <PhaseContent dc={dc} />
-          </EmbeddedContext.Provider>
-        </Card>
-      </div>
+      <EmbeddedContext.Provider value>
+        <DeviceCheckPage phase={dc.phase} title={t.title}>
+          <PhaseContent dc={dc} introNote={timing} />
+        </DeviceCheckPage>
+      </EmbeddedContext.Provider>
     </TestDayShell>
   );
 }

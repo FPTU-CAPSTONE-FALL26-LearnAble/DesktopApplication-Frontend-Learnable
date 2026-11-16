@@ -1,16 +1,15 @@
-import { VideoOff, X } from "lucide-react";
+import { TriangleAlert, VideoOff, X } from "lucide-react";
 import { Button } from "@/shared/ui/primitives";
 import type { CameraErrorReason } from "../../machine/types";
 import { deviceCheck as t } from "../../strings";
 import {
   ActionBar,
-  CardHeader,
   FixSteps,
   KeyValueList,
   KeyValueRow,
 } from "../CardParts";
 import { CameraErrorPreview } from "../CameraPreview";
-import { StatusBand } from "../StatusBand";
+import { StepHeading } from "../DeviceCheckPage";
 import type { DeviceCheckApi } from "./types";
 
 export function CameraErrorPhase({ dc }: { dc: DeviceCheckApi }) {
@@ -19,12 +18,11 @@ export function CameraErrorPhase({ dc }: { dc: DeviceCheckApi }) {
 
   return (
     <>
-      <CardHeader
-        title={t.ui.cameraError.title}
-        lead={t.ui.cameraError.lead}
-        warn
-      />
-      <div className="flex flex-col gap-6 px-10 pt-6 pb-8">
+      <StepHeading>
+        <TriangleAlert aria-hidden className="size-[1.2em] shrink-0 text-destructive" />
+        {t.ui.cameraError.title}
+      </StepHeading>
+      <div className="flex flex-col gap-6">
         <CameraErrorPreview reason={reason} />
         <KeyValueList>
           <KeyValueRow label={t.ui.cameraError.problemLabel}>
@@ -44,15 +42,13 @@ export function CameraErrorPhase({ dc }: { dc: DeviceCheckApi }) {
           </KeyValueRow>
         </KeyValueList>
       </div>
-      <StatusBand
-        tone="danger"
-        icon={<X className="text-destructive" strokeWidth={2.5} />}
-      >
+      <p className="m-0 flex items-center gap-2 text-base font-semibold">
+        <X aria-hidden className="size-[1.1em] shrink-0 text-destructive" strokeWidth={2.5} />
         {t.ui.cameraError.band(c.cameraAttempts)}
-      </StatusBand>
+      </p>
       <ActionBar onClick={dc.primary} label={t.ui.cameraError.tryAgain} />
       {/* Hành động phụ (S-4): luôn có, kể cả khi ActionBar được footer TD-04 thay. */}
-      <div className="flex justify-center px-10 pb-8">
+      <div className="flex">
         <Button variant="outline" size="xl" onClick={dc.skipCamera}>
           <VideoOff aria-hidden />
           {t.ui.cameraError.continueWithout}

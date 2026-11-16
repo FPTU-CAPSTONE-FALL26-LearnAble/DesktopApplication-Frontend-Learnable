@@ -1,73 +1,52 @@
-import { Info, Play } from "lucide-react";
-import { Button, Kbd, Progress } from "@/shared/ui/primitives";
+import { useContext } from "react";
+import { Play } from "lucide-react";
+import { Button, Kbd } from "@/shared/ui/primitives";
 import { deviceCheck as t } from "../../strings";
-import { CardHeader } from "../CardParts";
-import { DeviceSelectRow } from "../DeviceSelectRow";
-import { StatusBand } from "../StatusBand";
+import { EmbeddedContext } from "../CardParts";
+import { DeviceChange } from "../DeviceChange";
+import { StepHeading } from "../DeviceCheckPage";
 import type { DeviceCheckApi } from "./types";
+
+/** The answer buttons, Yes first. In the exam-day frame they live in the footer instead. */
+export function AudioAnswers({ dc }: { dc: DeviceCheckApi }) {
+  return (
+    <div role="group" aria-label={t.ui.audio.title} className="flex flex-wrap gap-3">
+      <Button size="xl" onClick={dc.heard} aria-keyshortcuts="Control+1">
+        {t.ui.audio.yes}
+        <Kbd size="exam" aria-hidden>Ctrl + 1</Kbd>
+      </Button>
+      <Button size="xl" variant="outline" onClick={dc.notHeard} aria-keyshortcuts="Control+2">
+        {t.ui.audio.no}
+        <Kbd size="exam" aria-hidden>Ctrl + 2</Kbd>
+      </Button>
+    </div>
+  );
+}
 
 export function AudioPhase({ dc }: { dc: DeviceCheckApi }) {
   const c = dc.context;
+  const output = c.outputs[c.outputIndex];
+  const embedded = useContext(EmbeddedContext);
 
   return (
     <>
-      <CardHeader title={t.ui.audio.title} lead={t.ui.audio.lead} />
-      <div className="flex flex-col gap-5 px-10 pt-7 pb-9">
-        <DeviceSelectRow
-          label={t.ui.audio.outputLabel}
-          devices={c.outputs}
-          index={c.outputIndex}
-          defaultSuffix={t.ui.device.systemDefault}
-          onSelect={dc.selectOutput}
-          onPrev={dc.prevDevice}
-          onNext={dc.nextDevice}
-        />
-
-        <div className="flex items-center gap-[1.25em] rounded-xl bg-secondary p-[1.25em]">
-          <Button
-            variant="outline"
-            size="icon-xl"
-            onClick={dc.repeat}
-            aria-label={t.ui.audio.play}
-            aria-keyshortcuts="Control+5"
-            className="rounded-full"
-          >
-            <Play aria-hidden className="fill-current" />
-          </Button>
-          <div className="flex flex-1 flex-col gap-2.5">
-            <span className="text-base font-semibold">
-              {t.ui.audio.playing(c.outputsTried.length + 1)}
-            </span>
-            {/* TODO(FFCB): nối tiến độ phát thật từ audio port — hiện là giá trị tĩnh. */}
-            <Progress
-              value={40}
-              aria-label={t.ui.audio.playing(c.outputsTried.length + 1)}
-              className="h-2"
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-wrap justify-center gap-3">
-          <Button size="xl" onClick={dc.heard} aria-keyshortcuts="Control+1">
-            {t.ui.audio.yes}
-            <Kbd size="exam" aria-hidden>
-              Ctrl + 1
-            </Kbd>
-          </Button>
-          <Button
-            size="xl"
-            variant="outline"
-            onClick={dc.notHeard}
-            aria-keyshortcuts="Control+2"
-          >
-            {t.ui.audio.no}
-            <Kbd size="exam" aria-hidden>
-              Ctrl + 2
-            </Kbd>
-          </Button>
-        </div>
+      <StepHeading>{t.ui.audio.title}</StepHeading>
+      <div className="flex items-center gap-4 rounded-xl bg-secondary px-5 py-4">
+        <Button variant="outline" size="lg" onClick={dc.replay} aria-keyshortcuts="Control+3" className="shrink-0 text-base">
+          <Play aria-hidden className="fill-current" />
+          {t.ui.audio.play}
+          <Kbd size="exam" aria-hidden>Ctrl + 3</Kbd>
+        </Button>
+        {output ? <span className="text-base font-semibold">{t.ui.audio.playing(output.label)}</span> : null}
       </div>
-      <StatusBand icon={<Info />}>{t.ui.audio.band}</StatusBand>
+      <DeviceChange
+        label={t.ui.audio.notYours}
+        action={t.ui.audio.change}
+        count={c.outputs.length}
+        onChange={dc.changeDevice}
+      />
+      <p className="m-0 text-base text-muted-foreground">{t.ui.audio.band}</p>
+      {embedded ? null : <AudioAnswers dc={dc} />}
     </>
   );
 }

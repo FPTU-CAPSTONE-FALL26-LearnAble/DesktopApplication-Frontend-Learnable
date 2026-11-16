@@ -187,16 +187,17 @@ export const testDay = {
   devices: {
     pageTitle: pageTitle("Check devices"),
     title: "Check your camera and speakers",
+    /** Said once, on the first step only. */
     lead: (time: string) =>
-      `The exam has not started yet. Finish these checks before the shift starts at ${time}.`,
-    leadLate:
-      "The exam is already open. The time you spend here is not counted, but the shift end still applies.",
+      `The exam starts at ${time}. Finish these checks before then.`,
+    leadLate: (end: string) =>
+      `The exam is open. Time spent here is not counted, but the shift still ends at ${end}.`,
     actions: {
       intro: "Start check",
       camera: "Checking camera…",
       cameraOk: "Continue",
       cameraError: "Try again",
-      audio: "Answer with Ctrl+1 or Ctrl+2",
+      audio: "Yes, I hear it",
       audioError: "Test again",
       done: "Continue",
     },

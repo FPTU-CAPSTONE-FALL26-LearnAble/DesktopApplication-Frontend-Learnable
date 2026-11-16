@@ -16,12 +16,19 @@ export interface TestDayAction {
    * form, nên Enter trong ô mật khẩu cũng gửi. `onPress` vẫn chạy với Ctrl+Enter.
    */
   form?: string;
+  /**
+   * Another shortcut for this button (TD-04 speakers: "Yes, I hear it", Ctrl+1).
+   * The screen's own keymap handles it; the footer only labels the button.
+   */
+  shortcut?: { keys: string; aria: string };
 }
 
 export interface TestDayFooterProps {
   action: TestDayAction;
   /** Vd. nút "Log out" ở TD-02 / TD-03 — đứng SAU nút chính. */
   secondary?: ReactNode;
+  /** Đứng TRƯỚC nút chính, vd. đếm ngược + "Stop timer" ở TD-04. */
+  leading?: ReactNode;
   /**
    * false khi màn đã tự gắn keymap cho Ctrl+Enter (TD-04: hook device check),
    * để một lần bấm không chạy hai lần.
@@ -41,6 +48,7 @@ export interface TestDayFooterProps {
 export function TestDayFooter({
   action,
   secondary,
+  leading,
   shortcut = true,
   loading = false,
 }: TestDayFooterProps) {
@@ -59,6 +67,7 @@ export function TestDayFooter({
         <Kbd size="exam">{t.footer.repeatKeys}</Kbd>
         {t.footer.repeat}
       </span>
+      {leading}
       <Button
         type={action.form ? "submit" : "button"}
         form={action.form}
@@ -68,7 +77,7 @@ export function TestDayFooter({
         disabled={unavailable}
         aria-disabled={unavailable || undefined}
         aria-busy={loading || undefined}
-        aria-keyshortcuts="Control+Enter"
+        aria-keyshortcuts={action.shortcut?.aria ?? "Control+Enter"}
         onClick={(event) => {
           // Submit của form do form.onSubmit lo; tắt thì chặn luôn submit.
           if (action.form) {
@@ -80,7 +89,7 @@ export function TestDayFooter({
       >
         {unavailable ? action.disabledIcon : null}
         {action.label}
-        {unavailable ? null : <Kbd size="exam">{t.footer.primaryKeys}</Kbd>}
+        {unavailable ? null : <Kbd size="exam">{action.shortcut?.keys ?? t.footer.primaryKeys}</Kbd>}
       </Button>
       {secondary}
     </footer>
