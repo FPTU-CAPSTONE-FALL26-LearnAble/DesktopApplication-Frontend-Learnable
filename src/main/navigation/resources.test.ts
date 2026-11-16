@@ -82,7 +82,7 @@ describe("approved resource views through the desktop bridge", () => {
   it.each(["emergency", "suspension", "release"])("closes the view on %s", async how => {
     const t = await setup(); await t.admit();
     await t.open("https://docs.learnable.test/exam/guide");
-    if (how === "suspension") t.b.lockdown.observe("second-display-attached", true);
+    if (how === "suspension") t.b.lockdown.observe("required-input-control-failed", true);
     else if (how === "emergency") await t.b.invoke(LOCKDOWN_IPC.exit, { requestId: randomUUID(), lockdownId: t.s.lockdownId });
     else t.b.demo.exit(t.b.demo.state().sessionId);
     expect(t.created[0].closed).toBe(true);

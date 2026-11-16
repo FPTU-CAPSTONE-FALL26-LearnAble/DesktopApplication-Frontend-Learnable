@@ -5,7 +5,7 @@ import { verifySignedDocument } from "../security/signed-document";
 import { ScheduleRefused, type ScheduleIdentity, type ScheduleSource } from "./schedule-source";
 
 const LOCAL_POLICY_LIFETIME_MS = 300_000;
-const REQUIRED_LOCALLY: readonly Capability[] = ["input-restrictions", "single-display", "forbidden-applications", "clipboard-clear"];
+const REQUIRED_LOCALLY: readonly Capability[] = ["input-restrictions", "forbidden-applications", "clipboard-clear"];
 
 /** Fixed default for a real schedule until an institution supplies rules. Main's own data: never backend-signed, never renderer-supplied. */
 export function defaultSchedulePolicy(identity: ScheduleIdentity, now: number, profile: "demo" | "student-owned" = "student-owned", apiRules: readonly string[] = []): SchedulePolicy {

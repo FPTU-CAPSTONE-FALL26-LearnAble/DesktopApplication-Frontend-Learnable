@@ -5,7 +5,6 @@ import type { Policy, SchedulePolicy } from "@shared/contracts/preflight";
 import { AdmissionRefused, type AdmissionSource, type AttemptIdentity } from "./admission-source";
 import type { BlockedKind, BlockedResource, SurfaceBlockedKind } from "@shared/contracts/resources";
 import type { ControlHealth } from "../surfaces/controls";
-import type { DisplaySummary } from "../displays/observer";
 import type { ProcessSummary } from "../processes/observer";
 import type { InputEvent, InputHandlers } from "../input/observer";
 import { redactUrl } from "../navigation/resource-policy";
@@ -23,7 +22,7 @@ export class LockdownError extends Error {
   constructor(readonly code: StaffFailure | SignInFailure) { super(code); }
 }
 /** Observations a controlled demo source may raise. They are not a production command surface. */
-export const securityObservations = ["second-display-attached", "forbidden-process-detected", "process-inspection-unavailable", "required-input-control-failed"] as const;
+export const securityObservations = ["forbidden-process-detected", "process-inspection-unavailable", "required-input-control-failed"] as const;
 export type SecurityObservation = typeof securityObservations[number];
 type Kind = "security" | "deadline" | "submission" | "connectivity" | "sign-in";
 
@@ -72,8 +71,6 @@ export function createLockdown(ports: {
   let admitting: AbortController | undefined;
   let policyExpiresAt = 0;
   let verifiedReceiptId: string | undefined;
-  /** Latest confirmed display verdict, held so a display attached before answering opens is not lost. */
-  let displayForbidden = false;
   /** Latest forbidden-application verdicts, held for the same reason. `unverifiable` only counts when the capability is required. */
   let processForbidden = false, processUnverifiable = false;
   let controls: ControlHealth[] = [];
@@ -133,7 +130,7 @@ export function createLockdown(ports: {
   function release(reason: string) {
     if (["Idle", "Released", "Releasing"].includes(current.phase)) return state();
     suspensions.clear();
-    displayForbidden = false; processForbidden = false; processUnverifiable = false;
+    processForbidden = false; processUnverifiable = false;
     current.detectedApplications = [];
     publish("Releasing", reason);
     controls = [];
@@ -315,7 +312,7 @@ export function createLockdown(ports: {
         record("control.status", { id: "input-restrictions", status: result.applied ? "applied" : "failed", required: String(requiredInput) });
         if (!result.applied && requiredInput) throw new Error("Required shortcut control unavailable");
       }
-      // Displays can change while recovery and window controls were acquired; readiness is re-observed immediately before admission.
+      // Readiness can change while recovery and window controls were acquired; it is re-observed immediately before admission.
       if (!(await ports.preflight.recheck(policy))) throw new Error("Readiness changed while arming");
       if (current.phase !== "Arming") return state();
       if (ports.now() >= policy.expiresAt || ports.demo.state().phase !== "active") throw new Error("Arming expired");
@@ -367,7 +364,6 @@ export function createLockdown(ports: {
     if (evidence.schemaVersion === 2) startPolling();
     if (processForbidden) suspend("forbidden-process-detected", "security");
     if (processUnverifiable) suspend("process-inspection-unavailable", "security");
-    if (displayForbidden) return suspend("second-display-attached", "security");
     if (suspensions.size) return publish("Suspended", [...suspensions.keys()][0], "admitted-suspended");
     return publish("Active");
   }
@@ -567,18 +563,6 @@ export function createLockdown(ports: {
     },
     /** Main-only entry for controlled demo observations; there is no renderer or IPC route to it. */
     observe: observeSecurity,
-    /** Main-only: acts on a display assessment. Only a confirmed forbidden display suspends; uncertain or failed readings are recorded, not punished. */
-    observeDisplays(summary: DisplaySummary) {
-      if (!["Arming", "Admitting", "Active", "Suspended"].includes(current.phase)) return state();
-      displayForbidden = summary.verdict === "forbidden";
-      record("display.changed", { logical: String(summary.logical ?? "unknown"), physical: String(summary.physical ?? "unknown"), verdict: summary.verdict });
-      if (summary.verdict === "forbidden") return observeSecurity("second-display-attached", true);
-      if (summary.verdict === "compliant") return observeSecurity("second-display-attached", false);
-      // A single logical display with incomplete physical coverage no longer shows the extra display. Restoring only lets
-      // staff try to resume; readiness is still rechecked, so a required single-display check that cannot be verified still blocks.
-      if (summary.verdict === "uncertain" && summary.logical === 1) return observeSecurity("second-display-attached", false);
-      return state();
-    },
     /** Main-only: acts on a forbidden-application assessment from the companion; there is no renderer or IPC route to it. */
     observeProcesses,
     /** A renderer hint that the service did not answer. It can start an interruption notice, never end one. */

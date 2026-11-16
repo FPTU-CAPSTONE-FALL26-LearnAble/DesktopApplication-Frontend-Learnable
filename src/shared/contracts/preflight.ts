@@ -2,7 +2,7 @@ import { z } from "zod";
 
 const id = z.string().min(1).max(128).regex(/^[a-zA-Z0-9_.:-]+$/);
 const list = z.array(z.string().min(1).max(256)).max(64);
-export const capabilities = ["input-restrictions", "single-display", "vm-detection", "forbidden-applications", "capture-exclusion", "clipboard-clear"] as const;
+export const capabilities = ["input-restrictions", "vm-detection", "forbidden-applications", "capture-exclusion", "clipboard-clear"] as const;
 /** Version 1: isolated development fixture. The policy `examId` is a fixture identity, never a backend schedule. */
 export const examScopeSchema = z.object({ examId: id, candidateId: id }).strict();
 /** Review of a real schedule. The renderer names only the schedule; main resolves candidate and enrollment itself. */

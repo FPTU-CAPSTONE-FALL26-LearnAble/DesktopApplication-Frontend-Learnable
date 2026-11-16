@@ -92,16 +92,16 @@ it("rejects expired, future, wrong-attempt, wrong-lockdown and wrong-policy stat
 
 it("clears only the connectivity reason and leaves a concurrent security suspension in place", async () => {
   const b = await admitted();
-  b.lockdown.observe("second-display-attached", true);
+  b.lockdown.observe("required-input-control-failed", true);
   await b.advance(30_000);
-  expect(await b.state()).toMatchObject({ suspensions: ["second-display-attached", "service-disconnected"] });
-  expect(await b.present()).toMatchObject({ ok: true, state: { phase: "Suspended", canAnswer: false, suspensions: ["second-display-attached"], connectivity: "connected" } });
+  expect(await b.state()).toMatchObject({ suspensions: ["required-input-control-failed", "service-disconnected"] });
+  expect(await b.present()).toMatchObject({ ok: true, state: { phase: "Suspended", canAnswer: false, suspensions: ["required-input-control-failed"], connectivity: "connected" } });
 });
 
 it("does not restore while readiness is unresolved and does so once it is", async () => {
   const b = await admitted();
   await b.advance(30_000);
-  b.observe({ "single-display": { status: "fail", detail: "second display", forbidden: true } });
+  b.observe({ "vm-detection": { status: "fail", detail: "virtual machine", forbidden: true } });
   expect(await b.present()).toMatchObject({ ok: true, state: { phase: "Suspended", suspensions: ["service-disconnected"] } });
   b.observe({});
   expect(await b.present()).toMatchObject({ ok: true, state: { phase: "Active", canAnswer: true } });
@@ -152,7 +152,7 @@ it("a backend-submitted attempt cannot resume and never reads as a verified subm
 
 it("does not lose the connectivity measurement when security suspension is added and removed", async () => {
   const b = await admitted();
-  b.lockdown.observe("second-display-attached", true);
+  b.lockdown.observe("required-input-control-failed", true);
   await b.advance(30_000);
-  expect(await b.state()).toMatchObject({ suspensions: ["second-display-attached", "service-disconnected"] });
+  expect(await b.state()).toMatchObject({ suspensions: ["required-input-control-failed", "service-disconnected"] });
 });

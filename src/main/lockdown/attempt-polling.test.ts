@@ -68,13 +68,13 @@ it("a renderer report starts an interruption but never ends one, and is no servi
 
 it("restores only when main itself receives an active response, and clears only the connectivity reason", async () => {
   const b = await admitted();
-  b.lockdown.observe("second-display-attached", true);
+  b.lockdown.observe("required-input-control-failed", true);
   b.down();
   await b.advance(30_000);
-  expect(await b.state()).toMatchObject({ suspensions: ["second-display-attached", "service-disconnected"] });
+  expect(await b.state()).toMatchObject({ suspensions: ["required-input-control-failed", "service-disconnected"] });
   b.up();
   await b.advance(10_000);
-  expect(await b.state()).toMatchObject({ phase: "Suspended", connectivity: "connected", suspensions: ["second-display-attached"] });
+  expect(await b.state()).toMatchObject({ phase: "Suspended", connectivity: "connected", suspensions: ["required-input-control-failed"] });
 });
 
 it("resumes answering on reconnect when nothing else is held and readiness holds", async () => {
@@ -90,7 +90,7 @@ it("does not forgive service loss while readiness is unresolved", async () => {
   const b = await admitted();
   b.down();
   await b.advance(30_000);
-  b.observe({ "single-display": { status: "fail", detail: "second display", forbidden: true } });
+  b.observe({ "vm-detection": { status: "fail", detail: "virtual machine", forbidden: true } });
   b.up();
   await b.advance(10_000);
   expect(await b.state()).toMatchObject({ phase: "Suspended", suspensions: ["service-disconnected"] });

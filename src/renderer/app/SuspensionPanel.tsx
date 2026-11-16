@@ -4,7 +4,6 @@ import { decodeStaffToken, MAX_STAFF_TOKEN_LENGTH, type StaffFailure } from "@sh
 import { refreshServiceTime } from "@/api/admission";
 
 const reasonText: Record<string, string> = {
-  "second-display-attached": "An extra display was detected (including a mirrored, docked, wireless or virtual one). Disconnect it so only one display is active. Your answers are untouched and removing it alone does not resume the exam.",
   "forbidden-process-detected": "A forbidden application is running. Your answers are untouched; closing it alone does not resume the exam.",
   "process-inspection-unavailable": "Forbidden applications could not be checked, so answering is paused until the check works again.",
   "required-window-control-failed": "A required exam window control stopped working.",
@@ -23,7 +22,7 @@ const failureText: Record<StaffFailure, string> = {
   "time-uncertain": "Trusted time is uncertain. Refresh service time, then present the code again.",
   "not-restored": "The device is not ready yet. Resolve the problem described above, then try again.",
 };
-const securityReasons = new Set(["second-display-attached", "forbidden-process-detected", "process-inspection-unavailable", "required-window-control-failed", "required-input-control-failed"]);
+const securityReasons = new Set(["forbidden-process-detected", "process-inspection-unavailable", "required-window-control-failed", "required-input-control-failed"]);
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** Counts only. Never implies the service holds a complete record, and never ties answering or leaving to delivery. */

@@ -35,7 +35,7 @@ async function signIn(identifier = "student@example.edu", password = "correct ho
 
 it("appears only while the sign-in is refused during an attempt, takes focus and explains the pause once", () => {
   const { api } = main();
-  const { rerender } = render(<SignInAgainPanel state={{ ...held, suspensions: ["second-display-attached"], reason: "second-display-attached" }} api={api} />);
+  const { rerender } = render(<SignInAgainPanel state={{ ...held, suspensions: ["required-input-control-failed"], reason: "required-input-control-failed" }} api={api} />);
   expect(screen.queryByRole("heading", { name: "Sign in again to continue" })).not.toBeInTheDocument();
   rerender(<SignInAgainPanel state={held} api={api} />);
   const region = screen.getByRole("region", { name: "Sign in again to continue" });

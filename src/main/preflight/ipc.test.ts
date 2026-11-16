@@ -59,12 +59,12 @@ it.each(["pass", "fail", "unknown"] as const)("required capabilities obey %s obs
   expect(result.ready).toBe(status === "pass");
 });
 it("confirmed forbidden conditions block even optional demo capabilities", async () => {
-  const b = bridge(async () => ({ "single-display": { status: "fail", detail: "Second display detected", forbidden: true } }));
+  const b = bridge(async () => ({ "vm-detection": { status: "fail", detail: "Virtual machine detected", forbidden: true } }));
   expect(await b.invoke(PREFLIGHT_IPC.prepare, scope, document())).toMatchObject({ ready: false });
 });
 it("optional operational failures remain warnings rather than fabricated forbidden findings", async () => {
-  const b = bridge(async () => ({ "single-display": { status: "fail", detail: "Display enumeration failed", forbidden: false } }));
-  expect(await b.invoke(PREFLIGHT_IPC.prepare, scope, document())).toMatchObject({ ready: true, checks: expect.arrayContaining([expect.objectContaining({ id: "single-display", status: "fail", forbidden: false })]), warnings: expect.arrayContaining(["single-display: fail — reduced protection"]) });
+  const b = bridge(async () => ({ "vm-detection": { status: "fail", detail: "VM inspection failed", forbidden: false } }));
+  expect(await b.invoke(PREFLIGHT_IPC.prepare, scope, document())).toMatchObject({ ready: true, checks: expect.arrayContaining([expect.objectContaining({ id: "vm-detection", status: "fail", forbidden: false })]), warnings: expect.arrayContaining(["vm-detection: fail — reduced protection"]) });
 });
 it("rechecks volatile conditions and never arms after a change", async () => {
   let status: Observation["status"] = "pass";

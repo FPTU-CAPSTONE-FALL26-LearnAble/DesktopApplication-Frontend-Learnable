@@ -18,7 +18,7 @@ Admission carries signed server time; main anchors it to monotonic elapsed time.
 
 ## Development issuer
 
-`node fixtures/staff-issuer/issue.mjs <challenge> resume|exit [validitySeconds] [serverTimeMs]` signs with the **publicly available development key** in this folder. Development builds trust only its public half under key ID `staff-development-only`. In development press Ctrl+Alt+Shift+F11 to raise or restore a simulated second display, which is the only controlled security observation for this slice; it exists only in unpackaged builds and has no renderer or IPC route.
+`node fixtures/staff-issuer/issue.mjs <challenge> resume|exit [validitySeconds] [serverTimeMs]` signs with the **publicly available development key** in this folder. Development builds trust only its public half under key ID `staff-development-only`. In development press Ctrl+Alt+Shift+F11 to raise or restore a simulated forbidden application (`forbidden-process-detected`), which is the only controlled security observation for this slice. The live process check may mark it restored within a couple of seconds when no forbidden application is actually running; it exists only in unpackaged builds and has no renderer or IPC route.
 
 The policy fixture also serves `POST /exam-session-status` for fresh signed time.
 

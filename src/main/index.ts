@@ -25,12 +25,9 @@ import { createResourcePolicy, type NavigationRules } from "./navigation/resourc
 import { createResourceViews, closeViewsWithRestriction } from "./navigation/resource-views";
 import { createViewFactory } from "./navigation/view-factory";
 import { registerResourceHandlers } from "./navigation/ipc";
-import { createDisplayObserver } from "./displays/observer";
-import { createElectronDisplaySource } from "./displays/electron-source";
 import { configurePermissions } from "./desktop-shell/permissions";
 import { applySurfaceControls } from "./surfaces/controls";
 import { observeSurfaceReadiness } from "./surfaces/readiness";
-import { createWindowsTopology } from "./displays/windows-topology";
 import { createProcessObserver } from "./processes/observer";
 import { createCompanionSource } from "./processes/companion";
 import { createVmObserver } from "./vm/observer";
@@ -56,7 +53,6 @@ startDesktopShell(() => {
   const signedInBackend = { ...backend, token: () => signInSession.token(), refused: (token: string) => signInSession.refused(token) };
   registerTokenHandlers(signInSession, getMainWindow, getRendererUrl());
   const policyNow = () => Math.ceil(performance.timeOrigin + performance.now());
-  const displays = createDisplayObserver(createElectronDisplaySource(createWindowsTopology()), { pollMs: 5000 });
   // Fixed install location only: never derived from policy, renderer input or the environment.
   const companion = createCompanionSource({
     executable: () => app.isPackaged ? path.join(process.resourcesPath, "companion/LearnAble.ExamCompanion.exe") : path.join(app.getAppPath(), "out/companion/LearnAble.ExamCompanion.exe"),
@@ -73,7 +69,6 @@ startDesktopShell(() => {
     scheduleApiRules,
     observe: async policy => ({
       ...observeSurfaceReadiness({ platform: process.platform, contentProtection: typeof getMainWindow()?.setContentProtection === "function", clipboardClear: typeof clipboard.clear === "function" }),
-      "single-display": (await displays.assess()).observation,
       "forbidden-applications": (await processes.assess(policy)).observation,
       "vm-detection": (await vm.assess()).observation,
       "input-restrictions": (await input.assess()).observation,
@@ -135,16 +130,10 @@ startDesktopShell(() => {
       return { lockdownId, sessionId: admission?.sessionId ?? null, attemptId: admission?.attemptId ?? null, policyId, policyVersion };
     },
   });
-  // Displays are watched for the whole restriction session; a forbidden attachment suspends answering in the coordinator.
-  let stopDisplays: (() => void) | undefined;
-  lockdown.onState(value => {
-    if (value.phase === "Arming" && !stopDisplays) stopDisplays = displays.watch(summary => lockdown.observeDisplays(summary));
-    else if (["Idle", "Released"].includes(value.phase) && stopDisplays) { stopDisplays(); stopDisplays = undefined; }
-  });
-  // Explicit development-only demo observation: first press raises a simulated second display, the next restores it.
+  // Explicit development-only demo observation: first press raises a simulated forbidden application, the next restores it.
   if (!app.isPackaged) {
     let attached = false;
-    globalShortcut.register("Control+Alt+Shift+F11", () => { attached = !attached; lockdown.observe("second-display-attached", attached); });
+    globalShortcut.register("Control+Alt+Shift+F11", () => { attached = !attached; lockdown.observe("forbidden-process-detected", attached); });
     app.on("will-quit", () => globalShortcut.unregister("Control+Alt+Shift+F11"));
   }
   // The verified policy's rules are locked for the restriction session and consulted per request in main.

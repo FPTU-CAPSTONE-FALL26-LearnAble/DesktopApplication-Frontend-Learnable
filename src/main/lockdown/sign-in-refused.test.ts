@@ -98,10 +98,10 @@ it("does not admit an account that now has to change its password", async () => 
 
 it("keeps other suspension reasons when the sign-in is restored", async () => {
   const b = await admitted();
-  b.lockdown.observe("second-display-attached", true);
+  b.lockdown.observe("required-input-control-failed", true);
   b.lockdown.holdRefusedSignIn();
-  expect(await b.state()).toMatchObject({ suspensions: ["second-display-attached", "sign-in-refused"] });
-  expect(await b.signInAgain("candidate-token")).toMatchObject({ ok: true, state: { phase: "Suspended", canAnswer: false, suspensions: ["second-display-attached"] } });
+  expect(await b.state()).toMatchObject({ suspensions: ["required-input-control-failed", "sign-in-refused"] });
+  expect(await b.signInAgain("candidate-token")).toMatchObject({ ok: true, state: { phase: "Suspended", canAnswer: false, suspensions: ["required-input-control-failed"] } });
 });
 
 it("offers no re-sign-in unless the sign-in was refused during this attempt", async () => {

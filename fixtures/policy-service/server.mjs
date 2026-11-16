@@ -14,7 +14,6 @@ function canonical(value) {
 }
 const capabilities = [
   "input-restrictions",
-  "single-display",
   "vm-detection",
   "forbidden-applications",
   "capture-exclusion",

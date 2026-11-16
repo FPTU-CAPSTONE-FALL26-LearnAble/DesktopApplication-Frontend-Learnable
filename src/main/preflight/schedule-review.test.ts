@@ -123,7 +123,7 @@ it("blocks entry until every required observation passes; optional gaps are warn
   const blocked = await prepared(host());
   expect(blocked.ready).toBe(false);
   expect(blocked.warnings.length).toBe(blocked.checks.filter(c => !c.required).length);
-  const required = ["input-restrictions", "single-display", "forbidden-applications", "clipboard-clear"];
+  const required = ["input-restrictions", "forbidden-applications", "clipboard-clear"];
   const ready = await prepared(host({ observe: async () => Object.fromEntries(required.map(id => [id, pass])) }));
   expect(ready.ready).toBe(true);
   expect(ready.checks.filter(c => c.required).map(c => c.id).sort()).toEqual([...required].sort());

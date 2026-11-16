@@ -23,7 +23,7 @@ async function session(keys: Record<string, string> | undefined = staffKeys) {
   await base.invoke(LOCKDOWN_IPC.admission, { requestId: randomUUID(), lockdownId: s.lockdownId, document: base.evidence(s) });
   let now = 1000;
   let counter = 0;
-  const authorization = (override: Record<string, unknown> = {}) => ({ schemaVersion: 1, purpose: "staff-authorization", action: "resume", authorizationId: `auth-${++counter}`, nonce: randomBytes(16).toString("hex"), issuer: "staff-1", lockdownId: s.lockdownId, attemptId: "attempt-1", deviceChallenge: s.deviceChallenge, policyId: "policy-1", policyVersion: 1, reasons: ["second-display-attached"], issuedAt: now, expiresAt: now + 300000, ...override });
+  const authorization = (override: Record<string, unknown> = {}) => ({ schemaVersion: 1, purpose: "staff-authorization", action: "resume", authorizationId: `auth-${++counter}`, nonce: randomBytes(16).toString("hex"), issuer: "staff-1", lockdownId: s.lockdownId, attemptId: "attempt-1", deviceChallenge: s.deviceChallenge, policyId: "policy-1", policyVersion: 1, reasons: ["required-input-control-failed"], issuedAt: now, expiresAt: now + 300000, ...override });
   const send = (channel: string, document: unknown, lockdownId = s.lockdownId) => base.invoke(channel, { requestId: randomUUID(), lockdownId, document }) as Promise<LockdownResult>;
   const resume = (override: Record<string, unknown> = {}) => send(LOCKDOWN_IPC.resume, staffSigned(authorization(override)));
   const exit = (override: Record<string, unknown> = {}) => send(LOCKDOWN_IPC.staffExit, staffSigned(authorization({ action: "exit", reasons: [], ...override })));
@@ -33,40 +33,40 @@ async function session(keys: Record<string, string> | undefined = staffKeys) {
 
 it("keeps concurrent suspension reasons, preserves the attempt and publishes a bounded staff challenge", async () => {
   const b = await session();
-  expect(b.lockdown.observe("second-display-attached", true)).toMatchObject({ phase: "Suspended", canAnswer: false, suspensions: ["second-display-attached"] });
+  expect(b.lockdown.observe("required-input-control-failed", true)).toMatchObject({ phase: "Suspended", canAnswer: false, suspensions: ["required-input-control-failed"] });
   b.signals.fail();
   const suspended = await b.state();
-  expect(suspended).toMatchObject({ phase: "Suspended", canAnswer: false, suspensions: ["second-display-attached", "required-window-control-failed"], admission: { attemptId: "attempt-1", deadline: 1801000 } });
+  expect(suspended).toMatchObject({ phase: "Suspended", canAnswer: false, suspensions: ["required-input-control-failed", "required-window-control-failed"], admission: { attemptId: "attempt-1", deadline: 1801000 } });
   expect(suspended.staffChallenge!.length).toBeLessThan(1024);
-  expect(decodeStaffChallenge(suspended.staffChallenge!)).toMatchObject({ lockdownId: suspended.lockdownId, attemptId: "attempt-1", deviceChallenge: suspended.deviceChallenge, policyId: "policy-1", reasons: ["second-display-attached", "required-window-control-failed"] });
+  expect(decodeStaffChallenge(suspended.staffChallenge!)).toMatchObject({ lockdownId: suspended.lockdownId, attemptId: "attempt-1", deviceChallenge: suspended.deviceChallenge, policyId: "policy-1", reasons: ["required-input-control-failed", "required-window-control-failed"] });
   expect(b.restricted()).toBe(true);
 });
 
 it("requires restored readiness and a valid resume, clears only authorized reasons and never changes the deadline", async () => {
   const b = await session();
-  b.lockdown.observe("second-display-attached", true);
+  b.lockdown.observe("required-input-control-failed", true);
   b.signals.fail();
   expect(await b.resume()).toMatchObject({ ok: false, error: "DENIED", detail: "not-restored" });
-  b.lockdown.observe("second-display-attached", false);
+  b.lockdown.observe("required-input-control-failed", false);
   expect(await b.state()).toMatchObject({ phase: "Suspended", canAnswer: false });
-  expect(await b.resume({ reasons: ["second-display-attached", "required-window-control-failed"] })).toMatchObject({ ok: false, detail: "not-restored" });
+  expect(await b.resume({ reasons: ["required-input-control-failed", "required-window-control-failed"] })).toMatchObject({ ok: false, detail: "not-restored" });
   expect(await b.resume()).toMatchObject({ ok: true, state: { phase: "Suspended", canAnswer: false, suspensions: ["required-window-control-failed"] } });
   expect((await b.state()).admission!.deadline).toBe(1801000);
 });
 
 it("resumes answering after the last security reason is cleared", async () => {
   const b = await session();
-  b.lockdown.observe("second-display-attached", true);
-  b.lockdown.observe("second-display-attached", false);
+  b.lockdown.observe("required-input-control-failed", true);
+  b.lockdown.observe("required-input-control-failed", false);
   expect(await b.resume()).toMatchObject({ ok: true, state: { phase: "Active", canAnswer: true, suspensions: [], reason: null, admission: { attemptId: "attempt-1", deadline: 1801000 } } });
   expect(b.lockdown.observations().some(o => o.type === "staff-resume")).toBe(true);
 });
 
 it("does not burn a credential while readiness is unresolved", async () => {
   const b = await session();
-  b.lockdown.observe("second-display-attached", true);
-  b.lockdown.observe("second-display-attached", false);
-  b.observe({ "single-display": { status: "fail", detail: "second display", forbidden: true } });
+  b.lockdown.observe("required-input-control-failed", true);
+  b.lockdown.observe("required-input-control-failed", false);
+  b.observe({ "vm-detection": { status: "fail", detail: "virtual machine", forbidden: true } });
   const document = staffSigned(b.authorization());
   expect(await b.send(LOCKDOWN_IPC.resume, document)).toMatchObject({ ok: false, detail: "not-restored", retryable: true });
   b.observe({});
@@ -88,16 +88,16 @@ it.each([
   ["unknown field", { extra: true }, "invalid-authorization"],
 ])("rejects a staff resume credential that is %s", async (_name, override, detail) => {
   const b = await session();
-  b.lockdown.observe("second-display-attached", true);
-  b.lockdown.observe("second-display-attached", false);
+  b.lockdown.observe("required-input-control-failed", true);
+  b.lockdown.observe("required-input-control-failed", false);
   expect(await b.resume(override)).toMatchObject({ ok: false, error: "DENIED", detail });
-  expect(await b.state()).toMatchObject({ phase: "Suspended", canAnswer: false, suspensions: ["second-display-attached"] });
+  expect(await b.state()).toMatchObject({ phase: "Suspended", canAnswer: false, suspensions: ["required-input-control-failed"] });
 });
 
 it("rejects malformed, unsigned, untrusted-key, wrong-key and wrong-signature-purpose credentials", async () => {
   const b = await session();
-  b.lockdown.observe("second-display-attached", true);
-  b.lockdown.observe("second-display-attached", false);
+  b.lockdown.observe("required-input-control-failed", true);
+  b.lockdown.observe("required-input-control-failed", false);
   const valid = b.authorization();
   const attempts: unknown[] = [
     { keyId: "staff-test", payload: "{}", signature: "x" }, true, "token",
@@ -108,18 +108,18 @@ it("rejects malformed, unsigned, untrusted-key, wrong-key and wrong-signature-pu
     { ...staffSigned(valid), payload: JSON.stringify(valid, null, 2) },
   ];
   for (const document of attempts) expect(await b.send(LOCKDOWN_IPC.resume, document)).toMatchObject({ ok: false });
-  expect(await b.state()).toMatchObject({ phase: "Suspended", suspensions: ["second-display-attached"] });
+  expect(await b.state()).toMatchObject({ phase: "Suspended", suspensions: ["required-input-control-failed"] });
   expect(await b.send(LOCKDOWN_IPC.resume, staffSigned(valid))).toMatchObject({ ok: true });
 });
 
 it("rejects a replayed credential by identifier or nonce, even with a fresh signature", async () => {
   const b = await session();
-  b.lockdown.observe("second-display-attached", true);
-  b.lockdown.observe("second-display-attached", false);
+  b.lockdown.observe("required-input-control-failed", true);
+  b.lockdown.observe("required-input-control-failed", false);
   const first = b.authorization({ authorizationId: "reused", nonce: "c".repeat(32) });
   expect(await b.send(LOCKDOWN_IPC.resume, staffSigned(first))).toMatchObject({ ok: true });
-  b.lockdown.observe("second-display-attached", true);
-  b.lockdown.observe("second-display-attached", false);
+  b.lockdown.observe("required-input-control-failed", true);
+  b.lockdown.observe("required-input-control-failed", false);
   expect(await b.send(LOCKDOWN_IPC.resume, staffSigned(first))).toMatchObject({ ok: false, detail: "replayed" });
   expect(await b.resume({ authorizationId: "reused" })).toMatchObject({ ok: false, detail: "replayed" });
   expect(await b.resume({ nonce: "c".repeat(32) })).toMatchObject({ ok: false, detail: "replayed" });
@@ -129,8 +129,8 @@ it("rejects a replayed credential by identifier or nonce, even with a fresh sign
 
 it("consumes a credential once when it is presented concurrently", async () => {
   const b = await session();
-  b.lockdown.observe("second-display-attached", true);
-  b.lockdown.observe("second-display-attached", false);
+  b.lockdown.observe("required-input-control-failed", true);
+  b.lockdown.observe("required-input-control-failed", false);
   const document = staffSigned(b.authorization());
   const results = await Promise.all([b.send(LOCKDOWN_IPC.resume, document), b.send(LOCKDOWN_IPC.resume, document), b.send(LOCKDOWN_IPC.resume, document)]);
   expect(results.filter(r => r.ok)).toHaveLength(1);
@@ -139,9 +139,9 @@ it("consumes a credential once when it is presented concurrently", async () => {
 
 it("ends restrictions on staff exit without claiming submission", async () => {
   const b = await session();
-  b.lockdown.observe("second-display-attached", true);
+  b.lockdown.observe("required-input-control-failed", true);
   expect(await b.exit({ action: "resume" })).toMatchObject({ ok: false });
-  expect(await b.exit({ reasons: ["second-display-attached"] })).toMatchObject({ ok: false });
+  expect(await b.exit({ reasons: ["required-input-control-failed"] })).toMatchObject({ ok: false });
   expect(await b.exit()).toMatchObject({ ok: true, state: { phase: "Released", reason: "staff-exit", canAnswer: false, staffChallenge: null, admission: { attemptId: "attempt-1" } } });
   expect(b.restricted()).toBe(false);
   expect(b.demo.state()).toMatchObject({ phase: "released" });
@@ -153,19 +153,19 @@ it("does not let resume reopen expired work", async () => {
   vi.useFakeTimers();
   try {
     const b = await session();
-    b.lockdown.observe("second-display-attached", true);
-    b.lockdown.observe("second-display-attached", false);
+    b.lockdown.observe("required-input-control-failed", true);
+    b.lockdown.observe("required-input-control-failed", false);
     b.setNow(1801000);
     await vi.advanceTimersByTimeAsync(1801000);
-    expect(await b.state()).toMatchObject({ phase: "Suspended", suspensions: ["second-display-attached", "service-disconnected", "deadline-expired"] });
+    expect(await b.state()).toMatchObject({ phase: "Suspended", suspensions: ["required-input-control-failed", "service-disconnected", "deadline-expired"] });
     expect(await b.resume({ issuedAt: 1801000, expiresAt: 1801000 + 60000 })).toMatchObject({ ok: true, state: { phase: "Suspended", canAnswer: false, suspensions: ["service-disconnected", "deadline-expired"], admission: { deadline: 1801000 } } });
   } finally { vi.useRealTimers(); }
 });
 
 it("requires fresh signed service time after the clock changes, then accepts offline credentials again", async () => {
   const b = await session();
-  b.lockdown.observe("second-display-attached", true);
-  b.lockdown.observe("second-display-attached", false);
+  b.lockdown.observe("required-input-control-failed", true);
+  b.lockdown.observe("required-input-control-failed", false);
   b.setNow(2000);
   b.skewWall(3_600_000);
   const document = staffSigned(b.authorization({ issuedAt: 2000, expiresAt: 302000 }));
@@ -192,7 +192,7 @@ it("rejects stale, regressing, wrong-challenge or shortened service status", asy
 
 it("requires time anchoring after a monotonic regression and still allows demo emergency exit with no credential", async () => {
   const b = await session();
-  b.lockdown.observe("second-display-attached", true);
+  b.lockdown.observe("required-input-control-failed", true);
   b.setNow(500);
   expect(await b.exit({ issuedAt: 500, expiresAt: 5000 })).toMatchObject({ ok: false, detail: "time-uncertain" });
   expect(await b.send(LOCKDOWN_IPC.exit, undefined as never)).toMatchObject({ ok: false });
@@ -205,7 +205,7 @@ it("sanitizes authorization failures and keeps credential content out of results
   const forged = staffSigned(b.authorization(), "staff-authorization", "staff-test", privateKey);
   const result = await b.send(LOCKDOWN_IPC.resume, forged);
   expect(result).toEqual({ ok: false, error: "DENIED", retryable: false, detail: "invalid-state" });
-  b.lockdown.observe("second-display-attached", true);
+  b.lockdown.observe("required-input-control-failed", true);
   const bad = await b.send(LOCKDOWN_IPC.resume, forged);
   expect(bad).toEqual({ ok: false, error: "DENIED", retryable: false, detail: "invalid-authorization" });
   const logged = JSON.stringify(b.lockdown.observations()) + JSON.stringify(bad);
@@ -215,7 +215,7 @@ it("sanitizes authorization failures and keeps credential content out of results
 
 it("exposes staff operations only through authorized frames with a rolling budget that leaves emergency exit open", async () => {
   const b = await session();
-  b.lockdown.observe("second-display-attached", true);
+  b.lockdown.observe("required-input-control-failed", true);
   const child = { ...b.event, senderFrame: { url: b.frame.url } } as IpcMainInvokeEvent;
   expect(await handlers.get(LOCKDOWN_IPC.resume)!(child, { requestId: randomUUID(), lockdownId: b.s.lockdownId, document: staffSigned(b.authorization()) })).toMatchObject({ ok: false, error: "DENIED" });
   expect(await b.send(LOCKDOWN_IPC.resume, { keyId: "staff-test", payload: "x".repeat(25000), signature: "x" })).toMatchObject({ ok: false });
@@ -235,8 +235,8 @@ it("round-trips the staff transfer token format", () => {
 
 it("accepts what the development staff tool issues from the published challenge, and only once", async () => {
   const b = await session();
-  b.lockdown.observe("second-display-attached", true);
-  b.lockdown.observe("second-display-attached", false);
+  b.lockdown.observe("required-input-control-failed", true);
+  b.lockdown.observe("required-input-control-failed", false);
   const challenge = (await b.state()).staffChallenge!;
   const token = execFileSync("node", ["fixtures/staff-issuer/issue.mjs", challenge, "resume", "60", "1000"], { encoding: "utf8" }).trim();
   const document = decodeStaffToken(token);
@@ -246,10 +246,10 @@ it("accepts what the development staff tool issues from the published challenge,
 
 it("without staff trust material publishes no challenge, refuses every staff document and leaves emergency exit to preserve the attempt", async () => {
   const b = await session({});
-  b.lockdown.observe("second-display-attached", true);
+  b.lockdown.observe("required-input-control-failed", true);
   const suspended = await b.state();
   expect(suspended).toMatchObject({ phase: "Suspended", canAnswer: false, staffChallenge: null });
-  b.lockdown.observe("second-display-attached", false);
+  b.lockdown.observe("required-input-control-failed", false);
   expect(await b.resume()).toMatchObject({ ok: false, error: "DENIED", detail: "invalid-authorization" });
   expect(await b.exit()).toMatchObject({ ok: false, error: "DENIED", detail: "invalid-authorization" });
   expect(await b.state()).toMatchObject({ phase: "Suspended", canAnswer: false });
