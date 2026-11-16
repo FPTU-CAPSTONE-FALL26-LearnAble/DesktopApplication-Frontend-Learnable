@@ -4,6 +4,12 @@ import { vi } from "@/shared/strings/vi";
 import type { InputMode } from "../hooks/useGestureInput";
 
 /**
+ * The switch's fixed name: with `aria-pressed` it reads "Gesture input, pressed" while gestures are on. The visible
+ * text names what pressing it switches to. A local constant because the string catalog is synced from web.
+ */
+export const GESTURE_TOGGLE_LABEL = "Gesture input";
+
+/**
  * Chỉ báo chế độ nhập + trạng thái camera (FR-05, RULE-08 — sinh viên luôn
  * biết camera đang bật hay tắt). Trạng thái = icon + chữ, không chỉ màu.
  */
@@ -40,7 +46,7 @@ export function GestureIndicator({
         {gestureOn ? vi.exam.gesture.cameraOn : vi.exam.gesture.cameraOff}
       </p>
       {offered ? (
-        <Button variant="secondary" onClick={onToggle} disabled={starting} aria-pressed={gestureOn}>
+        <Button variant="secondary" onClick={onToggle} disabled={starting} aria-pressed={gestureOn} aria-label={GESTURE_TOGGLE_LABEL}>
           {gestureOn ? vi.exam.gesture.keyboard : vi.exam.gesture.gesture}
         </Button>
       ) : null}
