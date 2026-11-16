@@ -247,7 +247,13 @@ it.each(["suspended", "deadline"])("keeps %s attempts closed for answer changes"
     </Routes></MemoryRouter></QueryClientProvider>);
     // A dialog in the middle of the screen says why; nothing behind it can be changed. At the deadline the attempt is
     // finalized; this fixture cannot confirm that, so the submission problem is what the student is shown.
-    if (reason === "deadline") expect(await screen.findByRole("alertdialog")).toHaveTextContent(/Submission is unconfirmed/);
+    // "Time is up" comes first and is replaced by the submission problem once the status check fails.
+    if (reason === "deadline") {
+      await waitFor(() => expect(screen.getByRole("alertdialog")).toHaveTextContent(/Submission is unconfirmed/));
+      // The dialog itself holds focus, so a screen reader or Read aloud says its title and message.
+      expect(screen.getByRole("alertdialog")).toHaveFocus();
+      expect(screen.getByRole("alertdialog")).toHaveAccessibleName("Submission problem");
+    }
     else {
       // Suspension is explained by the host's suspension panel; the player only stops answers changing.
       await screen.findByText("Answers saved");

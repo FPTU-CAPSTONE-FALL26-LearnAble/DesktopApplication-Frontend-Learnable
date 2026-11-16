@@ -241,7 +241,10 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
       onSelectionChange={(questionId, optionIds) => { if (canEdit && submission?.canEdit) attempt?.setSelection(questionId, optionIds); }}
       onClearAnswer={questionId => { if (canEdit && submission?.canEdit) attempt?.clear(questionId); }} onToggleFlag={() => {}} />
     <AlertDialog open={Boolean(problem) && !confirmOpen} onOpenChange={() => {}}>
-      {problem ? <AlertDialogContent>
+      {/* Focus goes to the dialog itself, so a screen reader or Read aloud says its title and message; a new problem
+          mounts a new dialog and is read again. Radix would otherwise look for a Cancel button, which these have none of. */}
+      {problem ? <AlertDialogContent key={problem.title}
+        onOpenAutoFocus={event => { event.preventDefault(); (event.currentTarget as HTMLElement).focus(); }}>
         <AlertDialogHeader>
           <AlertDialogTitle>{problem.title}</AlertDialogTitle>
           <AlertDialogDescription>{problem.message}</AlertDialogDescription>
