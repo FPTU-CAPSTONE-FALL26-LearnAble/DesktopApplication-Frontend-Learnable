@@ -7,9 +7,27 @@ import { a11ySettingsStore } from "../store/a11ySettings";
 export function startReadAloud(): () => void {
   const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
   if (!synth) return () => {};
+  const accessibleText = (root: Element): string => {
+    const parts: string[] = [];
+    const walk = (node: Node) => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        if (node.textContent) parts.push(node.textContent);
+        return;
+      }
+      if (node instanceof Element) {
+        if (node.getAttribute("aria-hidden") === "true") return;
+        node.childNodes.forEach(walk);
+      }
+    };
+    walk(root);
+    return parts.join("").trim();
+  };
   const referencedText = (element: Element, attribute: string) =>
     (element.getAttribute(attribute) ?? "").split(/\s+/).filter(Boolean)
-      .map((id) => document.getElementById(id)?.textContent?.trim()).filter(Boolean).join(". ");
+      .map((id) => {
+        const ref = document.getElementById(id);
+        return ref ? accessibleText(ref) : "";
+      }).filter(Boolean).join(". ");
   let lastFocus: { target: HTMLElement; text: string } | undefined;
   let stateTimer: ReturnType<typeof setTimeout> | undefined;
   const speakFocus = (event: { target: EventTarget | null }) => {
@@ -17,7 +35,7 @@ export function startReadAloud(): () => void {
     const target = event.target;
     const labelText = [...document.querySelectorAll("label")]
       .filter((label) => label.control === target)
-      .map((label) => label.textContent?.trim()).filter(Boolean).join(". ");
+      .map((label) => accessibleText(label)).filter(Boolean).join(". ");
     const name = referencedText(target, "aria-labelledby") || target.getAttribute("aria-label") ||
       labelText || target.textContent?.trim();
     const description = referencedText(target, "aria-describedby");

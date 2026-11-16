@@ -66,6 +66,14 @@ describe("attacks", () => {
     expect(createResourcePolicy(rules, { appUrl: "file:///a/index.html" }).check("app", "xhr", "http://127.0.0.1:4319/p").allowed).toBe(false);
     expect(createResourcePolicy(rules, { appUrl: "file:///a/index.html", allowLoopbackHttp: true }).check("app", "xhr", "http://127.0.0.1:4319/p").allowed).toBe(true);
   });
+  it("allows plain http API hosts only when explicitly allowlisted", () => {
+    const rules = { ...navigation, api: ["http://10.0.0.5:8080/api/v1/"] };
+    expect(createResourcePolicy(rules, { appUrl: "http://localhost:5173/", allowLoopbackHttp: true }).check("app", "xhr", "http://10.0.0.5:8080/api/v1/exam-attempts/1").allowed).toBe(false);
+    const dev = createResourcePolicy(rules, { appUrl: "http://localhost:5173/", allowLoopbackHttp: true, allowHttpHosts: ["10.0.0.5:8080"] });
+    expect(dev.check("app", "xhr", "http://10.0.0.5:8080/api/v1/exam-attempts/1").allowed).toBe(true);
+    expect(dev.check("app", "xhr", "http://10.0.0.6:8080/api/v1/exam-attempts/1").allowed).toBe(false);
+    expect(dev.check("app", "xhr", "http://10.0.0.5:9090/api/v1/exam-attempts/1").allowed).toBe(false);
+  });
   it("allows the exact development app origin", () => {
     const dev = createResourcePolicy(navigation, { appUrl: "http://localhost:5173/", allowLoopbackHttp: true });
     expect(dev.check("app", "script", "http://localhost:5173/src/main.tsx").allowed).toBe(true);

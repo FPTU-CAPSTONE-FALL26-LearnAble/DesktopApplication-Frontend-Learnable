@@ -18,6 +18,7 @@ export function useExamTimer(endsAt: string, onExpire: () => void) {
   onExpireRef.current = onExpire;
 
   useEffect(() => {
+    if (new Date(endsAt).getTime() > serverClock.now()) expiredRef.current = false;
     const tick = (): void => {
       const ms = new Date(endsAt).getTime() - serverClock.now();
       setRemainingMs(ms);

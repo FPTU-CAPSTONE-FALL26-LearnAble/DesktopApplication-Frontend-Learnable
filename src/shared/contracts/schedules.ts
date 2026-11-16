@@ -11,7 +11,7 @@ export const schedulePageSchema = z.object({
       endsAt: timestamp,
       entryOpensAt: timestamp,
       entryClosesAt: timestamp,
-      status: z.enum(["Published", "Open", "Closed"]),
+      status: z.enum(["Draft", "Published", "Open", "Closed", "Cancelled"]),
     }),
     seatCode: z.string().nullable().optional(),
   })),

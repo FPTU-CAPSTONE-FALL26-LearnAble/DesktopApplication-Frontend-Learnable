@@ -70,17 +70,15 @@ describe("AssessmentPlayerDemoRoute", () => {
     expect(screen.getByRole("tablist", { name: "Filter questions" })).toBeInTheDocument();
 
     await user.click(next);
-    for (let questionIndex = 1; questionIndex < 18; questionIndex += 1) {
-      await user.click(next);
-    }
-    expect(screen.getByRole("heading", { name: /upload your final design report/i })).toBeInTheDocument();
+    await user.click(next);
+    expect(screen.getByRole("heading", { name: /special about the year 1776/i })).toBeInTheDocument();
 
     await user.click(next);
     expect(screen.getByRole("heading", { name: "Review your answers" })).toBeInTheDocument();
     expect(next).toBeDisabled();
 
     await user.click(previous);
-    expect(screen.getByRole("heading", { name: /upload your final design report/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /special about the year 1776/i })).toBeInTheDocument();
   });
 
   it("applies the selected text scale to the document root and cleans up on unmount", async () => {

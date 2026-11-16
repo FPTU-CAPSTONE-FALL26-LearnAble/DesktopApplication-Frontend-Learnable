@@ -105,7 +105,7 @@ describe("ExamAssessmentPlayer", () => {
   it("excludes orphan answers from review and never exposes restart", async () => {
     const { user } = renderPlayer([question], { oldQuestion: "server-option-1" });
     await user.click(screen.getByRole("button", { name: "Review" }));
-    expect(screen.getByText("You have 1 unattempted questions.")).toBeInTheDocument();
+    expect(screen.getByText("0 answered · 0 flagged · 1 unattempted out of 1 questions")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Start over/ })).not.toBeInTheDocument();
   });
 });

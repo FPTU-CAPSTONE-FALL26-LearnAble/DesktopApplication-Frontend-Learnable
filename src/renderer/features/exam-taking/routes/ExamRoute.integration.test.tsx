@@ -45,7 +45,7 @@ async function openQuestion() {
 }
 async function submit() {
   await userEvent.click(screen.getByRole("button", { name: "Review" }));
-  await userEvent.click(screen.getByRole("button", { name: copy.exam.player.goToSubmission }));
+  await userEvent.click(screen.getByRole("button", { name: copy.exam.player.finishAndSubmit }));
   await userEvent.click(screen.getByRole("button", { name: copy.exam.submitConfirmYes }));
 }
 async function readAnswers() {
@@ -120,12 +120,12 @@ describe("live player with durable attempt services", () => {
       expect(presentSubmission).not.toHaveBeenCalled();
     }
     await act(async () => acknowledge({ saved: true }));
-    expect(await screen.findByRole("heading", { name: copy.announce.examSubmitted })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("heading", { name: copy.announce.examSubmitted })).toHaveFocus());
     expect(api.saveAnswer.mock.calls.map((call) => call[1].optionId)).toEqual(["server-set", "server-list"]);
     expect(await readAnswers()).toMatchObject([{ optionId: "server-list", synced: 1 }]);
     expect(api.submitExam).toHaveBeenCalledOnce();
     view.unmount(); mountAttempt(admission);
-    expect(await screen.findByRole("heading", { name: copy.announce.examSubmitted })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("heading", { name: copy.announce.examSubmitted })).toHaveFocus());
     expect(screen.queryByRole("radio")).not.toBeInTheDocument(); expect(api.submitExam).toHaveBeenCalledOnce();
     expect(presentSubmission).toHaveBeenCalledTimes(admission ? 2 : 0);
   });

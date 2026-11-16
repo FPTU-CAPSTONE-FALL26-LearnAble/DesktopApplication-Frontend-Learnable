@@ -1,15 +1,5 @@
-import type { MatchTarget } from "@/shared/ui/patterns/exam/MatchingQuestion";
 import type { PlayerQuestion } from "@/shared/ui/patterns/exam/assessment-player-types";
 import economistPortrait from "@/app/dev/demos/assets/economist-portrait.png";
-
-function matchTargets(labels: string[]): MatchTarget[] {
-  return labels.map((label, index) => ({
-    id: `target-${index}`,
-    label,
-    x: 8 + index * 29,
-    y: 20 + (index % 2) * 42,
-  }));
-}
 
 export const assessmentPlayerTitle = "HE MC, MR, T/F, Inline";
 

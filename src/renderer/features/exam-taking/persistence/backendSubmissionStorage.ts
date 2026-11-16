@@ -11,10 +11,10 @@ const journalSchema = z.object({ version: z.literal(1), candidateId: z.string().
 export type SubmissionJournal = z.infer<typeof journalSchema>;
 export interface BackendSubmissionStorage { read(): SubmissionJournal | null; write(record: SubmissionJournal): void }
 
-export function validateSubmissionJournal(value: unknown, candidateId: string, snapshot: AttemptSnapshot): SubmissionJournal {
+export function validateSubmissionJournal(value: unknown, candidateId: string, snapshot: AttemptSnapshot, expectedDeadlineAt = snapshot.deadlineAt): SubmissionJournal {
   const record = journalSchema.parse(value);
   if (record.candidateId !== candidateId || record.attemptId !== snapshot.attemptId
-    || Date.parse(record.deadlineAt) !== Date.parse(snapshot.deadlineAt)
+    || Date.parse(record.deadlineAt) !== Date.parse(expectedDeadlineAt)
     || record.request?.finalAnswers.some(a => {
       const question = snapshot.questions.find(q => q.attemptQuestionId === a.attemptQuestionId);
       return question?.questionType !== a.answer.kind || a.answer.selectedOptionIds.some(option => !question.options.some(o => o.optionId === option));
@@ -30,7 +30,7 @@ export function validateSubmissionJournal(value: unknown, candidateId: string, s
   if (record.recoveredReceipt) {
     const receipt = record.recoveredReceipt;
     if (record.request || receipt.attemptId !== snapshot.attemptId
-      || Date.parse(receipt.deadlineAt) !== Date.parse(snapshot.deadlineAt)
+      || Date.parse(receipt.deadlineAt) !== Date.parse(expectedDeadlineAt)
       || receipt.answerRevisions.length !== snapshot.questions.length
       || receipt.answerRevisions.some(a => !snapshot.questions.some(q => q.attemptQuestionId === a.attemptQuestionId)
         || a.revision < (snapshot.answers.find(answer => answer.attemptQuestionId === a.attemptQuestionId)?.revision ?? 0))
@@ -41,10 +41,10 @@ export function validateSubmissionJournal(value: unknown, candidateId: string, s
 
 /** Separate current-format key; never mutates earlier submission or answer records. */
 export function createBackendSubmissionStorage(candidateId: string, snapshot: AttemptSnapshot,
-  storage: Pick<Storage, "getItem" | "setItem"> = window.localStorage): BackendSubmissionStorage {
+  storage: Pick<Storage, "getItem" | "setItem"> = window.localStorage, getDeadlineAt: () => string = () => snapshot.deadlineAt): BackendSubmissionStorage {
   const key = `learnable.exam.submission.v1:${JSON.stringify([candidateId, snapshot.attemptId])}`;
   return {
-    read() { const raw = storage.getItem(key); return raw === null ? null : validateSubmissionJournal(JSON.parse(raw), candidateId, snapshot); },
-    write(record) { storage.setItem(key, JSON.stringify(validateSubmissionJournal(record, candidateId, snapshot))); },
+    read() { const raw = storage.getItem(key); return raw === null ? null : validateSubmissionJournal(JSON.parse(raw), candidateId, snapshot, getDeadlineAt()); },
+    write(record) { storage.setItem(key, JSON.stringify(validateSubmissionJournal(record, candidateId, snapshot, getDeadlineAt()))); },
   };
 }

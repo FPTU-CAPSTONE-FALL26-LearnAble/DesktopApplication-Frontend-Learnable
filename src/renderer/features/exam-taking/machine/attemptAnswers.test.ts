@@ -516,6 +516,7 @@ it("preserves the storage retry for a newer edit if the in-flight response is lo
   expect(attempt.getState().status).toBe("offline");
   expect(storage.read()?.questions[0]).toMatchObject({ pending: { operationId: first.request.operationId }, draft: { selectedOptionIds: second.request.answer.selectedOptionIds } });
   expect(fetcher).toHaveBeenCalledTimes(1);
+  attempt.close();
 });
 
 it("keeps a newer edit pending and serializes its successor against the accepted revision", async () => {
@@ -769,6 +770,53 @@ describe("answering a multiple-response question", () => {
     await new Promise(resolve => setTimeout(resolve, 10));
     expect(attempt.getState()).toEqual({ status: "saved", answers: {} });
     expect(fetcher).not.toHaveBeenCalled();
+    attempt.close();
+  });
+});
+
+describe("mid-exam deadline extensions", () => {
+  it("accepts a later deadline from a save acknowledgment and keeps answering past the original deadline", async () => {
+    const data = snapshot(), first = wire("single-save"), second = wire("single-save-successor");
+    const extendedDeadline = new Date(Date.parse(data.deadlineAt) + 15 * 60_000).toISOString();
+    const extendedAck = JSON.parse(first.response);
+    extendedAck.data.deadlineAt = extendedDeadline;
+    const secondAck = JSON.parse(second.response);
+    secondAck.data.deadlineAt = extendedDeadline;
+    const acks = [extendedAck, secondAck];
+    const fetcher = vi.fn<typeof fetch>(async (url, init) => {
+      if (!String(url).includes(data.attemptId)) return new Response(null, { status: 503 });
+      const sent = JSON.parse(String(init?.body));
+      const ack = acks.shift()!;
+      ack.data.operationId = sent.operationId;
+      ack.data.acceptedRevision = sent.revision;
+      return new Response(JSON.stringify(ack));
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const attempt = await openAttemptAnswers(data, "extended-ack");
+    attempt.select(data.questions[0].attemptQuestionId, first.request.answer.selectedOptionIds[0]);
+    await vi.waitFor(() => expect(attempt.getState().status).toBe("saved"));
+    expect(attempt.getDeadlineAt()).toBe(extendedDeadline);
+    vi.spyOn(serverClock, "now").mockReturnValue(Date.parse(data.deadlineAt) + 60_000);
+    attempt.select(data.questions[0].attemptQuestionId, second.request.answer.selectedOptionIds[0]);
+    await vi.waitFor(() => expect(attempt.getState().status).toBe("saved"));
+    expect(fetcher.mock.calls.filter(([url]) => String(url).includes(data.attemptId))).toHaveLength(2);
+    attempt.close();
+  });
+
+  it("refuses a shortened deadline from a save acknowledgment", async () => {
+    const data = snapshot(), first = wire("single-save");
+    const shortenedAck = JSON.parse(first.response);
+    shortenedAck.data.deadlineAt = new Date(Date.parse(data.deadlineAt) - 60_000).toISOString();
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (url, init) => {
+      if (!String(url).includes(data.attemptId)) return new Response(null, { status: 503 });
+      const sent = JSON.parse(String(init?.body));
+      shortenedAck.data.operationId = sent.operationId;
+      shortenedAck.data.acceptedRevision = sent.revision;
+      return new Response(JSON.stringify(shortenedAck));
+    }));
+    const attempt = await openAttemptAnswers(data, "shortened-ack");
+    attempt.select(data.questions[0].attemptQuestionId, first.request.answer.selectedOptionIds[0]);
+    await vi.waitFor(() => expect(attempt.getState().status).toBe("recovery-required"));
     attempt.close();
   });
 });

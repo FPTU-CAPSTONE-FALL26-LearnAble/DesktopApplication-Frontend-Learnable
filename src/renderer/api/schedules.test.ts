@@ -2,7 +2,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import { listTodaySchedules } from "./testDay";
 import { schedulesProvider as provider, scheduleResponse } from "./schedulesProviderFixtures";
 import { tokenStore } from "@/lib/auth/tokenStore";
-import { pairFor } from "@/mocks/session";
+import type { SignInPair } from "@shared/contracts/auth";
+
+const pairFor = (accessToken: string, refreshToken = `${accessToken}-refresh`): SignInPair => ({
+  accessToken,
+  refreshToken,
+  accessTokenExpiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+});
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -44,4 +50,17 @@ it("does not publish a partial list if a later page fails, and retries from page
   for (const page of provider.updatedPages) fetcher.mockResolvedValueOnce(scheduleResponse(page));
   expect((await listTodaySchedules())[20].seat).toBe("CONTRACT-21");
   expect(fetcher.mock.calls[2][0]).toContain("page=1&");
+});
+
+it("accepts Draft and Cancelled schedule statuses from the backend contract", async () => {
+  const first = JSON.parse(provider.pages[0].response);
+  first.data.items = first.data.items.slice(0, 2);
+  first.data.items[0].schedule.status = "Cancelled";
+  first.data.items[1].schedule.status = "Draft";
+  first.data.totalCount = 2;
+  first.data.totalPages = 1;
+  first.data.hasNextPage = false;
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response(JSON.stringify(first), { status: 200 })));
+  const result = await listTodaySchedules(new Date(2031, 2, 9));
+  expect(result.map(item => item.scheduleStatus)).toEqual(["Cancelled", "Draft"]);
 });

@@ -42,4 +42,17 @@ describe("exam timer announcements", () => {
     expect(first).not.toHaveBeenCalled(); expect(latest).toHaveBeenCalledOnce();
     expect(result.current.remainingMs).toBe(0);
   });
+  it("resets remaining time and re-arms expiry when the deadline is extended", () => {
+    const expire = vi.fn();
+    const { result, rerender } = renderHook(({ endsAt }) => useExamTimer(endsAt, expire), {
+      initialProps: { endsAt: new Date(now + 2000).toISOString() },
+    });
+    advance(2000);
+    expect(expire).toHaveBeenCalledTimes(1);
+    expect(result.current.remainingMs).toBe(0);
+    rerender({ endsAt: new Date(now + 5000).toISOString() });
+    expect(result.current.remainingMs).toBe(5000);
+    advance(5000);
+    expect(expire).toHaveBeenCalledTimes(2);
+  });
 });

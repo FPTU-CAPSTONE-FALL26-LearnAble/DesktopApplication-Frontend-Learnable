@@ -23,16 +23,28 @@ const CATEGORIES: Record<RequestContext, Record<string, Category[]>> = {
   },
 };
 
-export interface ResourcePolicyOptions { appUrl: string; allowLoopbackHttp?: boolean }
-
-function secure(url: URL, loopback: boolean): boolean {
-  return SECURE.has(url.protocol) || (loopback && ["http:", "ws:"].includes(url.protocol) && LOOPBACK.has(url.hostname));
+export interface ResourcePolicyOptions {
+  appUrl: string;
+  allowLoopbackHttp?: boolean;
+  /** Development-only plain HTTP host or host:port allowlist (always empty in packaged builds). */
+  allowHttpHosts?: readonly string[];
 }
-function parseRule(text: string, loopback: boolean): Rule | undefined {
+
+function isAllowedHttpHost(url: URL, httpHosts: readonly string[]): boolean {
+  if (httpHosts.length === 0) return false;
+  const host = url.hostname.toLowerCase();
+  const port = url.port || "80";
+  return httpHosts.includes(host) || httpHosts.includes(`${host}:${port}`);
+}
+function secure(url: URL, loopback: boolean, httpHosts: readonly string[]): boolean {
+  return SECURE.has(url.protocol)
+    || (["http:", "ws:"].includes(url.protocol) && ((loopback && LOOPBACK.has(url.hostname)) || isAllowedHttpHost(url, httpHosts)));
+}
+function parseRule(text: string, loopback: boolean, httpHosts: readonly string[]): Rule | undefined {
   try {
     if (/[?#*]/.test(text)) return undefined;
     const url = new URL(text);
-    if (!secure(url, loopback) || url.username || url.password || !url.hostname || url.hostname.endsWith(".") || UNSAFE_PATH.test(url.pathname)) return undefined;
+    if (!secure(url, loopback, httpHosts) || url.username || url.password || !url.hostname || url.hostname.endsWith(".") || UNSAFE_PATH.test(url.pathname)) return undefined;
     return { protocol: url.protocol, hostname: url.hostname, port: url.port, path: url.pathname, prefix: url.pathname.endsWith("/") };
   } catch { return undefined; }
 }
@@ -42,8 +54,9 @@ const matches = (rule: Rule, url: URL) => rule.protocol === url.protocol && rule
 /** Canonical URL decisions for one verified, session-locked set of rules. Nothing here is renderer-writable. */
 export function createResourcePolicy(navigation: NavigationRules, options: ResourcePolicyOptions) {
   const loopback = options.allowLoopbackHttp === true;
+  const httpHosts = options.allowHttpHosts ?? [];
   const rules = Object.fromEntries((Object.keys(navigation) as Category[]).map(category =>
-    [category, navigation[category].map(text => parseRule(text, loopback)).filter((rule): rule is Rule => !!rule)])) as Record<Category, Rule[]>;
+    [category, navigation[category].map(text => parseRule(text, loopback, httpHosts)).filter((rule): rule is Rule => !!rule)])) as Record<Category, Rule[]>;
   const app = new URL(options.appUrl);
   const appDirectory = app.protocol === "file:" ? app.pathname.slice(0, app.pathname.lastIndexOf("/") + 1).toLowerCase() : "";
   const isApp = (url: URL): boolean => {
@@ -61,7 +74,7 @@ export function createResourcePolicy(navigation: NavigationRules, options: Resou
       const categories = CATEGORIES[context][type];
       if (!categories) return { allowed: false, reason: type === "mainFrame" ? "navigation" : "unapproved" };
       if (context === "app" && isApp(url)) return { allowed: true };
-      if (url.protocol !== "file:" && (!secure(url, loopback) || !url.hostname || url.hostname.endsWith("."))) return { allowed: false, reason: "scheme" };
+      if (url.protocol !== "file:" && (!secure(url, loopback, httpHosts) || !url.hostname || url.hostname.endsWith("."))) return { allowed: false, reason: "scheme" };
       if (UNSAFE_PATH.test(url.pathname)) return { allowed: false, reason: "malformed" };
       return categories.some(category => rules[category].some(rule => matches(rule, url))) ? { allowed: true } : { allowed: false, reason: "unapproved" };
     },

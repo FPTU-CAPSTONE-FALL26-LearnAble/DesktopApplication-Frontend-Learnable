@@ -10,7 +10,7 @@ export interface ExamSchedule {
   room: string;
   seat: string;
   durationMinutes: number | null;
-  scheduleStatus: "Published" | "Open" | "Closed";
+  scheduleStatus: "Draft" | "Published" | "Open" | "Closed" | "Cancelled";
 }
 /** The desktop's only way into an attempt is an exam schedule. */
 export type ExamChoice = ExamSchedule;

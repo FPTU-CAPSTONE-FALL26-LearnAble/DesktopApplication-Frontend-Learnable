@@ -95,7 +95,7 @@ async function openFirstQuestion() {
 }
 async function openSubmission() {
   await userEvent.click(screen.getByRole("button", { name: "Review" }));
-  await userEvent.click(screen.getByRole("button", { name: copy.exam.player.goToSubmission }));
+  await userEvent.click(screen.getByRole("button", { name: copy.exam.player.finishAndSubmit }));
 }
 
 beforeEach(() => {
@@ -168,9 +168,11 @@ describe("ExamRoute (SCR-23)", () => {
     await waitFor(() => expect(screen.getByRole("radio", { name: "ArrayList" })).toBeChecked());
     expect(queue.enqueue).toHaveBeenCalledTimes(1);
     await user.keyboard("{Tab}");
+    expect(screen.getByRole("button", { name: copy.exam.flagQuestion })).toHaveFocus();
+    await user.keyboard("{Tab}{Tab}");
     expect(screen.getByRole("button", { name: "Previous" })).toHaveFocus();
     await user.keyboard("{Enter}");
-    expect(contents).toHaveFocus();
+    expect(screen.getByRole("heading", { name: attempt.examName, level: 2 })).toHaveFocus();
   });
 
   it("restores keyboard focus after modal cancellation and settings close", async () => {
@@ -263,8 +265,8 @@ describe("ExamRoute (SCR-23)", () => {
     await userEvent.keyboard("{Escape}");
     emit("next"); expect(screen.getByRole("heading", { name: `Question 1 of 1. ${questions[0].stem}` })).toBeInTheDocument();
     emit("confirm"); expect(queue.enqueue).toHaveBeenCalledWith("q1", "a");
-    emit("next"); expect(screen.getByText("You have 0 unattempted questions.")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: copy.exam.player.goToSubmission }));
+    emit("next"); expect(screen.getByText(copy.exam.player.reviewBreakdown(1, 0, 0, 1))).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: copy.exam.player.finishAndSubmit }));
     emit("prev"); emit("confirm"); expect(queue.enqueue).toHaveBeenCalledTimes(1);
   });
 
@@ -329,7 +331,7 @@ describe("ExamRoute (SCR-23)", () => {
     await openSubmission();
     await user.click(screen.getByRole("button", { name: copy.exam.submitConfirmYes }));
     expect(api.submitExam).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: copy.exam.player.goToSubmission })).toBeDisabled();
+    expect(screen.getByRole("button", { name: copy.exam.player.finishAndSubmit })).toBeDisabled();
     finish(); await screen.findByRole("heading", { name: copy.announce.examSubmitted });
     expect(api.submitExam).toHaveBeenCalledWith("sess-1", expect.any(String));
   });

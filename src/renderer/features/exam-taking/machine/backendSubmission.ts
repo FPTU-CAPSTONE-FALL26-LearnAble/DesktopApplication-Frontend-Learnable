@@ -15,7 +15,9 @@ export interface BackendSubmissionState {
 
 /** Ordinary receipts establish attempt outcome only. No native restriction release is requested. */
 export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: string, answers: AttemptAnswers,
-  storage: BackendSubmissionStorage = createBackendSubmissionStorage(candidateId, snapshot)) {
+  storage?: BackendSubmissionStorage) {
+  let deadlineAt = answers.getDeadlineAt?.() ?? snapshot.deadlineAt;
+  const store = storage ?? createBackendSubmissionStorage(candidateId, snapshot, undefined, () => deadlineAt);
   let state: BackendSubmissionState = { phase: "editing", receipt: null, result: null, outcomes: [], error: null };
   let journal: SubmissionJournal | null = null;
   let loaded = false, active = true, requested = false;
@@ -26,6 +28,17 @@ export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: st
   let timer: ReturnType<typeof setTimeout> | undefined;
   let retries = 0;
   const listeners = new Set<() => void>();
+  const syncDeadline = (nextDeadlineAt?: string) => {
+    const candidate = nextDeadlineAt ?? answers.getDeadlineAt?.() ?? deadlineAt;
+    if (Date.parse(candidate) > Date.parse(deadlineAt)) {
+      deadlineAt = candidate;
+      if (journal && !journal.result && !journal.recoveredReceipt) {
+        const updated = { ...journal, deadlineAt };
+        try { store.write(updated); journal = updated; }
+        catch { /* Keep in memory until next persistence step. */ }
+      }
+    }
+  };
   const publish = (phase: BackendSubmissionState["phase"], error: string | null = null) => {
     if (!active) return;
     state = { phase, error, result: phase === "submitted" ? acknowledged : null,
@@ -36,8 +49,8 @@ export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: st
   };
   const load = () => {
     try {
-      journal = storage.read();
-      if (journal) validateSubmissionJournal(journal, candidateId, snapshot);
+      journal = store.read();
+      if (journal) validateSubmissionJournal(journal, candidateId, snapshot, deadlineAt);
       loaded = true;
       if (journal || snapshot.status !== "Active") answers.lockForSubmission();
       if (journal?.recoveredReceipt) { recoveredReceipt = journal.recoveredReceipt; publish("submitted"); }
@@ -47,22 +60,23 @@ export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: st
     } catch { publish("storage-error", "Unable to recover submission storage. Saved work is retained. Retry storage recovery."); }
   };
   const persistCompletion = (next: SubmissionJournal, errorMessage: string) => {
-    try { storage.write(next); journal = next; }
+    try { store.write(next); journal = next; }
     catch { publish("storage-error", errorMessage); return; }
     if (timer) clearTimeout(timer);
     publish("submitted");
   };
   const complete = (result: SubmissionResult) => {
     // Validate the entire manifest against the frozen paper before retaining acceptance.
-    const next = validateSubmissionJournal({ ...journal!, result }, candidateId, snapshot);
+    const next = validateSubmissionJournal({ ...journal!, result }, candidateId, snapshot, deadlineAt);
     acknowledged = result;
     persistCompletion(next, "The server accepted submission, but the receipt could not be saved locally. Retry receipt recovery.");
   };
   const persistReceipt = () => {
-    const next = validateSubmissionJournal({ ...journal!, recoveredReceipt }, candidateId, snapshot);
+    const next = validateSubmissionJournal({ ...journal!, recoveredReceipt }, candidateId, snapshot, deadlineAt);
     persistCompletion(next, "The attempt is finalized, but its receipt could not be saved locally. Retry receipt recovery.");
   };
   const run = async (): Promise<void> => {
+    syncDeadline();
     let reconciledReceipt = snapshot.receipt;
     if (!loaded) { load(); if (!loaded) return; }
     if (state.phase === "submitted") return;
@@ -72,14 +86,15 @@ export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: st
     if (!journal?.request && (terminalRecovery || journal)) {
       if (!journal) {
         const next: SubmissionJournal = { version: 1, candidateId, attemptId: snapshot.attemptId,
-          deadlineAt: snapshot.deadlineAt, request: null, result: null };
-        try { storage.write(next); journal = next; }
+          deadlineAt, request: null, result: null };
+        try { store.write(next); journal = next; }
         catch { publish("storage-error", "Unable to record receipt recovery. Editing remains closed. Retry storage."); return; }
       }
       publish("reconciling");
       const fresh = await getAttempt(snapshot.attemptId);
       if (!active) return;
       if (!sameAttemptIdentity(snapshot, fresh)) throw new ApiFailure({ kind: "parse" });
+      if (Date.parse(fresh.deadlineAt) > Date.parse(deadlineAt)) syncDeadline(fresh.deadlineAt);
       if (fresh.status !== "Submitted" || !fresh.receipt) throw new ApiFailure({ kind: "server", status: 503 });
       recoveredReceipt = fresh.receipt;
       persistReceipt();
@@ -91,18 +106,19 @@ export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: st
       try {
         const finalAnswers = await answers.prepareFinalAnswers();
         if (!active) return;
+        syncDeadline();
         if (terminalRecovery || answers.getState().status === "finalized") {
           terminalRecovery = true;
           return run();
         }
-        next = { version: 1, candidateId, attemptId: snapshot.attemptId, deadlineAt: snapshot.deadlineAt,
+        next = { version: 1, candidateId, attemptId: snapshot.attemptId, deadlineAt,
           request: { operationId: crypto.randomUUID(), finalAnswers }, result: null };
-        validateSubmissionJournal(next, candidateId, snapshot);
+        validateSubmissionJournal(next, candidateId, snapshot, deadlineAt);
       } catch {
         if (terminalRecovery || answers.getState().finalized) { terminalRecovery = true; return run(); }
         publish("recovery-required", "Answers need recovery before submission. Pending selections are retained."); return;
       }
-      try { storage.write(next); journal = next; }
+      try { store.write(next); journal = next; }
       catch { publish("storage-error", "Unable to record submission on this device. No submission was sent. Retry storage."); return; }
     } else {
       publish("reconciling");
@@ -113,11 +129,12 @@ export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: st
       if (!active) return;
       if (!sameAttemptIdentity(snapshot, fresh) || fresh.status === "Cancelled"
         || (operation.found && fresh.status !== "Submitted")) throw new ApiFailure({ kind: "parse" });
+      if (Date.parse(fresh.deadlineAt) > Date.parse(deadlineAt)) syncDeadline(fresh.deadlineAt);
       reconciledReceipt = fresh.receipt;
     }
     if (!active) return;
     publish("submitting");
-    const result = await submitAttempt(snapshot.attemptId, snapshot.deadlineAt, journal.request!);
+    const result = await submitAttempt(snapshot.attemptId, deadlineAt, journal.request!);
     if (reconciledReceipt && JSON.stringify(reconciledReceipt) !== JSON.stringify(result.receipt)) throw new ApiFailure({ kind: "parse" });
     if (active) complete(result);
   };
@@ -142,6 +159,7 @@ export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: st
   load();
   const recoverFinalization = () => { terminalRecovery = true; return request(); };
   const unsubscribe = answers.subscribe(() => {
+    syncDeadline();
     if (answers.getState().finalized && !terminalRecovery) void recoverFinalization();
   });
   if (terminalRecovery || answers.getState().finalized) void recoverFinalization();

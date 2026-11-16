@@ -407,3 +407,32 @@ it("keeps answering through a full outage, says so without alarm, and delivers t
     expect(screen.getByText(data.deadlineAt, { selector: "time" })).toBeInTheDocument();
   } finally { client.clear(); }
 }, 30_000);
+
+it("keeps editing open and updates the displayed deadline when authoritativeDeadline extends mid-exam", async () => {
+  const wire = cases.find(c => c.name === "single-created")!;
+  const save = cases.find(c => c.name === "single-save")!;
+  const data = JSON.parse(wire.response).data;
+  const initialDeadline = Date.parse(data.deadlineAt);
+  const extendedDeadline = initialDeadline + 15 * 60_000;
+  const extendedIso = new Date(extendedDeadline).toISOString();
+  const extendedSave = JSON.parse(save.response);
+  extendedSave.data.deadlineAt = extendedIso;
+  vi.spyOn(crypto, "randomUUID").mockReturnValue(extendedSave.data.operationId);
+  vi.stubGlobal("fetch", vi.fn(async (_url, init) => new Response(init?.method === "PUT" ? JSON.stringify(extendedSave) : wire.response)));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  try {
+    const view = (deadline: number) => <QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
+      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="extended-ui" authoritativeDeadline={deadline} />} />
+    </Routes></MemoryRouter></QueryClientProvider>;
+    const rendered = render(view(initialDeadline));
+    await screen.findByText("Answers saved");
+    rendered.rerender(view(extendedDeadline));
+    await waitFor(() => expect(screen.getByText(extendedIso, { selector: "time" })).toBeInTheDocument());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    const selectedId = JSON.parse(cases.find(c => c.name === "single-resumed")!.response).data.answers[0].answer.selectedOptionIds[0];
+    const option = data.questions[0].options.find((o: { optionId: string }) => o.optionId === selectedId);
+    await userEvent.click(screen.getByRole("radio", { name: option.content }));
+    await screen.findByText("Answers saved");
+  } finally { client.clear(); }
+});

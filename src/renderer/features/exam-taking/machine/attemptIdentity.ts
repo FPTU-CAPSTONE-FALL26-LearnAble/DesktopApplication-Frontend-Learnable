@@ -5,6 +5,6 @@ export function sameAttemptIdentity(original: AttemptSnapshot, fresh: AttemptSna
   const questions = (snapshot: AttemptSnapshot) => snapshot.questions.map(q => [q.attemptQuestionId, q.questionType, q.options.map(o => o.optionId)]);
   return fresh.attemptId === original.attemptId && fresh.enrollmentId === original.enrollmentId
     && fresh.examScheduleId === original.examScheduleId && fresh.examPaperId === original.examPaperId
-    && fresh.paperVersion === original.paperVersion && Date.parse(fresh.deadlineAt) === Date.parse(original.deadlineAt)
+    && fresh.paperVersion === original.paperVersion && Date.parse(fresh.deadlineAt) >= Date.parse(original.deadlineAt)
     && JSON.stringify(questions(fresh)) === JSON.stringify(questions(original));
 }

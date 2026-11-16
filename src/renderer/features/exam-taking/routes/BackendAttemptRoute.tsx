@@ -18,19 +18,33 @@ export function BackendAttemptRoute({ admission, knownAttempt, candidateId, cand
   admission?: Admission; knownAttempt?: PlayerAttempt; candidateId?: string; candidateName?: string; authoritativeDeadline?: number; answeringAllowed?: boolean;
 }) {
   const { attemptId } = useParams<"attemptId">();
-  const known = knownAttempt?.attemptId === attemptId ? knownAttempt?.attempt : undefined;
+  const knownSnapshot = knownAttempt?.attemptId === attemptId ? knownAttempt?.attempt : undefined;
+  const knownStale = Boolean(knownSnapshot && authoritativeDeadline !== undefined && Date.parse(knownSnapshot.deadlineAt) < authoritativeDeadline);
+  const known = knownStale ? undefined : knownSnapshot;
   const query = useQuery({ queryKey: ["backend-attempt", candidateId, attemptId],
     queryFn: () => getAttempt(attemptId!), enabled: Boolean(candidateId && attemptId && !known), retry: false });
   const source = known ?? query.data;
   const parsed = useMemo(() => attemptSnapshotSchema.safeParse(source), [source]);
+  const [validatedAttemptId, setValidatedAttemptId] = useState<string | null>(null);
+  const [liveDeadlineAt, setLiveDeadlineAt] = useState<string | null>(null);
+  useEffect(() => { setLiveDeadlineAt(null); }, [attemptId]);
+  const initialDeadlineValid = validatedAttemptId === attemptId || authoritativeDeadline === undefined
+    || (parsed.success && Date.parse(parsed.data.deadlineAt) >= authoritativeDeadline);
+  useEffect(() => {
+    if (parsed.success && parsed.data.attemptId === attemptId && initialDeadlineValid) {
+      setValidatedAttemptId(attemptId);
+    }
+  }, [parsed, attemptId, initialDeadlineValid]);
   if (!candidateId || !attemptId || query.isError || (known && !parsed.success)
-    || (parsed.success && (parsed.data.attemptId !== attemptId
-      || (authoritativeDeadline !== undefined && Date.parse(parsed.data.deadlineAt) !== authoritativeDeadline)))) return <main id="main" className="p-6">
+    || (parsed.success && (parsed.data.attemptId !== attemptId || !initialDeadlineValid))) return <main id="main" className="p-6">
     <p role="alert">Unable to load a valid exam attempt. Editing remains blocked. Recover the same attempt; its original deadline remains in effect.</p>
     <Button onClick={() => void query.refetch()}>Try again</Button>
   </main>;
   if (!parsed.success) return <main id="main" className="p-6"><p role="status">Loading exam attempt…</p></main>;
   const snapshot = parsed.data;
+  const displayedDeadlineAt = [snapshot.deadlineAt, liveDeadlineAt, authoritativeDeadline !== undefined ? new Date(authoritativeDeadline).toISOString() : null]
+    .filter((value): value is string => Boolean(value))
+    .reduce((latest, candidate) => Date.parse(candidate) > Date.parse(latest) ? candidate : latest, snapshot.deadlineAt);
   // Single choice and multiple response are answerable; an essay question blocks the whole paper.
   const unsupported = [...new Set(snapshot.questions.filter(q => q.questionType === "Essay").map(q => q.questionType))];
   const message = snapshot.status === "Submitted" ? admission ? "Checking submission. Editing is closed." : "Attempt submitted. Editing is closed."
@@ -39,7 +53,7 @@ export function BackendAttemptRoute({ admission, knownAttempt, candidateId, cand
     : "Your attempt and original deadline remain in effect.";
   const details = <>
     <p role={unsupported.length && snapshot.status === "Active" ? "alert" : "status"}>{message}</p>
-    <dl><dt>Attempt</dt><dd>{snapshot.attemptId}</dd><dt>Deadline</dt><dd><time dateTime={snapshot.deadlineAt}>{snapshot.deadlineAt}</time></dd>
+    <dl><dt>Attempt</dt><dd>{snapshot.attemptId}</dd><dt>Deadline</dt><dd><time dateTime={displayedDeadlineAt}>{displayedDeadlineAt}</time></dd>
       {snapshot.receipt && !admission ? <><dt>Receipt</dt><dd>{snapshot.receipt.receiptId}</dd><dt>Submitted at</dt><dd>{snapshot.receipt.submittedAt}</dd></> : null}</dl>
   </>;
   if (unsupported.length || snapshot.status === "Cancelled") return <main id="main" className="space-y-4 p-6">
@@ -50,15 +64,16 @@ export function BackendAttemptRoute({ admission, knownAttempt, candidateId, cand
   return <>
     <section aria-label="Attempt status" className="space-y-4 p-6">{details}</section>
     <ActiveAttempt admission={admission} key={JSON.stringify([candidateId, snapshot.attemptId])} snapshot={snapshot}
-      candidateId={candidateId} candidateName={candidateName} title={knownAttempt?.examName ?? "Unknown"} answeringAllowed={answeringAllowed} />
+      candidateId={candidateId} candidateName={candidateName} title={knownAttempt?.examName ?? "Unknown"} authoritativeDeadline={authoritativeDeadline}
+      answeringAllowed={answeringAllowed} onDeadlineChange={setLiveDeadlineAt} />
   </>;
 }
 
 const loadingState: AttemptAnswersState = { status: "saving", answers: {} };
 const loadingSubmission: BackendSubmissionState = { phase: "preparing", result: null, receipt: null, outcomes: [], error: null };
 const noSubscribe = () => () => {};
-function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title, answeringAllowed }: {
-  admission?: Admission; snapshot: AttemptSnapshot; candidateId: string; candidateName?: string; title: string; answeringAllowed: boolean;
+function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title, authoritativeDeadline, answeringAllowed, onDeadlineChange }: {
+  admission?: Admission; snapshot: AttemptSnapshot; candidateId: string; candidateName?: string; title: string; authoritativeDeadline?: number; answeringAllowed: boolean; onDeadlineChange?: (deadlineAt: string) => void;
 }) {
   const [attempt, setAttempt] = useState<AttemptAnswers | null>(null);
   const [submission, setSubmission] = useState<BackendSubmission | null>(null);
@@ -85,9 +100,18 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
     return () => { disposed = true; opening.abort(); currentSubmission?.close(); current?.close(); };
   }, [snapshot, candidateId, retry]);
   const state = useSyncExternalStore(attempt?.subscribe ?? noSubscribe, attempt?.getState ?? (() => loadingState));
+  const attemptDeadlineAt = useSyncExternalStore(attempt?.subscribe ?? noSubscribe, () => attempt?.getDeadlineAt() ?? snapshot.deadlineAt);
+  const effectiveDeadlineAt = authoritativeDeadline !== undefined && authoritativeDeadline > Date.parse(attemptDeadlineAt)
+    ? new Date(authoritativeDeadline).toISOString() : attemptDeadlineAt;
   const submissionState = useSyncExternalStore(submission?.subscribe ?? noSubscribe, submission?.getState ?? (() => loadingSubmission));
+  useEffect(() => {
+    if (authoritativeDeadline !== undefined && authoritativeDeadline > Date.parse(attemptDeadlineAt)) {
+      attempt?.extendDeadline(new Date(authoritativeDeadline).toISOString());
+    }
+  }, [attempt, authoritativeDeadline, attemptDeadlineAt]);
+  useEffect(() => { onDeadlineChange?.(effectiveDeadlineAt); }, [effectiveDeadlineAt, onDeadlineChange]);
   useEffect(() => { attempt?.setEditingAllowed(answeringAllowed && Boolean(submission?.canEdit)); }, [attempt, submission, answeringAllowed, submissionState.phase]);
-  const { remainingMs } = useExamTimer(snapshot.deadlineAt, () => {});
+  const { remainingMs } = useExamTimer(effectiveDeadlineAt, () => {});
   useEffect(() => {
     if (remainingMs <= 0 && submission) {
       setConfirmOpen(false);

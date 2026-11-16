@@ -387,3 +387,22 @@ it("rejects a replay receipt that contradicts the authoritative receipt just rec
   expect(createBackendSubmissionStorage("student", data).read()?.result).toBeNull();
   controller.close(); answers.close();
 });
+
+it("submits with an extended deadline granted during the attempt", async () => {
+  const data = snapshot();
+  const extendedDeadline = new Date(Date.parse(data.deadlineAt) + 15 * 60_000).toISOString();
+  const provider = wire("submission-empty");
+  const accepted = JSON.parse(provider.response);
+  accepted.data.receipt.deadlineAt = extendedDeadline;
+  vi.spyOn(crypto, "randomUUID").mockReturnValue(provider.request.operationId as ReturnType<typeof crypto.randomUUID>);
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(JSON.stringify(accepted)));
+  vi.stubGlobal("fetch", fetcher);
+  const answers = await openAttemptAnswers(data, "extended-submit");
+  answers.extendDeadline(extendedDeadline);
+  const controller = openBackendSubmission(data, "extended-submit", answers);
+  await controller.request();
+  expect(controller.getState().phase).toBe("submitted");
+  expect(controller.getState().receipt?.deadlineAt).toBe(extendedDeadline);
+  expect(createBackendSubmissionStorage("extended-submit", data, undefined, () => extendedDeadline).read()?.deadlineAt).toBe(extendedDeadline);
+  controller.close(); answers.close();
+});

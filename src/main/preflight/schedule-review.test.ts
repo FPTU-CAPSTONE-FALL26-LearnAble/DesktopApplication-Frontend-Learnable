@@ -156,3 +156,12 @@ it("denies a review whose policy expires while observations run", async () => {
   const h = host({ observe: async () => { h.setNow(1_000_000 + 400_000); return {}; } });
   await expect(h.preflight.prepareSchedule({ scheduleId })).resolves.toEqual({ ok: false, reason: "unavailable" });
 });
+
+it("includes main-supplied API navigation prefixes in the local schedule policy when configured", async () => {
+  const fetch = vi.fn(async (url: string) => envelope(url.endsWith("/entry-status") ? entry("ReadyToStart") : me));
+  const schedule = createScheduleSource({ baseUrl: base, token: async () => "student-token", fetch: fetch as unknown as typeof globalThis.fetch });
+  const preflight = createPreflight({ keys: {}, now: () => 1_000_000, observe: async () => ({}), schedule, scheduleApiRules: [`${base}/`] });
+  const outcome = await preflight.prepareSchedule({ scheduleId });
+  expect(outcome.ok).toBe(true);
+  if (outcome.ok) expect(outcome.preflight.policy.navigation.api).toEqual([`${base}/`]);
+});

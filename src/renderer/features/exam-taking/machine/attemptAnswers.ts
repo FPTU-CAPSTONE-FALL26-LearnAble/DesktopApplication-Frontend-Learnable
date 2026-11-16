@@ -88,6 +88,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
   let recoveryAllowed = false;
   let retryCount = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let deadlineAt = snapshot.deadlineAt;
   /** The exam service is out of reach. Answering continues into the journal, and nothing here gives up retrying. */
   let outage = false;
   /** Resends of an operation the exam service did not act on; unbounded, because the outage may outlast the retry budget. */
@@ -175,6 +176,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
       const fresh = await getAttempt(snapshot.attemptId);
       if (!active) return;
       if (!sameAttemptIdentity(snapshot, fresh)) throw new AnswerRecoveryRequired();
+      if (Date.parse(fresh.deadlineAt) > Date.parse(deadlineAt)) deadlineAt = fresh.deadlineAt;
       if (fresh.status !== "Active") {
         terminal = true;
         const finalize = () => { status = "finalized"; publish(); };
@@ -209,7 +211,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
     // In an outage the scheduled check settles it; anything else needs recovery before another send.
     if (uncertain) { if (!outage) { status = "recovery-required"; publish(); } return; }
     if ((submissionLocked && !recoveringForSubmission) || (!editingAllowed && !recoveringForSubmission)
-      || serverClock.now() >= Date.parse(snapshot.deadlineAt)) return;
+      || serverClock.now() >= Date.parse(deadlineAt)) return;
     const unsent = record.questions.find(q => q.draft && !q.pending);
     if (unsent?.draft) {
       const next = structuredClone(record);
@@ -227,7 +229,8 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
     const { editId: _editId, ...payload } = operation;
     void saveAttemptAnswer(snapshot.attemptId, question.questionId, payload).then(ack => {
       if (!active) return;
-      if (Date.parse(ack.deadlineAt) !== Date.parse(snapshot.deadlineAt) || ack.status === "Cancelled") throw new AnswerRecoveryRequired();
+      if (Date.parse(ack.deadlineAt) < Date.parse(deadlineAt) || ack.status === "Cancelled") throw new AnswerRecoveryRequired();
+      if (Date.parse(ack.deadlineAt) > Date.parse(deadlineAt)) deadlineAt = ack.deadlineAt;
       if (ack.status === "Submitted") terminal = true;
       const acknowledge = () => {
         sending = false;
@@ -309,7 +312,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
   };
   const edit = (questionId: string, optionIds: readonly string[]) => {
     if (!active || submissionLocked || !hydrated || terminal || !editingAllowed || status === "storage-error" || status === "recovery-required" || status === "conflict" || status === "auth-required" || snapshot.status !== "Active"
-      || serverClock.now() >= Date.parse(snapshot.deadlineAt)) return;
+      || serverClock.now() >= Date.parse(deadlineAt)) return;
     const question = snapshot.questions.find(q => q.attemptQuestionId === questionId);
     const selectedOptionIds = canonical(optionIds);
     if (!question || !acceptable(question, selectedOptionIds)) return;
@@ -333,6 +336,13 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
   await initialize();
   return {
     getState: () => state,
+    getDeadlineAt: () => deadlineAt,
+    extendDeadline(nextDeadlineAt: string) {
+      if (!active || terminal || Date.parse(nextDeadlineAt) <= Date.parse(deadlineAt)) return;
+      deadlineAt = nextDeadlineAt;
+      publish();
+      pump();
+    },
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     setEditingAllowed(allowed: boolean) { editingAllowed = allowed; if (allowed) pump(); },
     lockForSubmission() { submissionLocked = true; if (timer) clearTimeout(timer); if (resendTimer) clearTimeout(resendTimer); },
