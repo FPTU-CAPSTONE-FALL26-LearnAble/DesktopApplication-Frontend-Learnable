@@ -307,7 +307,8 @@ const server = createServer(async (req, res) => {
         version: gesturesEnabled ? 2 : 1,
         isEnabled: gesturesEnabled,
         preferredHand: "Either",
-        confidenceThreshold: 0.85,
+        // 0.7 like the desktop's built-in settings; the seed's 0.85 misses some poses on ordinary webcams.
+        confidenceThreshold: gesturesEnabled ? 0.7 : 0.85,
         holdDurationMs: 500,
         cooldownMs: 1000,
         requireRelease: true,

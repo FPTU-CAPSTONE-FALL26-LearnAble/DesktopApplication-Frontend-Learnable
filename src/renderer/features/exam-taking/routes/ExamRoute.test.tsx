@@ -270,6 +270,24 @@ describe("ExamRoute (SCR-23)", () => {
     emit("prev"); emit("confirm"); expect(queue.enqueue).toHaveBeenCalledTimes(1);
   });
 
+  it("reads what has focus aloud without changing anything, even with options open", async () => {
+    renderAt("sess-1", attempt, devices);
+    await waitFor(() => expect(startGestureRecognition).toHaveBeenCalledOnce());
+    const emit = (action: string) => act(() => (startGestureRecognition.mock.calls[0][0] as { onAction: (action: string, gesture: string) => void }).onAction(action, "test"));
+    emit("next");
+    const heading = screen.getByRole("heading", { name: `Question 1 of 1. ${questions[0].stem}` });
+    await waitFor(() => expect(heading).toHaveFocus());
+    announcements.mockClear();
+    emit("read");
+    expect(announcements).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(questions[0].stem));
+    const options = screen.getByRole("button", { name: "Open options" });
+    await userEvent.click(options);
+    announcements.mockClear();
+    emit("read");
+    expect(announcements).toHaveBeenCalledOnce();
+    expect(queue.enqueue).not.toHaveBeenCalled();
+  });
+
   it("expires with the timer hidden and closes Options before acknowledging submission", async () => {
     const now = Date.now(); const clock = vi.spyOn(serverClock, "now").mockReturnValue(now);
     const user = userEvent.setup();

@@ -20,6 +20,18 @@ describe("gestureSetupFrom", () => {
     expect(setup.settings).toMatchObject({ enabled: true, bindings: { THUMB_DOWN: "optionC", TWO_FINGERS: "prev", ONE_FINGER: "next" } });
   });
 
+  it("honours reading focused content and reports the actions the player does not offer yet", () => {
+    const setup = gestureSetupFrom(configuration([
+      { gestureCode: "THUMB_UP", actionCode: "READ_FOCUSED_CONTENT", isEnabled: true },
+      { gestureCode: "OPEN_PALM", actionCode: "ACTIVATE_FOCUSED_ITEM", isEnabled: true },
+      { gestureCode: "CLOSED_FIST", actionCode: "TOGGLE_AUDIO_PLAYBACK", isEnabled: true },
+    ]));
+    expect(setup.settings.bindings).toEqual({ THUMB_UP: "read" });
+    expect(setup.ignored.map(({ actionCode, reason }) => [actionCode, reason])).toEqual([
+      ["ACTIVATE_FOCUSED_ITEM", "action"], ["TOGGLE_AUDIO_PLAYBACK", "action"],
+    ]);
+  });
+
   it("reports the catalog gestures the recognizer cannot produce yet", () => {
     const setup = gestureSetupFrom(configuration([
       { gestureCode: "THREE_FINGERS", actionCode: "NEXT_ITEM", isEnabled: true },

@@ -1,3 +1,4 @@
+import { describeElement } from "@/lib/accessibility/describeElement";
 import { a11ySettingsStore } from "../store/a11ySettings";
 
 /**
@@ -7,42 +8,12 @@ import { a11ySettingsStore } from "../store/a11ySettings";
 export function startReadAloud(): () => void {
   const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
   if (!synth) return () => {};
-  const accessibleText = (root: Element): string => {
-    const parts: string[] = [];
-    const walk = (node: Node) => {
-      if (node.nodeType === Node.TEXT_NODE) {
-        if (node.textContent) parts.push(node.textContent);
-        return;
-      }
-      if (node instanceof Element) {
-        if (node.getAttribute("aria-hidden") === "true") return;
-        node.childNodes.forEach(walk);
-      }
-    };
-    walk(root);
-    return parts.join("").trim();
-  };
-  const referencedText = (element: Element, attribute: string) =>
-    (element.getAttribute(attribute) ?? "").split(/\s+/).filter(Boolean)
-      .map((id) => {
-        const ref = document.getElementById(id);
-        return ref ? accessibleText(ref) : "";
-      }).filter(Boolean).join(". ");
   let lastFocus: { target: HTMLElement; text: string } | undefined;
   let stateTimer: ReturnType<typeof setTimeout> | undefined;
   const speakFocus = (event: { target: EventTarget | null }) => {
     if (!a11ySettingsStore.getState().readAloud || !(event.target instanceof HTMLElement)) return;
     const target = event.target;
-    const labelText = [...document.querySelectorAll("label")]
-      .filter((label) => label.control === target)
-      .map((label) => accessibleText(label)).filter(Boolean).join(". ");
-    const name = referencedText(target, "aria-labelledby") || target.getAttribute("aria-label") ||
-      labelText || target.textContent?.trim();
-    const description = referencedText(target, "aria-describedby");
-    const role = target.getAttribute("role");
-    const checked = target.getAttribute("aria-checked") ?? (target instanceof HTMLInputElement && target.type === "radio" ? String(target.checked) : null);
-    const state = role === "radio" || checked !== null ? (checked === "true" ? "Selected" : "Not selected") : "";
-    const text = [name, description, state].filter(Boolean).join(". ");
+    const text = describeElement(target);
     if (!text) return;
     if (lastFocus?.target === target && lastFocus.text === text) return;
     lastFocus = { target, text };

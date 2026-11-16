@@ -22,12 +22,11 @@ import { ExamPlayerSettings } from "../components/ExamPlayerSettings";
 import { ExamReceipt } from "../components/ExamReceipt";
 import { ExamTimer } from "../components/ExamTimer";
 import { GestureIndicator } from "../components/GestureIndicator";
+import { GestureCamera, GESTURE_PREVIEW } from "../components/GestureCamera";
+import { applyGestureAction, readFocusedContent } from "../gestureActions";
 import { LegacyAnswersNeedOwnership } from "@/lib/autosave/answerStorage";
 import { VerifiedRelease } from "../components/VerifiedRelease";
 import { BackendAttemptRoute } from "./BackendAttemptRoute";
-
-/** Configured "select option A–D" gestures, as the displayed position of the option. */
-const OPTION_INDEX = { optionA: 0, optionB: 1, optionC: 2, optionD: 3 } as const;
 
 interface Props {
   admission?: Admission;
@@ -45,7 +44,7 @@ interface Props {
 /** Guarded live player. App composition supplies identity and the exam-day handoff. */
 export function ExamRoute(props: Props = {}) {
   return props.backendAttempt || props.knownAttempt?.attempt
-    ? <BackendAttemptRoute admission={props.admission} knownAttempt={props.knownAttempt} candidateId={props.candidateId} candidateName={props.candidateName} authoritativeDeadline={props.authoritativeDeadline} answeringAllowed={props.answeringAllowed} />
+    ? <BackendAttemptRoute admission={props.admission} knownAttempt={props.knownAttempt} candidateId={props.candidateId} candidateName={props.candidateName} authoritativeDeadline={props.authoritativeDeadline} answeringAllowed={props.answeringAllowed} deviceResult={props.deviceResult ?? null} />
     : <LegacyExamRoute {...props} />;
 }
 
@@ -99,8 +98,6 @@ function ExamScreen({ admission, attemptId, attempt, deviceResult, candidate, on
   const submission = useSubmission(attemptId, candidate.id, autosave.rehydrated, autosave.waitForSaved, onSubmitted, admission?.deadline);
   const questions = useMemo(() => questionsQuery.data ?? [], [questionsQuery.data]);
   const navigation = submission.record.navigation;
-  const currentIndex = Math.max(0, questions.findIndex((q) => q.id === navigation.questionId));
-  const question = questions[currentIndex];
 
   // Refs also block events arriving between a dialog action and React's next render.
   const overlayBlocked = useRef(false);
@@ -113,39 +110,21 @@ function ExamScreen({ admission, attemptId, attempt, deviceResult, candidate, on
     if (overlayBlocked.current) return;
     submission.navigate(next);
   };
-  const goTo = (index: number) => {
-    if (questions[index]) navigate({ ...navigation, questionId: questions[index].id, view: "question" });
-  };
   const ready = questionsQuery.isSuccess && autosave.rehydrated && !autosave.error && submission.phase !== "loading";
   const gesture = useGestureInput({
     // Without a device check (development preview) the built-in gesture settings apply.
     settings: deviceResult?.gestures ?? DEFAULT_GESTURE_SETTINGS,
     cameraDeviceId: deviceResult?.cameraDeviceId ?? null,
+    debug: GESTURE_PREVIEW,
     autoStart: ready && canEdit() && Boolean(deviceResult?.cameraOk && deviceResult.gestureAvailable),
     onAction: (action) => {
+      // Reading changes nothing, so it works whatever is open and after editing has closed.
+      if (action === "read") { readFocusedContent(); return; }
       if (!canEdit() || overlayBlocked.current) return;
-      if (action === "next") {
-        if (navigation.view === "contents") goTo(0);
-        else if (navigation.view === "question" && currentIndex === questions.length - 1) navigate({ ...navigation, view: "review" });
-        else if (navigation.view === "question") goTo(currentIndex + 1);
-      }
-      if (action === "prev") {
-        if (navigation.view === "review") goTo(questions.length - 1);
-        else if (navigation.view === "question" && currentIndex === 0) navigate({ ...navigation, view: "contents" });
-        else if (navigation.view === "question") goTo(currentIndex - 1);
-      }
-      if (action === "confirm" && navigation.view === "question" && question) {
-        const ids = question.options.map((option) => option.id);
-        const nextId = ids[(ids.indexOf(autosave.answers[question.id] ?? "") + 1) % ids.length];
-        const option = question.options.find((item) => item.id === nextId);
-        if (option) { announce(vi.announce.answerSelected(option.letter)); autosave.setAnswer(question.id, nextId); }
-      }
-      const index = OPTION_INDEX[action as keyof typeof OPTION_INDEX];
-      if (index !== undefined && navigation.view === "question" && question) {
-        // A configured option the current question does not have does nothing.
-        const option = question.options[index];
-        if (option) { announce(vi.announce.answerSelected(option.letter)); autosave.setAnswer(question.id, option.id); }
-      }
+      applyGestureAction(action, {
+        questions, navigation, navigate, answers: autosave.answers,
+        select: (questionId, optionId) => autosave.setAnswer(questionId, optionId),
+      });
     },
   });
 
@@ -186,7 +165,7 @@ function ExamScreen({ admission, attemptId, attempt, deviceResult, candidate, on
     }
   };
   return <>
-    <video ref={gesture.videoRef} muted playsInline aria-hidden className="sr-only" />
+    <GestureCamera videoRef={gesture.videoRef} debug={gesture.debug} settings={deviceResult?.gestures ?? DEFAULT_GESTURE_SETTINGS} cameraOn={gesture.mode === "gesture"} />
     <ExamAssessmentPlayer
       focusOnMount
       entryDescription={`Exam duration: ${attempt.durationMinutes} minutes.`}

@@ -1,5 +1,6 @@
 import type { CameraProbeResult } from "@shared/domain/devices";
 import { FilesetResolver, GestureRecognizer } from "@mediapipe/tasks-vision";
+import { GESTURE_MODEL_URL, MEDIAPIPE_WASM_URL } from "../vision/assets";
 import type { Ports } from "@/types/device-ports";
 import {
   mediapipePersonDetector,
@@ -17,12 +18,6 @@ const log = createDebugLogger("camera");
  * nhận, không chặn — spec §4.3). Trả về kết quả thuần cho máy trạng thái.
  */
 
-const WASM_URL: string =
-  import.meta.env.VITE_MEDIAPIPE_WASM_URL ??
-  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21/wasm";
-const GESTURE_MODEL_URL: string =
-  import.meta.env.VITE_GESTURE_MODEL_URL ??
-  "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task";
 
 const SAMPLE_WIDTH = 64;
 const SAMPLE_HEIGHT = 48;
@@ -107,7 +102,7 @@ async function countPersons(
 /** Model bàn tay có tải/chạy được không — chỉ cần nạp model là đủ (spec §4.3). */
 async function defaultCheckGesture(): Promise<boolean> {
   try {
-    const fileset = await FilesetResolver.forVisionTasks(WASM_URL);
+    const fileset = await FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_URL);
     const recognizer = await GestureRecognizer.createFromOptions(fileset, {
       baseOptions: { modelAssetPath: GESTURE_MODEL_URL, delegate: "GPU" },
       runningMode: "VIDEO",

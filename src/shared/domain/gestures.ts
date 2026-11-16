@@ -6,9 +6,9 @@ export type RecognizedGesture = "OPEN_PALM" | "CLOSED_FIST" | "THUMB_UP" | "THUM
 
 /**
  * What a gesture does in the exam player: move to the next or previous question, select option A–D of the current
- * question, or (built-in settings only) cycle to the current question's next option.
+ * question, read what has focus aloud, or (built-in settings only) cycle to the current question's next option.
  */
-export type GestureAction = "next" | "prev" | "confirm" | "optionA" | "optionB" | "optionC" | "optionD";
+export type GestureAction = "next" | "prev" | "confirm" | "optionA" | "optionB" | "optionC" | "optionD" | "read";
 
 /** How gesture input behaves for an exam. Keyboard input is available whatever these say. */
 export interface GestureSettings {

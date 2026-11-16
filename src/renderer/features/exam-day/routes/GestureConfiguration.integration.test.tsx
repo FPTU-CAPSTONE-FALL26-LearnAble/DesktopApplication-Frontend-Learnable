@@ -89,17 +89,15 @@ describe("Gesture configuration in the device check", () => {
     expect(screen.getByText("Keyboard. Your university has turned hand gestures off.")).toBeInTheDocument();
   });
 
-  it("reports configured actions the player does not offer and hands on the configured gesture settings", async () => {
+  it("hands on the configured gesture settings, with nothing to report when every binding is usable", async () => {
     replay(gestureResponse(gestureWire("configuration-enabled")));
     await checkCamera();
     expect(probe).toHaveBeenCalledWith("cam-1", { gesture: true });
-    const unsupportedAction = "Thumb up is set to Read focused content, which this exam player does not offer. Use the keyboard for it.";
-    expect(cameraResults().getByText(unsupportedAction)).toBeInTheDocument();
-    // Two fingers is recognised, so it is not reported.
-    expect(cameraResults().queryByText(/Two fingers/)).not.toBeInTheDocument();
-    expect(announcements).toHaveBeenCalledWith(`You are in the frame. Press Ctrl+Enter to continue. ${unsupportedAction}`);
-    // The open palm is remapped and two fingers go back; the switched-off closed fist and thumb up trigger nothing.
-    const bindings = { OPEN_PALM: "optionB", TWO_FINGERS: "prev" };
+    // Two fingers is recognised and the player reads focused content, so neither is reported.
+    expect(cameraResults().queryByText(/Two fingers|Thumb up/)).not.toBeInTheDocument();
+    expect(announcements).toHaveBeenCalledWith("You are in the frame. Press Ctrl+Enter to continue.");
+    // The open palm is remapped, two fingers go back and thumb up reads; the switched-off closed fist does nothing.
+    const bindings = { OPEN_PALM: "optionB", TWO_FINGERS: "prev", THUMB_UP: "read" };
     expect(await finishCheck()).toMatchObject({
       gestureAvailable: true,
       gestures: { enabled: true, minScore: 0.9, holdMs: 400, cooldownMs: 1500, requireRelease: true, bindings },

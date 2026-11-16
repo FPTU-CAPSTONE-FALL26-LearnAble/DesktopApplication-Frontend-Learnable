@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useParams } from "react-router";
 import { getAttempt } from "@/api/attempt";
 import type { PlayerAttempt, ExamQuestion } from "@shared/domain/exam";
@@ -15,9 +15,18 @@ import { useExamTimer } from "../hooks/useExamTimer";
 import { openBackendSubmission, type BackendSubmission, type BackendSubmissionState } from "../machine/backendSubmission";
 
 import type { Admission } from "@shared/contracts/lockdown";
+import type { DeviceResult } from "@shared/domain/devices";
+import type { PlayerNavigation } from "@/shared/ui/patterns/exam/assessment-player-types";
 import { VerifiedRelease } from "../components/VerifiedRelease";
-export function BackendAttemptRoute({ admission, knownAttempt, candidateId, candidateName, authoritativeDeadline, answeringAllowed = true }: {
+import { GestureIndicator } from "../components/GestureIndicator";
+import { GestureCamera, GESTURE_PREVIEW } from "../components/GestureCamera";
+import { useGestureInput } from "../hooks/useGestureInput";
+import { applyGestureAction, readFocusedContent } from "../gestureActions";
+import { DEFAULT_GESTURE_SETTINGS } from "@shared/domain/gestures";
+export function BackendAttemptRoute({ admission, knownAttempt, candidateId, candidateName, authoritativeDeadline, answeringAllowed = true, deviceResult = null }: {
   admission?: Admission; knownAttempt?: PlayerAttempt; candidateId?: string; candidateName?: string; authoritativeDeadline?: number; answeringAllowed?: boolean;
+  /** The device check's result: gesture settings, and whether the camera and gesture input can be used. */
+  deviceResult?: DeviceResult | null;
 }) {
   const { attemptId } = useParams<"attemptId">();
   const knownSnapshot = knownAttempt?.attemptId === attemptId ? knownAttempt?.attempt : undefined;
@@ -68,16 +77,20 @@ export function BackendAttemptRoute({ admission, knownAttempt, candidateId, cand
   return <>
     <ActiveAttempt admission={admission} key={JSON.stringify([candidateId, snapshot.attemptId])} snapshot={snapshot}
       candidateId={candidateId} candidateName={candidateName} title={knownAttempt?.examName ?? "Unknown"} authoritativeDeadline={authoritativeDeadline}
-      answeringAllowed={answeringAllowed} onDeadlineChange={setLiveDeadlineAt} />
+      answeringAllowed={answeringAllowed} onDeadlineChange={setLiveDeadlineAt} deviceResult={deviceResult} />
   </>;
 }
 
 const loadingState: AttemptAnswersState = { status: "saving", answers: {} };
 const loadingSubmission: BackendSubmissionState = { phase: "preparing", result: null, receipt: null, outcomes: [], error: null };
 const noSubscribe = () => () => {};
-function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title, authoritativeDeadline, answeringAllowed, onDeadlineChange }: {
+function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title, authoritativeDeadline, answeringAllowed, onDeadlineChange, deviceResult }: {
   admission?: Admission; snapshot: AttemptSnapshot; candidateId: string; candidateName?: string; title: string; authoritativeDeadline?: number; answeringAllowed: boolean; onDeadlineChange?: (deadlineAt: string) => void;
+  deviceResult: DeviceResult | null;
 }) {
+  // Controlled so gestures can move through Contents, the questions and Review like the keyboard does.
+  const [navigation, setNavigation] = useState<PlayerNavigation>({ questionId: null, view: "contents", filter: "all" });
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [attempt, setAttempt] = useState<AttemptAnswers | null>(null);
   const [submission, setSubmission] = useState<BackendSubmission | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -174,6 +187,30 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
     id: q.attemptQuestionId, kind: q.questionType === "Multiple" ? "multiple" : "single", stem: q.content,
     options: [...q.options].sort((a, b) => a.position - b.position).map(o => ({ id: o.optionId, letter: o.label, text: o.content })),
   }));
+  // Gestures act only while the student could do the same by keyboard: no dialog or Options menu open.
+  const gestureBlocked = useRef(true);
+  gestureBlocked.current = !canEdit || Boolean(problem) || optionsOpen;
+  const submitted = submissionState.phase === "submitted";
+  const gesture = useGestureInput({
+    // Without a device check (development preview) the built-in gesture settings apply.
+    settings: deviceResult?.gestures ?? DEFAULT_GESTURE_SETTINGS,
+    cameraDeviceId: deviceResult?.cameraDeviceId ?? null,
+    debug: GESTURE_PREVIEW,
+    autoStart: Boolean(attempt) && canEdit && Boolean(deviceResult?.cameraOk && deviceResult.gestureAvailable),
+    onAction: (action) => {
+      // Reading changes nothing, so it works whatever is open.
+      if (action === "read") { readFocusedContent(); return; }
+      if (gestureBlocked.current) return;
+      applyGestureAction(action, {
+        questions, navigation, navigate: setNavigation, answers: state.answers,
+        select: (questionId, optionId) => { if (submission?.canEdit) attempt?.select(questionId, optionId); },
+        setSelection: (questionId, optionIds) => { if (submission?.canEdit) attempt?.setSelection(questionId, optionIds); },
+      });
+    },
+  });
+  // The camera goes off once the attempt is submitted; the receipt needs no gestures.
+  const { mode: gestureMode, toggle: toggleGesture } = gesture;
+  useEffect(() => { if (submitted && gestureMode === "gesture") toggleGesture(); }, [submitted, gestureMode, toggleGesture]);
   if (submissionState.phase === "submitted") {
     const receipt = <section aria-label="Submission receipt" className="space-y-4 p-6">
     <p role="status">Submission confirmed. Editing is closed.</p>
@@ -188,8 +225,11 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
     return admission ? <VerifiedRelease key={admission.lockdownId} admission={admission}>{receipt}</VerifiedRelease> : receipt;
   }
   return <>
+    <GestureCamera videoRef={gesture.videoRef} debug={gesture.debug} settings={deviceResult?.gestures ?? DEFAULT_GESTURE_SETTINGS} cameraOn={gesture.mode === "gesture"} />
     <ExamAssessmentPlayer title={title} candidate={{ id: candidateId, name: candidateName ?? candidateId }}
       questions={questions} answers={state.answers} flagged={[]} interactionLocked={!canEdit}
+      navigation={navigation} onNavigationChange={setNavigation} optionsOpen={optionsOpen} onOptionsOpenChange={setOptionsOpen}
+      inputModeIndicator={<GestureIndicator mode={gesture.mode} starting={gesture.starting} onToggle={gesture.toggle} offered={gesture.offered} />}
       timer={<ExamTimer remainingMs={remainingMs} deadlineAt={effectiveDeadlineAt} />}
       saveStatus={<>
         <span className="text-base text-muted-foreground">{saveStatus}</span>

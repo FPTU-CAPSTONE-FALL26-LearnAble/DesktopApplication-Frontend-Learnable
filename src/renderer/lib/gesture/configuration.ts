@@ -8,7 +8,7 @@ const RECOGNIZED: readonly string[] = [
   "OPEN_PALM", "CLOSED_FIST", "THUMB_UP", "THUMB_DOWN", "TWO_FINGERS", "ONE_FINGER",
 ] satisfies RecognizedGesture[];
 
-/** Exam service action codes the player offers. Activation, reading aloud and audio playback have no player equivalent. */
+/** Exam service action codes the player offers. Activation and audio playback have no player equivalent yet. */
 const ACTIONS: Readonly<Record<string, GestureAction>> = {
   NEXT_ITEM: "next",
   PREVIOUS_ITEM: "prev",
@@ -16,6 +16,7 @@ const ACTIONS: Readonly<Record<string, GestureAction>> = {
   TOGGLE_OPTION_B: "optionB",
   TOGGLE_OPTION_C: "optionC",
   TOGGLE_OPTION_D: "optionD",
+  READ_FOCUSED_CONTENT: "read",
 };
 
 /** The built-in settings, in force when the university's configuration could not be read. */
