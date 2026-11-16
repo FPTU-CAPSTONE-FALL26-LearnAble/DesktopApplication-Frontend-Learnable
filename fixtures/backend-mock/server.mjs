@@ -68,6 +68,22 @@ let receipt = null;
 const ACTIVITY_POLICY_VERSION = "activity-policy-v1";
 let activityEnabled = process.env.MOCK_ACTIVITY_ENABLED !== "false";
 let activityConsent = null; // { consentAt, policyVersion }
+// Gesture configuration (GestureConfigurationsController). On by default with one binding per gesture the desktop
+// recognises; start the server with MOCK_GESTURES_ENABLED=false for the backend's seed (off, no bindings).
+const gesturesEnabled = process.env.MOCK_GESTURES_ENABLED !== "false";
+const GESTURE_BINDINGS = [
+  ["OPEN_PALM", "NEXT_ITEM"],
+  ["CLOSED_FIST", "PREVIOUS_ITEM"],
+  ["ONE_FINGER", "TOGGLE_OPTION_A"],
+  ["TWO_FINGERS", "TOGGLE_OPTION_B"],
+  ["THUMB_UP", "TOGGLE_OPTION_C"],
+  ["THUMB_DOWN", "TOGGLE_OPTION_D"],
+].map(([gestureCode, actionCode], index) => ({
+  bindingId: `9b000000-0000-4000-8000-00000000000${index + 1}`,
+  gestureCode,
+  actionCode,
+  isEnabled: true,
+}));
 // Like the real service, no attempt exists until POST .../attempt creates it.
 let attemptStarted = false;
 
@@ -287,16 +303,16 @@ const server = createServer(async (req, res) => {
 
     if (pathname === `${BASE}/gesture-configurations/current` && method === "GET") {
       ok(res, {
-        settingId: "9a000000-0000-4000-8000-000000000001",
-        version: 1,
-        isEnabled: false,
+        settingId: gesturesEnabled ? "9a000000-0000-4000-8000-000000000002" : "9a000000-0000-4000-8000-000000000001",
+        version: gesturesEnabled ? 2 : 1,
+        isEnabled: gesturesEnabled,
         preferredHand: "Either",
         confidenceThreshold: 0.85,
         holdDurationMs: 500,
         cooldownMs: 1000,
         requireRelease: true,
         updatedAt: "2026-11-08T00:00:00+00:00",
-        bindings: [],
+        bindings: gesturesEnabled ? GESTURE_BINDINGS : [],
       });
       return;
     }

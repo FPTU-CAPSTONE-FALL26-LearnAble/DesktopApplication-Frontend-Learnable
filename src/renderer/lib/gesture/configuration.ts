@@ -4,7 +4,9 @@ import {
   type RecognizedGesture,
 } from "@shared/domain/gestures";
 
-const RECOGNIZED: readonly string[] = ["OPEN_PALM", "CLOSED_FIST", "THUMB_UP"] satisfies RecognizedGesture[];
+const RECOGNIZED: readonly string[] = [
+  "OPEN_PALM", "CLOSED_FIST", "THUMB_UP", "THUMB_DOWN", "TWO_FINGERS", "ONE_FINGER",
+] satisfies RecognizedGesture[];
 
 /** Exam service action codes the player offers. Activation, reading aloud and audio playback have no player equivalent. */
 const ACTIONS: Readonly<Record<string, GestureAction>> = {

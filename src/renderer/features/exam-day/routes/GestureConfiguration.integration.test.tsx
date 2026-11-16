@@ -89,22 +89,22 @@ describe("Gesture configuration in the device check", () => {
     expect(screen.getByText("Keyboard. Your university has turned hand gestures off.")).toBeInTheDocument();
   });
 
-  it("reports configured gestures the desktop cannot use and hands on the configured gesture settings", async () => {
+  it("reports configured actions the player does not offer and hands on the configured gesture settings", async () => {
     replay(gestureResponse(gestureWire("configuration-enabled")));
     await checkCamera();
     expect(probe).toHaveBeenCalledWith("cam-1", { gesture: true });
-    const unsupportedGesture = "Two fingers is set to Previous item, but this computer cannot recognise that gesture. Use the keyboard for it.";
     const unsupportedAction = "Thumb up is set to Read focused content, which this exam player does not offer. Use the keyboard for it.";
-    expect(cameraResults().getByText(unsupportedGesture)).toBeInTheDocument();
     expect(cameraResults().getByText(unsupportedAction)).toBeInTheDocument();
-    // In the order the exam service lists the bindings.
-    expect(announcements).toHaveBeenCalledWith(`You are in the frame. Press Ctrl+Enter to continue. ${unsupportedAction} ${unsupportedGesture}`);
-    // The open palm is remapped; the switched-off closed fist and both unusable bindings trigger nothing.
+    // Two fingers is recognised, so it is not reported.
+    expect(cameraResults().queryByText(/Two fingers/)).not.toBeInTheDocument();
+    expect(announcements).toHaveBeenCalledWith(`You are in the frame. Press Ctrl+Enter to continue. ${unsupportedAction}`);
+    // The open palm is remapped and two fingers go back; the switched-off closed fist and thumb up trigger nothing.
+    const bindings = { OPEN_PALM: "optionB", TWO_FINGERS: "prev" };
     expect(await finishCheck()).toMatchObject({
       gestureAvailable: true,
-      gestures: { enabled: true, minScore: 0.9, holdMs: 400, cooldownMs: 1500, requireRelease: true, bindings: { OPEN_PALM: "optionB" } },
+      gestures: { enabled: true, minScore: 0.9, holdMs: 400, cooldownMs: 1500, requireRelease: true, bindings },
     });
-    expect((controller.devicesDone.mock.calls[0] as unknown as [{ gestures: { bindings: object } }])[0].gestures.bindings).toEqual({ OPEN_PALM: "optionB" });
+    expect((controller.devicesDone.mock.calls[0] as unknown as [{ gestures: { bindings: object } }])[0].gestures.bindings).toEqual(bindings);
   });
 
   it("uses the built-in gesture settings and says so when the configuration cannot be read, without blocking entry", async () => {

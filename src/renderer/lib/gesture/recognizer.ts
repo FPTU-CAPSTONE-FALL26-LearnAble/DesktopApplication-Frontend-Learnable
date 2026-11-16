@@ -19,11 +19,17 @@ const MODEL_URL: string =
 
 export type { GestureAction } from "@shared/domain/gestures";
 
-/** MediaPipe's category names for the gestures the exam service knows by code. */
-const GESTURE_CODES: Record<string, RecognizedGesture> = {
+/**
+ * MediaPipe's category names for the gestures the exam service knows by code. MediaPipe's Victory is the two-finger
+ * sign, and its Pointing_Up is one extended index finger held upright.
+ */
+export const GESTURE_CODES: Readonly<Record<string, RecognizedGesture>> = {
   Open_Palm: "OPEN_PALM",
   Closed_Fist: "CLOSED_FIST",
   Thumb_Up: "THUMB_UP",
+  Thumb_Down: "THUMB_DOWN",
+  Victory: "TWO_FINGERS",
+  Pointing_Up: "ONE_FINGER",
 };
 
 export interface GestureController {
