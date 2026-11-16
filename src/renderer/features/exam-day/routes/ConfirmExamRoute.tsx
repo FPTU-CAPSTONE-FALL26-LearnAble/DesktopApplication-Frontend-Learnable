@@ -68,6 +68,16 @@ function availabilityLabel(status?: EntryStatus) {
   }
 }
 
+/**
+ * The availability banner is for exceptions only. An exam that is simply available needs no banner (or speech):
+ * the card and the Confirm action already say so.
+ */
+function availabilityNotice(status?: EntryStatus): { text: string; warn: boolean } | null {
+  const text = availabilityLabel(status);
+  if (text === t.availableNow) return null;
+  return { text, warn: status ? status.state === "Absent" || isBlockedEntry(status) : false };
+}
+
 function speakOne(e: ExamChoice) {
   return t.speakOne(
     e.subjectCode,
@@ -160,7 +170,8 @@ function ChooseView({
 
   const choiceSpeech = several ? t.speakSeveral : selected ? speakOne(selected) : "";
   const preferencesNotice = usePreferencesDefaultsNotice();
-  const entrySpeech = preferencesNotice.speak(loadFailed ? status : `${choiceSpeech} ${incomplete ? status : selected ? availabilityLabel(availabilityStatuses?.[examChoiceId(selected)]) : status}`);
+  const selectedNotice = selected ? availabilityNotice(availabilityStatuses?.[examChoiceId(selected)]) : null;
+  const entrySpeech = preferencesNotice.speak(loadFailed ? status : `${choiceSpeech} ${incomplete ? status : selected ? selectedNotice?.text ?? "" : status}`.trim());
 
   useTestDayScreen({
     pageTitle: t.pageTitle,
@@ -177,9 +188,9 @@ function ChooseView({
     previousAvailability.current = { summary: availabilitySummary, incomplete };
     if ((previous.summary !== availabilitySummary && (!incomplete || previous.incomplete))
       || (!incomplete && previous.incomplete)) {
-      announce(`${t.availabilityUpdated} ${status} ${choiceSpeech} ${selected ? availabilityLabel(availabilityStatuses?.[examChoiceId(selected)]) : ""}`);
+      announce(`${t.availabilityUpdated} ${status} ${choiceSpeech} ${selectedNotice?.text ?? ""}`.trim());
     }
-  }, [availabilitySummary, incomplete, status, choiceSpeech, selected, availabilityStatuses]);
+  }, [availabilitySummary, incomplete, status, choiceSpeech, selectedNotice]);
 
   const confirm = () => {
     if (selected) void testDayController.confirmExam(examChoiceId(selected));
@@ -243,8 +254,10 @@ function ChooseView({
         </StatusBanner>
       ) : null}
 
-      {!several && selected && availabilityStatuses?.[examChoiceId(selected)] ? (
-        <StatusBanner tone="info">{availabilityLabel(availabilityStatuses[examChoiceId(selected)])}</StatusBanner>
+      {!several && selectedNotice ? (
+        <StatusBanner tone={selectedNotice.warn ? "warning" : "info"} icon={selectedNotice.warn ? <CircleAlert /> : <Info />}>
+          {selectedNotice.text}
+        </StatusBanner>
       ) : null}
       {several ? (
         <div className="flex flex-wrap items-start gap-6">
@@ -312,15 +325,6 @@ function ChooseView({
         </div>
       ) : selected ? (
         <ExamDetails {...detailsOf(selected)} />
-      ) : null}
-
-      {selected?.scheduleId ? (
-        <p className="m-0 max-w-225 text-base">
-          <a className="font-medium underline underline-offset-4" href={`#/schedules/${encodeURIComponent(selected.scheduleId)}/policy`}>
-            Review exam policy and device readiness
-          </a>{" "}
-          for the selected exam. This review happens before any restriction starts.
-        </p>
       ) : null}
 
       <p className="m-0 flex items-center gap-[0.625em] text-base text-info-foreground">

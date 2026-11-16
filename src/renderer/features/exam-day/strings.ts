@@ -210,8 +210,8 @@ export const testDay = {
     titleReview: "Review the exam rules",
     /** Admission waits for the rules review; nothing went wrong. */
     review:
-      "Before you enter, check the exam rules and that this computer is ready. Then press Enter protected exam.",
-    reviewAction: "Check exam rules",
+      "Read the exam rules below. This computer is checked for you. Then press Enter exam.",
+    reviewAction: "Enter exam",
     titleInvigilator: "Please see the invigilator",
     titleExamProblem: "There is a problem with this exam",
     retryRefused: "Try again",

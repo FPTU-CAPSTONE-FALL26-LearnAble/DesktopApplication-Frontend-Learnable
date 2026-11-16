@@ -9,7 +9,7 @@ import { useAuthStore } from "@/features/auth";
 import type { Ports } from "@/features/device-check";
 import { testDayStore } from "../store/testDayStore";
 import { initialContext, initialState, type Context, type Step } from "../machine/types";
-import { NOW, devicesOk, schedule, later } from "../machine/fixtures";
+import { NOW, devicesOk, entry, schedule, later } from "../machine/fixtures";
 import { testDay } from "../strings";
 
 // Controller thật nói chuyện với mạng — ở test màn hình chỉ cần biết màn gọi gì.
@@ -154,6 +154,19 @@ describe("TD-02 Confirm exam", () => {
     ctrl("Enter");
     expect(controller.confirmExam).toHaveBeenCalledWith("sch-1");
     await expectNoAxeViolations(container);
+  });
+
+  it("says nothing extra when the exam is simply available, and flags the exceptions", () => {
+    const ready = entry("sch-1", { state: "ReadyToStart", canEnterWaitingRoom: true, canStartExam: true, attendanceStatus: "Present", scheduleStatus: "Open" });
+    seed("confirmExam", { enrollments: [one], availableIds: ["sch-1"], availabilityStatuses: { "sch-1": ready } });
+    renderScreen(<ConfirmExamRoute />);
+    expect(screen.queryByText(testDay.confirm.availableNow)).not.toBeInTheDocument();
+    cleanup();
+
+    const absent = entry("sch-1", { state: "Absent", attendanceStatus: "Absent", messageCode: "STUDENT_ABSENT" });
+    seed("confirmExam", { enrollments: [one], availableIds: ["sch-1"], availabilityStatuses: { "sch-1": absent } });
+    renderScreen(<ConfirmExamRoute />);
+    expect(screen.getByText(testDay.confirm.absent)).toBeInTheDocument();
   });
 
   it("several exams: only available choices appear in the radio list", async () => {

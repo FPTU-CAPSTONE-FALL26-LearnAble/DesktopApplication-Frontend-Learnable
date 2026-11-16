@@ -1,6 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { capabilities, type PreflightApi, type PreflightResult, type ScheduleRefusal, type ScheduleReviewOutcome } from "@shared/contracts/preflight";
 import { useAuthStore } from "@/features/auth";
@@ -31,41 +30,41 @@ function mount(id: string, api: PreflightApi) {
   </Routes></MemoryRouter>);
 }
 
-it("shows required and optional readiness for a schedule, names only the schedule and says the rules are not service-issued", async () => {
+it("checks a schedule through main, lists only the checks that did not pass, and names no identifiers", async () => {
   const fetcher = vi.fn();
   vi.stubGlobal("fetch", fetcher);
   const api = review({ ok: true, preflight: ready() });
-  const user = userEvent.setup();
   const { container } = mount(scheduleId, api);
-  expect(screen.getByText(/Review runs outside lockdown/)).toBeVisible();
-  await user.click(screen.getByRole("button", { name: /Check exam rules and readiness/ }));
-  expect(await screen.findByText(/not issued by the exam service/)).toBeVisible();
-  for (const id of capabilities) expect(screen.getByText(`${id}: unknown`)).toBeVisible();
-  expect(screen.getAllByText(/\(required\)/).length).toBeGreaterThan(0);
-  expect(screen.getAllByText(/\(optional\)/).length).toBeGreaterThan(0);
-  expect(screen.getByText("Reduced-protection warnings")).toBeVisible();
+  expect(screen.getByRole("heading", { level: 1, name: "Exam rules" })).toBeVisible();
+  expect(screen.getByRole("heading", { level: 2, name: "Computer check" })).toBeVisible();
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("You cannot enter yet. 1 check needs attention."));
+  // One required check did not pass; every other one is optional and only reduces protection.
+  expect(screen.getByText("Fix these, then check again:")).toBeVisible();
+  expect(screen.getByText("Blocking shortcuts that switch apps: could not be checked.")).toBeVisible();
+  expect(screen.getByText("Not available on this computer. You can still enter:")).toBeVisible();
+  expect(screen.getAllByText(/: could not be checked\.$/)).toHaveLength(capabilities.length);
+  expect(container).not.toHaveTextContent(scheduleId);
   expect(screen.queryByText(/camera|microphone|speaker/i, { selector: "li" })).toBeNull();
   expect(api.prepareSchedule).toHaveBeenCalledWith({ scheduleId });
   expect(api.prepare).not.toHaveBeenCalled();
   // The renderer never calls the backend for a policy.
   expect(fetcher).not.toHaveBeenCalled();
-  expect(screen.getByRole("button", { name: /Recheck before entry/ })).toBeDisabled();
+  // Not ready: no way in, only a fresh check.
+  expect(screen.queryByRole("button", { name: /preview/ })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Check again" })).toBeEnabled();
   await expectNoAxeViolations(container);
 });
 
 it.each([
-  ["ineligible", /cannot review this exam/i],
-  ["not-found", /no enrollment/i],
+  ["ineligible", /cannot enter this exam now/i],
+  ["not-found", /not enrolled/i],
   ["unauthorized", /sign in again/i],
   ["unavailable", /could not be reached/i],
 ] as [ScheduleRefusal, RegExp][])("explains a %s refusal accessibly and offers no readiness result", async (reason, message) => {
   const api = review({ ok: false, reason });
-  const user = userEvent.setup();
   mount(scheduleId, api);
-  await user.click(screen.getByRole("button", { name: /Check exam rules and readiness/ }));
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(message));
-  expect(screen.getByRole("status")).toHaveTextContent(/Entry is blocked/);
-  expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /preview|Enter exam/ })).not.toBeInTheDocument();
 });
 
 it("rejects a malformed schedule identity without asking main", () => {
