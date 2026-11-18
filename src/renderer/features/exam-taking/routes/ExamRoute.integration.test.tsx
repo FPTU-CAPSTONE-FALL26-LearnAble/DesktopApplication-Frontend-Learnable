@@ -44,7 +44,7 @@ async function openQuestion() {
   await userEvent.click(screen.getByRole("button", { name: "Next" }));
 }
 async function submit() {
-  await userEvent.click(screen.getByRole("button", { name: "Review" }));
+  await userEvent.click(screen.getByRole("button", { name: "Review and submit" }));
   await userEvent.click(screen.getByRole("button", { name: copy.exam.player.finishAndSubmit }));
   await userEvent.click(screen.getByRole("button", { name: copy.exam.submitConfirmYes }));
 }
@@ -179,7 +179,7 @@ describe("live player with durable attempt services", () => {
     expect(api.submitExam).not.toHaveBeenCalled();
     view.unmount(); view = mountAttempt();
     await screen.findByRole("heading", { name: "Review your answers" });
-    await userEvent.click(screen.getByRole("button", { name: "Question 1 Answered" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Question 1, answered/ }));
     expect(await screen.findByRole("radio", { name: "ArrayList" })).toBeDisabled();
     let accepted = false;
     api.getExamSession.mockImplementation(async () => ({ ...attempt, submission: accepted ? { status: "submitted", ...receipt } : { status: "in_progress" } }));

@@ -41,7 +41,6 @@ it("clears a saved single-choice answer from the keyboard, announces it, saves i
     expect(puts).toHaveLength(2);
     expect(JSON.parse(String(puts[1][1]?.body))).toEqual(clear.request);
     expect(screen.getByRole("button", { name: "Reset answer" })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Navigate to table of contents" }));
-    expect(screen.getByRole("button", { name: /^1 Unattempted/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Question 1, not answered/ })).toBeInTheDocument();
   } finally { client.clear(); }
 });

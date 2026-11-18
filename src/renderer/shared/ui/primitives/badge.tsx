@@ -2,7 +2,7 @@
    Edit src/shared/... in learnable-web and run pnpm sync:ui. */
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
-import { cn } from "cn"
+import { cn } from "@/shared/ui/cn"
 import { Slot } from "radix-ui"
 
 const badgeVariants = cva(

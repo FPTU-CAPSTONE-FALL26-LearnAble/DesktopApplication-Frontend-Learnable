@@ -94,7 +94,7 @@ async function openFirstQuestion() {
   await userEvent.click(screen.getByRole("button", { name: "Next" }));
 }
 async function openSubmission() {
-  await userEvent.click(screen.getByRole("button", { name: "Review" }));
+  await userEvent.click(screen.getByRole("button", { name: "Review and submit" }));
   await userEvent.click(screen.getByRole("button", { name: copy.exam.player.finishAndSubmit }));
 }
 
@@ -202,7 +202,8 @@ describe("ExamRoute (SCR-23)", () => {
     await user.click(await screen.findByRole("tab", { name: "Flagged (1)" }));
     await user.click(screen.getByRole("button", { name: "1 Answered Multiple choice Flagged" }));
     expect(screen.getByRole("heading", { name: `Question 1 of 1. ${questions[0].stem}` })).toHaveFocus();
-    await user.click(screen.getByRole("button", { name: "Navigate to table of contents" }));
+    // Previous on the first question opens the contents table.
+    await user.click(screen.getByRole("button", { name: "Previous" }));
     expect(screen.getByRole("heading", { name: attempt.examName, level: 2 })).toHaveFocus();
     expect(screen.getByRole("tab", { name: "Flagged (1)" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("button", { name: "1 Answered Multiple choice Flagged" })).toBeInTheDocument();
@@ -329,7 +330,7 @@ describe("ExamRoute (SCR-23)", () => {
     clock.mockReturnValue(now + 60_001);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument(), { timeout: 2500 });
     expect(api.submitExam).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Question 1 Not attempted" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Question 1, not answered/ }));
     expect(screen.getByRole("radio", { name: "ArrayList" })).toBeDisabled();
     finish(); await screen.findByRole("heading", { name: copy.announce.examSubmitted });
     expect(api.submitExam).toHaveBeenCalledOnce();

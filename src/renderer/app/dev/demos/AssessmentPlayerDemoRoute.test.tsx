@@ -28,7 +28,7 @@ describe("AssessmentPlayerDemoRoute", () => {
 
     await user.click(screen.getByRole("button", { name: "1 Unattempted Multiple choice" }));
     await user.click(screen.getByRole("button", { name: "Flag" }));
-    await user.click(screen.getByRole("button", { name: "Navigate to table of contents" }));
+    await user.click(screen.getByRole("button", { name: "Previous" }));
     await user.click(screen.getByRole("tab", { name: /Flagged \(1\)/i }));
 
     expect(screen.getByRole("button", { name: "1 Unattempted Multiple choice Flagged" })).toBeInTheDocument();

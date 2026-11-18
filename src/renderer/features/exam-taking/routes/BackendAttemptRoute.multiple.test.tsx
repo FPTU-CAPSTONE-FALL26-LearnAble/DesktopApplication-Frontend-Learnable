@@ -46,12 +46,10 @@ function show(candidateId: string) {
   </Routes></MemoryRouter></QueryClientProvider>);
   return { ...view, client };
 }
-/** Opens a question from the contents table, as a keyboard user would. */
+/** Opens a question from the questions panel, as a keyboard user would. */
 async function open(user: ReturnType<typeof userEvent.setup>, snapshot: AttemptSnapshot, questionId: string) {
-  if (!screen.queryByRole("button", { name: "Navigate to table of contents" })) await user.click(screen.getByRole("button", { name: "Next" }));
-  await user.click(screen.getByRole("button", { name: "Navigate to table of contents" }));
   const position = ordered(snapshot).findIndex(q => q.attemptQuestionId === questionId) + 1;
-  await user.click(screen.getByRole("button", { name: new RegExp(`^${position} `) }));
+  await user.click(screen.getByRole("button", { name: new RegExp(`^Question ${position},`) }));
 }
 async function toggle(user: ReturnType<typeof userEvent.setup>, name: string) {
   screen.getByRole("checkbox", { name }).focus();
@@ -82,10 +80,10 @@ it("answers a paper mixing single choice and multiple response, selecting and de
     for (const name of [a, c]) expect(within(group).getByRole("checkbox", { name })).toBeChecked();
     const puts = fetcher.mock.calls.filter(([, init]) => init?.method === "PUT").map(([, init]) => JSON.parse(String(init?.body)));
     expect(puts).toEqual([choose.request, first.request, more.request]);
-    await user.click(screen.getByRole("button", { name: "Navigate to table of contents" }));
-    expect(screen.getByRole("button", { name: /^1 Answered/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^2 Answered/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: `${ordered(snapshot).indexOf(multiple(snapshot)) + 1} Answered Multiple response` })).toBeInTheDocument();
+    // The questions panel names each question's status.
+    expect(screen.getByRole("button", { name: /^Question 1, answered/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Question 2, answered/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: new RegExp(`^Question ${ordered(snapshot).indexOf(multiple(snapshot)) + 1}, answered`) })).toBeInTheDocument();
   } finally { client.clear(); }
 });
 

@@ -3,7 +3,7 @@
 "use client"
 
 import * as React from "react"
-import { cn } from "cn"
+import { cn } from "@/shared/ui/cn"
 import { Dialog as SheetPrimitive } from "radix-ui"
 
 import { Button } from "@/shared/ui/primitives/button"

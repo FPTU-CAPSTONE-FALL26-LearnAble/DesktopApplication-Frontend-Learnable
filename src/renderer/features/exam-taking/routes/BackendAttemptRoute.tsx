@@ -7,7 +7,7 @@ import { attemptSnapshotSchema } from "@shared/contracts/attempt";
 import { Button } from "@/shared/ui/primitives/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/shared/ui/primitives/dialog";
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/shared/ui/primitives/alert-dialog";
-import { ExamTimer } from "../components/ExamTimer";
+import type { ExamInfoProps } from "@/shared/ui/patterns/exam/ExamInfo";
 import { ExamAssessmentPlayer } from "../components/ExamAssessmentPlayer";
 import type { PlayerSetting } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
 import { announce } from "@/shared/a11y/announcer";
@@ -28,8 +28,8 @@ import { GestureCamera, GESTURE_PREVIEW } from "../components/GestureCamera";
 import { useGestureInput } from "../hooks/useGestureInput";
 import { applyGestureAction, readFocusedContent } from "../gestureActions";
 import { DEFAULT_GESTURE_SETTINGS } from "@shared/domain/gestures";
-export function BackendAttemptRoute({ admission, knownAttempt, candidateId, candidateName, authoritativeDeadline, answeringAllowed = true, deviceResult = null, connectivity }: {
-  admission?: Admission; knownAttempt?: PlayerAttempt; candidateId?: string; candidateName?: string; authoritativeDeadline?: number; answeringAllowed?: boolean;
+export function BackendAttemptRoute({ admission, knownAttempt, candidateId, candidateName, authoritativeDeadline, answeringAllowed = true, deviceResult = null, connectivity, exam }: {
+  admission?: Admission; knownAttempt?: PlayerAttempt; candidateId?: string; candidateName?: string; authoritativeDeadline?: number; answeringAllowed?: boolean; exam?: ExamInfoProps;
   /** The device check's result: gesture settings, and whether the camera and gesture input can be used. */
   deviceResult?: DeviceResult | null;
   /**
@@ -87,16 +87,16 @@ export function BackendAttemptRoute({ admission, knownAttempt, candidateId, cand
   return <>
     <ActiveAttempt admission={admission} key={JSON.stringify([candidateId, snapshot.attemptId])} snapshot={snapshot}
       candidateId={candidateId} candidateName={candidateName} title={knownAttempt?.examName ?? "Unknown"} authoritativeDeadline={authoritativeDeadline}
-      answeringAllowed={answeringAllowed} onDeadlineChange={setLiveDeadlineAt} deviceResult={deviceResult} connectivity={connectivity} />
+      answeringAllowed={answeringAllowed} onDeadlineChange={setLiveDeadlineAt} deviceResult={deviceResult} connectivity={connectivity} exam={exam} />
   </>;
 }
 
 const loadingState: AttemptAnswersState = { status: "saving", answers: {} };
 const loadingSubmission: BackendSubmissionState = { phase: "preparing", result: null, receipt: null, outcomes: [], error: null };
 const noSubscribe = () => () => {};
-function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title, authoritativeDeadline, answeringAllowed, onDeadlineChange, deviceResult, connectivity }: {
+function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title, authoritativeDeadline, answeringAllowed, onDeadlineChange, deviceResult, connectivity, exam }: {
   admission?: Admission; snapshot: AttemptSnapshot; candidateId: string; candidateName?: string; title: string; authoritativeDeadline?: number; answeringAllowed: boolean; onDeadlineChange?: (deadlineAt: string) => void;
-  deviceResult: DeviceResult | null; connectivity?: LockdownState["connectivity"];
+  deviceResult: DeviceResult | null; connectivity?: LockdownState["connectivity"]; exam?: ExamInfoProps;
 }) {
   useEffect(() => { document.title = vi.exam.pageTitle(title); }, [title]);
   // Controlled so gestures can move through Contents, the questions and Review like the keyboard does.
@@ -264,7 +264,9 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
       questions={questions} answers={state.answers} flagged={[]} interactionLocked={!canEdit}
       navigation={navigation} onNavigationChange={setNavigation} optionsOpen={optionsOpen} onOptionsOpenChange={setOptionsOpen}
       inputModeIndicator={<GestureIndicator mode={gesture.mode} starting={gesture.starting} onToggle={gesture.toggle} offered={gesture.offered} />}
-      timer={timerVisible ? <ExamTimer remainingMs={remainingMs} deadlineAt={effectiveDeadlineAt} /> : undefined}
+      /* The bar spans start to the current deadline, so an extension lengthens the whole limit. */
+      timeLimit={timerVisible ? { remainingMs, totalMs: Math.max(remainingMs, Date.parse(effectiveDeadlineAt) - Date.parse(snapshot.startedAt)), deadlineAt: effectiveDeadlineAt } : undefined}
+      exam={exam}
       selectedSetting={timerVisible ? undefined : "remainingTime"} onSelectSetting={selectSetting} {...playerView}
       saveStatus={<>
         <span className="text-base text-muted-foreground">{saveStatus}</span>
