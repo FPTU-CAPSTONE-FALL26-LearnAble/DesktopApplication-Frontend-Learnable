@@ -83,6 +83,17 @@ export function DesktopHomeDemoRoute() {
       actionText: "Làm bài thi thử",
       targetUrl: "/thi-thu",
     },
+    {
+      id: "demo-coding-01",
+      title: "Bài thi mẫu: Lập trình C (PRO192)",
+      statusText: "Bài thi thử nghiệm không giới hạn số lần làm",
+      statusType: "not-taken",
+      startDate: "Bất kỳ thời gian nào",
+      endDate: "Hạn chót: 31/12/2026",
+      timeLimit: "Thời lượng: 60 phút",
+      actionText: "Làm bài lập trình",
+      targetUrl: "/desktop-demos/coding-workspace",
+    },
   ];
 
   return (
