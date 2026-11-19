@@ -14,7 +14,8 @@ import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
 import { examPlayerStrings } from "../strings";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
-import { openAttemptAnswers, type AttemptAnswers, type AttemptAnswersState } from "../machine/attemptAnswers";
+import { CodeNotSaved, openAttemptAnswers, type AttemptAnswers, type AttemptAnswersState } from "../machine/attemptAnswers";
+import { runSavedCode } from "../machine/codeRun";
 import { useExamTimer } from "../hooks/useExamTimer";
 import { useExamPlayerView } from "../hooks/useExamPlayerView";
 import { openBackendSubmission, type BackendSubmission, type BackendSubmissionState } from "../machine/backendSubmission";
@@ -66,8 +67,10 @@ export function BackendAttemptRoute({ admission, knownAttempt, candidateId, cand
   const displayedDeadlineAt = [snapshot.deadlineAt, liveDeadlineAt, authoritativeDeadline !== undefined ? new Date(authoritativeDeadline).toISOString() : null]
     .filter((value): value is string => Boolean(value))
     .reduce((latest, candidate) => Date.parse(candidate) > Date.parse(latest) ? candidate : latest, snapshot.deadlineAt);
-  // Single choice and multiple response are answerable; an essay question blocks the whole paper.
-  const unsupported = [...new Set(snapshot.questions.filter(q => q.questionType === "Essay").map(q => q.questionType))];
+  // Single choice, multiple response and C Coding are answerable. An essay question, or a Coding question in another
+  // language, blocks the whole paper.
+  const unsupported = [...new Set(snapshot.questions.filter(q => q.questionType === "Essay"
+    || (q.questionType === "Coding" && !isC(q))).map(q => q.questionType))];
   const message = snapshot.status === "Submitted" ? admission ? "Checking submission. Editing is closed." : "Attempt submitted. Editing is closed."
     : snapshot.status === "Cancelled" ? "Attempt cancelled. Editing is closed."
     : unsupported.length ? `Unsupported paper: ${unsupported.join(", ")}. Editing is blocked. Contact your examiner. Your attempt and original deadline remain in effect.`
@@ -212,10 +215,20 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
     : state.status === "offline" ? "Offline. Answers are kept on this device."
     : state.status === "saving" ? "Saving answers…" : "Answers saved";
   // Whole-paper validation precedes mapping; no unsupported question is filtered or coerced.
-  const questions: ExamQuestion[] = [...snapshot.questions].sort((a, b) => a.position - b.position).map(q => ({
+  const questions: ExamQuestion[] = [...snapshot.questions].sort((a, b) => a.position - b.position).map(q => q.coding ? {
+    id: q.attemptQuestionId, kind: "coding", stem: codingStatement(q.content, q.coding), options: [],
+    coding: { samples: q.coding.examples.map(e => ({ input: e.input, output: e.expectedOutput })), starterCode: q.coding.starterCode },
+  } : {
     id: q.attemptQuestionId, kind: q.questionType === "Multiple" ? "multiple" : "single", stem: q.content,
     options: [...q.options].sort((a, b) => a.position - b.position).map(o => ({ id: o.optionId, letter: o.label, text: o.content })),
-  }));
+  });
+  // A run tests the program the exam service has saved, so it waits for this edit's save and runs that revision.
+  const runCode = async (questionId: string, code: string) => {
+    const coding = snapshot.questions.find(q => q.attemptQuestionId === questionId)?.coding;
+    if (!attempt || !coding || !canEdit || !submission?.canEdit) throw new CodeNotSaved();
+    const revision = await attempt.savedRevision(questionId, code);
+    return runSavedCode({ attemptId: snapshot.attemptId, questionId }, revision, coding.examples);
+  };
   // Gestures act only while the student could do the same by keyboard: no dialog or Options menu open.
   const gestureBlocked = useRef(true);
   gestureBlocked.current = !canEdit || Boolean(problem) || optionsOpen;
@@ -277,7 +290,9 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
       onGoToSubmission={submission?.canEdit && answeringAllowed ? () => setConfirmOpen(true) : undefined}
       onAnswerChange={(questionId, optionId) => { if (canEdit && submission?.canEdit) attempt?.select(questionId, optionId); }}
       onSelectionChange={(questionId, optionIds) => { if (canEdit && submission?.canEdit) attempt?.setSelection(questionId, optionIds); }}
-      onClearAnswer={questionId => { if (canEdit && submission?.canEdit) attempt?.clear(questionId); }} onToggleFlag={() => {}} />
+      onClearAnswer={questionId => { if (canEdit && submission?.canEdit) attempt?.clear(questionId); }}
+      onCodeChange={(questionId, code) => { if (canEdit && submission?.canEdit) attempt?.setCode(questionId, code); }}
+      onRunCode={runCode} onToggleFlag={() => {}} />
     <AlertDialog open={Boolean(problem) && !confirmOpen} onOpenChange={() => {}}>
       {/* Focus goes to the dialog itself, so a screen reader or Read aloud says its title and message; a new problem
           mounts a new dialog and is read again. Radix would otherwise look for a Cancel button, which these have none of. */}
@@ -299,6 +314,16 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
       <Button disabled={!answeringAllowed || remainingMs <= 0} onClick={() => { setConfirmOpen(false); void submission?.request(); }}>Confirm submission</Button>
     </DialogContent></Dialog>
   </>;
+}
+
+/** The player edits C only: the runtime the editor opens in must be a C one. */
+const isC = (question: AttemptSnapshot["questions"][number]) => question.coding?.languageCode.startsWith("c-") ?? false;
+/** The problem text, then its Input, Output and Constraints, and the run limits, as limited Markdown. */
+function codingStatement(content: string, coding: NonNullable<AttemptSnapshot["questions"][number]["coding"]>) {
+  const sections = [[examPlayerStrings.codingInput, coding.inputDescription], [examPlayerStrings.codingOutput, coding.outputDescription],
+    [examPlayerStrings.codingConstraints, coding.constraints]].filter(([, text]) => text.trim());
+  return [content, ...sections.map(([label, text]) => `**${label}**\n\n${text}`),
+    examPlayerStrings.codingLimits(coding.cpuSeconds, coding.memoryKb)].join("\n\n");
 }
 
 interface ProblemAction { label: string; onPress: () => void }

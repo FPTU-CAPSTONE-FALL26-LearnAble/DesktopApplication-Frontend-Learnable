@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { answerSelectionSchema } from "@shared/contracts/attempt";
+import { answerPayloadSchema, CODING_SOURCE_MAX } from "@shared/contracts/attempt";
+import type { AnswerPayload } from "@shared/domain/attempt";
 import { openAnswerStorage } from "@/lib/autosave/answerStorage";
 
 const revision = z.number().int().safe().nonnegative();
@@ -7,13 +8,30 @@ const id = z.string().uuid();
 /** A whole selection in the exam service's canonical order. An empty selection is an unanswered question. */
 const isCanonical = (ids: string[]) => ids.every((option, index) => index === 0 || ids[index - 1] < option);
 const selection = z.array(id).refine(isCanonical, "Selection not canonical");
-const accepted = z.object({ revision, selectedOptionIds: selection, lastOperationId: id.nullable() }).strict();
-const draft = z.object({ editId: revision, selectedOptionIds: selection }).strict();
+/** A Coding question's program. An empty program is an unanswered question. Its selection is always empty. */
+const code = z.object({ sourceCode: z.string().max(CODING_SOURCE_MAX), languageCode: z.string().min(1) }).strict();
+const accepted = z.object({ revision, selectedOptionIds: selection, code: code.optional(), lastOperationId: id.nullable() }).strict();
+const draft = z.object({ editId: revision, selectedOptionIds: selection, code: code.optional() }).strict();
 const pending = z.object({
   editId: revision, operationId: id, baseRevision: revision, revision,
-  answer: answerSelectionSchema.refine(answer => isCanonical(answer.selectedOptionIds), "Selection not canonical"),
+  answer: answerPayloadSchema.refine(answer => answer.kind === "Coding" || isCanonical(answer.selectedOptionIds), "Selection not canonical"),
 }).strict();
-const same = (a: string[], b: string[]) => a.length === b.length && a.every((option, index) => option === b[index]);
+
+export type CodeValue = z.infer<typeof code>;
+/** A question's answer as the journal holds it: a selection, or a Coding question's program. */
+export type AnswerValue = readonly string[] | CodeValue;
+export const isCode = (value: AnswerValue): value is CodeValue => !Array.isArray(value);
+/** The answer one side of a journal entry holds. */
+export const sideValue = (side: { selectedOptionIds: string[]; code?: CodeValue }): AnswerValue => side.code ?? side.selectedOptionIds;
+export const payloadValue = (answer: AnswerPayload): AnswerValue =>
+  answer.kind === "Coding" ? { sourceCode: answer.sourceCode, languageCode: answer.languageCode } : answer.selectedOptionIds;
+/** The fields a journal side stores for an answer. */
+export const sideFields = (value: AnswerValue): { selectedOptionIds: string[]; code?: CodeValue } =>
+  isCode(value) ? { selectedOptionIds: [], code: { ...value } } : { selectedOptionIds: [...value] };
+export const isUnanswered = (value: AnswerValue) => isCode(value) ? value.sourceCode === "" : value.length === 0;
+export const sameValue = (a: AnswerValue, b: AnswerValue) => isCode(a) || isCode(b)
+  ? isCode(a) && isCode(b) && a.sourceCode === b.sourceCode && a.languageCode === b.languageCode
+  : a.length === b.length && a.every((option, index) => option === b[index]);
 const recordSchema = z.object({
   version: z.literal(2), candidateId: z.string().min(1), attemptId: id, editSequence: revision,
   questions: z.array(z.object({ questionId: id, accepted, draft: draft.nullable(), pending: pending.nullable() }).strict()),
@@ -23,11 +41,12 @@ const recordSchema = z.object({
   const operationIds = record.questions.flatMap(q => q.pending ? [q.pending.operationId] : []);
   if (new Set(operationIds).size !== operationIds.length) fail();
   for (const q of record.questions) {
-    if (q.accepted.revision === 0 ? q.accepted.selectedOptionIds.length || q.accepted.lastOperationId !== null : q.accepted.lastOperationId === null) fail();
+    if (q.accepted.revision === 0 ? q.accepted.selectedOptionIds.length || q.accepted.code || q.accepted.lastOperationId !== null : q.accepted.lastOperationId === null) fail();
+    if ([q.accepted, q.draft].some(side => side?.code && side.selectedOptionIds.length)) fail();
     if (q.draft && (q.draft.editId === 0 || q.draft.editId > record.editSequence)) fail();
     if (q.pending && (q.pending.revision !== q.pending.baseRevision + 1 || !q.draft
       || q.pending.editId === 0 || q.pending.editId > q.draft.editId
-      || (q.pending.editId === q.draft.editId && !same(q.pending.answer.selectedOptionIds, q.draft.selectedOptionIds)))) fail();
+      || (q.pending.editId === q.draft.editId && !sameValue(payloadValue(q.pending.answer), sideValue(q.draft))))) fail();
   }
 });
 /** Version 1 held at most one option per question, as `optionId`; its meaning is unchanged as a one-option selection. */

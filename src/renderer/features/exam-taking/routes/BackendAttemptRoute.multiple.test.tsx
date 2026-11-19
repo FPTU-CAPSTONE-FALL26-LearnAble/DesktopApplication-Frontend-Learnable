@@ -5,11 +5,11 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { announce } from "@/shared/a11y/announcer";
-import type { AttemptSnapshot, SubmissionRequest } from "@shared/domain/attempt";
+import type { AttemptSnapshot, SelectionAnswer, SubmissionRequest } from "@shared/domain/attempt";
 import { ExamRoute } from "./ExamRoute";
 
 vi.mock("@/shared/a11y/announcer", async original => ({ ...await original<typeof import("@/shared/a11y/announcer")>(), announce: vi.fn() }));
-interface Wire { name: string; response: string; status: number; request: { operationId: string; answer: { selectedOptionIds: string[] } } & Partial<SubmissionRequest> }
+interface Wire { name: string; response: string; status: number; request: { operationId: string; answer: { selectedOptionIds: string[] } } & Partial<SubmissionRequest<SelectionAnswer>> }
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: Wire[] };
 const wire = (name: string) => __ATTEMPT_PROVIDER_CASES__.cases.find(c => c.name === name)!;
 const data = () => JSON.parse(wire("multiple-created").response).data as AttemptSnapshot;

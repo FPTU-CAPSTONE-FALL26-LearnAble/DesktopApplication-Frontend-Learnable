@@ -1,6 +1,13 @@
 export const examPlayerStrings = {
   singleChoice: "Multiple choice",
   multipleResponse: "Multiple response",
+  coding: "Coding (C)",
+  /** Section labels in a Coding question's statement. */
+  codingInput: "Input",
+  codingOutput: "Output",
+  codingConstraints: "Constraints",
+  codingLimits: (cpuSeconds: number, memoryKb: number) =>
+    `Limits: ${cpuSeconds} ${cpuSeconds === 1 ? "second" : "seconds"} of CPU time, ${Math.round(memoryKb / 1024)} MB of memory.`,
   /** Spoken after each change to a multiple-response selection. */
   selectedCount: (count: number) => count === 0 ? "No options selected" : count === 1 ? "1 option selected" : `${count} options selected`,
   invalidQuestions: "The exam contains invalid or unsupported questions. Reload the exam or ask your examiner for help.",

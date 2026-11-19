@@ -45,6 +45,21 @@ VITE_DEV_SCHEDULE_PROFILE=demo
 * `PUT /api/v1/exam-attempts/:id/answers/:questionId`: Saves answer with revision
 * `POST /api/v1/exam-attempts/:id/operations/status`: Operation status poll
 * `POST /api/v1/exam-attempts/:id/submit`: Submits attempt & issues receipt
+* `POST /api/v1/exam-attempts/:id/questions/:questionId/code-runs`: Runs the saved program of the paper's last question (C Coding, runtime `c-gcc-9.2.0`) against its 3 examples (`{ "operationId", "expectedRevision" }` → `202`). Refused with `409 CODING_REQUEST_REJECTED` when the revision is not the saved one, the program is blank, 10 runs are used up, or the attempt is closed; the `message` says which
+* `GET /api/v1/me/coding-jobs/:id`: Polls a run: `Pending` for 0.7 s, `Running` until 1.5 s, then its result
+
+### Scripted Coding results
+
+There is no compiler. A run's result depends on what the saved program contains, checked in this order:
+
+| Program contains | Result |
+| --- | --- |
+| `#error` | Compile error at that line |
+| `MOCK_INFRA` | `InfrastructureFailed` (the sandbox failed) |
+| `for (;;)` or `while (1)` | Time limit exceeded on every example |
+| `NULL` | Runtime error, "Segmentation fault (core dumped)" |
+| `% 2` | Every example passes |
+| anything else | Prints nothing, so every example fails |
 
 ## Dev Control Hooks
 

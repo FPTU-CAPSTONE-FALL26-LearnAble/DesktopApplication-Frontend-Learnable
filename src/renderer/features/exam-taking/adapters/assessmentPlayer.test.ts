@@ -65,3 +65,24 @@ describe("live exam player adapter", () => {
     expect(() => adaptExamQuestions([{ ...question, kind: "essay" }])).toThrow(ExamPlayerDataError);
   });
 });
+
+describe("live exam player adapter: C Coding", () => {
+  const program: ExamQuestion = { id: "coding-1", kind: "coding", stem: "Print a + b.", options: [],
+    coding: { samples: [{ input: "1 2", output: "3" }], starterCode: "int main(void) {}" } };
+
+  it("shows a Coding question as a C workspace with its examples and starter program", () => {
+    expect(adaptExamQuestions([program])).toEqual([{ id: "coding-1", kind: "coding", title: "Coding (C)", prompt: "Print a + b.",
+      stemLang: undefined, coding: { language: "c", samples: [{ input: "1 2", output: "3" }], starterCode: "int main(void) {}" } }]);
+  });
+
+  it("holds a program as the answer and refuses a selection", () => {
+    expect(adaptExamAnswers([program], { [program.id]: "int main(void) { return 0; }" })).toEqual({ [program.id]: "int main(void) { return 0; }" });
+    expect(toExamAnswer([program], program.id, "x")).toEqual({ questionId: program.id, code: "x" });
+    expect(() => toExamAnswer([program], program.id, ["x"])).toThrow(ExamPlayerDataError);
+  });
+
+  it("refuses a Coding question with options or without its examples", () => {
+    expect(() => adaptExamQuestions([{ ...program, options: question.options }])).toThrow(ExamPlayerDataError);
+    expect(() => adaptExamQuestions([{ ...program, coding: undefined }])).toThrow(ExamPlayerDataError);
+  });
+});

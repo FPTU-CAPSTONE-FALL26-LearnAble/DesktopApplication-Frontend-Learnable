@@ -1,18 +1,23 @@
-export type AttemptQuestionType = "Single" | "Multiple" | "Essay";
+export type AttemptQuestionType = "Single" | "Multiple" | "Essay" | "Coding";
 export type AttemptStatus = "Active" | "Submitted" | "Cancelled";
-export interface AnswerOperation {
+/**
+ * The whole selection for the question. Single choice: zero or one option. Multiple response: any distinct subset of
+ * the question's options. An empty selection clears the answer.
+ */
+export interface SelectionAnswer { kind: "Single" | "Multiple"; selectedOptionIds: string[] }
+/** The whole program for a Coding question, in one of the runtimes the question allows. Runs use the saved answer. */
+export interface CodingAnswer { kind: "Coding"; sourceCode: string; languageCode: string }
+/** Essay answers are not supported. */
+export type AnswerPayload = SelectionAnswer | CodingAnswer;
+export interface AnswerOperation<Answer extends AnswerPayload = AnswerPayload> {
   operationId: string;
   baseRevision: number;
   revision: number;
-  /**
-   * The whole selection for the question. Single choice: zero or one option. Multiple response: any distinct subset of
-   * the question's options. An empty selection clears the answer. Essay answers are not supported.
-   */
-  answer: { kind: "Single" | "Multiple"; selectedOptionIds: string[] };
+  answer: Answer;
 }
-export interface SubmissionRequest {
+export interface SubmissionRequest<Answer extends AnswerPayload = AnswerPayload> {
   operationId: string;
-  finalAnswers: (AnswerOperation & { attemptQuestionId: string })[];
+  finalAnswers: (AnswerOperation<Answer> & { attemptQuestionId: string })[];
 }
 export interface SubmissionResult {
   receipt: AttemptReceipt;
@@ -20,6 +25,31 @@ export interface SubmissionResult {
   serverNow: string;
 }
 export interface AttemptAudio { url: string; expiresAt: string }
+export interface AttemptImage {
+  imageId: string;
+  description: string;
+  displayOrder: number;
+  width: number;
+  height: number;
+  contentType: string;
+  url: string;
+  expiresAt: string;
+}
+/** A Coding question's statement parts and limits. Only the public tests are sent, as examples. */
+export interface AttemptCodingQuestion {
+  /** The runtime the editor starts in: one of `starterCodes`' keys. */
+  languageCode: string;
+  starterCode: string;
+  /** Every runtime the question allows, with its starter code. */
+  starterCodes: Record<string, string>;
+  inputDescription: string;
+  outputDescription: string;
+  constraints: string;
+  cpuSeconds: number;
+  wallSeconds: number;
+  memoryKb: number;
+  examples: { input: string; expectedOutput: string }[];
+}
 export interface AttemptQuestion {
   attemptQuestionId: string;
   questionType: AttemptQuestionType;
@@ -28,10 +58,16 @@ export interface AttemptQuestion {
   maxWords: number | null;
   audio: AttemptAudio | null;
   options: { optionId: string; position: number; label: string; content: string; audio: AttemptAudio | null }[];
+  images?: AttemptImage[] | null;
+  /** Essay only: "Text" or "PlantUml". Null for every other question type. */
+  answerFormat?: "Text" | "PlantUml" | null;
+  /** Coding questions only; absent otherwise. */
+  coding?: AttemptCodingQuestion;
 }
 export interface AttemptAnswer {
   attemptQuestionId: string;
-  answer: { kind: AttemptQuestionType; selectedOptionIds: string[] | null; text: string | null };
+  /** `sourceCode` and `languageCode` are sent for a Coding answer only. */
+  answer: { kind: AttemptQuestionType; selectedOptionIds: string[] | null; text: string | null; sourceCode?: string; languageCode?: string };
   revision: number;
   lastOperationId: string;
   serverSavedAt: string;

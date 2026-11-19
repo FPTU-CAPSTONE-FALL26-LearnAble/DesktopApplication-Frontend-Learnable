@@ -5,7 +5,7 @@ const id = z.string().uuid();
 const time = z.string().datetime({ offset: true });
 const positive = z.number().int().safe().positive();
 const revision = z.number().int().safe().nonnegative();
-const kind = z.enum(["Single", "Multiple", "Essay"]);
+const kind = z.enum(["Single", "Multiple", "Essay", "Coding"]);
 const status = z.enum(["Active", "Submitted", "Cancelled"]);
 const audio = z.object({ url: z.string().url(), expiresAt: time }).nullable();
 const unique = (values: string[]) => new Set(values).size === values.length;
@@ -16,12 +16,18 @@ const content = z.string().refine(value => value.trim().length > 0, "Must not be
  * A saved selection, closed because the exam service rejects unknown request fields. An empty selection clears the
  * answer; a multiple-response selection is any distinct subset of the options. Essay answers are not supported.
  */
-export const answerSelectionSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("Single"), selectedOptionIds: z.array(id).max(1) }).strict(),
-  z.object({ kind: z.literal("Multiple"), selectedOptionIds: z.array(id).refine(unique, "Duplicate option") }).strict(),
-]);
+const singleAnswer = z.object({ kind: z.literal("Single"), selectedOptionIds: z.array(id).max(1) }).strict();
+const multipleAnswer = z.object({ kind: z.literal("Multiple"), selectedOptionIds: z.array(id).refine(unique, "Duplicate option") }).strict();
+export const answerSelectionSchema = z.discriminatedUnion("kind", [singleAnswer, multipleAnswer]);
+/** The exam service's Coding source limit, in UTF-16 code units (the same count as `String.length`). */
+export const CODING_SOURCE_MAX = 16_384;
+const languageCode = z.string().min(1);
+/** A saved program. The exam service checks that `languageCode` is one the question allows. */
+export const codingAnswerSchema = z.object({ kind: z.literal("Coding"),
+  sourceCode: z.string().max(CODING_SOURCE_MAX).refine(source => !source.includes("\u0000"), "NUL in source"), languageCode }).strict();
+export const answerPayloadSchema = z.discriminatedUnion("kind", [singleAnswer, multipleAnswer, codingAnswerSchema]);
 export const submissionRequestSchema = z.object({ operationId: id, finalAnswers: z.array(z.object({
-  operationId: id, attemptQuestionId: id, baseRevision: revision, revision: positive, answer: answerSelectionSchema,
+  operationId: id, attemptQuestionId: id, baseRevision: revision, revision: positive, answer: answerPayloadSchema,
 }).strict()).max(100) }).strict().superRefine((request, ctx) => {
   if (!unique([request.operationId, ...request.finalAnswers.map(a => a.operationId)])
     || !unique(request.finalAnswers.map(a => a.attemptQuestionId))
@@ -59,6 +65,14 @@ export const answerAcknowledgmentSchema = z.object({
   attemptId: id, attemptQuestionId: id, operationId: id, acceptedRevision: positive,
   serverSavedAt: time, serverNow: time, deadlineAt: time, status,
 });
+const image = z.object({ imageId: id, description: z.string(), displayOrder: z.number().int().safe().nonnegative(),
+  width: positive, height: positive, contentType: z.string().min(1), url: z.string().url(), expiresAt: time });
+const coding = z.object({
+  languageCode, starterCode: z.string(), starterCodes: z.record(languageCode, z.string()),
+  inputDescription: z.string(), outputDescription: z.string(), constraints: z.string(),
+  cpuSeconds: z.number().positive(), wallSeconds: z.number().positive(), memoryKb: positive,
+  examples: z.array(z.object({ input: z.string(), expectedOutput: z.string() })),
+});
 export const attemptSnapshotSchema = z.object({
   attemptId: id, enrollmentId: id, examScheduleId: id, examPaperId: id,
   paperVersion: positive, status, startedAt: time, deadlineAt: time, serverNow: time,
@@ -67,10 +81,14 @@ export const attemptSnapshotSchema = z.object({
     attemptQuestionId: id, questionType: kind, position: positive, content,
     maxWords: positive.nullable(), audio, referenceAnswer: answerKeyField,
     options: z.array(z.object({ optionId: id, position: positive, label: z.string().min(1), content, audio, isCorrect: answerKeyField })),
+    images: z.array(image).nullable().optional(),
+    answerFormat: z.enum(["Text", "PlantUml"]).nullable().optional(),
+    coding: coding.optional(),
   })).min(1),
   answers: z.array(z.object({
     attemptQuestionId: id,
-    answer: z.object({ kind, selectedOptionIds: z.array(id).nullable(), text: z.string().nullable() }),
+    answer: z.object({ kind, selectedOptionIds: z.array(id).nullable(), text: z.string().nullable(),
+      sourceCode: z.string().optional(), languageCode: languageCode.optional() }),
     revision: positive, lastOperationId: id, serverSavedAt: time,
   })),
   receipt: attemptReceiptSchema.nullable(),
@@ -79,17 +97,28 @@ export const attemptSnapshotSchema = z.object({
   if (!unique(snapshot.questions.map(q => q.attemptQuestionId)) || !unique(snapshot.questions.map(q => String(q.position)))
     || !unique(snapshot.answers.map(a => a.attemptQuestionId)) || Date.parse(snapshot.deadlineAt) <= Date.parse(snapshot.startedAt)) fail();
   for (const q of snapshot.questions) {
+    const choice = q.questionType === "Single" || q.questionType === "Multiple";
     if (!unique(q.options.map(o => o.optionId)) || !unique(q.options.map(o => String(o.position)))
-      || (q.questionType !== "Essay" && q.options.length < 2) || (q.questionType === "Essay" && q.options.length !== 0)) fail();
+      || (choice ? q.options.length < 2 : q.options.length !== 0)
+      || (q.questionType !== "Essay" && q.answerFormat != null)
+      || (q.questionType === "Coding" ? !q.coding || !Object.hasOwn(q.coding.starterCodes, q.coding.languageCode) : q.coding !== undefined)) fail();
   }
   for (const saved of snapshot.answers) {
     const q = snapshot.questions.find(q => q.attemptQuestionId === saved.attemptQuestionId);
     const selected = saved.answer.selectedOptionIds;
-    if (!q || saved.answer.kind !== q.questionType || (q.questionType === "Essay"
-      ? selected !== null || saved.answer.text === null
-      : saved.answer.text !== null || selected === null || !unique(selected)
-        || selected.some(option => !q.options.some(o => o.optionId === option))
-        || (q.questionType === "Single" && selected.length > 1))) fail();
+    const { text, sourceCode, languageCode } = saved.answer;
+    const code = sourceCode !== undefined || languageCode !== undefined;
+    if (!q || saved.answer.kind !== q.questionType) { fail(); continue; }
+    const invalid = q.questionType === "Coding"
+      // A saved program in a runtime the question allows.
+      ? selected !== null || text !== null || sourceCode === undefined || languageCode === undefined
+        || !q.coding || !Object.hasOwn(q.coding.starterCodes, languageCode)
+      : code || (q.questionType === "Essay"
+        ? selected !== null || text === null
+        : text !== null || selected === null || !unique(selected)
+          || selected.some(option => !q.options.some(o => o.optionId === option))
+          || (q.questionType === "Single" && selected.length > 1));
+    if (invalid) fail();
   }
   const receipt = snapshot.receipt;
   if ((snapshot.status === "Submitted") !== Boolean(receipt)) fail();

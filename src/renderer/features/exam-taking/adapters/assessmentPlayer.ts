@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { examQuestionSchema } from "@shared/contracts/exam";
+import { examOptionSchema, examQuestionSchema } from "@shared/contracts/exam";
 import type { ExamQuestion } from "@shared/domain/exam";
 import type {
   Answer,
@@ -16,22 +16,35 @@ export class ExamPlayerDataError extends Error {
   }
 }
 
-/** The player's question kinds: single choice and multiple response. The legacy wire stays single choice only. */
-const playerQuestionsSchema = z.array(examQuestionSchema.extend({ kind: z.enum(["single", "multiple"]).optional() })).min(1)
-  .refine((questions) => new Set(questions.map((question) => question.id)).size === questions.length);
+/** A C Coding question: its statement, public examples and starter program, and no options. */
+const codingQuestionSchema = examQuestionSchema.extend({
+  kind: z.literal("coding"),
+  options: z.array(examOptionSchema).length(0),
+  coding: z.object({ samples: z.array(z.object({ input: z.string(), output: z.string() })), starterCode: z.string().optional() }),
+});
+/** The player's question kinds: single choice, multiple response and C Coding. The legacy wire stays single choice only. */
+const playerQuestionsSchema = z.array(z.union([codingQuestionSchema, examQuestionSchema.extend({ kind: z.enum(["single", "multiple"]).optional() })]))
+  .min(1).refine((questions) => new Set(questions.map((question) => question.id)).size === questions.length);
 
 /** Validate before mapping so unsupported discriminators cannot become single choice. */
 export function adaptExamQuestions(input: unknown): PlayerQuestion[] {
   const parsed = playerQuestionsSchema.safeParse(input);
   if (!parsed.success) throw new ExamPlayerDataError("questions");
-  return parsed.data.map((question) => ({
+  return parsed.data.map((question): PlayerQuestion => question.kind === "coding" ? {
+    id: question.id,
+    kind: "coding",
+    title: examPlayerStrings.coding,
+    prompt: question.stem,
+    stemLang: question.stemLang,
+    coding: { language: "c", samples: question.coding.samples, starterCode: question.coding.starterCode },
+  } : {
     id: question.id,
     kind: question.kind === "multiple" ? "multi" : "single",
     title: question.kind === "multiple" ? examPlayerStrings.multipleResponse : examPlayerStrings.singleChoice,
     prompt: question.stem,
     stemLang: question.stemLang,
     options: question.options.map((option) => ({ id: option.id, text: option.text })),
-  }));
+  });
 }
 
 /** Ignore answers from other question sets; never silently discard an invalid current answer. */
@@ -46,9 +59,10 @@ export function adaptExamAnswers(questions: readonly ExamQuestion[], input: unkn
   }));
 }
 
-/** Single choice holds one of its options; multiple response a distinct subset of them. */
+/** Single choice holds one of its options; multiple response a distinct subset of them; Coding a program. */
 function validAnswer(question: ExamQuestion, value: unknown): value is string | string[] {
   const own = (option: unknown) => question.options.some((item) => item.id === option);
+  if (question.kind === "coding") return typeof value === "string";
   return question.kind === "multiple"
     ? Array.isArray(value) && new Set(value).size === value.length && value.every(own)
     : typeof value === "string" && own(value);
@@ -59,10 +73,11 @@ function validAnswer(question: ExamQuestion, value: unknown): value is string | 
  * may accept it. A multiple-response question maps its whole selection, which may be empty.
  */
 export function toExamAnswer(questions: readonly ExamQuestion[], questionId: string, value: Answer):
-  { questionId: string; optionId: string } | { questionId: string; optionIds: string[] } {
+  { questionId: string; optionId: string } | { questionId: string; optionIds: string[] } | { questionId: string; code: string } {
   const question = questions.find((item) => item.id === questionId);
   if (!question) throw new ExamPlayerDataError("answer");
   if (value === undefined) throw new ExamPlayerDataError("clear");
   if (!validAnswer(question, value)) throw new ExamPlayerDataError("answer");
+  if (question.kind === "coding") return { questionId, code: value as string };
   return Array.isArray(value) ? { questionId, optionIds: value } : { questionId, optionId: value };
 }

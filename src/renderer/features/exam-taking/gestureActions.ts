@@ -57,7 +57,8 @@ export function applyGestureAction(action: GestureAction, target: GestureTarget)
     else if (navigation.view === "question") goTo(currentIndex - 1);
     return;
   }
-  if (!question) return;
+  // A Coding question is answered in its editor; option gestures do nothing there.
+  if (!question || question.kind === "coding") return;
   const multiple = question.kind === "multiple";
   if (action === "confirm") {
     if (multiple) return;

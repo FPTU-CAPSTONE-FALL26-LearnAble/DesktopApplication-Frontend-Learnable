@@ -17,7 +17,10 @@ export function validateSubmissionJournal(value: unknown, candidateId: string, s
     || Date.parse(record.deadlineAt) !== Date.parse(expectedDeadlineAt)
     || record.request?.finalAnswers.some(a => {
       const question = snapshot.questions.find(q => q.attemptQuestionId === a.attemptQuestionId);
-      return question?.questionType !== a.answer.kind || a.answer.selectedOptionIds.some(option => !question.options.some(o => o.optionId === option));
+      const answer = a.answer;
+      return question?.questionType !== answer.kind || (answer.kind === "Coding"
+        ? !question.coding || !Object.hasOwn(question.coding.starterCodes, answer.languageCode)
+        : answer.selectedOptionIds.some(option => !question.options.some(o => o.optionId === option)));
     })) throw new Error("Submission identity changed");
   if (record.result) {
     if (!record.request || record.recoveredReceipt) throw new Error("Invalid submission result");
