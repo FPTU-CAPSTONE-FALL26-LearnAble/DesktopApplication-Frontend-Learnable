@@ -147,6 +147,44 @@ function scriptRun(sourceCode) {
   }) };
 }
 
+// Exam-day flow (entry-status). The student moves through the same stages as on the real exam day:
+//   checkIn → waiting for the lecturer to check them in        (NotCheckedIn, schedule Published)
+//   waiting → checked in: devices, consent, waiting room        (WaitingForOpen, Present, Published)
+//   open    → the lecturer opened the exam; the app starts it   (ReadyToStart, Present, Open)
+// MOCK_FLOW=auto (default) moves on by itself: check-in MOCK_CHECKIN_SECONDS after the check-in screen first asks,
+// opening MOCK_OPEN_SECONDS after the activity consent is accepted (or MOCK_WAITING_OPEN_SECONDS after the first
+// waiting read when activity logging is off). MOCK_FLOW=manual waits for the control page at /dev.
+// MOCK_FLOW=open starts open, as this mock did before, to go straight to the exam.
+const FLOW_MODE = ["auto", "manual", "open"].includes(process.env.MOCK_FLOW) ? process.env.MOCK_FLOW : "auto";
+const CHECKIN_SECONDS = Number(process.env.MOCK_CHECKIN_SECONDS || 10);
+const OPEN_SECONDS = Number(process.env.MOCK_OPEN_SECONDS || 20);
+const WAITING_OPEN_SECONDS = Number(process.env.MOCK_WAITING_OPEN_SECONDS || 60);
+let flowStage = FLOW_MODE === "open" ? "open" : "checkIn"; // "checkIn" | "waiting" | "open"
+let flowBase = Date.now(); // Shift times are fixed from here, so they do not move between polls.
+let checkInAt = null; // When auto mode checks the student in.
+let openAt = null; // When auto mode opens the exam.
+
+function resetFlow() {
+  flowStage = FLOW_MODE === "open" ? "open" : "checkIn";
+  flowBase = Date.now();
+  checkInAt = null;
+  openAt = null;
+}
+
+/** Moves the auto flow on when its time has come; called before every flow read. */
+function advanceFlow() {
+  if (FLOW_MODE !== "auto") return;
+  const now = Date.now();
+  if (flowStage === "checkIn" && checkInAt !== null && now >= checkInAt) flowStage = "waiting";
+  if (flowStage === "waiting" && openAt !== null && now >= openAt) flowStage = "open";
+}
+
+function setFlowStage(stage) {
+  flowStage = stage;
+  checkInAt = null;
+  openAt = null;
+}
+
 // Server state (in-memory, reset on server restart or POST /dev/reset)
 let emptySchedules = false;
 let attemptId = randomUUID(); // New each start, so answers kept on this computer from an earlier run never meet a reset server under the same attempt.
@@ -185,6 +223,7 @@ const GESTURE_BINDINGS = [
 let attemptStarted = false;
 
 function resetState() {
+  resetFlow();
   activityConsent = null;
   attemptStarted = false;
   emptySchedules = false;
@@ -293,6 +332,64 @@ function buildAttemptSnapshot() {
   };
 }
 
+/** Entry status for the current exam-day stage (ExamEntryController). Arms the auto-flow timers as screens ask. */
+function entryStatusView() {
+  advanceFlow();
+  const base = { examScheduleId: SCHEDULE_ID, enrollmentId: ENROLLMENT_ID, serverTime: iso() };
+  if (attemptStatus === "Submitted") {
+    return { ...base, state: "Submitted", canEnterWaitingRoom: false, canStartExam: false, scheduleStatus: "Open",
+      attendanceStatus: "Present", openedAt: iso(flowBase), attemptId: null,
+      messageCode: "EXAM_SUBMITTED", announcementText: "Your attempt has been submitted." };
+  }
+  if (flowStage === "checkIn") {
+    if (FLOW_MODE === "auto" && checkInAt === null) checkInAt = Date.now() + CHECKIN_SECONDS * 1000;
+    return { ...base, state: "NotCheckedIn", canEnterWaitingRoom: false, canStartExam: false, scheduleStatus: "Published",
+      attendanceStatus: "NotCheckedIn", openedAt: null, attemptId: null,
+      messageCode: "EXAM_CHECK_IN_REQUIRED", announcementText: "Please wait for the lecturer to check you in." };
+  }
+  if (flowStage === "waiting") {
+    // With activity logging off there is no consent to wait for: open a while after the first waiting read.
+    if (FLOW_MODE === "auto" && openAt === null && !activityEnabled) openAt = Date.now() + WAITING_OPEN_SECONDS * 1000;
+    return { ...base, state: "WaitingForOpen", canEnterWaitingRoom: true, canStartExam: false, scheduleStatus: "Published",
+      attendanceStatus: "Present", openedAt: null, attemptId: null,
+      messageCode: "EXAM_WAITING_FOR_OPEN", announcementText: "You are checked in. Please wait for your lecturer to open the exam." };
+  }
+  const inProgress = attemptStarted && attemptStatus === "Active";
+  return { ...base, state: inProgress ? "InProgress" : "ReadyToStart", canEnterWaitingRoom: true, canStartExam: true,
+    scheduleStatus: "Open", attendanceStatus: "Present", openedAt: iso(openAt ?? flowBase),
+    attemptId: inProgress ? attemptId : null,
+    messageCode: inProgress ? "EXAM_IN_PROGRESS" : "EXAM_READY_TO_START",
+    announcementText: inProgress ? "Your exam is in progress." : "The exam is open." };
+}
+
+function flowView() {
+  const seconds = (at) => (at === null ? null : Math.max(0, Math.ceil((at - Date.now()) / 1000)));
+  return { mode: FLOW_MODE, stage: flowStage, checkInInSeconds: seconds(checkInAt), openInSeconds: seconds(openAt),
+    activityEnabled, consentAccepted: activityConsent?.policyVersion === ACTIVITY_POLICY_VERSION, attemptStarted, attemptStatus };
+}
+
+/** A small control page to move the exam day on by hand, as the lecturer would. */
+function devPage() {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Mock exam day</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem}
+button{font:inherit;padding:.5rem 1rem;margin:.25rem .25rem .25rem 0;cursor:pointer}pre{background:#f4f4f5;padding:1rem;border-radius:.5rem}</style>
+</head><body><h1>Mock exam day</h1>
+<p>Sign in with any email and password (password <code>sai-mat-khau</code> is refused; email <code>doi-mat-khau</code> must change the password). Each sign-in starts the exam day again.</p>
+<h2>Lecturer</h2>
+<p><button data-stage="checkIn">Not checked in</button><button data-stage="waiting">Check the student in</button><button data-stage="open">Open the exam</button><button data-stage="reset">Reset everything</button></p>
+<h2>Other cases</h2>
+<p><button data-hook="activity">Toggle activity logging</button><button data-hook="empty">Toggle no exams</button><button data-hook="gestures">New gesture settings</button></p>
+<pre id="state" aria-live="polite"></pre>
+<script>
+const show = (d) => { document.getElementById("state").textContent = JSON.stringify(d, null, 2); };
+const refresh = () => fetch("/dev/flow").then(r => r.json()).then(r => show(r.data));
+document.querySelectorAll("[data-stage]").forEach(b => b.onclick = () =>
+  fetch("/dev/flow", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stage: b.dataset.stage }) }).then(refresh));
+document.querySelectorAll("[data-hook]").forEach(b => b.onclick = () => fetch("/dev/" + b.dataset.hook, { method: "POST" }).then(refresh));
+refresh(); setInterval(refresh, 1000);
+</script></body></html>`;
+}
+
 const server = createServer(async (req, res) => {
   // CORS Preflight
   if (req.method === "OPTIONS") {
@@ -324,6 +421,30 @@ const server = createServer(async (req, res) => {
     if (pathname === "/dev/reset" && method === "POST") {
       resetState();
       ok(res, { reset: true, attemptId }, "Mock state reset to initial");
+      return;
+    }
+    if (pathname === "/dev" && method === "GET") {
+      advanceFlow();
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(devPage());
+      return;
+    }
+    if (pathname === "/dev/flow" && method === "GET") {
+      advanceFlow();
+      ok(res, flowView());
+      return;
+    }
+    if (pathname === "/dev/flow" && method === "POST") {
+      const body = await parseJson(req);
+      if (body.stage === "reset") {
+        resetState();
+      } else if (!["checkIn", "waiting", "open"].includes(body.stage)) {
+        fail(res, 400, "stage must be checkIn, waiting, open or reset");
+        return;
+      } else {
+        setFlowStage(body.stage);
+      }
+      ok(res, flowView(), `Exam-day stage: ${flowStage}`);
       return;
     }
     if (pathname === "/dev/empty" && method === "POST") {
@@ -367,6 +488,11 @@ const server = createServer(async (req, res) => {
         return;
       }
       const isMustChange = body.identifier === "doi-mat-khau";
+      // Each sign-in walks the exam day again, unless an exam is already under way (resume).
+      if (!attemptStarted && !isMustChange) {
+        resetFlow();
+        activityConsent = null;
+      }
       ok(res, {
         mustChangePassword: isMustChange,
         role: "Student",
@@ -472,7 +598,8 @@ const server = createServer(async (req, res) => {
         return;
       }
 
-      const now = Date.now();
+      advanceFlow();
+      const open = flowStage === "open";
       ok(res, {
         items: [
           {
@@ -483,15 +610,15 @@ const server = createServer(async (req, res) => {
               examRoomId: id(503),
               examName: "Final Exam - Computer Science & Programming",
               roomName: "BE-301",
-              startsAt: iso(now - 10 * 60 * 1000), // started 10m ago
-              endsAt: iso(now + 80 * 60 * 1000),   // ends in 80m
-              entryOpensAt: iso(now - 30 * 60 * 1000),
-              entryClosesAt: iso(now + 20 * 60 * 1000),
-              openedAt: iso(now - 10 * 60 * 1000),
-              openedBy: id(504),
+              startsAt: iso(flowBase + 15 * 60 * 1000),
+              endsAt: iso(flowBase + 105 * 60 * 1000),
+              entryOpensAt: iso(flowBase - 15 * 60 * 1000),
+              entryClosesAt: iso(flowBase + 35 * 60 * 1000),
+              openedAt: open ? iso() : null,
+              openedBy: open ? id(504) : null,
               closedAt: null,
               invigilationSlotId: null,
-              status: "Open",
+              status: open ? "Open" : "Published",
             },
             seatCode: "A-01",
             invigilatorRole: null,
@@ -517,20 +644,7 @@ const server = createServer(async (req, res) => {
         fail(res, 404, "Exam schedule not found.");
         return;
       }
-      ok(res, {
-        examScheduleId: SCHEDULE_ID,
-        enrollmentId: ENROLLMENT_ID,
-        state: attemptStatus === "Submitted" ? "Submitted" : "ReadyToStart",
-        canEnterWaitingRoom: true,
-        canStartExam: attemptStatus !== "Submitted",
-        scheduleStatus: "Open",
-        attendanceStatus: "Present",
-        openedAt: iso(Date.now() - 10 * 60 * 1000),
-        attemptId: attemptStarted && attemptStatus === "Active" ? attemptId : null,
-        serverTime: iso(),
-        messageCode: attemptStatus === "Submitted" ? "EXAM_SUBMITTED" : "EXAM_READY_TO_START",
-        announcementText: attemptStatus === "Submitted" ? "Your attempt has been submitted." : "The exam is open.",
-      });
+      ok(res, entryStatusView());
       return;
     }
 
@@ -587,6 +701,8 @@ const server = createServer(async (req, res) => {
           return;
         }
         activityConsent = { consentAt: iso(), policyVersion: body.policyVersion };
+        // The student finished the devices and accepted: open the exam a little later, so the waiting room shows.
+        if (FLOW_MODE === "auto" && flowStage === "waiting" && openAt === null) openAt = Date.now() + OPEN_SECONDS * 1000;
       }
       ok(res, { scheduleId: SCHEDULE_ID, ...activityConsent });
       return;
@@ -605,6 +721,11 @@ const server = createServer(async (req, res) => {
       return;
     }
     if (schedAttemptMatch && method === "POST") {
+      advanceFlow();
+      if (!attemptStarted && flowStage !== "open") {
+        fail(res, 409, "The exam has not been opened yet.", "EXAM_NOT_OPEN");
+        return;
+      }
       if (!attemptStarted && activityEnabled && activityConsent?.policyVersion !== ACTIVITY_POLICY_VERSION) {
         fail(res, 409, "Accept the activity policy before starting the exam.", "ACTIVITY_CONSENT_REQUIRED");
         return;
@@ -839,5 +960,6 @@ server.listen(PORT, "127.0.0.1", () => {
   console.log(`[MockBackend] Base URL: http://127.0.0.1:${PORT}${BASE}`);
   console.log(`[MockBackend] Health:   http://127.0.0.1:${PORT}/health`);
   console.log(`[MockBackend] Controls: POST /dev/reset | POST /dev/empty | POST /dev/extend`);
+  console.log(`[MockBackend] Exam day: ${FLOW_MODE} flow; open http://127.0.0.1:${PORT}/dev to check in and open the exam by hand`);
   console.log(`[MockBackend] Coding:   the last question is C; see README for the scripted run results`);
 });

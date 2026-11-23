@@ -35,8 +35,8 @@ VITE_DEV_SCHEDULE_PROFILE=demo
 * `GET /api/v1/auth/me`: Current student profile
 * `GET /api/v1/StudentProfiles/me/preferences`: A11y preferences
 * `GET /api/v1/gesture-configurations/current`: Gesture configuration. On by default: open palm → next, closed fist → previous, one finger/two fingers/thumb up/thumb down → options A–D (hold 500 ms, 0.7 confidence, release required). Start with `MOCK_GESTURES_ENABLED=false` for the backend's seed (off, no bindings)
-* `GET /api/v1/me/exam-schedules`: Returns active open exam schedule
-* `GET /api/v1/me/exam-schedules/:id/entry-status`: Exam readiness (`ReadyToStart`)
+* `GET /api/v1/me/exam-schedules`: Returns the exam schedule, `Published` until the exam is opened, then `Open`
+* `GET /api/v1/me/exam-schedules/:id/entry-status`: Entry status for the current exam-day stage (see below)
 * `GET /api/v1/me/exam-schedules/:id/activity-policy`: Activity logging policy and whether it is accepted
 * `POST /api/v1/me/exam-schedules/:id/activity-consent`: Accepts the policy (`{ "accepted": true, "policyVersion": "activity-policy-v1" }`)
 * `GET /api/v1/me/exam-schedules/:id/attempt`: Existing attempt snapshot (404 until one is started)
@@ -61,9 +61,33 @@ There is no compiler. A run's result depends on what the saved program contains,
 | `% 2` | Every example passes |
 | anything else | Prints nothing, so every example fails |
 
+## Exam-day flow
+
+Every sign-in walks the whole exam day, so each screen can be seen: sign in → confirm exam → wait for check-in → check devices → activity consent → wait for the exam to open → start.
+
+| Stage | Entry status | Screen |
+| --- | --- | --- |
+| `checkIn` | `NotCheckedIn`, schedule `Published` | Wait for check-in |
+| `waiting` | `WaitingForOpen`, `Present`, `canEnterWaitingRoom` | Devices, consent, then the waiting room |
+| `open` | `ReadyToStart`, `Present`, schedule `Open` | The app starts the exam |
+
+`MOCK_FLOW` picks how the stages move on:
+
+* `auto` (default): checked in `MOCK_CHECKIN_SECONDS` (10) after the check-in screen first asks; opened `MOCK_OPEN_SECONDS` (20) after the activity consent is accepted. With activity logging off, opened `MOCK_WAITING_OPEN_SECONDS` (60) after the first waiting read.
+* `manual`: nothing moves until you press the lecturer buttons on the control page.
+* `open`: starts open, as before, to go straight to the exam.
+
+Starting an attempt before the exam is open is refused with `409 EXAM_NOT_OPEN`. A sign-in while an attempt is under way keeps the stage, so resuming still works.
+
+Control page: **http://127.0.0.1:4000/dev**, with buttons to check the student in, open the exam, reset, and toggle activity logging, no exams and gesture settings. It shows the stage and the auto countdowns.
+
 ## Dev Control Hooks
 
-* `POST /dev/reset`: Resets attempt, answers and activity consent to initial state (no attempt started)
+* `GET /dev`: The control page above
+* `GET /dev/flow`: Current stage, mode and countdowns
+* `POST /dev/flow`: Sets the stage (`{ "stage": "checkIn" | "waiting" | "open" | "reset" }`)
+
+* `POST /dev/reset`: Resets the exam-day stage, attempt, answers and activity consent to initial state (no attempt started)
 * `POST /dev/empty`: Toggles empty schedules (`items: []`, simulating live backend currently)
 * `POST /dev/gestures`: Saves a new gesture configuration version, turning gestures on/off (`{ "enabled": false }`, or no body to toggle). The next sign-in then asks the student to update this computer's gesture settings
 * `POST /dev/activity`: Turns activity logging on/off (`{ "enabled": false }`, or no body to toggle). On by default; start with `MOCK_ACTIVITY_ENABLED=false` to begin with it off
