@@ -711,6 +711,20 @@
       "response": "{\u0022success\u0022:false,\u0022message\u0022:\u0022You must be checked in at an available seat before starting.\u0022,\u0022data\u0022:null,\u0022errors\u0022:[\u0022CHECK_IN_REQUIRED\u0022]}"
     },
     {
+      "name": "start-refused-RECORDING_CONSENT_REQUIRED",
+      "method": "POST",
+      "path": "/me/exam-schedules/2086026b-a06b-4e38-a247-ea616376685b/attempt",
+      "status": 409,
+      "response": "{\u0022success\u0022:false,\u0022message\u0022:\u0022Accept the recording policy before starting the exam.\u0022,\u0022data\u0022:null,\u0022errors\u0022:[\u0022RECORDING_CONSENT_REQUIRED\u0022]}"
+    },
+    {
+      "name": "start-refused-INVALID_RECORDING_POLICY",
+      "method": "POST",
+      "path": "/me/exam-schedules/2086026b-a06b-4e38-a247-ea616376685b/attempt",
+      "status": 409,
+      "response": "{\u0022success\u0022:false,\u0022message\u0022:\u0022Recording retention must be between 0 and 3650 days.\u0022,\u0022data\u0022:null,\u0022errors\u0022:[\u0022INVALID_RECORDING_POLICY\u0022]}"
+    },
+    {
       "name": "start-refused-CAMERA_REQUIRED_UNAVAILABLE",
       "method": "POST",
       "path": "/me/exam-schedules/d85f107c-fb9f-4841-9b83-2fd6821f8521/attempt",
