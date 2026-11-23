@@ -27,8 +27,10 @@ import type { GestureSetup } from "@shared/domain/gestures";
 
 const t = testDay.devices;
 
-/** Pha chờ máy làm (đang dò camera): nút chính tắt. */
-const WAITING_PHASES = new Set<Phase>(["camera"]);
+/** Pha chờ máy làm (đang dò camera, đang ghi âm): nút chính tắt. */
+const WAITING_PHASES = new Set<Phase>(["camera", "recording"]);
+/** Yes / No questions: the main button answers Yes (Ctrl+1), No (Ctrl+2) sits beside it. */
+const QUESTION_PHASES = new Set<Phase>(["audio", "playback"]);
 
 function toDeviceResult(result: DeviceCheckResult, gestures: GestureSetup): DeviceResult {
   return {
@@ -40,6 +42,7 @@ function toDeviceResult(result: DeviceCheckResult, gestures: GestureSetup): Devi
     audioOk: true,
     cameraDeviceId: result.cameraDeviceId,
     audioOutputDeviceId: result.audioOutputDeviceId,
+    microphoneOk: result.microphoneOk,
   };
 }
 
@@ -107,13 +110,13 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
           leading={dc.phase === "done" ? <DoneTimer dc={dc} /> : undefined}
           action={{
             label: t.actions[dc.phase],
-            onPress: dc.phase === "audio" ? dc.heard : dc.primary,
+            onPress: QUESTION_PHASES.has(dc.phase) ? dc.heard : dc.primary,
             disabled: WAITING_PHASES.has(dc.phase),
-            shortcut: dc.phase === "audio" ? { keys: "Ctrl + 1", aria: "Control+1" } : undefined,
+            shortcut: QUESTION_PHASES.has(dc.phase) ? { keys: "Ctrl + 1", aria: "Control+1" } : undefined,
           }}
-          secondary={dc.phase === "audio" ? (
+          secondary={QUESTION_PHASES.has(dc.phase) ? (
             <Button size="xl" variant="outline" className="max-h-[3.5em]" onClick={dc.notHeard} aria-keyshortcuts="Control+2">
-              {audio.no}
+              {dc.phase === "playback" ? deviceCheckStrings.ui.mic.no : audio.no}
               <Kbd size="exam" aria-hidden>Ctrl + 2</Kbd>
             </Button>
           ) : undefined}

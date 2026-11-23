@@ -13,6 +13,10 @@ function itemsFor(phase: Phase): Item[] {
   switch (phase) {
     case "cameraError":
       return [item(1, s.camera, "warn", true), item(2, s.speakers, "locked"), item(3, s.ready, "locked")];
+    case "micPrepare":
+    case "recording":
+    case "playback":
+    case "noVoice":
     case "audio":
       return [item(1, s.camera, "done"), item(2, s.speakers, "number", true), item(3, s.ready, "number")];
     case "audioError":

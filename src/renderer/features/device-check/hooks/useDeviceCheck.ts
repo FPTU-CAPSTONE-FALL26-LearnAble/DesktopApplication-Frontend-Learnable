@@ -3,13 +3,14 @@ import { useHeadingContext } from "@/lib/accessibility/useHeadingContext";
 import { announce } from "@/shared/a11y/announcer";
 import { createCameraPort } from "@/lib/media/cameraProbe";
 import { createAudioPort } from "@/lib/media/audioOutputs";
+import { createMicrophonePort } from "@/lib/media/microphone";
 import { createDebugLogger } from "@/lib/debug";
 import { useKeymap } from "@/lib/keymap/useKeymap";
 import type { KeymapAction } from "@/lib/keymap/keymap";
-import { createController } from "../machine/controller";
+import { createController, RECORD_MS } from "../machine/controller";
 import { reduce } from "../machine/deviceCheckMachine";
 import {
-  initialState,
+  startState,
   type AudioErrorReason,
   type CameraErrorReason,
   type DeviceCheckResult,
@@ -27,7 +28,7 @@ const log = createDebugLogger("device-check");
 
 /** Gộp các port thật thành một `Ports` cho controller. */
 function createRealPorts(): Ports {
-  return { camera: createCameraPort(), audio: createAudioPort(), announce };
+  return { camera: createCameraPort(), audio: createAudioPort(), microphone: createMicrophonePort(), announce };
 }
 
 /**
@@ -52,7 +53,12 @@ export function useDeviceCheck(opts: {
    */
   gestures?: Promise<GestureSetup>;
 }) {
-  const [state, setState] = useState<MachineState>(initialState);
+  const ports = useMemo(() => opts.ports ?? createRealPorts(), [opts.ports]);
+  const [state, setState] = useState<MachineState>(() => startState(Boolean(ports.microphone)));
+  /** Microphone level while recording (0–1), for the meter; null when not recording. */
+  const [level, setLevel] = useState<number | null>(null);
+  /** Seconds left in the recording, counted from the first level reading. */
+  const [recordSecondsLeft, setRecordSecondsLeft] = useState(RECORD_MS / 1000);
   const [countdown, setCountdown] = useState(DONE_COUNTDOWN_S);
   /** Ctrl+3 on the ready step: the student stays until they press Continue (WCAG 2.2.1). */
   const [timerStopped, setTimerStopped] = useState(false);
@@ -61,8 +67,6 @@ export function useDeviceCheck(opts: {
   const onDoneRef = useRef(opts.onDone);
   onDoneRef.current = opts.onDone;
   useHeadingContext([opts.introPrefix, deviceCheck.intro].filter(Boolean).join(" "));
-
-  const ports = useMemo(() => opts.ports ?? createRealPorts(), [opts.ports]);
 
   const gesturesPromise = opts.gestures;
   const [gestures, setGestures] = useState<GestureSetup | undefined>();
@@ -96,6 +100,8 @@ export function useDeviceCheck(opts: {
           checkingCamera: deviceCheck.checkingCamera,
           deviceSwitch: deviceCheck.deviceSwitch,
           outputPlaying: (label) => deviceCheck.audioQuestion(label),
+          playbackPlaying: (label) => deviceCheck.playbackQuestion(label),
+          toneFallback: deviceCheck.toneFallback,
         },
         gestureInput: gesturesPromise && (async () => (await gesturesPromise).settings.enabled),
       }),
@@ -123,6 +129,16 @@ export function useDeviceCheck(opts: {
       case "audio":
         // Asked by the controller when the test sound starts, naming the output (outputPlaying).
         break;
+      case "micPrepare":
+        announce(deviceCheck.micPrepare);
+        break;
+      case "noVoice":
+        announce(deviceCheck.noVoice, { assertive: true });
+        break;
+      case "recording":
+      case "playback":
+        // Recording stays silent; playback is asked by the controller as the recording starts.
+        break;
       case "audioError":
         if (context.errorReason)
           announce(
@@ -139,6 +155,31 @@ export function useDeviceCheck(opts: {
         break;
     }
   }, [state.phase]);
+
+  // Leaving the check (or unmounting) stops any recording and sound.
+  useEffect(() => () => controller.stop(), [controller]);
+
+  // Recording: the meter and the seconds left, counted from the first level reading (after the start tone).
+  useEffect(() => {
+    if (state.phase !== "recording") {
+      setLevel(null);
+      return;
+    }
+    setRecordSecondsLeft(RECORD_MS / 1000);
+    let started = false;
+    let tick: ReturnType<typeof setInterval> | null = null;
+    void controller.record((value) => {
+      setLevel(value);
+      if (started) return;
+      started = true;
+      tick = setInterval(() => setRecordSecondsLeft((left) => Math.max(0, left - 1)), 1000);
+    });
+    return () => {
+      if (tick) clearInterval(tick);
+      // Leaving the recording (or React re-running the effect) drops it; the next run starts afresh.
+      controller.stopRecording();
+    };
+  }, [state.phase, controller]);
 
   // done → đếm ngược 5s rồi điều hướng (spec §3). Ctrl+Enter đi ngay; Ctrl+3 dừng hẳn.
   useEffect(() => {
@@ -190,20 +231,27 @@ export function useDeviceCheck(opts: {
     };
   }, [ports, previewDeviceId]);
 
-  // audio: 15s không thao tác → đọc lại câu hỏi (reset mỗi khi state đổi).
+  // audio / playback: 15s không thao tác → đọc lại câu hỏi (reset mỗi khi state đổi).
   useEffect(() => {
-    if (state.phase !== "audio") return;
+    if (state.phase !== "audio" && state.phase !== "playback") return;
     const output = state.context.outputs[state.context.outputIndex]?.label;
-    const id = setTimeout(() => announce(deviceCheck.audioQuestion(output)), AUDIO_REPEAT_MS);
+    const question = state.phase === "audio" ? deviceCheck.audioQuestion : deviceCheck.playbackQuestion;
+    const id = setTimeout(() => announce(question(output)), AUDIO_REPEAT_MS);
     return () => clearTimeout(id);
   }, [state]);
+
+  /** After the camera or a failed sound check: record the voice first when there is a microphone, else the tone. */
+  const startSound = useCallback((phase: MachineState["phase"]) => {
+    if (phase === "micPrepare") void controller.startMic();
+    else if (phase === "audio") void controller.startAudio();
+  }, [controller]);
 
   const primary = useCallback(() => {
     const from = stateRef.current.phase;
     const next = dispatch({ type: "CONFIRM" });
     if (from === "intro" || from === "cameraError") void controller.startCamera();
-    else if (from === "cameraOk" || from === "audioError")
-      void controller.startAudio();
+    else if (from === "cameraOk" || from === "audioError") startSound(next.phase);
+    // micPrepare / noVoice → recording: the recording effect starts it.
     else if (from === "done") {
       log("Ctrl+Enter ở done → điều hướng SCR-22", next.context.result);
       onDoneRef.current(next.context.result);
@@ -228,6 +276,15 @@ export function useDeviceCheck(opts: {
         // Ctrl+5 only repeats the question; Ctrl+3 plays the sound again (replay).
         announce(deviceCheck.audioQuestion(context.outputs[context.outputIndex]?.label));
         break;
+      case "micPrepare":
+        announce(deviceCheck.micPrepare);
+        break;
+      case "playback":
+        announce(deviceCheck.playbackQuestion(context.outputs[context.outputIndex]?.label));
+        break;
+      case "noVoice":
+        announce(deviceCheck.noVoice);
+        break;
       case "audioError":
         if (context.errorReason)
           announce(
@@ -244,10 +301,19 @@ export function useDeviceCheck(opts: {
     }
   }, [controller]);
 
-  /** Speaker step: play the test sound again on the current output (asks the question again too). */
+  /** Speaker step: play the test sound (or the recording) again on the current output, asking the question again. */
   const replay = useCallback(() => {
-    if (stateRef.current.phase === "audio") void controller.playCurrentOutput();
+    const { phase } = stateRef.current;
+    if (phase === "audio") void controller.playCurrentOutput();
+    else if (phase === "playback") void controller.replayRecording();
   }, [controller]);
+
+  /** No voice picked up: skip the microphone and test the speakers with the tone (Ctrl+3). */
+  const toneOnly = useCallback(() => {
+    if (stateRef.current.phase !== "noVoice") return;
+    const next = dispatch({ type: "TONE_ONLY" });
+    if (next.phase === "audio") void controller.startTone();
+  }, [controller, dispatch]);
 
   const timerStoppedRef = useRef(timerStopped);
   timerStoppedRef.current = timerStopped;
@@ -262,38 +328,58 @@ export function useDeviceCheck(opts: {
 
   const skipCamera = useCallback(() => {
     if (stateRef.current.phase !== "cameraError") return;
-    dispatch({ type: "SKIP_CAMERA" });
+    const next = dispatch({ type: "SKIP_CAMERA" });
     announce(deviceCheck.cameraSkipped, { assertive: true });
-    void controller.startAudio();
-  }, [controller, dispatch]);
+    startSound(next.phase);
+  }, [dispatch, startSound]);
 
   const heard = useCallback(() => {
-    if (stateRef.current.phase === "audio") dispatch({ type: "HEARD" });
+    const { phase } = stateRef.current;
+    if (phase === "audio" || phase === "playback") dispatch({ type: "HEARD" });
   }, [dispatch]);
 
   const notHeard = useCallback(() => {
-    if (stateRef.current.phase !== "audio") return;
+    const from = stateRef.current.phase;
+    if (from !== "audio" && from !== "playback") return;
     const next = dispatch({ type: "NOT_HEARD" });
-    if (next.phase === "audio") void controller.playCurrentOutput();
+    if (next.phase !== "audio") return;
+    // From the recording, the tone says why it plays; from a tone, the next output plays.
+    if (from === "playback") void controller.startTone();
+    else void controller.playCurrentOutput();
   }, [controller, dispatch]);
+
+  /** After a device change: check the new camera, play on the new output, or name the new microphone. */
+  const afterSwitch = useCallback((next: MachineState) => {
+    const c = next.context;
+    if (next.phase === "camera") void controller.switchCamera();
+    else if (next.phase === "audio") void controller.playCurrentOutput();
+    else if (next.phase === "playback") void controller.replayRecording();
+    else if (next.phase === "micPrepare" || next.phase === "noVoice") {
+      const mic = c.mics[c.micIndex];
+      if (mic) announce(deviceCheck.deviceSwitch(mic.label, c.micIndex + 1, c.mics.length));
+    }
+  }, [controller]);
 
   const prevDevice = useCallback(() => {
-    const next = dispatch({ type: "SWITCH_PREV" });
-    if (next.phase === "camera") void controller.switchCamera();
-    else if (next.phase === "audio") void controller.playCurrentOutput();
-  }, [controller, dispatch]);
+    if (stateRef.current.phase === "recording") return;
+    afterSwitch(dispatch({ type: "SWITCH_PREV" }));
+  }, [afterSwitch, dispatch]);
 
   const nextDevice = useCallback(() => {
-    const next = dispatch({ type: "SWITCH_NEXT" });
-    if (next.phase === "camera") void controller.switchCamera();
-    else if (next.phase === "audio") void controller.playCurrentOutput();
-  }, [controller, dispatch]);
+    if (stateRef.current.phase === "recording") return;
+    afterSwitch(dispatch({ type: "SWITCH_NEXT" }));
+  }, [afterSwitch, dispatch]);
 
-  /** Ctrl+4 / "Change camera" / "Change output": only while a device is being checked. */
+  /** Ctrl+4 / "Change camera" / "Change output" / "Change microphone": only while a device is being checked. */
   const changeDevice = useCallback(() => {
     const { phase } = stateRef.current;
-    if (phase === "camera" || phase === "cameraOk" || phase === "audio") nextDevice();
+    if (["camera", "cameraOk", "audio", "micPrepare", "noVoice", "playback"].includes(phase)) nextDevice();
   }, [nextDevice]);
+
+  const selectMic = useCallback(
+    (index: number) => afterSwitch(dispatch({ type: "SELECT_MIC", index })),
+    [afterSwitch, dispatch],
+  );
 
   const selectCamera = useCallback(
     (index: number) => {
@@ -324,8 +410,10 @@ export function useDeviceCheck(opts: {
           if (action.n === 1) heard();
           else if (action.n === 2) notHeard();
           else if (action.n === 3) {
-            // Ctrl+3: play the sound again on the speaker step, stop the countdown on the ready step.
-            if (stateRef.current.phase === "audio") replay();
+            // Ctrl+3: play again on the speaker steps, tone only after a silent recording, stop the ready countdown.
+            const { phase } = stateRef.current;
+            if (phase === "audio" || phase === "playback") replay();
+            else if (phase === "noVoice") toneOnly();
             else stopTimer();
           }
           else changeDevice(); // Ctrl+4: next camera / next output
@@ -340,7 +428,7 @@ export function useDeviceCheck(opts: {
           break; // không dùng ở device check
       }
     },
-    [primary, repeat, heard, notHeard, prevDevice, nextDevice, stopTimer, changeDevice, replay],
+    [primary, repeat, heard, notHeard, prevDevice, nextDevice, stopTimer, changeDevice, replay, toneOnly],
   );
 
   useKeymap(onAction);
@@ -354,6 +442,10 @@ export function useDeviceCheck(opts: {
     stopTimer,
     changeDevice,
     replay,
+    toneOnly,
+    level,
+    recordSecondsLeft,
+    selectMic,
     previewStream,
     primary,
     repeat,

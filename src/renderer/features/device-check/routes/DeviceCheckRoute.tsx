@@ -11,6 +11,7 @@ import { IntroPhase } from "../components/phases/IntroPhase";
 import { CameraPhase } from "../components/phases/CameraPhase";
 import { CameraErrorPhase } from "../components/phases/CameraErrorPhase";
 import { AudioPhase } from "../components/phases/AudioPhase";
+import { MicPreparePhase, NoVoicePhase, PlaybackPhase, RecordingPhase } from "../components/phases/MicPhases";
 import { AudioErrorPhase } from "../components/phases/AudioErrorPhase";
 import { DonePhase } from "../components/phases/DonePhase";
 import type { DeviceCheckApi } from "../components/phases/types";
@@ -64,6 +65,14 @@ export function PhaseContent({ dc, introNote }: { dc: DeviceCheckApi; introNote?
       return <CameraPhase dc={dc} />;
     case "cameraError":
       return <CameraErrorPhase dc={dc} />;
+    case "micPrepare":
+      return <MicPreparePhase dc={dc} />;
+    case "recording":
+      return <RecordingPhase dc={dc} />;
+    case "playback":
+      return <PlaybackPhase dc={dc} />;
+    case "noVoice":
+      return <NoVoicePhase dc={dc} />;
     case "audio":
       return <AudioPhase dc={dc} />;
     case "audioError":
@@ -109,6 +118,29 @@ export function hintsFor(
         { keys: "Ctrl + 3", label: h.playAgain },
         ...change(context?.outputs.length, h.switchOutput),
         { keys: "Ctrl + 5", label: h.repeatQuestion },
+      ];
+    case "micPrepare":
+      return [
+        { keys: "Ctrl + Enter", label: t.ui.mic.start },
+        ...change(context?.mics.length, h.switchMic),
+        { keys: "Ctrl + 5", label: h.repeatGuide },
+      ];
+    case "recording":
+      return [];
+    case "playback":
+      return [
+        { keys: "Ctrl + 1", label: h.heard },
+        { keys: "Ctrl + 2", label: h.notHeard },
+        { keys: "Ctrl + 3", label: h.playAgain },
+        ...change(context?.outputs.length, h.switchOutput),
+        { keys: "Ctrl + 5", label: h.repeatQuestion },
+      ];
+    case "noVoice":
+      return [
+        { keys: "Ctrl + Enter", label: h.recordAgain },
+        { keys: "Ctrl + 3", label: h.toneOnly },
+        ...change(context?.mics.length, h.switchMic),
+        { keys: "Ctrl + 5", label: h.repeatMessage },
       ];
     case "audioError":
       return [

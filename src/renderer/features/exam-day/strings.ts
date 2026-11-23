@@ -208,6 +208,10 @@ export const testDay = {
       camera: "Checking camera…",
       cameraOk: "Continue",
       cameraError: "Try again",
+      micPrepare: "Start speaker test",
+      recording: "Recording…",
+      playback: "Yes, I heard it",
+      noVoice: "Record again",
       audio: "Yes, I hear it",
       audioError: "Test again",
       done: "Continue",
@@ -268,6 +272,8 @@ export const testDay = {
         "The exam has not been opened yet. Please wait here. You will enter automatically when your lecturer opens it.",
       ACTIVITY_CONSENT_REQUIRED:
         "The exam service needs you to accept the exam activity record before the exam can start.",
+      RECORDING_CONSENT_REQUIRED:
+        "This exam records your camera, and you have not accepted the recording policy yet. Accept it on the LearnAble website, on this exam's recording consent page, or ask the invigilator for help. Then try again.",
       CHECK_IN_REQUIRED:
         "You are not checked in at an available seat. Please see the invigilator to be checked in, then try again.",
       CAMERA_REQUIRED_UNAVAILABLE:
@@ -280,6 +286,8 @@ export const testDay = {
         "This exam cannot start because it has no paper ready. This is a problem with the exam, not with you or this computer. Please report it to the invigilator.",
       TIMING_CONFIGURATION_CONFLICT:
         "This exam cannot start because its time limit does not fit in the rest of the shift. This is a problem with the exam set-up, not with you or this computer. Please report it to the invigilator.",
+      INVALID_RECORDING_POLICY:
+        "This exam cannot start because its camera recording settings are invalid. This is a problem with the exam set-up, not with you or this computer. Please report it to the invigilator.",
     } satisfies Record<StartRefusal, string>,
     errNotStartable: "The exam is not open yet. Please wait.",
   },
