@@ -54,6 +54,41 @@ const QUESTIONS = [
   },
 ];
 
+// Extra demo questions. Single/Multiple only (the desktop does not answer essays), four options each to match the A–D gestures.
+const EXTRA_QUESTIONS = [
+  ["Single", "What does CPU stand for?",
+    ["Central Processing Unit", "Computer Personal Unit", "Central Program Utility", "Control Processing Unit"]],
+  ["Single", "Which unit is used to measure the clock speed of a processor?",
+    ["Gigahertz (GHz)", "Gigabytes (GB)", "Megapixels (MP)", "Watts (W)"]],
+  ["Multiple", "Which of the following are operating systems?",
+    ["Windows", "Linux", "Microsoft Word", "macOS"]],
+  ["Single", "How many bits are in one byte?",
+    ["4", "8", "16", "32"]],
+  ["Multiple", "Which of the following are output devices?",
+    ["Speaker", "Monitor", "Keyboard", "Printer"]],
+  ["Single", "Which type of software is a web browser?",
+    ["Application software", "System firmware", "Device driver", "Operating system kernel"]],
+  ["Multiple", "Which of the following help people with visual impairments use a computer?",
+    ["Screen reader", "Screen magnifier", "High-contrast theme", "Disabling the keyboard"]],
+  ["Single", "Which storage device usually keeps data after the computer is turned off?",
+    ["Hard disk drive", "RAM", "CPU cache", "CPU registers"]],
+];
+EXTRA_QUESTIONS.forEach(([questionType, content, choices], index) => {
+  const n = index + 3;
+  QUESTIONS.push({
+    attemptQuestionId: id(1000 + n),
+    questionType,
+    position: n,
+    content,
+    maxWords: null,
+    audio: null,
+    referenceAnswer: null,
+    options: choices.map((choice, i) => ({
+      optionId: id(2000 + n * 10 + i + 1), position: i + 1, label: "ABCD"[i], content: choice, audio: null, isCorrect: null,
+    })),
+  });
+});
+
 // A C Coding question, last on the paper (CodingAttemptController). Only the public tests are sent, as examples.
 const CODING_STARTER = "#include <stdio.h>\n\nint main(void) {\n    \n    return 0;\n}\n";
 const CODING_QUESTION = {
