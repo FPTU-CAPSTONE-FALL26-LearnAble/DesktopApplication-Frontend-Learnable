@@ -8,7 +8,8 @@ const toneClass: Record<StatusBannerTone, string> = {
   info: "bg-info text-info-foreground",
   success: "bg-success text-success-foreground",
   warning: "bg-warning text-warning-foreground",
-  danger: "border-2 border-destructive bg-background text-foreground",
+  // No error fill token yet: tint the background with the error red; the text uses the error token itself.
+  danger: "bg-[color-mix(in_srgb,var(--destructive)_10%,var(--background))] text-destructive",
 };
 
 /**
@@ -33,7 +34,7 @@ export function StatusBanner({
       role="group"
       aria-label={testDay.common.bannerLabel[tone]}
       className={cn(
-        "flex max-w-[45.5em] items-center gap-[0.75em] rounded-lg px-[1.1em] py-[0.9em] text-[calc(1.375rem*var(--text-scale))]/snug font-semibold",
+        "flex w-full items-center gap-[0.75em] rounded-lg px-[1.1em] py-[0.9em] text-base/snug font-semibold",
         toneClass[tone],
         className,
       )}

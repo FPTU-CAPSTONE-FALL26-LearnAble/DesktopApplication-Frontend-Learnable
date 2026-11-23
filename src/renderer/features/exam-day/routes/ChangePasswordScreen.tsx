@@ -99,6 +99,7 @@ export function ChangePasswordScreen() {
   return (
     <TestDayShell
       step="signIn"
+      width="form"
       footer={
         <TestDayFooter
           action={{ label: busy ? t.changing : t.action, onPress: () => void submit(), disabled: busy, form: "change-password" }}
@@ -116,7 +117,7 @@ export function ChangePasswordScreen() {
       </section>
 
       {serverError ? (
-        <StatusBanner tone="danger" icon={<CircleAlert className="text-destructive" />}>
+        <StatusBanner tone="danger" icon={<CircleAlert />}>
           <span id="change-password-error" ref={errorSummary} tabIndex={-1} aria-describedby="change-password-again">
             {testDay.common.errorPrefix} {serverError}
           </span>
@@ -132,7 +133,7 @@ export function ChangePasswordScreen() {
           event.preventDefault();
           if (!busy) void submit();
         }}
-        className="mt-4 flex max-w-[32.5em] flex-col gap-2 text-base"
+        className="mx-auto mt-4 flex w-full max-w-[32.5em] flex-col gap-2 text-base"
       >
         {passwordField("currentPassword", t.current, "current-password")}
         {passwordField("newPassword", t.next, "new-password")}

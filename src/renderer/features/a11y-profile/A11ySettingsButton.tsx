@@ -58,7 +58,7 @@ function Choices<T extends number>({ legend, name, values, value, label, onChang
 }
 
 /**
- * Nút Accessibility ở góc phải đầu màn: cỡ chữ, đọc to (TTS), giao diện tối.
+ * Nút Accessibility ở footer, ngay trước nút chính: cỡ chữ, đọc to (TTS), giao diện tối.
  * Cài đặt áp cho cả app (lib/a11y) và giữ qua lần mở sau.
  */
 export function A11ySettingsButton() {
@@ -73,12 +73,8 @@ export function A11ySettingsButton() {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button
-          variant="ghost"
-          size="xl"
-          className="flex h-auto flex-col items-center justify-center gap-[0.25em] px-[0.5em] pt-[1em] pb-[0.75em]"
-        >
-          <PersonStanding aria-hidden className="size-[1.5em]!" />
+        <Button variant="outline" size="xl">
+          <PersonStanding aria-hidden />
           {t.open}
         </Button>
       </DialogTrigger>
