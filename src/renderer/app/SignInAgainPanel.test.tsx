@@ -17,7 +17,7 @@ function recordedLogin(change: (data: Record<string, unknown>) => void = () => {
 const issued = recordedLogin().data;
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
-const held: LockdownState = { phase: "Suspended", sequence: 6, lockdownId: "00000000-0000-4000-8000-000000000001", deviceChallenge: "a".repeat(64), policyChallenge: "b".repeat(64), examId: "exam", candidateId: "candidate", policyId: "policy", policyVersion: 1, demoDeadline: 300000, admission: null, canAnswer: false, reason: "sign-in-refused", suspensions: ["sign-in-refused"], detectedApplications: [], staffChallenge: null, connectivity: "connected", statusChallenge: null, graceEndsAt: null };
+const held: LockdownState = { phase: "Suspended", sequence: 6, lockdownId: "00000000-0000-4000-8000-000000000001", deviceChallenge: "a".repeat(64), policyChallenge: "b".repeat(64), examId: "exam", candidateId: "candidate", policyId: "policy", policyVersion: 1, demoDeadline: 300000, admission: null, canAnswer: false, reason: "sign-in-refused", suspensions: ["sign-in-refused"], detectedApplications: [], connectivity: "connected", graceEndsAt: null };
 function main(...results: LockdownResult[]) {
   const resumeSignIn = vi.fn(async () => results.shift() ?? { ok: true as const, state: { ...held, phase: "Active" as const, canAnswer: true, suspensions: [], reason: null } });
   return { api: { resumeSignIn } as unknown as LockdownApi, resumeSignIn };

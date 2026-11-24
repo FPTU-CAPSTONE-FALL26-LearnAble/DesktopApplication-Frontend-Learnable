@@ -5,12 +5,6 @@ import type { createPreflight } from "./coordinator";
 
 export function registerPreflightHandlers(preflight: ReturnType<typeof createPreflight>, getWindow: () => BrowserWindow | null, rendererUrl: string, canPrepare: () => boolean = () => true) {
   const authorize = createRendererAuthorizer(getWindow, rendererUrl);
-  ipcMain.handle(PREFLIGHT_IPC.prepare, (event, ...args: unknown[]) => {
-    authorize(event);
-    if (!canPrepare()) throw new Error("Existing restriction session must be recovered");
-    if (args.length !== 2) throw new Error("Invalid pre-flight request");
-    return preflight.prepare(args[0], args[1]);
-  });
   ipcMain.handle(PREFLIGHT_IPC.prepareSchedule, (event, ...args: unknown[]) => {
     authorize(event);
     if (!canPrepare()) throw new Error("Existing restriction session must be recovered");

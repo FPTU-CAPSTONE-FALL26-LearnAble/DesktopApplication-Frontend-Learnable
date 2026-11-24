@@ -60,7 +60,6 @@ async function admit(b: Bridge, w: World) {
   await b.enter();
   const s = await b.state();
   w.grant.sessionId = "session-1"; w.grant.attemptId = "attempt-1";
-  await b.invoke(LOCKDOWN_IPC.admission, { requestId: randomUUID(), lockdownId: s.lockdownId, document: b.evidence(s) });
   return s;
 }
 /** The credential follows the live lockdown unless a test pins it to something else. */

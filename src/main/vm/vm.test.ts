@@ -29,18 +29,18 @@ it("blocks entry when a virtual machine indicator is detected, whether or not th
 
 it("lets entry proceed when probes complete and find nothing, without calling it proof", async () => {
   const b = await setup(none);
-  expect(await b.enter()).toMatchObject({ state: { phase: "Admitting" } });
+  expect(await b.enter()).toMatchObject({ state: { phase: "Active" } });
 });
 
 it("treats incomplete probes as unknown: required blocks entry, optional only warns", async () => {
   const incomplete: VmReading = { indicators: [], complete: false };
   expect(await (await setup(incomplete)).enter()).toMatchObject({ state: { phase: "Released", reason: "entry-failed" } });
-  expect(await (await setup(incomplete, false)).enter()).toMatchObject({ state: { phase: "Admitting" } });
+  expect(await (await setup(incomplete, false)).enter()).toMatchObject({ state: { phase: "Active" } });
 });
 
 it("treats a failed companion read as unknown, never as not detected", async () => {
   expect(await (await setup(new Error("companion unavailable"))).enter()).toMatchObject({ state: { phase: "Released", reason: "entry-failed" } });
-  expect(await (await setup(new Error("companion unavailable"), false)).enter()).toMatchObject({ state: { phase: "Admitting" } });
+  expect(await (await setup(new Error("companion unavailable"), false)).enter()).toMatchObject({ state: { phase: "Active" } });
 });
 
 it("rechecks at entry: a virtual machine that appears after pre-flight blocks entry", async () => {

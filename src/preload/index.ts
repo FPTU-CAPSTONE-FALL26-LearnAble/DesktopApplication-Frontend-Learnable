@@ -2,7 +2,7 @@ import { IPC, type LearnableApi } from "@shared/contracts/desktop-api";
 import { contextBridge, ipcRenderer } from "electron";
 import type { RenewalOutcome, SignInPair } from "@shared/contracts/auth";
 import { DEMO_IPC } from "@shared/contracts/demo-recovery";
-import { PREFLIGHT_IPC, type ExamScope, type ScheduleScope, type SignedPolicy } from "@shared/contracts/preflight";
+import { PREFLIGHT_IPC, type ScheduleScope } from "@shared/contracts/preflight";
 import { RESOURCE_IPC, type BlockedResource, type ResourceApi } from "@shared/contracts/resources";
 import { LOCKDOWN_IPC, type LockdownApi, type LockdownState } from "@shared/contracts/lockdown";
 
@@ -13,13 +13,7 @@ const deliverState = (_event: unknown, state: LockdownState) => {
 const lockdown: LockdownApi = {
   getState: () => ipcRenderer.invoke(LOCKDOWN_IPC.state),
   requestEntry: request => ipcRenderer.invoke(LOCKDOWN_IPC.entry, request),
-  presentAdmission: request => ipcRenderer.invoke(LOCKDOWN_IPC.admission, request),
-  presentSubmission: request => ipcRenderer.invoke(LOCKDOWN_IPC.submission, request),
-  presentSessionStatus: request => ipcRenderer.invoke(LOCKDOWN_IPC.status, request),
   reportObservation: request => ipcRenderer.invoke(LOCKDOWN_IPC.observation, request),
-  requestResume: request => ipcRenderer.invoke(LOCKDOWN_IPC.resume, request),
-  requestStaffExit: request => ipcRenderer.invoke(LOCKDOWN_IPC.staffExit, request),
-  admissionFailed: request => ipcRenderer.invoke(LOCKDOWN_IPC.failed, request),
   reconcileAttempt: request => ipcRenderer.invoke(LOCKDOWN_IPC.reconcile, request),
   confirmSubmission: request => ipcRenderer.invoke(LOCKDOWN_IPC.confirmSubmission, request),
   emergencyExit: request => ipcRenderer.invoke(LOCKDOWN_IPC.exit, request),
@@ -59,7 +53,6 @@ const learnableApi = {
   lockdown,
   resources,
   preflight: {
-    prepare: (scope: ExamScope, document: SignedPolicy) => ipcRenderer.invoke(PREFLIGHT_IPC.prepare, scope, document),
     prepareSchedule: (scope: ScheduleScope) => ipcRenderer.invoke(PREFLIGHT_IPC.prepareSchedule, scope),
     requestEntry: (id: string) => ipcRenderer.invoke(PREFLIGHT_IPC.entry, id),
   },

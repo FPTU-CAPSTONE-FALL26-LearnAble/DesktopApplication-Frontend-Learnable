@@ -8,7 +8,7 @@ import { RESOURCE_IPC, type BlockedResource } from "@shared/contracts/resources"
 const handlers = vi.hoisted(() => new Map<string, (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown>());
 const listeners = vi.hoisted(() => new Map<string, (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown>());
 vi.mock("electron", () => ({ ipcMain: { handle: (n: string, h: (e: IpcMainInvokeEvent, ...a: unknown[]) => unknown) => handlers.set(n, h), on: (n: string, h: (e: IpcMainInvokeEvent, ...a: unknown[]) => unknown) => listeners.set(n, h) } }));
-import { createBridge } from "../lockdown/test-bridge";
+import { admissionSource, admittedAttempt, createBridge } from "../lockdown/test-bridge";
 import { createResourcePolicy } from "./resource-policy";
 import { closeViewsWithRestriction, createResourceViews } from "./resource-views";
 import { registerResourceHandlers } from "./ipc";
@@ -16,7 +16,10 @@ import { registerResourceHandlers } from "./ipc";
 const navigation = { resources: ["https://docs.learnable.test/exam/"], api: ["https://api.learnable.test/v1/"] };
 
 async function setup() {
-  const b = await createBridge(handlers, { navigation });
+  // Admission waits on the test so the exam can be observed in Admitting before it goes Active.
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const b = await createBridge(handlers, { navigation, admission: admissionSource({ admit: async () => { await gate; return admittedAttempt(); } }) });
   const created: { url?: string; closed: boolean }[] = [];
   const views = createResourceViews({
     canOpen: () => b.lockdown.state().phase === "Active",
@@ -30,10 +33,11 @@ async function setup() {
   const subscribed: BlockedResource[] = [];
   listeners.get(RESOURCE_IPC.subscribe)!(b.event);
   (b.frame as { send: unknown }).send = (_channel: string, blocked: BlockedResource) => { subscribed.push(blocked); };
-  await b.enter();
+  const entering = b.enter();
+  await vi.waitFor(async () => expect((await b.state()).phase).toBe("Admitting"));
   const s = await b.state();
   const open = (url: string, extra: object = {}, event = b.event) => handlers.get(RESOURCE_IPC.open)!(event, { requestId: randomUUID(), lockdownId: s.lockdownId, url, ...extra });
-  const admit = () => b.invoke(LOCKDOWN_IPC.admission, { requestId: randomUUID(), lockdownId: s.lockdownId, document: b.evidence(s) });
+  const admit = () => { release(); return entering; };
   return { b, s, created, open, admit, subscribed, views };
 }
 

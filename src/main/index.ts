@@ -32,8 +32,6 @@ import { createProcessObserver } from "./processes/observer";
 import { createCompanionSource } from "./processes/companion";
 import { createVmObserver } from "./vm/observer";
 import { createInputObserver } from "./input/observer";
-declare const __POLICY_KEYS__: Record<string, string>;
-declare const __STAFF_KEYS__: Record<string, string>;
 declare const __API_BASE_URL__: string;
 declare const __HTTP_API_HOSTS__: Record<string, string[]>;
 declare const __DEV_SCHEDULE_PROFILE__: string;
@@ -61,7 +59,6 @@ startDesktopShell(() => {
   const vm = createVmObserver(companion);
   const input = createInputObserver(companion, { pollMs: 1000 });
   const preflight = createPreflight({
-    keys: app.isPackaged ? {} : __POLICY_KEYS__,
     now: policyNow,
     // Main reads the existing backend itself with the stored sign-in; the renderer cannot supply or alter the result.
     schedule: createScheduleSource(signedInBackend),
@@ -99,7 +96,7 @@ startDesktopShell(() => {
     admission: createAdmissionSource(signedInBackend),
     // A re-sign-in main has checked as the admitted candidate replaces the refused session.
     signIn: pair => signInSession.signIn(pair),
-    preflight, demo, keys: app.isPackaged ? {} : __POLICY_KEYS__, staffKeys: app.isPackaged ? {} : __STAFF_KEYS__,
+    preflight, demo,
     monotonicNow: () => Math.floor(uptime() * 1000),
     now: policyNow,
     processes: (policy, report, lifetimeMs) => processes.start(policy, report, lifetimeMs),

@@ -26,7 +26,7 @@ function host(options: { state?: string; entryOverrides?: Record<string, unknown
   });
   const token = vi.fn(async () => options.token === undefined ? "student-token" : options.token);
   const schedule = createScheduleSource({ baseUrl: options.baseUrl ?? base, httpHosts: options.httpHosts, token, fetch: fetch as unknown as typeof globalThis.fetch });
-  const preflight = createPreflight({ keys: {}, now: () => now, observe: options.observe ?? (async () => ({})), schedule });
+  const preflight = createPreflight({ now: () => now, observe: options.observe ?? (async () => ({})), schedule });
   return { preflight, fetch, token, setNow: (value: number) => { now = value; } };
 }
 const prepared = async (h: ReturnType<typeof host>) => {
@@ -112,9 +112,6 @@ it("never accepts a renderer-supplied policy or extra scope fields", async () =>
   await expect(h.preflight.prepareSchedule({ scheduleId, policy: { forbiddenApplications: [] } })).rejects.toThrow();
   await expect(h.preflight.prepareSchedule({ scheduleId: "not-a-uuid" })).rejects.toThrow();
   await expect(h.preflight.prepareSchedule({ examId: "exam-1", candidateId: "student-1" })).rejects.toThrow();
-  // A signed or unsigned policy document presented through the fixture path cannot name a schedule.
-  const forged = { keyId: "x", payload: JSON.stringify({ schemaVersion: 2, scheduleId }), signature: "A".repeat(86) + "==" };
-  await expect(h.preflight.prepare({ scheduleId }, forged)).rejects.toThrow();
   expect(h.fetch).not.toHaveBeenCalled();
 });
 
@@ -160,7 +157,7 @@ it("denies a review whose policy expires while observations run", async () => {
 it("includes main-supplied API navigation prefixes in the local schedule policy when configured", async () => {
   const fetch = vi.fn(async (url: string) => envelope(url.endsWith("/entry-status") ? entry("ReadyToStart") : me));
   const schedule = createScheduleSource({ baseUrl: base, token: async () => "student-token", fetch: fetch as unknown as typeof globalThis.fetch });
-  const preflight = createPreflight({ keys: {}, now: () => 1_000_000, observe: async () => ({}), schedule, scheduleApiRules: [`${base}/`] });
+  const preflight = createPreflight({ now: () => 1_000_000, observe: async () => ({}), schedule, scheduleApiRules: [`${base}/`] });
   const outcome = await preflight.prepareSchedule({ scheduleId });
   expect(outcome.ok).toBe(true);
   if (outcome.ok) expect(outcome.preflight.policy.navigation.api).toEqual([`${base}/`]);

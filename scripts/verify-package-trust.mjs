@@ -1,4 +1,4 @@
-// Fails if development-only trust material, or the development HTTP allowance, is present in a built or packaged application.
+// Fails if the development HTTP allowance is present in a built or packaged application. No build pins signing keys any more.
 // Usage: node scripts/verify-package-trust.mjs [path ...]  (default: out/main, packaged app.asar)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -6,8 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const targets = process.argv.length > 2 ? process.argv.slice(2) : [path.join(root, 'out/main'), path.join(root, 'release/win-unpacked/resources/app.asar')];
-const demoKeys = ['src/main/test-keys/policy.public.pem', 'src/main/test-keys/staff.public.pem'].map(file => fs.readFileSync(path.join(root, file), 'utf8').replace(/-----[^-]+-----|\s+/g, ''));
-const markers = ['staff-development-only', '"development-only"', 'development-http-only', ...demoKeys];
+const markers = ['development-http-only'];
 
 function* files(target) {
   const stat = fs.statSync(target);
@@ -23,7 +22,7 @@ for (const target of targets) {
     const text = fs.readFileSync(file).toString('latin1').replace(/\n|\s+/g, '');
     scanned++;
     for (const marker of markers) {
-      if (text.includes(marker.replace(/\s+/g, ''))) { console.error(`FAIL ${path.relative(root, file)} contains development trust material or the development HTTP allowance`); failed = true; }
+      if (text.includes(marker.replace(/\s+/g, ''))) { console.error(`FAIL ${path.relative(root, file)} contains the development HTTP allowance`); failed = true; }
     }
   }
   console.log(`${failed ? 'FAIL' : 'PASS'} ${path.relative(root, target)} (${scanned} file(s) scanned)`);

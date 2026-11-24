@@ -1,7 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { capabilities, examPolicySchema, examScopeSchema, scheduleScopeSchema, type Capability, type Observation, type Policy, type PreflightResult, type SchedulePolicy, type ScheduleReviewOutcome } from "@shared/contracts/preflight";
-
-import { verifySignedDocument } from "../security/signed-document";
+import { capabilities, scheduleScopeSchema, type Capability, type Observation, type Policy, type PreflightResult, type SchedulePolicy, type ScheduleReviewOutcome } from "@shared/contracts/preflight";
 import { ScheduleRefused, type ScheduleIdentity, type ScheduleSource } from "./schedule-source";
 
 const LOCAL_POLICY_LIFETIME_MS = 300_000;
@@ -21,8 +19,11 @@ export function defaultSchedulePolicy(identity: ScheduleIdentity, now: number, p
   };
 }
 
+/** Rules an institution may supply on top of the fixed default. Production supplies none yet; tests use it to vary them. */
+export type InstitutionRules = Partial<Pick<SchedulePolicy, "navigation" | "capabilities" | "forbiddenApplications" | "approvedAssistiveTools" | "clipboard">>;
+
 export function createPreflight(ports: {
-  keys: Readonly<Record<string, string>>; now(): number;
+  now(): number;
   observe(policy: Policy): Promise<Partial<Record<Capability, Observation>>>;
   /** Reads the existing backend entry status for a real schedule. Absent in fixture-only builds. */
   schedule?: ScheduleSource;
@@ -30,20 +31,11 @@ export function createPreflight(ports: {
   scheduleProfile?: "demo" | "student-owned";
   /** Approved API navigation prefixes for the local schedule policy (built by main from the validated API root). */
   scheduleApiRules?: readonly string[];
+  /** Institution rules layered over the default; never renderer-supplied. */
+  rules?: InstitutionRules;
 }) {
   let current: { result: PreflightResult; consumed: boolean } | undefined;
   let generation = 0;
-  const usedChallenges = new Map<string, number>();
-  /** Only the isolated fixture exam is signed. A signed document can never describe a real schedule. */
-  function verifyPolicy(scope: unknown, input: unknown): Policy {
-    const requested = examScopeSchema.parse(scope);
-    const policy = verifySignedDocument(input, ports.keys, "exam-policy", examPolicySchema);
-    const now = ports.now();
-    if (policy.examId !== requested.examId || policy.candidateId !== requested.candidateId || policy.issuedAt > now || policy.expiresAt <= now || policy.expiresAt <= policy.issuedAt || policy.expiresAt - policy.issuedAt > 300000) throw new Error("Invalid policy scope, encoding or validity");
-    if (policy.capabilities.length !== capabilities.length || new Set(policy.capabilities.map(c => c.id)).size !== capabilities.length) throw new Error("Missing or duplicate capabilities");
-    if (policy.profile === "demo" && !policy.exit.emergencyDemoExit) throw new Error("Demo recovery required");
-    return policy;
-  }
   async function evaluate(policy: Policy, preflightId: string): Promise<PreflightResult> {
     const observations = await ports.observe(policy);
     const checks = policy.capabilities.map(c => {
@@ -63,17 +55,6 @@ export function createPreflight(ports: {
   return {
     /** Re-observe readiness for an already verified policy without consuming a pre-flight. */
     async recheck(policy: Policy) { return (await evaluate(policy, "recheck")).ready; },
-    async prepare(scope: unknown, input: unknown) {
-      // Invalid or failed refreshes cannot leave stale readiness available.
-      current = undefined;
-      const requestGeneration = ++generation;
-      const policy = verifyPolicy(scope, input);
-      const now = ports.now();
-      for (const [challenge, expiry] of usedChallenges) if (expiry <= now) usedChallenges.delete(challenge);
-      if (usedChallenges.has(policy.challenge) || usedChallenges.size >= 128) throw new Error("Used or excessive service challenges");
-      usedChallenges.set(policy.challenge, policy.expiresAt);
-      return install(policy, requestGeneration);
-    },
     /** Review a real schedule: main reads the entry status and builds its own local policy. The renderer supplies only the schedule. */
     async prepareSchedule(scope: unknown): Promise<ScheduleReviewOutcome> {
       const requested = scheduleScopeSchema.parse(scope);
@@ -83,7 +64,7 @@ export function createPreflight(ports: {
         if (!ports.schedule) return { ok: false, reason: "unavailable" };
         const identity = await ports.schedule.read(requested.scheduleId);
         if (requestGeneration !== generation) return { ok: false, reason: "unavailable" };
-        return { ok: true, preflight: await install(defaultSchedulePolicy(identity, ports.now(), ports.scheduleProfile, ports.scheduleApiRules), requestGeneration) };
+        return { ok: true, preflight: await install({ ...defaultSchedulePolicy(identity, ports.now(), ports.scheduleProfile, ports.scheduleApiRules), ...ports.rules }, requestGeneration) };
       } catch (error) {
         return { ok: false, reason: error instanceof ScheduleRefused ? error.reason : "unavailable" };
       }

@@ -17,9 +17,6 @@ export default defineConfig(({ command, mode }) => {
         __HTTP_API_HOSTS__: JSON.stringify(command === "serve" ? { "development-http-only": httpHosts } : {}),
         // Development-only opt-in to run real-schedule lockdown under the 5-minute demo recovery profile; empty in every production build.
         __DEV_SCHEDULE_PROFILE__: JSON.stringify(command === "serve" ? (env.VITE_DEV_SCHEDULE_PROFILE ?? "") : ""),
-        // No build pins signed-policy or staff trust: the backend issues neither (ADR 0006, 0009).
-        __STAFF_KEYS__: JSON.stringify({}),
-        __POLICY_KEYS__: JSON.stringify({}),
       },
       resolve: { alias: { "@shared": path.resolve(__dirname, "src/shared") } },
       build: { outDir: "out/main" },

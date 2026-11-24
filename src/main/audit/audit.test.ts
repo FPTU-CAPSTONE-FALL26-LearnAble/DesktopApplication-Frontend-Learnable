@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import type { IpcMainInvokeEvent } from "electron";
 import { LOCKDOWN_IPC } from "@shared/contracts/lockdown";
-import { createBridge } from "../lockdown/test-bridge";
+import { attemptId, createBridge } from "../lockdown/test-bridge";
 import { AUDIT_CAP_BYTES, createAuditStore, type AuditFiles } from "./store";
 
 const handlers = vi.hoisted(() => new Map<string, (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown>());
@@ -32,7 +32,6 @@ type Bridge = Awaited<ReturnType<typeof createBridge>>;
 async function admit(b: Bridge) {
   await b.enter();
   const s = await b.state();
-  await b.invoke(LOCKDOWN_IPC.admission, { requestId: randomUUID(), lockdownId: s.lockdownId, document: b.evidence(s) });
   return s;
 }
 const exit = (b: Bridge, id: string | null) => b.invoke(LOCKDOWN_IPC.exit, { requestId: randomUUID(), lockdownId: id });
@@ -48,7 +47,7 @@ it("persists the lifecycle with identity, bindings, increasing sequence and attr
   expect(events.map(e => e.type)).toEqual(expect.arrayContaining(["Pre-flight", "Arming", "Admitting", "Active", "process.changed", "emergency-exit", "Released", "recovery.released"]));
   expect(events.map(e => e.sequence)).toEqual([...events.keys()]);
   expect(new Set(events.map(e => e.eventId)).size).toBe(events.length);
-  expect(events.find(e => e.type === "Active")).toMatchObject({ schema: "learnable.security-audit", schemaVersion: 1, lockdownId: s.lockdownId, attemptId: "attempt-1", sessionId: "session-1", policyId: "policy-1", policyVersion: 1, source: "main" });
+  expect(events.find(e => e.type === "Active")).toMatchObject({ schema: "learnable.security-audit", schemaVersion: 1, lockdownId: s.lockdownId, attemptId, sessionId: attemptId, policyId: "local-default", policyVersion: 1, source: "main" });
   expect(events.find(e => e.type === "process.changed")).toMatchObject({ source: "native", assurance: "reported" });
   expect(b.lockdown.state().securityLogging).toMatchObject({ status: "recording" });
 });

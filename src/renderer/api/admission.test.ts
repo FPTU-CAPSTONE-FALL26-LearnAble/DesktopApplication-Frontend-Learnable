@@ -2,10 +2,10 @@ import { expect, it, vi } from "vitest";
 import type { LockdownApi, LockdownState } from "@shared/contracts/lockdown";
 import { admitSchedule, verifyProtectedSubmission } from "./admission";
 
-const admitting: LockdownState = { phase: "Admitting", sequence: 3, lockdownId: "00000000-0000-4000-8000-000000000001", deviceChallenge: "a".repeat(64), policyChallenge: "a".repeat(64), examId: "exam", candidateId: "candidate", policyId: "policy", policyVersion: 1, demoDeadline: 300000, admission: null, canAnswer: false, reason: null, suspensions: [], detectedApplications: [], staffChallenge: null, connectivity: "connected", statusChallenge: null, graceEndsAt: null };
+const admitting: LockdownState = { phase: "Admitting", sequence: 3, lockdownId: "00000000-0000-4000-8000-000000000001", deviceChallenge: "a".repeat(64), policyChallenge: "a".repeat(64), examId: "exam", candidateId: "candidate", policyId: "policy", policyVersion: 1, demoDeadline: 300000, admission: null, canAnswer: false, reason: null, suspensions: [], detectedApplications: [], connectivity: "connected", graceEndsAt: null };
 function bridge() {
-  const admitted = { schemaVersion: 1 as const, purpose: "exam-admission" as const, examId: "exam", candidateId: "candidate", sessionId: "existing-session", attemptId: "existing-attempt", lockdownId: admitting.lockdownId!, deviceChallenge: admitting.deviceChallenge!, policyChallenge: admitting.policyChallenge!, policyId: "policy", policyVersion: 1, issuedAt: 1000, expiresAt: 61000, serverTime: 1000, deadline: 1801000 };
-  const api = { getState: vi.fn(), requestEntry: vi.fn(async () => ({ ok: true as const, state: admitting })), presentAdmission: vi.fn(async () => ({ ok: true as const, state: { ...admitting, phase: "Active" as const, admission: admitted, canAnswer: true } })), presentSubmission: vi.fn(), presentSessionStatus: vi.fn(), reportObservation: vi.fn(), requestResume: vi.fn(), requestStaffExit: vi.fn(), admissionFailed: vi.fn(), reconcileAttempt: vi.fn(), confirmSubmission: vi.fn(), emergencyExit: vi.fn(), resumeSignIn: vi.fn(), onState: () => () => {} } satisfies LockdownApi;
+  const admitted = { schemaVersion: 2 as const, purpose: "exam-admission" as const, examId: "exam", scheduleId: "exam", enrollmentId: "enrollment", candidateId: "candidate", sessionId: "existing-session", attemptId: "existing-attempt", lockdownId: admitting.lockdownId!, deviceChallenge: admitting.deviceChallenge!, policyChallenge: admitting.policyChallenge!, policyId: "policy", policyVersion: 1, issuedAt: 1000, expiresAt: 61000, serverTime: 1000, deadline: 1801000 };
+  const api = { getState: vi.fn(), requestEntry: vi.fn(async () => ({ ok: true as const, state: admitting })), reportObservation: vi.fn(), reconcileAttempt: vi.fn(), confirmSubmission: vi.fn(), emergencyExit: vi.fn(), resumeSignIn: vi.fn(), onState: () => () => {} } satisfies LockdownApi;
   return { api, admitted };
 }
 // --- Real schedule admission (ticket 18): main does the work, the renderer only asks to enter ---
@@ -17,12 +17,11 @@ const scheduleState: LockdownState = { ...admitting, examId: schedule, candidate
 
 it("asks main to enter and receives the admission main built, without any evidence or network call of its own", async () => {
   const { api, admitted } = bridge();
-  const built = { ...admitted, schemaVersion: 2 as const, scheduleId: schedule, enrollmentId: "22222222-2222-4222-8222-222222222222" };
+  const built = { ...admitted, scheduleId: schedule, enrollmentId: "22222222-2222-4222-8222-222222222222" };
   api.requestEntry.mockResolvedValue({ ok: true as const, state: { ...scheduleState, phase: "Active" as const, admission: built, canAnswer: true } });
   const fetcher = vi.fn();
   vi.stubGlobal("fetch", fetcher);
   expect(await admitSchedule("preflight", schedule, api)).toEqual(built);
-  expect(api.presentAdmission).not.toHaveBeenCalled();
   expect(fetcher).not.toHaveBeenCalled();
 });
 it("reports an unconfirmed admission when main released the restrictions", async () => {
@@ -32,7 +31,7 @@ it("reports an unconfirmed admission when main released the restrictions", async
 });
 it("refuses an admission for a different schedule", async () => {
   const { api, admitted } = bridge();
-  const other = { ...admitted, schemaVersion: 2 as const, scheduleId: "99999999-9999-4999-8999-999999999999", enrollmentId: "22222222-2222-4222-8222-222222222222" };
+  const other = { ...admitted, scheduleId: "99999999-9999-4999-8999-999999999999", enrollmentId: "22222222-2222-4222-8222-222222222222" };
   api.requestEntry.mockResolvedValue({ ok: true as const, state: { ...scheduleState, phase: "Active" as const, admission: other, canAnswer: true } });
   await expect(admitSchedule("preflight", schedule, api)).rejects.toThrow("Reconcile the same attempt");
 });
@@ -41,7 +40,7 @@ declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: str
 it("opens only the admitted attempt with read requests and rejects a mismatched snapshot", async () => {
   const wire = JSON.parse(__ATTEMPT_PROVIDER_CASES__.cases.find(c => c.name === "existing")!.response);
   const base = wire.data;
-  const admitted = { ...bridge().admitted, schemaVersion: 2 as const, scheduleId: base.examScheduleId, enrollmentId: base.enrollmentId, attemptId: base.attemptId, deadline: Date.parse(base.deadlineAt) };
+  const admitted = { ...bridge().admitted, scheduleId: base.examScheduleId, enrollmentId: base.enrollmentId, attemptId: base.attemptId, deadline: Date.parse(base.deadlineAt) };
   const respond = (data: unknown) => vi.fn().mockImplementation(async () => new Response(JSON.stringify({ ...wire, data }), { status: 200 }));
   const fetcher = respond(base);
   vi.stubGlobal("fetch", fetcher);
@@ -57,15 +56,14 @@ it("opens only the admitted attempt with read requests and rejects a mismatched 
 it("asks main to confirm a schedule's submission and relays no receipt or signed document", async () => {
   const { api, admitted } = bridge();
   api.confirmSubmission.mockResolvedValue({ ok: true as const, state: { ...admitting, phase: "Released" as const, reason: "verified-submission" } });
-  await verifyProtectedSubmission({ ...admitted, schemaVersion: 2 }, new AbortController().signal, api);
+  await verifyProtectedSubmission(admitted, new AbortController().signal, api);
   expect(api.confirmSubmission).toHaveBeenCalledWith({ requestId: expect.any(String), lockdownId: admitted.lockdownId });
-  expect(api.presentSubmission).not.toHaveBeenCalled();
 });
 
 it("does not treat a refused or non-release confirmation as verified", async () => {
   const { api, admitted } = bridge();
   api.confirmSubmission.mockResolvedValue({ ok: false as const, error: "DENIED" as const, retryable: false });
-  await expect(verifyProtectedSubmission({ ...admitted, schemaVersion: 2 }, new AbortController().signal, api)).rejects.toThrow();
+  await expect(verifyProtectedSubmission(admitted, new AbortController().signal, api)).rejects.toThrow();
   api.confirmSubmission.mockResolvedValue({ ok: true as const, state: { ...admitting, phase: "Released" as const, reason: "emergency-exit" } });
-  await expect(verifyProtectedSubmission({ ...admitted, schemaVersion: 2 }, new AbortController().signal, api)).rejects.toThrow();
+  await expect(verifyProtectedSubmission(admitted, new AbortController().signal, api)).rejects.toThrow();
 });

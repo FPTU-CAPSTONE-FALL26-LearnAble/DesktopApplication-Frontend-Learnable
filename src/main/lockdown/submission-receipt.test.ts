@@ -9,7 +9,7 @@ import { AdmissionRefused, type AdmissionSource, type AdmittedAttempt, type Atte
 
 const handlers = vi.hoisted(() => new Map<string, (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown>());
 vi.mock("electron", () => ({ ipcMain: { handle: (n: string, h: (e: IpcMainInvokeEvent, ...a: unknown[]) => unknown) => handlers.set(n, h), on: () => {} } }));
-import { createBridge, signed } from "./test-bridge";
+import { createBridge } from "./test-bridge";
 
 const identity = { scheduleId: "11111111-1111-4111-8111-111111111111", enrollmentId: "22222222-2222-4222-8222-222222222222", candidateId: "33333333-3333-4333-8333-333333333333" };
 const attemptId = "44444444-4444-4444-8444-444444444444";
@@ -123,10 +123,8 @@ it("a receipt, a local expiry and a forced exit each have their own outcome", as
   expect(await forced.b.state()).toMatchObject({ phase: "Released", reason: "emergency-exit" });
 });
 
-it("refuses a signed or relayed receipt for a schedule admission", async () => {
+it("refuses a relayed receipt for a schedule admission", async () => {
   const { b, s } = await entered(async () => finished({ status: "Active", receipt: null }));
-  const forged = signed({ schemaVersion: 1, purpose: "exam-submission", status: "Submitted" }, "exam-submission");
-  expect(await b.invoke(LOCKDOWN_IPC.submission, { requestId: randomUUID(), lockdownId: s.lockdownId, document: forged })).toMatchObject({ ok: false });
   expect(await b.invoke(LOCKDOWN_IPC.confirmSubmission, { requestId: randomUUID(), lockdownId: s.lockdownId, receipt: receipt() })).toMatchObject({ ok: false });
   expect(await b.state()).toMatchObject({ phase: "Active", canAnswer: true });
 });

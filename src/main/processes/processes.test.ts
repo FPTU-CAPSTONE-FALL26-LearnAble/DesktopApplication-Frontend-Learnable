@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import type { IpcMainInvokeEvent } from "electron";
 import { LOCKDOWN_IPC } from "@shared/contracts/lockdown";
-import { createBridge } from "../lockdown/test-bridge";
+import { attemptId, createBridge } from "../lockdown/test-bridge";
 import type { ProcessMatch, ProcessSource } from "./observer";
 
 const handlers = vi.hoisted(() => new Map<string, (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown>());
@@ -35,7 +35,6 @@ async function setup(options: { running?: ProcessMatch[]; required?: boolean; fo
 async function admit(b: Awaited<ReturnType<typeof setup>>) {
   await b.enter();
   const s = await b.state();
-  await b.invoke(LOCKDOWN_IPC.admission, { requestId: randomUUID(), lockdownId: s.lockdownId, document: b.evidence(s) });
   return s;
 }
 const settle = () => new Promise(resolve => setTimeout(resolve, 30));
@@ -50,7 +49,7 @@ it("blocks entry while a verified forbidden application runs, and does not close
 it("lets entry proceed once the student closed the application, inspecting only policy-listed names", async () => {
   const b = await setup({ running: [verified("game.exe")] });
   b.c.state.running = [];
-  expect(await b.enter()).toMatchObject({ state: { phase: "Admitting" } });
+  expect(await b.enter()).toMatchObject({ state: { phase: "Active" } });
   expect(b.c.state.opened.every(o => o.names.join() === "game.exe,chat.exe")).toBe(true);
 });
 
@@ -58,19 +57,19 @@ it("treats a name match that cannot be verified as unknown: required blocks, opt
   const required = await setup({ running: [{ name: "game.exe", identity: "unverified" }] });
   expect(await required.enter()).toMatchObject({ state: { phase: "Released", reason: "entry-failed" } });
   const optional = await setup({ required: false, running: [{ name: "game.exe", identity: "unverified" }] });
-  expect(await optional.enter()).toMatchObject({ state: { phase: "Admitting" } });
+  expect(await optional.enter()).toMatchObject({ state: { phase: "Active" } });
 });
 
 it("blocks a required entry when inspection is unavailable rather than passing", async () => {
   const b = await setup({ openFails: true });
   expect(await b.enter()).toMatchObject({ state: { phase: "Released", reason: "entry-failed" } });
   const optional = await setup({ openFails: true, required: false });
-  expect(await optional.enter()).toMatchObject({ state: { phase: "Admitting" } });
+  expect(await optional.enter()).toMatchObject({ state: { phase: "Active" } });
 });
 
 it("never targets approved assistive tools or OS/security processes even if the policy lists them", async () => {
   const b = await setup({ forbidden: ["NVDA.exe", "explorer.exe", "MsMpEng.exe", "game.exe"], approved: ["nvda.exe"], running: [verified("nvda.exe"), verified("explorer.exe"), verified("MsMpEng.exe")] });
-  expect(await b.enter()).toMatchObject({ state: { phase: "Admitting" } });
+  expect(await b.enter()).toMatchObject({ state: { phase: "Active" } });
   expect(b.c.state.opened.at(-1)!.names).toEqual(["game.exe"]);
 });
 
@@ -84,7 +83,7 @@ it("suspends an admitted attempt when a forbidden application appears, naming it
   await admit(b);
   b.c.state.running = [verified("chat.exe")];
   await settle();
-  expect(await b.state()).toMatchObject({ phase: "Suspended", canAnswer: false, suspensions: ["forbidden-process-detected"], detectedApplications: ["chat.exe"], admission: { attemptId: "attempt-1", deadline: 1801000 } });
+  expect(await b.state()).toMatchObject({ phase: "Suspended", canAnswer: false, suspensions: ["forbidden-process-detected"], detectedApplications: ["chat.exe"], admission: { attemptId, deadline: 1801000 } });
   expect(b.restricted()).toBe(true);
   expect(b.lockdown.observations()).toContainEqual(expect.objectContaining({ type: "process.changed", source: "main", metadata: { verdict: "forbidden", count: "1", applications: "chat.exe" } }));
 });
@@ -110,9 +109,7 @@ it("suspends again if the application is restarted", async () => {
 it("suspends at admission when a forbidden application started while arming", async () => {
   const b = await setup();
   await b.enter();
-  const s = await b.state();
   b.c.state.running = [verified("game.exe")]; await settle();
-  await b.invoke(LOCKDOWN_IPC.admission, { requestId: randomUUID(), lockdownId: s.lockdownId, document: b.evidence(s) });
   expect(await b.state()).toMatchObject({ phase: "Suspended", canAnswer: false, suspensions: ["forbidden-process-detected"] });
 });
 

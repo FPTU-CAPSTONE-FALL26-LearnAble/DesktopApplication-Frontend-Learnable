@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { IpcMainInvokeEvent } from "electron";
 import { PREFLIGHT_IPC } from "@shared/contracts/preflight";
 import { LOCKDOWN_IPC } from "@shared/contracts/lockdown";
-import { createBridge } from "../lockdown/test-bridge";
+import { admissionSource, admittedAttempt, attemptId, createBridge } from "../lockdown/test-bridge";
 import { createInputObserver, PROBE_MISSES_BEFORE_FAILED, type InputEvent, type InputSource } from "./observer";
 
 const handlers = vi.hoisted(() => new Map<string, (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown>());
@@ -38,18 +38,18 @@ function hook() {
   };
   return { source, state };
 }
-async function setup(options: { required?: boolean } = {}) {
+async function setup(options: { required?: boolean; admit?: () => Promise<void> } = {}) {
   const h = hook();
-  const bridge = await createBridge(handlers, { required: options.required === false ? [] : ["input-restrictions"], input: h.source });
+  const admission = options.admit && admissionSource({ admit: async () => { await options.admit!(); return admittedAttempt(); } });
+  const bridge = await createBridge(handlers, { required: options.required === false ? [] : ["input-restrictions"], input: h.source, admission });
   return { ...bridge, h };
 }
 async function admit(b: Awaited<ReturnType<typeof setup>>) {
   await b.enter();
   const s = await b.state();
-  await b.invoke(LOCKDOWN_IPC.admission, { requestId: randomUUID(), lockdownId: s.lockdownId, document: b.evidence(s) });
   return s;
 }
-const settle = () => new Promise(resolve => setTimeout(resolve, 30));
+const settle = () => new Promise(resolve => setTimeout(resolve, 200));
 const blockedKinds = (b: Awaited<ReturnType<typeof setup>>) => b.lockdown.observations().filter(o => o.type === "surface.blocked").map(o => o.metadata?.kind);
 
 it("verifies shortcut-control readiness before entry without restricting anything", async () => {
@@ -85,7 +85,7 @@ it("blocks entry when required shortcut control cannot be verified or applied, a
 it("lets entry proceed with an honest warning when optional shortcut control cannot be applied", async () => {
   const b = await setup({ required: false });
   b.h.state.enforceOk = false;
-  expect(await b.enter()).toMatchObject({ state: { phase: "Admitting" } });
+  expect(await b.enter()).toMatchObject({ state: { phase: "Active" } });
   expect(b.lockdown.controlHealth()).toContainEqual(expect.objectContaining({ id: "input-restrictions", required: false, status: "failed" }));
   await admit(b);
   expect(await b.state()).toMatchObject({ phase: "Active", canAnswer: true });
@@ -121,7 +121,7 @@ it("suspends an admitted attempt when required hook health is lost, preserving a
   const b = await setup();
   await admit(b);
   b.h.state.healthy = false; await settle();
-  expect(await b.state()).toMatchObject({ phase: "Suspended", canAnswer: false, suspensions: ["required-input-control-failed"], admission: { attemptId: "attempt-1", deadline: 1801000 } });
+  expect(await b.state()).toMatchObject({ phase: "Suspended", canAnswer: false, suspensions: ["required-input-control-failed"], admission: { attemptId, deadline: 1801000 } });
   expect(b.restricted()).toBe(true);
   expect(b.lockdown.observations()).toContainEqual(expect.objectContaining({ type: "control.failed", metadata: { id: "input-restrictions" } }));
 });
@@ -132,7 +132,7 @@ it("resumes answering by itself once the hook holds again, keeping the loss on r
   b.h.state.healthy = false; await settle();
   expect(await b.state()).toMatchObject({ phase: "Suspended", canAnswer: false, suspensions: ["required-input-control-failed"] });
   b.h.state.healthy = true; await settle();
-  expect(await b.state()).toMatchObject({ phase: "Active", canAnswer: true, suspensions: [], admission: { attemptId: "attempt-1", deadline: 1801000 } });
+  expect(await b.state()).toMatchObject({ phase: "Active", canAnswer: true, suspensions: [], admission: { attemptId, deadline: 1801000 } });
   expect(b.lockdown.observations().map(o => o.type)).toEqual(expect.arrayContaining(["required-input-control-failed", "required-input-control-failed:restored", "resumed:input-control"]));
 });
 
@@ -194,8 +194,10 @@ it("only records hook loss for an optional capability and keeps answering", asyn
 });
 
 it("loses the hook while arming: required releases before admission", async () => {
-  const b = await setup();
-  await b.enter();
+  // Admission never confirms, so the session is still Admitting when the hook goes.
+  const b = await setup({ admit: () => new Promise(() => {}) });
+  void b.enter();
+  await vi.waitFor(async () => expect((await b.state()).phase).toBe("Admitting"));
   b.h.state.lose(); await settle();
   expect(await b.state()).toMatchObject({ phase: "Released", reason: "required-input-control-failed" });
   expect(b.h.state.active).toBe(0);

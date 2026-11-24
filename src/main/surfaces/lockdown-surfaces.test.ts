@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { expect, it, vi } from "vitest";
 import type { IpcMainInvokeEvent } from "electron";
-import { LOCKDOWN_IPC } from "@shared/contracts/lockdown";
 import type { ControlHealth } from "./controls";
 
 const handlers = vi.hoisted(() => new Map<string, (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown>());
@@ -19,7 +18,7 @@ it("applies surface controls at arming, reports health and undoes them on releas
   const s = surfaces([health(), health({ id: "clipboard-clear", status: "not-requested" })]);
   const b = await createBridge(handlers, { surfaces: s.port });
   await b.enter();
-  expect(await b.state()).toMatchObject({ phase: "Admitting" });
+  expect(await b.state()).toMatchObject({ phase: "Active" });
   expect(s.port.mock.calls[0]![0]).toMatchObject({ clipboard: { allowCopy: true } });
   expect(b.lockdown.controlHealth().map(h => h.id)).toEqual(["capture-exclusion", "clipboard-clear"]);
   expect(b.lockdown.observations().filter(o => o.type === "control.status")).toHaveLength(2);
@@ -39,7 +38,7 @@ it("a failed optional control is reported as reduced protection without blocking
   const s = surfaces([health({ status: "failed" })]);
   const b = await createBridge(handlers, { surfaces: s.port });
   await b.enter();
-  expect(await b.state()).toMatchObject({ phase: "Admitting" });
+  expect(await b.state()).toMatchObject({ phase: "Active" });
   expect(b.lockdown.controlHealth()[0]).toMatchObject({ status: "failed", required: false });
 });
 it("a control that stops holding suspends answering through the coordinator path, and emergency exit still releases when undo throws", async () => {
@@ -47,7 +46,6 @@ it("a control that stops holding suspends answering through the coordinator path
   const b = await createBridge(handlers, { surfaces: s.port });
   await b.enter();
   const st = await b.state();
-  await b.invoke(LOCKDOWN_IPC.admission, { requestId: crypto.randomUUID(), lockdownId: st.lockdownId, document: b.evidence(st) });
   expect(b.lockdown.state().phase).toBe("Active");
   s.fail("browser-surfaces");
   expect(b.lockdown.state()).toMatchObject({ phase: "Suspended", canAnswer: false, suspensions: ["required-surface-control-failed"] });

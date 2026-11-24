@@ -4,7 +4,7 @@ import type { LockdownState } from "@shared/contracts/lockdown";
 import { SuspensionPanel } from "./SuspensionPanel";
 
 afterEach(cleanup);
-const base: LockdownState = { phase: "Suspended", sequence: 6, lockdownId: "00000000-0000-4000-8000-000000000001", deviceChallenge: "a".repeat(64), policyChallenge: "b".repeat(64), examId: "exam", candidateId: "candidate", policyId: "policy", policyVersion: 1, demoDeadline: 300000, admission: null, canAnswer: false, reason: "process-inspection-unavailable", suspensions: ["process-inspection-unavailable", "deadline-expired"], detectedApplications: [], staffChallenge: "LA-CHAL1.example", connectivity: "connected", statusChallenge: null, graceEndsAt: null };
+const base: LockdownState = { phase: "Suspended", sequence: 6, lockdownId: "00000000-0000-4000-8000-000000000001", deviceChallenge: "a".repeat(64), policyChallenge: "b".repeat(64), examId: "exam", candidateId: "candidate", policyId: "policy", policyVersion: 1, demoDeadline: 300000, admission: null, canAnswer: false, reason: "process-inspection-unavailable", suspensions: ["process-inspection-unavailable", "deadline-expired"], detectedApplications: [], connectivity: "connected", graceEndsAt: null };
 
 it("explains every concurrent reason, preserves the deadline message and offers no staff code entry", () => {
   render(<SuspensionPanel state={base} />);
@@ -74,7 +74,7 @@ it("describes upload recovery without implying a complete record and without aud
 });
 
 it("offers no staff code entry when this build has no staff authorization and explains the recovery path", () => {
-  render(<SuspensionPanel state={{ ...base, staffChallenge: null }} />);
+  render(<SuspensionPanel state={{ ...base }} />);
   expect(screen.queryByLabelText("Staff authorization code")).toBeNull();
   expect(screen.queryByRole("button", { name: "Resume answering" })).toBeNull();
   expect(screen.getByText(/Staff cannot resume this session from here/)).toBeVisible();
@@ -82,14 +82,14 @@ it("offers no staff code entry when this build has no staff authorization and ex
 });
 
 it("does not tell the student to use emergency recovery for a reason that resumes by itself", () => {
-  const lost = { ...base, staffChallenge: null, reason: "service-disconnected", suspensions: ["service-disconnected"] };
+  const lost = { ...base, reason: "service-disconnected", suspensions: ["service-disconnected"] };
   render(<SuspensionPanel state={lost} />);
   expect(screen.queryByText(/Staff cannot resume this session/)).toBeNull();
   expect(screen.queryByLabelText("Staff authorization code")).toBeNull();
 });
 
 it("leaves a refused sign-in alone to the re-sign-in prompt, and lists it alongside other reasons", () => {
-  const refused = { ...base, reason: "sign-in-refused", suspensions: ["sign-in-refused"], staffChallenge: null };
+  const refused = { ...base, reason: "sign-in-refused", suspensions: ["sign-in-refused"] };
   const { rerender } = render(<SuspensionPanel state={refused} />);
   expect(screen.queryByRole("heading", { name: "Answering is suspended" })).not.toBeInTheDocument();
   rerender(<SuspensionPanel state={{ ...refused, reason: "process-inspection-unavailable", suspensions: ["process-inspection-unavailable", "sign-in-refused"] }} />);

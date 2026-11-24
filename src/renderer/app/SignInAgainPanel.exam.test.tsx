@@ -23,7 +23,7 @@ const recordedLogin = __SESSION_PROVIDER_CASES__.cases.find(c => c.name === "log
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const lockdownId = "00000000-0000-4000-8000-000000000001";
-const active: LockdownState = { phase: "Active", sequence: 1, lockdownId, deviceChallenge: null, policyChallenge: null, examId: null, candidateId: "student", policyId: null, policyVersion: null, demoDeadline: null, admission: null, canAnswer: true, reason: null, suspensions: [], detectedApplications: [], staffChallenge: null, connectivity: "connected", statusChallenge: null, graceEndsAt: null };
+const active: LockdownState = { phase: "Active", sequence: 1, lockdownId, deviceChallenge: null, policyChallenge: null, examId: null, candidateId: "student", policyId: null, policyVersion: null, demoDeadline: null, admission: null, canAnswer: true, reason: null, suspensions: [], detectedApplications: [], connectivity: "connected", graceEndsAt: null };
 
 async function signInAs(identifier: string, password: string) {
   const field = screen.getByLabelText("Email or student code");

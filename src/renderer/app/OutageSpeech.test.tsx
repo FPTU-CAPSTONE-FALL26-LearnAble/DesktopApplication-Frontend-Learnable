@@ -16,7 +16,7 @@ afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); vi.unst
 
 // Version 2: the banner does not poll, so the test drives connectivity directly.
 const admission = { schemaVersion: 2, purpose: "exam-admission", sessionId: "s", candidateId: "c", examId: "e", attemptId: "a", lockdownId: "00000000-0000-4000-8000-000000000001", deviceChallenge: "a".repeat(64), policyChallenge: "b".repeat(64), policyId: "p", policyVersion: 1, issuedAt: 0, expiresAt: 60000, serverTime: 0, deadline: 1_800_000 } as const;
-const lockdown = (connectivity: LockdownState["connectivity"]) => ({ phase: "Active", sequence: 5, lockdownId: admission.lockdownId, deviceChallenge: admission.deviceChallenge, policyChallenge: admission.policyChallenge, examId: "e", candidateId: "c", policyId: "p", policyVersion: 1, demoDeadline: 300000, admission, canAnswer: true, reason: null, suspensions: [], detectedApplications: [], staffChallenge: null, connectivity, statusChallenge: null, graceEndsAt: null }) as unknown as LockdownState;
+const lockdown = (connectivity: LockdownState["connectivity"]) => ({ phase: "Active", sequence: 5, lockdownId: admission.lockdownId, deviceChallenge: admission.deviceChallenge, policyChallenge: admission.policyChallenge, examId: "e", candidateId: "c", policyId: "p", policyVersion: 1, demoDeadline: 300000, admission, canAnswer: true, reason: null, suspensions: [], detectedApplications: [], connectivity, graceEndsAt: null }) as unknown as LockdownState;
 
 function outageServer() {
   const created = cases.find(c => c.name === "single-created")!, save = cases.find(c => c.name === "single-save")!;

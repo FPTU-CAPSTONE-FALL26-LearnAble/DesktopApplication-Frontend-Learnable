@@ -26,8 +26,8 @@ it.each([false, true])("reconciles the provider receipt and only asks main to co
     .mockReturnValue(request.operationId as ReturnType<typeof crypto.randomUUID>);
   const confirmSubmission = vi.fn().mockResolvedValueOnce({ ok: false })
     .mockResolvedValue({ ok: true, state: { reason: "verified-submission" } });
-  const emergencyExit = vi.fn(), admissionFailed = vi.fn();
-  vi.stubGlobal("learnable", { lockdown: { confirmSubmission, emergencyExit, admissionFailed } });
+  const emergencyExit = vi.fn();
+  vi.stubGlobal("learnable", { lockdown: { confirmSubmission, emergencyExit } });
   const admission = protectedAttempt ? { schemaVersion: 2 as const, purpose: "exam-admission" as const,
     scheduleId: data.examScheduleId, enrollmentId: data.enrollmentId,
     attemptId: data.attemptId, sessionId: data.attemptId, examId: data.examScheduleId, candidateId: "submit-ui",
@@ -66,7 +66,6 @@ it.each([false, true])("reconciles the provider receipt and only asks main to co
     const sent = fetcher.mock.calls.find(([url]) => String(url).endsWith("/submit"))!;
     expect(JSON.parse(sent[1]?.body as string)).toEqual(request);
     expect(emergencyExit).not.toHaveBeenCalled();
-    expect(admissionFailed).not.toHaveBeenCalled();
   } finally { client.clear(); }
 });
 

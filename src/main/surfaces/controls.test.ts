@@ -5,7 +5,7 @@ import { capabilities, type Policy } from "@shared/contracts/preflight";
 import { applySurfaceControls, type SurfacePorts } from "./controls";
 
 function policy(clipboard: Partial<Policy["clipboard"]> = {}, required: string[] = []): Policy {
-  return { examId: "e", candidateId: "c", schemaVersion: 1, purpose: "exam-policy", policyId: "p", version: 1, issuedAt: 0, expiresAt: 1, challenge: "a".repeat(64), profile: "demo",
+  return { scheduleId: "e", enrollmentId: "n", candidateId: "c", schemaVersion: 2, authority: "main-local", purpose: "exam-policy", policyId: "p", version: 1, issuedAt: 0, expiresAt: 1, challenge: "a".repeat(64), profile: "demo",
     navigation: { app: [], resources: [], api: [], media: [], authentication: [] }, capabilities: capabilities.map(id => ({ id, required: required.includes(id) })),
     forbiddenApplications: [], approvedAssistiveTools: [], clipboard: { clearOnEntry: true, allowCopy: false, allowPaste: false, accommodation: "", ...clipboard },
     exit: { staffAuthorizationRequired: true, emergencyDemoExit: true, maxDemoSeconds: 300 } };
