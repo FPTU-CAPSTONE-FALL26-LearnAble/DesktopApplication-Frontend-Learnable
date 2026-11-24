@@ -9,7 +9,8 @@ release
 coverage
 *.tsbuildinfo
 .vscode
-.scratch
+# Scratch specs are tracked; their build and test logs are not.
+.scratch/**/*.log
 .agents
 # MediaPipe runtime and models, filled by scripts/vision-assets.mjs
 src/renderer/public/mediapipe/
