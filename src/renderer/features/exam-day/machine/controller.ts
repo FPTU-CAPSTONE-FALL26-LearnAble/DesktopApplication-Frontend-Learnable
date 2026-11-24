@@ -7,7 +7,7 @@ import { ApiFailure } from "@/api/client";
 import { EntryReviewRequired } from "./errors";
 import { gestureUpdateNeeded } from "../gestureSetup";
 
-/** The stable code of a refused activity request, when the exam service gave one. */
+/** The stable code of a refused consent request, when the exam service gave one. */
 const codeOf = (error: unknown) => error instanceof ApiFailure ? error.detail.code : undefined;
 
 function isEligibleChoice(status: EntryStatus) {
@@ -24,10 +24,10 @@ export interface TestDayController {
   confirmExam(choiceId: string): Promise<void>;
   chooseAnother(): void;
   devicesDone(result: DeviceResult): Promise<void>;
-  /** Read the activity policy again after a failure (or after a refused acceptance). */
-  retryActivityPolicy(): Promise<void>;
-  /** The student accepts the activity policy shown on the consent screen. */
-  acceptActivityConsent(): Promise<void>;
+  /** Read again whichever notice failed to load or to save. */
+  retryConsent(): Promise<void>;
+  /** The student agrees to every notice shown on the consent screen: each is saved in turn, activity first. */
+  acceptConsent(): Promise<void>;
   /** Recovery only: reconcile an existing attempt before retrying admission. */
   retryStart(preflightId?: string): Promise<void>;
   signOut(): void;
@@ -49,6 +49,7 @@ export function createTestDayController(opts: {
   let statusAbort: AbortController | null = null;
   let poll: ReturnType<typeof setTimeout> | null = null;
   let activityAbort: AbortController | null = null;
+  let recordingAbort: AbortController | null = null;
 
   const stopPolling = () => {
     statusAbort?.abort(); statusAbort = null;
@@ -58,6 +59,7 @@ export function createTestDayController(opts: {
   const invalidate = () => {
     generation++; stopPolling(); admission = null; scheduled = null;
     activityAbort?.abort(); activityAbort = null;
+    recordingAbort?.abort(); recordingAbort = null;
     if (getState().context.confirmingId) dispatch({ type: "CONFIRMATION_CANCELLED" });
   };
   const scope = (): Scope | null => {
@@ -84,8 +86,12 @@ export function createTestDayController(opts: {
     dispatch(event);
     if (getState().step === "ended") invalidate();
     else if (getState().step === "inExam") stopPolling();
-    // Reaching the consent screen with nothing read yet (first time, or after a consent refusal) reads the policy.
-    else if (getState().step === "consent" && getState().context.activity.status === "unchecked") void loadActivityPolicy();
+    // Reaching the consent screen with a notice not read yet (first time, after a consent refusal, or after a changed
+    // version) reads it. Both are read together so the screen shows once, complete.
+    else if (getState().step === "consent") {
+      if (getState().context.activity.status === "unchecked") void loadActivityPolicy();
+      if (getState().step === "consent" && getState().context.recording.status === "unchecked") void loadRecordingPolicy();
+    }
   }
 
   /** Reads the schedule's activity policy. Satisfied policies continue straight on to waiting or admission. */
@@ -136,6 +142,71 @@ export function createTestDayController(opts: {
     } finally {
       if (activityAbort === abort) activityAbort = null;
     }
+  }
+
+  /** Reads the schedule's recording policy. Not required or already accepted continues straight on. */
+  async function loadRecordingPolicy(): Promise<void> {
+    const s = scope();
+    if (!s || !active(s) || getState().step !== "consent") return;
+    const status = getState().context.recording.status;
+    if (status !== "unchecked" && status !== "failed") return;
+    const read = ports.api.getRecordingPolicy;
+    dispatch({ type: "RECORDING_POLICY_REQUESTED" });
+    if (!read) {
+      // No proctoring on this exam service: nothing to accept.
+      send({ type: "RECORDING_POLICY_LOADED", policy: { enabled: false, recordingRequired: false, cameraUnavailablePolicy: "Allow",
+        policyVersion: "", retentionDays: 0, consentAccepted: false, uploadGraceSeconds: 0, segmentDurationSeconds: 0,
+        uploadJitterMaxSeconds: 0, maxSegmentSizeBytes: 0 } });
+      await scheduleAdmission();
+      return;
+    }
+    recordingAbort?.abort();
+    const abort = new AbortController(); recordingAbort = abort;
+    try {
+      const policy = await read(s.id, abort.signal);
+      if (!active(s) || abort.signal.aborted) return;
+      send({ type: "RECORDING_POLICY_LOADED", policy });
+      await scheduleAdmission();
+    } catch (error) {
+      if (active(s) && !abort.signal.aborted) send({ type: "RECORDING_POLICY_FAILED", code: codeOf(error) });
+    } finally {
+      if (recordingAbort === abort) recordingAbort = null;
+    }
+  }
+
+  async function acceptRecording(): Promise<void> {
+    const s = scope();
+    const recording = getState().context.recording;
+    if (!s || !active(s) || getState().step !== "consent" || recording.status !== "required") return;
+    const accept = ports.api.acceptRecordingConsent;
+    if (!accept) return;
+    send({ type: "RECORDING_CONSENT_REQUESTED" });
+    recordingAbort?.abort();
+    const abort = new AbortController(); recordingAbort = abort;
+    try {
+      await accept(s.id, recording.policy.policyVersion, abort.signal);
+      if (!active(s) || abort.signal.aborted) return;
+      send({ type: "RECORDING_CONSENT_ACCEPTED" });
+      await scheduleAdmission();
+    } catch (error) {
+      // A changed or switched-off policy is read again by send() (the step returns to `unchecked`).
+      if (active(s) && !abort.signal.aborted) send({ type: "RECORDING_CONSENT_FAILED", code: codeOf(error) });
+    } finally {
+      if (recordingAbort === abort) recordingAbort = null;
+    }
+  }
+
+  /** One agreement for the whole screen, only while every notice left is waiting for it (none loading or failed). */
+  async function acceptAll(): Promise<void> {
+    const { step, context } = getState();
+    if (step !== "consent") return;
+    const pending = [context.activity, context.recording].filter(consent => consent.status !== "satisfied");
+    if (!pending.length || pending.some(consent => consent.status !== "required")) return;
+    if (context.activity.status === "required") {
+      await acceptActivity();
+      if (getState().step !== "consent" || getState().context.activity.status !== "satisfied") return;
+    }
+    if (getState().context.recording.status === "required") await acceptRecording();
   }
 
   function scheduleAdmission(): Promise<void> {
@@ -332,8 +403,8 @@ export function createTestDayController(opts: {
       send({ type: "LOCAL_DEVICES_DONE", result });
       return scheduleAdmission();
     },
-    retryActivityPolicy: () => loadActivityPolicy(),
-    acceptActivityConsent: () => acceptActivity(),
+    retryConsent: async () => { await Promise.all([loadActivityPolicy(), loadRecordingPolicy()]); },
+    acceptConsent: () => acceptAll(),
     retryStart: preflightId => admit(true, preflightId),
     signOut() { invalidate(); send({ type: "SIGNED_OUT" }); },
     dispose() { disposed = true; invalidate(); },

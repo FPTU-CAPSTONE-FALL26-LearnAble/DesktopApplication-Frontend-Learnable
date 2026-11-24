@@ -7,6 +7,7 @@
 
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
+import { CAMERA_POLICIES, CONSENT_SCENARIOS, createConsentMock } from "./consent.mjs";
 
 const PORT = Number(process.env.MOCK_API_PORT || 4000);
 const BASE = "/api/v1";
@@ -152,8 +153,8 @@ function scriptRun(sourceCode) {
 //   waiting → checked in: devices, consent, waiting room        (WaitingForOpen, Present, Published)
 //   open    → the lecturer opened the exam; the app starts it   (ReadyToStart, Present, Open)
 // MOCK_FLOW=auto (default) moves on by itself: check-in MOCK_CHECKIN_SECONDS after the check-in screen first asks,
-// opening MOCK_OPEN_SECONDS after the activity consent is accepted (or MOCK_WAITING_OPEN_SECONDS after the first
-// waiting read when activity logging is off). MOCK_FLOW=manual waits for the control page at /dev.
+// opening MOCK_OPEN_SECONDS after the last consent is accepted (or MOCK_WAITING_OPEN_SECONDS after the first
+// waiting read when there is nothing to accept). MOCK_FLOW=manual waits for the control page at /dev.
 // MOCK_FLOW=open starts open, as this mock did before, to go straight to the exam.
 const FLOW_MODE = ["auto", "manual", "open"].includes(process.env.MOCK_FLOW) ? process.env.MOCK_FLOW : "auto";
 const CHECKIN_SECONDS = Number(process.env.MOCK_CHECKIN_SECONDS || 10);
@@ -196,11 +197,7 @@ let operations = new Map(); // operationId -> { operationType, revision, process
 // submissionId -> { questionId, operationId, revision, createdAt, result }. A run reads Pending, then Running, then its result.
 let codingJobs = new Map();
 let receipt = null;
-// Activity logging consent (ActivityConsentController). On by default so the consent step can be exercised;
-// start the server with MOCK_ACTIVITY_ENABLED=false, or POST /dev/activity, to turn it off.
-const ACTIVITY_POLICY_VERSION = "activity-policy-v1";
-let activityEnabled = process.env.MOCK_ACTIVITY_ENABLED !== "false";
-let activityConsent = null; // { consentAt, policyVersion }
+// Activity and camera recording consent: see consent.mjs, created below once the attempt state exists.
 // Gesture configuration (GestureConfigurationsController). On by default with one binding per gesture the desktop
 // recognises; start the server with MOCK_GESTURES_ENABLED=false for the backend's seed (off, no bindings).
 // POST /dev/gestures saves a new version, as an Admin would; the next desktop sign-in must update to it.
@@ -221,10 +218,18 @@ const GESTURE_BINDINGS = [
 }));
 // Like the real service, no attempt exists until POST .../attempt creates it.
 let attemptStarted = false;
+const consent = createConsentMock({
+  base: BASE, scheduleId: SCHEDULE_ID, ok, fail, iso, parseJson,
+  attemptStarted: () => attemptStarted,
+  // The student finished the devices and accepted the last notice: open the exam a little later, so the waiting room shows.
+  onAllAccepted: () => {
+    if (FLOW_MODE === "auto" && flowStage === "waiting" && openAt === null) openAt = Date.now() + OPEN_SECONDS * 1000;
+  },
+});
 
 function resetState() {
   resetFlow();
-  activityConsent = null;
+  consent.reset();
   attemptStarted = false;
   emptySchedules = false;
   attemptId = randomUUID();
@@ -348,8 +353,8 @@ function entryStatusView() {
       messageCode: "EXAM_CHECK_IN_REQUIRED", announcementText: "Please wait for the lecturer to check you in." };
   }
   if (flowStage === "waiting") {
-    // With activity logging off there is no consent to wait for: open a while after the first waiting read.
-    if (FLOW_MODE === "auto" && openAt === null && !activityEnabled) openAt = Date.now() + WAITING_OPEN_SECONDS * 1000;
+    // With nothing left to accept there is no consent to wait for: open a while after the first waiting read.
+    if (FLOW_MODE === "auto" && openAt === null && consent.allAccepted()) openAt = Date.now() + WAITING_OPEN_SECONDS * 1000;
     return { ...base, state: "WaitingForOpen", canEnterWaitingRoom: true, canStartExam: false, scheduleStatus: "Published",
       attendanceStatus: "Present", openedAt: null, attemptId: null,
       messageCode: "EXAM_WAITING_FOR_OPEN", announcementText: "You are checked in. Please wait for your lecturer to open the exam." };
@@ -365,8 +370,11 @@ function entryStatusView() {
 function flowView() {
   const seconds = (at) => (at === null ? null : Math.max(0, Math.ceil((at - Date.now()) / 1000)));
   return { mode: FLOW_MODE, stage: flowStage, checkInInSeconds: seconds(checkInAt), openInSeconds: seconds(openAt),
-    activityEnabled, consentAccepted: activityConsent?.policyVersion === ACTIVITY_POLICY_VERSION, attemptStarted, attemptStatus };
+    consent: consent.view(), attemptStarted, attemptStatus };
 }
+
+const scenarioOptions = (kind) => Object.entries(CONSENT_SCENARIOS).filter(([, s]) => s.kinds.includes(kind))
+  .map(([name, s]) => `<option value="${name}">${name}: ${s.label}</option>`).join("");
 
 /** A small control page to move the exam day on by hand, as the lecturer would. */
 function devPage() {
@@ -378,7 +386,16 @@ button{font:inherit;padding:.5rem 1rem;margin:.25rem .25rem .25rem 0;cursor:poin
 <h2>Lecturer</h2>
 <p><button data-stage="checkIn">Not checked in</button><button data-stage="waiting">Check the student in</button><button data-stage="open">Open the exam</button><button data-stage="reset">Reset everything</button></p>
 <h2>Other cases</h2>
-<p><button data-hook="activity">Toggle activity logging</button><button data-hook="empty">Toggle no exams</button><button data-hook="gestures">New gesture settings</button></p>
+<p><button data-hook="empty">Toggle no exams</button><button data-hook="gestures">New gesture settings</button></p>
+<h2>Consent screens</h2>
+<p>Pick what each notice does, then sign in again (or reach the screen) to see it. The pick stays across sign-ins.</p>
+<form id="consent">
+<p><label>Activity record<br><select name="activity">${scenarioOptions("activity")}</select></label></p>
+<p><label>Camera recording<br><select name="recording">${scenarioOptions("recording")}</select></label></p>
+<p><label>Camera stops working<br><select name="cameraPolicy">${CAMERA_POLICIES.map((p) => `<option>${p}</option>`).join("")}</select></label></p>
+<p><label>Answer consent requests after<br><select name="delayMs"><option value="0">no delay</option><option value="1500">1.5 s</option><option value="4000">4 s</option><option value="10000">10 s</option></select></label></p>
+<p><button type="submit">Save consent scenarios</button> <span id="saved" role="status"></span></p>
+</form>
 <pre id="state" aria-live="polite"></pre>
 <script>
 const show = (d) => { document.getElementById("state").textContent = JSON.stringify(d, null, 2); };
@@ -386,6 +403,18 @@ const refresh = () => fetch("/dev/flow").then(r => r.json()).then(r => show(r.da
 document.querySelectorAll("[data-stage]").forEach(b => b.onclick = () =>
   fetch("/dev/flow", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stage: b.dataset.stage }) }).then(refresh));
 document.querySelectorAll("[data-hook]").forEach(b => b.onclick = () => fetch("/dev/" + b.dataset.hook, { method: "POST" }).then(refresh));
+const form = document.getElementById("consent");
+fetch("/dev/flow").then(r => r.json()).then(r => {
+  const c = r.data.consent;
+  form.activity.value = c.scenario.activity; form.recording.value = c.scenario.recording;
+  form.cameraPolicy.value = c.cameraPolicy; form.delayMs.value = String(c.delayMs);
+});
+form.onsubmit = (e) => {
+  e.preventDefault();
+  const body = { activity: form.activity.value, recording: form.recording.value, cameraPolicy: form.cameraPolicy.value, delayMs: Number(form.delayMs.value) };
+  fetch("/dev/consent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+    .then(r => r.json()).then(r => { document.getElementById("saved").textContent = r.message; refresh(); });
+};
 refresh(); setInterval(refresh, 1000);
 </script></body></html>`;
 }
@@ -462,10 +491,17 @@ const server = createServer(async (req, res) => {
 
     if (pathname === "/dev/activity" && method === "POST") {
       const body = await parseJson(req);
-      activityEnabled = typeof body.enabled === "boolean" ? body.enabled : !activityEnabled;
-      ok(res, { activityEnabled, consent: activityConsent }, `Activity logging ${activityEnabled ? "enabled" : "disabled"}`);
+      const on = consent.toggle("activity", body.enabled);
+      ok(res, consent.view(), `Activity logging ${on ? "enabled" : "disabled"}`);
       return;
     }
+    if (pathname === "/dev/recording" && method === "POST") {
+      const body = await parseJson(req);
+      const on = consent.toggle("recording", body.required);
+      ok(res, consent.view(), `Camera recording ${on ? "required" : "not required"}`);
+      return;
+    }
+    if (await consent.handle(req, res, pathname, method)) return;
     if (pathname === "/dev/extend" && method === "POST") {
       const body = await parseJson(req);
       const minutes = Number(body.minutes || 10);
@@ -491,7 +527,7 @@ const server = createServer(async (req, res) => {
       // Each sign-in walks the exam day again, unless an exam is already under way (resume).
       if (!attemptStarted && !isMustChange) {
         resetFlow();
-        activityConsent = null;
+        consent.reset();
       }
       ok(res, {
         mustChangePassword: isMustChange,
@@ -648,65 +684,7 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    // ------------------------------------------------------------------------
-    // 4b. Activity Logging Consent (ActivityConsentController)
-    // ------------------------------------------------------------------------
-    const activityPolicyMatch = pathname.match(new RegExp(`^${BASE}/me/exam-schedules/([^/]+)/activity-policy$`));
-    if (activityPolicyMatch && method === "GET") {
-      if (activityPolicyMatch[1] !== SCHEDULE_ID) {
-        fail(res, 404, "Exam activity resource not found.", "ACTIVITY_NOT_FOUND");
-        return;
-      }
-      ok(res, {
-        enabled: activityEnabled,
-        policyVersion: ACTIVITY_POLICY_VERSION,
-        retentionDays: 30,
-        consentAccepted: activityConsent?.policyVersion === ACTIVITY_POLICY_VERSION,
-        uploadGraceSeconds: 600,
-        maxBatchSize: 100,
-        maxMetadataBytes: 2048,
-        flushIntervalSeconds: 5,
-        flushJitterSeconds: 5,
-        eventTypes: ["APP_SESSION_STARTED", "APP_SESSION_RECOVERED", "APP_SESSION_ENDED", "QUESTION_OPENED", "ANSWER_CHANGED",
-          "SUBMIT_REQUESTED", "EXAM_WINDOW_FOCUS_LOST", "EXAM_WINDOW_FOCUS_GAINED", "EXAM_WINDOW_MINIMIZED", "EXAM_WINDOW_RESTORED",
-          "FULLSCREEN_EXITED", "FULLSCREEN_ENTERED", "KEY_SHORTCUT_USED", "COPY_ATTEMPTED", "PASTE_ATTEMPTED", "CUT_ATTEMPTED",
-          "FOREGROUND_APP_CHANGED", "MONITORED_APP_STARTED", "MONITORED_APP_STOPPED", "NETWORK_DISCONNECTED", "NETWORK_RECONNECTED",
-          "CAMERA_UNAVAILABLE", "CAMERA_RESTORED", "RECORDING_INTERRUPTED", "RECORDING_RESUMED"],
-      });
-      return;
-    }
-    const activityConsentMatch = pathname.match(new RegExp(`^${BASE}/me/exam-schedules/([^/]+)/activity-consent$`));
-    if (activityConsentMatch && method === "POST") {
-      const body = await parseJson(req);
-      const extra = Object.keys(body).filter((key) => !["accepted", "policyVersion"].includes(key));
-      if (body.accepted !== true || typeof body.policyVersion !== "string" || !body.policyVersion.trim() || body.policyVersion.length > 100 || extra.length) {
-        fail(res, 400, "Accept a valid activity policy version.", "INVALID_ACTIVITY_CONSENT");
-        return;
-      }
-      if (activityConsentMatch[1] !== SCHEDULE_ID) {
-        fail(res, 404, "Exam activity resource not found.", "ACTIVITY_NOT_FOUND");
-        return;
-      }
-      if (!attemptStarted && !activityEnabled) {
-        fail(res, 503, "Activity logging is disabled.", "ACTIVITY_DISABLED");
-        return;
-      }
-      if (body.policyVersion !== ACTIVITY_POLICY_VERSION) {
-        fail(res, 400, "Accept the version returned by activity-policy.", "INVALID_ACTIVITY_CONSENT");
-        return;
-      }
-      if (activityConsent?.policyVersion !== body.policyVersion) {
-        if (attemptStarted) {
-          fail(res, 409, "Consent cannot change after an attempt starts.", "ACTIVITY_CONSENT_LOCKED");
-          return;
-        }
-        activityConsent = { consentAt: iso(), policyVersion: body.policyVersion };
-        // The student finished the devices and accepted: open the exam a little later, so the waiting room shows.
-        if (FLOW_MODE === "auto" && flowStage === "waiting" && openAt === null) openAt = Date.now() + OPEN_SECONDS * 1000;
-      }
-      ok(res, { scheduleId: SCHEDULE_ID, ...activityConsent });
-      return;
-    }
+    // 4b. Activity and camera recording consent are answered by consent.handle() above (consent.mjs).
 
     // ------------------------------------------------------------------------
     // 5. Attempt Start / Lookup from Schedule
@@ -726,8 +704,9 @@ const server = createServer(async (req, res) => {
         fail(res, 409, "The exam has not been opened yet.", "EXAM_NOT_OPEN");
         return;
       }
-      if (!attemptStarted && activityEnabled && activityConsent?.policyVersion !== ACTIVITY_POLICY_VERSION) {
-        fail(res, 409, "Accept the activity policy before starting the exam.", "ACTIVITY_CONSENT_REQUIRED");
+      const refusal = attemptStarted ? null : consent.startRefusal();
+      if (refusal) {
+        fail(res, 409, `Accept the ${refusal.kind} policy before starting the exam.`, refusal.code);
         return;
       }
       attemptStarted = true;
@@ -959,7 +938,9 @@ server.listen(PORT, "127.0.0.1", () => {
   console.log(`[MockBackend] Isolated Backend API mock server listening at http://127.0.0.1:${PORT}`);
   console.log(`[MockBackend] Base URL: http://127.0.0.1:${PORT}${BASE}`);
   console.log(`[MockBackend] Health:   http://127.0.0.1:${PORT}/health`);
-  console.log(`[MockBackend] Controls: POST /dev/reset | POST /dev/empty | POST /dev/extend`);
+  console.log(`[MockBackend] Controls: POST /dev/reset | POST /dev/empty | POST /dev/extend | POST /dev/consent`);
+  const c = consent.view();
+  console.log(`[MockBackend] Consent:  activity "${c.scenario.activity}", recording "${c.scenario.recording}"; change them on /dev`);
   console.log(`[MockBackend] Exam day: ${FLOW_MODE} flow; open http://127.0.0.1:${PORT}/dev to check in and open the exam by hand`);
   console.log(`[MockBackend] Coding:   the last question is C; see README for the scripted run results`);
 });

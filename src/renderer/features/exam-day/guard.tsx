@@ -13,7 +13,7 @@ export const TEST_DAY_PATHS = {
   confirmExam: "/xac-nhan-ca-thi",
   waitCheckIn: "/cho-diem-danh",
   devices: "/kiem-tra-thiet-bi",
-  consent: "/dong-y-ghi-nhan-hoat-dong",
+  consent: "/dong-y-ghi-nhan",
   start: "/bat-dau-thi",
   ended: "/ca-thi-ket-thuc",
 } as const;

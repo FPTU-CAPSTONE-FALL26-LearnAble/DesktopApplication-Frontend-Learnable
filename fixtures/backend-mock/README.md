@@ -39,8 +39,10 @@ VITE_DEV_SCHEDULE_PROFILE=demo
 * `GET /api/v1/me/exam-schedules/:id/entry-status`: Entry status for the current exam-day stage (see below)
 * `GET /api/v1/me/exam-schedules/:id/activity-policy`: Activity logging policy and whether it is accepted
 * `POST /api/v1/me/exam-schedules/:id/activity-consent`: Accepts the policy (`{ "accepted": true, "policyVersion": "activity-policy-v1" }`)
+* `GET /api/v1/me/exam-schedules/:id/recording-policy`: Camera recording policy and whether it is accepted
+* `POST /api/v1/me/exam-schedules/:id/recording-consent`: Accepts it (`{ "accepted": true, "policyVersion": "recording-policy-v1" }`)
 * `GET /api/v1/me/exam-schedules/:id/attempt`: Existing attempt snapshot (404 until one is started)
-* `POST /api/v1/me/exam-schedules/:id/attempt`: Starts the attempt; `409 ACTIVITY_CONSENT_REQUIRED` while activity logging is on and not accepted
+* `POST /api/v1/me/exam-schedules/:id/attempt`: Starts the attempt; `409 ACTIVITY_CONSENT_REQUIRED`, then `409 RECORDING_CONSENT_REQUIRED`, while a needed notice is not accepted
 * `GET /api/v1/exam-attempts/:id`: Current attempt snapshot with answers
 * `PUT /api/v1/exam-attempts/:id/answers/:questionId`: Saves answer with revision
 * `POST /api/v1/exam-attempts/:id/operations/status`: Operation status poll
@@ -63,7 +65,7 @@ There is no compiler. A run's result depends on what the saved program contains,
 
 ## Exam-day flow
 
-Every sign-in walks the whole exam day, so each screen can be seen: sign in → confirm exam → wait for check-in → check devices → activity consent → wait for the exam to open → start.
+Every sign-in walks the whole exam day, so each screen can be seen: sign in → confirm exam → wait for check-in → check devices → consent (activity record and camera recording on one screen) → wait for the exam to open → start.
 
 | Stage | Entry status | Screen |
 | --- | --- | --- |
@@ -73,13 +75,37 @@ Every sign-in walks the whole exam day, so each screen can be seen: sign in → 
 
 `MOCK_FLOW` picks how the stages move on:
 
-* `auto` (default): checked in `MOCK_CHECKIN_SECONDS` (10) after the check-in screen first asks; opened `MOCK_OPEN_SECONDS` (20) after the activity consent is accepted. With activity logging off, opened `MOCK_WAITING_OPEN_SECONDS` (60) after the first waiting read.
+* `auto` (default): checked in `MOCK_CHECKIN_SECONDS` (10) after the check-in screen first asks; opened `MOCK_OPEN_SECONDS` (20) after the last needed consent is accepted. With nothing to accept, opened `MOCK_WAITING_OPEN_SECONDS` (60) after the first waiting read.
 * `manual`: nothing moves until you press the lecturer buttons on the control page.
 * `open`: starts open, as before, to go straight to the exam.
 
 Starting an attempt before the exam is open is refused with `409 EXAM_NOT_OPEN`. A sign-in while an attempt is under way keeps the stage, so resuming still works.
 
-Control page: **http://127.0.0.1:4000/dev**, with buttons to check the student in, open the exam, reset, and toggle activity logging, no exams and gesture settings. It shows the stage and the auto countdowns.
+Control page: **http://127.0.0.1:4000/dev**, with buttons to check the student in, open the exam, reset, and toggle no exams and gesture settings, plus the consent scenarios below. It shows the stage, the auto countdowns and the consent state.
+
+## Consent screens
+
+Both notices (activity record, camera recording) live in `consent.mjs`. Each runs one **scenario**, picked on the control page (Consent screens → Save), with `POST /dev/consent`, or at start-up. A pick stays across sign-ins; the consent records and the one-off failures start again at every sign-in, so signing in again replays the scenario. Both are `normal` by default; set the other notice to `off` to go straight to the one you are testing.
+
+| Scenario | What the desktop should show |
+| --- | --- |
+| `normal` | The notice; I agree saves it and the flow continues |
+| `accepted` | No screen: consent for this version is on file |
+| `off` | No screen: logging is off / this exam is not recorded |
+| `version-change` | I agree is refused (`INVALID_*_CONSENT`) and the policy is now v2: for recording the screen shows the notice again with "was updated"; for activity it shows the save error and Try again reads v2 |
+| `switched-off` (recording only) | I agree is refused `RECORDING_DISABLED`; the re-read finds nothing to accept and the flow continues |
+| `load-fails-once` / `accept-fails-once` | 503 once: "check the connection", Try again works |
+| `load-drops-once` / `accept-drops-once` | The connection is cut once (a network failure, like pulling the cable); Try again works |
+| `load-forbidden` / `accept-forbidden` | 403 `*_FORBIDDEN`: blocked, see the invigilator |
+| `load-not-found` | 404 `*_NOT_FOUND`: blocked, see the invigilator |
+| `accept-not-allowed` | 409 `*_NOT_ALLOWED`: blocked, see the invigilator |
+| `accept-locked` | 409 `ACTIVITY_CONSENT_LOCKED` / `CONSENT_LOCKED`: blocked, see the invigilator |
+| `start-refuses-new-version` | No screen at first; the start is refused once with `*_CONSENT_REQUIRED` and the policy moves to v2, so the notice comes back, then the exam starts |
+| `start-refuses` (recording only) | Consent is on file but every start is refused: the start error screen, not a loop |
+
+Also on the control page: **Camera stops working** (`Block`, `AllowWithFlag`, `Allow`) for the recording notice's last section, and **Answer consent requests after** (0 to 10 s) to see the loading and saving states.
+
+Start-up equivalents: `MOCK_ACTIVITY_SCENARIO`, `MOCK_RECORDING_SCENARIO`, `MOCK_CAMERA_POLICY`, `MOCK_CONSENT_DELAY_MS`. The older `MOCK_ACTIVITY_ENABLED=false` and `MOCK_RECORDING_REQUIRED=false` still mean `off`.
 
 ## Dev Control Hooks
 
@@ -87,8 +113,10 @@ Control page: **http://127.0.0.1:4000/dev**, with buttons to check the student i
 * `GET /dev/flow`: Current stage, mode and countdowns
 * `POST /dev/flow`: Sets the stage (`{ "stage": "checkIn" | "waiting" | "open" | "reset" }`)
 
-* `POST /dev/reset`: Resets the exam-day stage, attempt, answers and activity consent to initial state (no attempt started)
+* `POST /dev/reset`: Resets the exam-day stage, attempt, answers and consent records to initial state (no attempt started); the consent scenarios are kept
 * `POST /dev/empty`: Toggles empty schedules (`items: []`, simulating live backend currently)
 * `POST /dev/gestures`: Saves a new gesture configuration version, turning gestures on/off (`{ "enabled": false }`, or no body to toggle). The next sign-in then asks the student to update this computer's gesture settings
-* `POST /dev/activity`: Turns activity logging on/off (`{ "enabled": false }`, or no body to toggle). On by default; start with `MOCK_ACTIVITY_ENABLED=false` to begin with it off
+* `POST /dev/consent`: Sets the consent scenarios (`{ "activity": "normal", "recording": "version-change", "cameraPolicy": "Block", "delayMs": 1500 }`; any field may be left out)
+* `POST /dev/activity`: Switches the activity notice between `normal` and `off` (`{ "enabled": false }`, or no body to toggle)
+* `POST /dev/recording`: Switches the recording notice between `normal` and `off` (`{ "required": false }`, or no body to toggle)
 * `POST /dev/extend`: Extends current attempt deadline by N minutes (`{ "minutes": 10 }`)

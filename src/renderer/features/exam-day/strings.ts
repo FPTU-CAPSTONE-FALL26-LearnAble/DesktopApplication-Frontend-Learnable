@@ -4,6 +4,7 @@
  * Nguồn: Test-Day Screen-Flow Spec v2 (style B); mã MSG theo spec §6 / SRS §5.3.
  */
 import type { StartRefusal } from "@shared/domain/start-refusal";
+import type { CameraUnavailablePolicy } from "@shared/domain/recording";
 
 const pageTitle = (screen: string) => `${screen} — LearnAble`;
 
@@ -273,7 +274,7 @@ export const testDay = {
       ACTIVITY_CONSENT_REQUIRED:
         "The exam service needs you to accept the exam activity record before the exam can start.",
       RECORDING_CONSENT_REQUIRED:
-        "This exam records your camera, and you have not accepted the recording policy yet. Accept it on the LearnAble website, on this exam's recording consent page, or ask the invigilator for help. Then try again.",
+        "Your agreement to the camera recording is on file, but the exam service still would not start the exam. Please see the invigilator, then try again.",
       CHECK_IN_REQUIRED:
         "You are not checked in at an available seat. Please see the invigilator to be checked in, then try again.",
       CAMERA_REQUIRED_UNAVAILABLE:
@@ -307,11 +308,15 @@ export const testDay = {
   },
 
   consent: {
-    pageTitle: pageTitle("Exam activity record"),
-    title: "Exam activity record",
-    lead: "During this exam the app keeps a record of what happens on this computer. Please read what is recorded, then press I agree.",
-    recordedTitle: "What is recorded",
-    recorded: [
+    pageTitle: pageTitle("What this exam records"),
+    title: "What this exam records",
+    lead: {
+      both: "During this exam the app keeps a record of what happens on this computer, and records your camera. Please read what is recorded, then press I agree.",
+      activity: "During this exam the app keeps a record of what happens on this computer. Please read what is recorded, then press I agree.",
+      recording: "This exam records your camera. Please read what is recorded, then press I agree.",
+    },
+    activityTitle: "Activity on this computer",
+    activity: [
       "When the exam app starts, recovers and closes",
       "Which question you open and when your answers change (when, not what you typed)",
       "When the exam window loses focus, is minimised or leaves full screen",
@@ -319,19 +324,26 @@ export const testDay = {
       "When another application comes to the front, and when monitored applications start or stop",
       "When the network or the camera is lost and comes back",
     ],
+    recordingTitle: "Your camera",
+    recording: "Your camera, for the whole time the exam is open. Nothing is recorded before the exam starts.",
+    camera: {
+      Block: "If the camera stops working, the exam is paused until it works again.",
+      AllowWithFlag: "If the camera stops working, you can continue, and the invigilator is told.",
+      Allow: "If the camera stops working, you can continue.",
+    } satisfies Record<CameraUnavailablePolicy, string>,
+    kept: (days: number) => `Kept for ${days} ${days === 1 ? "day" : "days"} after the exam shift ends.`,
     whoTitle: "Who can see it",
     who: "The lecturers assigned to invigilate this exam, and examiners.",
-    keptTitle: "How long it is kept",
-    kept: (days: number) => `${days} ${days === 1 ? "day" : "days"} after the exam shift ends.`,
     decline: "If you do not agree, do not press I agree. Tell the invigilator; the exam cannot start without it.",
-    loading: "Checking whether this exam keeps an activity record…",
-    status: "Read the activity record notice, then press Ctrl+Enter to agree.",
+    loading: "Checking what this exam records…",
+    status: "Read what is recorded, then press Ctrl+Enter to agree.",
+    changed: "The camera recording notice was updated. Read it again, then press Ctrl+Enter to agree.",
     accepting: "Saving your agreement…",
     agree: "I agree",
     checking: "Checking…",
     saving: "Saving…",
     retry: "Try again",
-    errLoad: "The activity record notice could not be loaded. Check the connection and try again.",
+    errLoad: "What this exam records could not be loaded. Check the connection and try again.",
     errAccept: "Your agreement could not be saved. Check the connection and try again.",
     /** Refusals where trying again will not help without a person. */
     errBlocked: {
@@ -339,6 +351,10 @@ export const testDay = {
       ACTIVITY_FORBIDDEN: "Your account cannot accept the activity record for this exam. Please see the invigilator.",
       ACTIVITY_NOT_ALLOWED: "The activity record cannot be accepted for this exam right now. Please see the invigilator.",
       ACTIVITY_CONSENT_LOCKED: "Your exam has already started, so the activity record can no longer be changed. Please see the invigilator.",
+      RECORDING_NOT_FOUND: "No enrollment was found for you in this exam. Please see the invigilator.",
+      RECORDING_FORBIDDEN: "Your account cannot accept the camera recording for this exam. Please see the invigilator.",
+      RECORDING_NOT_ALLOWED: "The camera recording cannot be accepted for this exam right now. Please see the invigilator.",
+      CONSENT_LOCKED: "Your exam has already started, so the camera recording agreement can no longer be changed. Please see the invigilator.",
     } as Record<string, string>,
   },
 

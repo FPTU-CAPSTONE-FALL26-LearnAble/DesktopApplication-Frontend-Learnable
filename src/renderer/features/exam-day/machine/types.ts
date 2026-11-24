@@ -14,6 +14,7 @@ import type { ExamChoice } from "@shared/domain/enrollment";
 import type { ServerClock } from "@/lib/time/serverClock";
 import type { StartRefusal } from "@shared/domain/start-refusal";
 import type { ActivityPolicy } from "@shared/domain/activity";
+import type { RecordingPolicy } from "@shared/domain/recording";
 import type { GestureConfiguration } from "@shared/contracts/gestureConfiguration";
 
 export type Step =
@@ -24,7 +25,7 @@ export type Step =
   | "noExam" // TD-02 — không có ca nào bây giờ
   | "waitCheckIn" // TD-03
   | "devices" // TD-04
-  | "consent" // Activity logging consent, when the exam service requires it before an attempt starts.
+  | "consent" // Activity record and camera recording consent, on one screen, when the exam service requires either.
   | "waitOpen" // TD-05 — chờ mở đề
   | "ready" // Transient eligibility; the controller opens the attempt automatically.
   | "starting" // TD-05 — admission in flight
@@ -61,6 +62,8 @@ export interface Context {
   startRefusal?: StartRefusal | null;
   /** Activity logging consent for the selected schedule. Admission waits until it is satisfied. */
   activity: ActivityConsentState;
+  /** Camera recording consent for the selected schedule. Asked on the same screen; admission waits for both. */
+  recording: RecordingConsentState;
   /** The gesture configuration this computer must install before the flow continues (step `gestureUpdate`). */
   gestureUpdate?: GestureConfiguration | null;
 }
@@ -68,14 +71,19 @@ export interface Context {
 /**
  * - `unchecked`: the policy has not been read for this schedule (or must be read again).
  * - `loading` / `accepting`: a read or the acceptance is in flight.
- * - `required`: logging is on and this version is not accepted yet; the student is asked.
+ * - `required`: the policy applies and this version is not accepted yet; the student is asked.
  * - `failed`: the read or the acceptance did not succeed; the student can try again.
- * - `satisfied`: logging is off, or this version is accepted.
+ * - `satisfied`: nothing applies, or this version is accepted.
+ *
+ * `changed` marks a policy read again because the version the student agreed to was no longer the current one.
  */
-export type ActivityConsentState =
-  | { status: "unchecked" | "loading" | "satisfied" }
-  | { status: "required" | "accepting"; policy: ActivityPolicy }
-  | { status: "failed"; during: "load" | "accept"; policy?: ActivityPolicy; code?: string };
+export type ConsentState<P> =
+  | { status: "unchecked" | "loading" | "satisfied"; changed?: boolean }
+  | { status: "required" | "accepting"; policy: P; changed?: boolean }
+  | { status: "failed"; during: "load" | "accept"; policy?: P; code?: string };
+
+export type ActivityConsentState = ConsentState<ActivityPolicy>;
+export type RecordingConsentState = ConsentState<RecordingPolicy>;
 
 export interface MachineState {
   step: Step;
@@ -108,7 +116,13 @@ export type Event =
   | { type: "ACTIVITY_POLICY_FAILED"; code?: string }
   | { type: "ACTIVITY_CONSENT_REQUESTED" }
   | { type: "ACTIVITY_CONSENT_ACCEPTED" }
-  | { type: "ACTIVITY_CONSENT_FAILED"; code?: string };
+  | { type: "ACTIVITY_CONSENT_FAILED"; code?: string }
+  | { type: "RECORDING_POLICY_REQUESTED" }
+  | { type: "RECORDING_POLICY_LOADED"; policy: RecordingPolicy }
+  | { type: "RECORDING_POLICY_FAILED"; code?: string }
+  | { type: "RECORDING_CONSENT_REQUESTED" }
+  | { type: "RECORDING_CONSENT_ACCEPTED" }
+  | { type: "RECORDING_CONSENT_FAILED"; code?: string };
 
 /** Các port controller phụ thuộc — bản thật ở runtime.ts, bản test là fake. */
 export interface TestDayPorts {
@@ -120,6 +134,9 @@ export interface TestDayPorts {
     /** Absent: the exam service is not asked about activity logging and nothing needs accepting. */
     getActivityPolicy?(scheduleId: string, signal?: AbortSignal): Promise<ActivityPolicy>;
     acceptActivityConsent?(scheduleId: string, policyVersion: string, signal?: AbortSignal): Promise<unknown>;
+    /** Absent: the exam service is not asked about camera recording and nothing needs accepting. */
+    getRecordingPolicy?(scheduleId: string, signal?: AbortSignal): Promise<RecordingPolicy>;
+    acceptRecordingConsent?(scheduleId: string, policyVersion: string, signal?: AbortSignal): Promise<unknown>;
   };
   /** Absent: gesture settings are not checked at sign-in (the installed or built-in settings are used). */
   gestures?: {
@@ -141,6 +158,7 @@ export const initialContext: Context = {
   error: null,
   endedReason: null,
   activity: { status: "unchecked" },
+  recording: { status: "unchecked" },
 };
 
 export const initialState: MachineState = { step: "signIn", context: initialContext };

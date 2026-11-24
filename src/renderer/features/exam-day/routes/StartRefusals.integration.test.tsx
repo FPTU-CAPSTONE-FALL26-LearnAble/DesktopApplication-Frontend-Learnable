@@ -55,6 +55,7 @@ it.each([
   ["start-refused-CAMERA_REQUIRED_UNAVAILABLE", testDay.start.refused.CAMERA_REQUIRED_UNAVAILABLE],
   ["start-refused-ENTRY_WINDOW_CLOSED", testDay.start.refused.ENTRY_WINDOW_CLOSED],
   ["start-refused-EXAM_UNAVAILABLE", testDay.start.refused.EXAM_UNAVAILABLE],
+  // No recording policy to ask for (consent on file, or none offered), yet the start is refused: shown, not looped.
   ["start-refused-RECORDING_CONSENT_REQUIRED", testDay.start.refused.RECORDING_CONSENT_REQUIRED],
 ])("tells the student to see the invigilator for a recorded %s refusal, once", async (name, message) => {
   const { controller } = await refuse(name);

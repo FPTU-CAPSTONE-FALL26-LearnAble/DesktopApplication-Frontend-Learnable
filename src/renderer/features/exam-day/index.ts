@@ -6,7 +6,7 @@ export { GestureUpdateRoute } from "./routes/GestureUpdateRoute";
 export { ConfirmExamRoute } from "./routes/ConfirmExamRoute";
 export { WaitCheckInRoute } from "./routes/WaitCheckInRoute";
 export { DevicesRoute } from "./routes/DevicesRoute";
-export { ActivityConsentRoute } from "./routes/ActivityConsentRoute";
+export { ConsentRoute } from "./routes/ConsentRoute";
 export { StartExamRoute } from "./routes/StartExamRoute";
 export { EndedRoute } from "./routes/EndedRoute";
 export { TestDayShell } from "./components/TestDayShell";

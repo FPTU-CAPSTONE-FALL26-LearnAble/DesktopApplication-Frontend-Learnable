@@ -8,6 +8,7 @@ import { testDayStore } from "./store/testDayStore";
 import { admitSchedule } from "@/api/admission";
 import { openAdmittedAttempt } from "@/api/attempt";
 import { acceptActivityConsent, getActivityPolicy } from "@/api/activity";
+import { acceptRecordingConsent, getRecordingPolicy } from "@/api/recording";
 import { installGestureConfiguration, installedGestureConfiguration, readLatestGestureConfiguration } from "./gestureSetup";
 
 /** Real schedule discovery and authoritative status polling; signed admission stays required. */
@@ -33,7 +34,7 @@ export const realTestDayPorts: TestDayPorts = {
     if (!checked?.ok) throw new Error("Attempt could not be reconciled with the admission");
     return attempt;
   },
-  api: { listTodaySchedules, getScheduleStatus, getActivityPolicy, acceptActivityConsent },
+  api: { listTodaySchedules, getScheduleStatus, getActivityPolicy, acceptActivityConsent, getRecordingPolicy, acceptRecordingConsent },
   gestures: { latest: readLatestGestureConfiguration, installed: installedGestureConfiguration, install: installGestureConfiguration },
 };
 
