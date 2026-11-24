@@ -8,7 +8,6 @@ release
 .DS_Store
 coverage
 *.tsbuildinfo
-docs
 .vscode
 .scratch
 .agents

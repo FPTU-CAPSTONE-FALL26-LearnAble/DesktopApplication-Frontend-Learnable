@@ -1,0 +1,5 @@
+# Verify signed exam authority in main
+
+Accepted 2026-11-04 during the lockdown design interview. Main verifies server-signed policies, admission evidence, submission receipts, and staff exit/resume authorizations using pinned trust material. Renderer transports bounded documents but cannot establish authority by asserting a Boolean or returning a receipt-shaped object. This preserves the existing renderer HTTP ownership instead of moving general API access into main, while adding explicit backend signing contracts.
+
+Staff authorizations bind action, lockdown session, attempt, device challenge and expiry and are consumed once. Offline verification uses trusted session time anchored to the service; uncertain time requires fresh evidence rather than weakening verification. Demo emergency escape remains independent of these credentials. Separate development keys support clearly labeled demo fixtures and are excluded from production trust stores. These contracts require backend and staff-tool implementation; signing is not device attestation against a local administrator.

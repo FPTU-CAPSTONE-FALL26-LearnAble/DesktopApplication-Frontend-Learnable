@@ -1,0 +1,5 @@
+# Build a custom Windows restricted exam client
+
+Accepted 2026-11-04 during the lockdown design interview. The initial implementation belongs in LearnAble Desktop and targets Windows 11 on student-owned computers where students may retain administrator access. Building the custom mechanism is a project requirement; integrating established Safe Exam Browser was considered as an alternative for high-stakes enforcement.
+
+This profile deters and records ordinary escape attempts; it does not promise protection against local administrators, compromised operating systems, or external cameras. Institution-managed OS enforcement and other operating systems require separate deployment designs. Staff configure exam policy centrally; the student client performs pre-flight checks. Exit authorization uses short-lived session-specific signed credentials instead of a reusable institution-wide master password. The design contracts are defined in ../LOCKDOWN_DESIGN.md; backend implementation remains a dependency.
