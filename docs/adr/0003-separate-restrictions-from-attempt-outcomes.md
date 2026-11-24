@@ -1,5 +1,7 @@
 # Separate restriction state from attempt outcomes
 
+> **Superseded in part, 2026-11-24.** The display check was removed on 2026-11-16, so a second display no longer suspends anything. Staff-authorized resumption was descoped by [ADR 0009](0009-no-staff-authorization-without-backend-support.md): a security suspension now lifts by itself once readiness holds again. The separation of restriction state from attempt outcome still stands.
+
 Accepted 2026-11-04 during the lockdown design interview. Main owns restriction transitions; renderer messages are requests, not authoritative declarations of submission or permission to unlock. Lockdown begins after pre-flight, immediately before admission, and normally ends after server-acknowledged submission. Emergency recovery is an independent exit path and does not establish successful submission.
 
 A second display, forbidden process, or failed enforced control suspends editing and requires staff-authorized resumption after readiness is restored. Brief focus loss is recorded without automatic suspension. Connectivity loss permits a 30-second reconnection window, then suspends editing while preserving work; the assigned deadline continues. Events are observations requiring review, never automatic findings of misconduct. Before admission, the same readiness failures prevent entry rather than create an attempt.

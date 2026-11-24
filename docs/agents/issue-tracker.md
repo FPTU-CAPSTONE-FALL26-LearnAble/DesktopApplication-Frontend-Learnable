@@ -10,7 +10,8 @@ Paths below are relative to the repository root.
 - Implementation issues are one file per ticket at `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01`.
 - Triage state is a `Status:` line near the top of each issue. Use the role strings in `docs/agents/triage-labels.md`.
 - Append conversation history under a `## Comments` heading.
-- Existing plans in `plans/` remain valid spec sources. Link them from tickets when relevant.
+- When a feature ships, set its spec and issues to `Status: done` and move its folder to `.scratch/_done/<feature-slug>/`. Keep `_done` for reference; do not reopen tickets there.
+- Build and test logs under `.scratch` are gitignored. Do not rely on them as evidence.
 
 ## When a skill says "publish to the issue tracker"
 

@@ -1,13 +1,13 @@
 # Isolated Backend Mock Server
 
-A lightweight, zero-dependency Node.js HTTP server that mirrors the real LearnAble ASP.NET API endpoints (`http://54.79.78.167:8080/swagger/v1/swagger.json`).
+A lightweight, zero-dependency Node.js HTTP server that mirrors the real LearnAble ASP.NET API endpoints. It is the only mock backend: the in-browser MSW mock was removed.
 
 ## Why this exists
 
 1. **Both Main & Renderer Reach the Same Server:**
-   Service Workers (browser MSW) only intercept requests from the renderer window. Calls from Electron Main (`src/main/session`, `src/main/preflight`, `src/main/lockdown`) bypass MSW completely. This HTTP server provides a single endpoint for both processes.
+   Electron Main (`src/main/session`, `src/main/preflight`, `src/main/lockdown`) makes its own HTTP calls, so an in-page mock could never answer them. This HTTP server provides a single endpoint for both processes.
 2. **Deterministic, No Overkill:**
-   Unlike the in-browser MSW mock, this mock does not maintain complex client-side `localStorage` state machines, moving timer windows that expire while debugging, or synthetic digest simulations.
+   It keeps no client-side `localStorage` state machines, moving timer windows that expire while debugging, or synthetic digest simulations.
 3. **Identical Swagger Contract:**
    Returns standard `ApiResponse<T>` envelopes with the exact field structures, enums, question schemas, and operation tracking expected by the production backend.
 
@@ -22,7 +22,6 @@ Listening on `http://127.0.0.1:4000`.
 In `.env.development.local` (or `.env.local`):
 ```env
 VITE_API_BASE_URL=http://127.0.0.1:4000/api/v1
-VITE_USE_MSW=false
 VITE_DEV_HTTP_API_HOSTS=127.0.0.1:4000
 VITE_DEV_SCHEDULE_PROFILE=demo
 ```

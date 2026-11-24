@@ -1,5 +1,7 @@
 # Verify signed exam authority in main
 
+> **Superseded, 2026-11-24.** The backend signs nothing, so ADRs [0006](0006-main-reads-existing-backend-and-owns-local-schedule-policy.md) to [0009](0009-no-staff-authorization-without-backend-support.md) replaced each part of this decision, and [ADR 0014](0014-remove-the-schema-v1-signed-pipeline.md) removed the code. Kept for history.
+
 Accepted 2026-11-04 during the lockdown design interview. Main verifies server-signed policies, admission evidence, submission receipts, and staff exit/resume authorizations using pinned trust material. Renderer transports bounded documents but cannot establish authority by asserting a Boolean or returning a receipt-shaped object. This preserves the existing renderer HTTP ownership instead of moving general API access into main, while adding explicit backend signing contracts.
 
 Staff authorizations bind action, lockdown session, attempt, device challenge and expiry and are consumed once. Offline verification uses trusted session time anchored to the service; uncertain time requires fresh evidence rather than weakening verification. Demo emergency escape remains independent of these credentials. Separate development keys support clearly labeled demo fixtures and are excluded from production trust stores. These contracts require backend and staff-tool implementation; signing is not device attestation against a local administrator.

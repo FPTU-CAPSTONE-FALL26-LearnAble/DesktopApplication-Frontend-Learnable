@@ -176,8 +176,10 @@ text size, zoom, and contrast, used as the starting point for exam taking.
 _Avoid_: Exam policy; preferences belong to the student, not to staff.
 
 **Exam policy**:
-The staff-authorized rules defining permitted resources and supervision conditions for an exam sitting.
-_Avoid_: Student preferences as a synonym for staff-authorized rules.
+The rules the exam client applies during an exam sitting: required checks, permitted resources,
+forbidden applications and clipboard rules. Today the client builds a fixed default itself; an
+institution may later supply rules on top.
+_Avoid_: Student preferences; a "signed policy" (the exam service issues none).
 
 **Pre-flight check**:
 An assessment of whether the candidate's computer meets the exam policy before restricted exam taking begins.
@@ -197,12 +199,8 @@ _Avoid_: Submission or successful completion of the attempt.
 
 **Suspended attempt**:
 An attempt whose answer editing is temporarily disabled while an interruption or readiness problem is resolved.
+Answering resumes by itself once the problem is gone; staff cannot resume it.
 _Avoid_: Submitted attempt, failed exam, or a finding of misconduct.
-
-**Staff exit authorization**:
-Short-lived permission from authorized staff to end restrictions for a particular
-lockdown session; available in demo mode only.
-_Avoid_: Institution-wide master password or submission receipt.
 
 **Gesture input**:
 Camera-based hand gestures used as an additional way to navigate and answer
