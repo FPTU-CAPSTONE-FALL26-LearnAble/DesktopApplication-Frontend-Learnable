@@ -34,18 +34,6 @@ export interface SecurityLoggingStatus {
   unrecordedEvents: number;
   /** Events removed by expiry, size eviction or write failure and disclosed as gaps. */
   droppedEvents: number;
-  upload?: AuditUploadStatus;
-}
-/** Counts only; never audit contents. Present only when an ingestion client is configured. */
-export interface AuditUploadStatus {
-  state: "up-to-date" | "pending" | "retrying";
-  acknowledgedEvents: number;
-  /** Recorded locally and not yet acknowledged by the service. */
-  unacknowledgedEvents: number;
-  /** Removed locally before the service acknowledged them: evidence gaps, not delivered records. */
-  lostBeforeUpload: number;
-  /** Refused by the service or not attributable to a lockdown, so never delivered. */
-  undeliverableEvents: number;
 }
 export interface LockdownState {
   phase: "Idle" | "Pre-flight" | "Arming" | "Admitting" | "Active" | "Suspended" | "Releasing" | "Released";
