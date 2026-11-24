@@ -111,10 +111,7 @@ startDesktopShell(() => {
       const window = getMainWindow();
       if (!window) throw new Error("Exam window unavailable");
       return applySurfaceControls(policy, {
-        clipboard,
-        // TEMP(demo): screen capture allowed for the demo. Restore `window` here to re-enable capture exclusion.
-        window: { setContentProtection: () => {}, isDestroyed: () => window.isDestroyed() },
-        contents: window.webContents, report: kind => lockdown.blockedAction(kind), onFailure, packaged: app.isPackaged,
+        clipboard, window, contents: window.webContents, report: kind => lockdown.blockedAction(kind), onFailure, packaged: app.isPackaged,
         debugSwitches: () => ["remote-debugging-port", "remote-debugging-pipe", "inspect", "inspect-brk"].filter(name => app.commandLine.hasSwitch(name)),
       });
     },
