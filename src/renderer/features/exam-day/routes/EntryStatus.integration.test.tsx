@@ -32,6 +32,7 @@ it.each([
     deviceResult: { cameraOk: true, audioOk: true, gestureAvailable: true, cameraDeviceId: null, audioOutputDeviceId: null, gestures: DEFAULT_GESTURE_SETTINGS },
     // Devices checked and nothing left to accept: this maps the entry decision alone (consent has its own tests).
     activity: { status: "satisfied" },
+    recording: { status: "satisfied" },
   } }, { type: "ENTRY_STATUS_LOADED", status });
   testDayStore.setState({ state });
   expect(expectedPath(state)).toBe(path);

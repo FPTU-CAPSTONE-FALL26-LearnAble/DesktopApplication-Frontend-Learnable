@@ -10,8 +10,10 @@ import { permitsAdmission, permitsWaiting, type EntryStatus } from "@shared/doma
 import { examChoiceId } from "@shared/domain/enrollment";
 import { startRefusalOutcome } from "@shared/domain/start-refusal";
 import { activityConsentSatisfied } from "@shared/domain/activity";
+import { recordingConsentSatisfied } from "@shared/domain/recording";
 import {
   initialState,
+  type ConsentState,
   type Context,
   type Event,
   type MachineState,
@@ -22,13 +24,91 @@ function at(step: Step, context: Context): MachineState {
   return { step, context };
 }
 
-/** After the device check: ask for activity consent first unless nothing needs accepting. */
+/** After the device check: one consent screen while the activity or the recording notice still needs accepting. */
 function afterDevices(context: Context, next: "waitOpen" | "ready"): Step {
   if (!context.deviceResult) return "devices";
-  return context.activity.status === "satisfied" ? next : "consent";
+  return context.activity.status === "satisfied" && context.recording.status === "satisfied" ? next : "consent";
 }
 
-const unchecked: Context["activity"] = { status: "unchecked" };
+const unchecked = { status: "unchecked" } as const;
+
+interface ConsentKind {
+  key: "activity" | "recording";
+  events: {
+    requested: Event["type"]; loaded: Event["type"]; failed: Event["type"];
+    accept: Event["type"]; accepted: Event["type"]; refused: Event["type"];
+  };
+  satisfied: (policy: never) => boolean;
+  /** Refusal codes after which the policy is read again rather than reported. */
+  reread: readonly string[];
+  /** The start refusal that sends the student back for this notice. Null: a satisfied re-read simply continues. */
+  loopGuard: string | null;
+}
+
+const ACTIVITY: ConsentKind = {
+  key: "activity",
+  events: { requested: "ACTIVITY_POLICY_REQUESTED", loaded: "ACTIVITY_POLICY_LOADED", failed: "ACTIVITY_POLICY_FAILED",
+    accept: "ACTIVITY_CONSENT_REQUESTED", accepted: "ACTIVITY_CONSENT_ACCEPTED", refused: "ACTIVITY_CONSENT_FAILED" },
+  satisfied: activityConsentSatisfied as (policy: never) => boolean,
+  reread: [],
+  loopGuard: null,
+};
+
+const RECORDING: ConsentKind = {
+  key: "recording",
+  events: { requested: "RECORDING_POLICY_REQUESTED", loaded: "RECORDING_POLICY_LOADED", failed: "RECORDING_POLICY_FAILED",
+    accept: "RECORDING_CONSENT_REQUESTED", accepted: "RECORDING_CONSENT_ACCEPTED", refused: "RECORDING_CONSENT_FAILED" },
+  satisfied: recordingConsentSatisfied as (policy: never) => boolean,
+  // The version changed (the text may differ, so it is shown again) or recording was switched off (the read says so).
+  reread: ["INVALID_RECORDING_CONSENT", "RECORDING_DISABLED"],
+  loopGuard: "RECORDING_CONSENT_REQUIRED",
+};
+
+/** The next state of one notice for an event, or null when the event does not apply to it now. */
+function nextConsent(consent: ConsentState<unknown>, event: Event, kind: ConsentKind): ConsentState<unknown> | null {
+  const code = "code" in event ? event.code : undefined;
+  const changed = "changed" in consent && consent.changed ? true : undefined;
+  switch (event.type) {
+    case kind.events.requested:
+      return consent.status === "loading" || consent.status === "accepting" ? null : { status: "loading", changed };
+    case kind.events.loaded:
+      if (consent.status !== "loading" || !("policy" in event)) return null;
+      return kind.satisfied(event.policy as never) ? { status: "satisfied" } : { status: "required", policy: event.policy, changed };
+    case kind.events.failed:
+      return consent.status === "loading" ? { status: "failed", during: "load", code } : null;
+    case kind.events.accept:
+      return consent.status === "required" ? { status: "accepting", policy: consent.policy, changed } : null;
+    case kind.events.accepted:
+      return consent.status === "accepting" ? { status: "satisfied" } : null;
+    case kind.events.refused:
+      if (consent.status !== "accepting") return null;
+      if (code && kind.reread.includes(code)) return { status: "unchecked", changed: code === "INVALID_RECORDING_CONSENT" || undefined };
+      return { status: "failed", during: "accept", policy: consent.policy, code };
+    default:
+      return null;
+  }
+}
+
+/**
+ * The consent screen holds both notices. Each is read, asked and accepted on its own (the exam service stores them
+ * apart, with their own versions); the student leaves the screen once neither needs anything more.
+ */
+function reduceConsent(state: MachineState, event: Event): MachineState {
+  const kind = event.type.startsWith("ACTIVITY_") ? ACTIVITY : event.type.startsWith("RECORDING_") ? RECORDING : null;
+  if (!kind) return state;
+  const { context } = state;
+  const next = nextConsent(context[kind.key] as ConsentState<unknown>, event, kind);
+  if (!next) return state;
+  const updated = { ...context, [kind.key]: next } as Context;
+  // The start was refused for missing consent, yet the fresh read says it is on file. Starting again would go round
+  // in a loop, so the refusal is shown instead and the student retries from there.
+  if (event.type === kind.events.loaded && next.status === "satisfied" && kind.loopGuard && context.startRefusal === kind.loopGuard)
+    return at("startError", { ...updated, error: "refused" });
+  if (updated.activity.status !== "satisfied" || updated.recording.status !== "satisfied") return at("consent", updated);
+  // Nothing left to accept: continue to wherever the latest entry status leads.
+  const done = { ...updated, startRefusal: null };
+  return done.entryStatus ? fromEntryStatus(done, done.entryStatus) : at("loading", done);
+}
 
 function fromEntryStatus(context: Context, status: EntryStatus): MachineState {
   const base = { ...context, entryStatus: status, error: null };
@@ -88,32 +168,7 @@ export function reduce(state: MachineState, event: Event): MachineState {
   const context = state.context;
   const keep = (): MachineState => state;
 
-  if (step === "consent") {
-    const activity = context.activity;
-    /** Nothing left to accept: continue to wherever the latest entry status leads. */
-    const satisfied = (): MachineState => {
-      const next = { ...context, activity: { status: "satisfied" as const }, startRefusal: null };
-      return next.entryStatus ? fromEntryStatus(next, next.entryStatus) : at("loading", next);
-    };
-    switch (event.type) {
-      case "ACTIVITY_POLICY_REQUESTED":
-        return activity.status === "loading" || activity.status === "accepting" ? keep() : at(step, { ...context, activity: { status: "loading" } });
-      case "ACTIVITY_POLICY_LOADED":
-        if (activity.status !== "loading") return keep();
-        return activityConsentSatisfied(event.policy) ? satisfied() : at(step, { ...context, activity: { status: "required", policy: event.policy } });
-      case "ACTIVITY_POLICY_FAILED":
-        return activity.status === "loading" ? at(step, { ...context, activity: { status: "failed", during: "load", code: event.code } }) : keep();
-      case "ACTIVITY_CONSENT_REQUESTED":
-        return activity.status === "required" ? at(step, { ...context, activity: { status: "accepting", policy: activity.policy } }) : keep();
-      case "ACTIVITY_CONSENT_ACCEPTED":
-        return activity.status === "accepting" ? satisfied() : keep();
-      case "ACTIVITY_CONSENT_FAILED":
-        return activity.status === "accepting"
-          ? at(step, { ...context, activity: { status: "failed", during: "accept", policy: activity.policy, code: event.code } }) : keep();
-      default:
-        return keep();
-    }
-  }
+  if (step === "consent") return reduceConsent(state, event);
 
   switch (step) {
     case "signIn":
@@ -144,7 +199,7 @@ export function reduce(state: MachineState, event: Event): MachineState {
         if (!context.availableIds.includes(id)) return keep();
         const enrollment = context.enrollments.find((e) => examChoiceId(e) === id);
         if (!enrollment) return keep();
-        return at("loading", { ...context, enrollment, entryStatus: null, deviceResult: null, attempt: null, error: null, activity: unchecked });
+        return at("loading", { ...context, enrollment, entryStatus: null, deviceResult: null, attempt: null, error: null, activity: unchecked, recording: unchecked });
       }
       return keep();
 
@@ -155,7 +210,7 @@ export function reduce(state: MachineState, event: Event): MachineState {
     case "waitCheckIn":
       // Đổi ca chỉ có nghĩa khi có nhiều ca chọn được (spec TD-03).
       if (event.type === "CHOOSE_ANOTHER" && context.availableIds.length > 1) {
-        return at("confirmExam", { ...context, enrollment: null, entryStatus: null, deviceResult: null, activity: unchecked });
+        return at("confirmExam", { ...context, enrollment: null, entryStatus: null, deviceResult: null, activity: unchecked, recording: unchecked });
       }
       return keep();
 
@@ -184,6 +239,8 @@ export function reduce(state: MachineState, event: Event): MachineState {
         const outcome = startRefusalOutcome(event.refusal);
         if (outcome === "wait") return at("waitOpen", { ...context, error: null, startRefusal: event.refusal });
         if (outcome === "consent") return at("consent", { ...context, error: null, startRefusal: event.refusal, activity: unchecked });
+        if (outcome === "recording-consent")
+          return at("consent", { ...context, error: null, startRefusal: event.refusal, recording: unchecked });
         return at("startError", { ...context, error: "refused", startRefusal: event.refusal });
       }
       return keep();

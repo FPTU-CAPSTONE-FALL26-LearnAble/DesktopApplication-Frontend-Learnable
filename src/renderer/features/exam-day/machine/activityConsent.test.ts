@@ -40,7 +40,7 @@ it("asks for consent after the device check and admits only once the policy is a
   expect(t.state().context.activity).toEqual({ status: "required", policy: policy() });
   expect(t.protectedAdmission).not.toHaveBeenCalled();
 
-  await t.controller.acceptActivityConsent();
+  await t.controller.acceptConsent();
   expect(t.acceptActivityConsent).toHaveBeenCalledWith(ID, "activity-policy-v1", expect.any(AbortSignal));
   expect(t.protectedAdmission).toHaveBeenCalledOnce();
   expect(t.state().step).toBe("inExam");
@@ -69,7 +69,7 @@ it("asks while waiting for the exam to open, then waits", async () => {
   const t = setup({ status: waiting });
   await t.reach();
   expect(t.state().step).toBe("consent");
-  await t.controller.acceptActivityConsent();
+  await t.controller.acceptConsent();
   expect(t.state().step).toBe("waitOpen");
   expect(t.protectedAdmission).not.toHaveBeenCalled();
   t.controller.dispose();
@@ -82,7 +82,7 @@ it("keeps a failed read recoverable and retries it", async () => {
   const t = setup({ read });
   await t.reach();
   expect(t.state().context.activity).toMatchObject({ status: "failed", during: "load" });
-  await t.controller.retryActivityPolicy();
+  await t.controller.retryConsent();
   expect(t.state().context.activity.status).toBe("required");
   t.controller.dispose();
 });
@@ -91,7 +91,7 @@ it("keeps the refusal code of a failed acceptance and never admits", async () =>
   const accept = vi.fn(async () => { throw new ApiFailure({ kind: "conflict", status: 409, code: "ACTIVITY_NOT_ALLOWED" }); });
   const t = setup({ accept });
   await t.reach();
-  await t.controller.acceptActivityConsent();
+  await t.controller.acceptConsent();
   expect(t.state().step).toBe("consent");
   expect(t.state().context.activity).toMatchObject({ status: "failed", during: "accept", code: "ACTIVITY_NOT_ALLOWED" });
   expect(t.protectedAdmission).not.toHaveBeenCalled();
@@ -108,7 +108,7 @@ it("returns to consent with a fresh policy read when the exam service refuses st
   expect(t.state().step).toBe("consent");
   expect(read).toHaveBeenCalledTimes(2);
   expect(t.state().context.activity).toMatchObject({ status: "required", policy: { policyVersion: "activity-policy-v2" } });
-  await t.controller.acceptActivityConsent();
+  await t.controller.acceptConsent();
   expect(t.acceptActivityConsent).toHaveBeenCalledWith(ID, "activity-policy-v2", expect.any(AbortSignal));
   expect(t.state().step).toBe("inExam");
   t.controller.dispose();

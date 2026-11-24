@@ -28,7 +28,8 @@ export function StartExamRoute({ review, onReview }: { review?: ReactNode; onRev
   const outcome = refusal ? startRefusalOutcome(refusal) : null;
   // A closed entry window or a misconfigured exam is not changed by trying again, so no retry is offered for them.
   const final = refusal === "ENTRY_WINDOW_CLOSED" || outcome === "exam-problem";
-  const title = reviewing ? t.titleReview : outcome === "invigilator" ? t.titleInvigilator : outcome === "exam-problem" ? t.titleExamProblem
+  // A recording-consent refusal only reaches this screen when consent is on file yet the start is still refused.
+  const title = reviewing ? t.titleReview : outcome === "invigilator" || outcome === "recording-consent" ? t.titleInvigilator : outcome === "exam-problem" ? t.titleExamProblem
     : failed ? t.titleError : opening ? t.titleOpening : t.titleWaiting;
   const message = reviewing ? t.review : refusal ? t.refused[refusal] : failed ? t.errStart
     : context.entryStatus?.announcementText ?? (opening ? t.msg30 : t.msg29);

@@ -1,13 +1,13 @@
 /**
  * Why the exam service would not start an attempt, by its stable refusal code, and what the student does about it:
- * wait for the exam to open, accept the activity policy, see the invigilator, or report that the exam itself is misconfigured.
+ * wait for the exam to open, accept the activity or recording policy, see the invigilator, or report that the exam itself
+ * is misconfigured.
  */
 export const START_REFUSALS = {
   EXAM_NOT_OPEN: "wait",
   ACTIVITY_CONSENT_REQUIRED: "consent",
-  // Camera-recorded exams need the recording policy accepted first. The desktop has no recording-consent screen yet,
-  // so the student is pointed to the website or the invigilator, then retries.
-  RECORDING_CONSENT_REQUIRED: "invigilator",
+  // Camera-recorded exams need the recording policy accepted first (for example after the policy version changed).
+  RECORDING_CONSENT_REQUIRED: "recording-consent",
   CHECK_IN_REQUIRED: "invigilator",
   CAMERA_REQUIRED_UNAVAILABLE: "invigilator",
   ENTRY_WINDOW_CLOSED: "invigilator",

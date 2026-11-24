@@ -22,8 +22,8 @@ const controller = vi.hoisted(() => ({
   chooseAnother: vi.fn(),
   devicesDone: vi.fn(async () => {}),
   retryStart: vi.fn(async () => {}),
-  retryActivityPolicy: vi.fn(async () => {}),
-  acceptActivityConsent: vi.fn(async () => {}),
+  retryConsent: vi.fn(async () => {}),
+  acceptConsent: vi.fn(async () => {}),
   signOut: vi.fn(),
   dispose: vi.fn(),
 }));
@@ -50,7 +50,7 @@ const { ConfirmExamRoute } = await import("./ConfirmExamRoute");
 const { WaitCheckInRoute } = await import("./WaitCheckInRoute");
 const { DevicesRoute } = await import("./DevicesRoute");
 const { StartExamRoute } = await import("./StartExamRoute");
-const { ActivityConsentRoute } = await import("./ActivityConsentRoute");
+const { ConsentRoute } = await import("./ConsentRoute");
 const { EndedRoute } = await import("./EndedRoute");
 
 const ctrl = (key: string) => fireEvent.keyDown(window, { key, ctrlKey: true });
@@ -624,49 +624,91 @@ describe("TD-05 Exam rules review before entry", () => {
   });
 });
 
-describe("Exam activity record consent", () => {
-  const policy = { enabled: true, policyVersion: "activity-policy-v1", retentionDays: 30, consentAccepted: false, uploadGraceSeconds: 600,
+describe("What this exam records (consent)", () => {
+  const activityPolicy = { enabled: true, policyVersion: "activity-policy-v1", retentionDays: 30, consentAccepted: false, uploadGraceSeconds: 600,
     maxBatchSize: 100, maxMetadataBytes: 2048, flushIntervalSeconds: 5, flushJitterSeconds: 5, eventTypes: [] };
+  const recordingPolicy = { enabled: true, recordingRequired: true, cameraUnavailablePolicy: "AllowWithFlag" as const, policyVersion: "recording-policy-v1",
+    retentionDays: 14, consentAccepted: false, uploadGraceSeconds: 600, segmentDurationSeconds: 60, uploadJitterMaxSeconds: 10, maxSegmentSizeBytes: 1 };
   const c = testDay.consent;
+  const both = { enrollment: one, deviceResult: devicesOk,
+    activity: { status: "required" as const, policy: activityPolicy }, recording: { status: "required" as const, policy: recordingPolicy } };
 
-  it("explains what is recorded, who sees it and for how long; I agree is the primary action", async () => {
-    seed("consent", { enrollment: one, deviceResult: devicesOk, activity: { status: "required", policy } });
-    const { container } = renderScreen(<ActivityConsentRoute />);
+  it("shows both notices on one screen with one I agree", async () => {
+    seed("consent", both);
+    const { container } = renderScreen(<ConsentRoute />);
     expect(screen.getByRole("heading", { level: 1, name: c.title })).toBeInTheDocument();
-    for (const name of [c.recordedTitle, c.whoTitle, c.keptTitle]) expect(screen.getByRole("heading", { level: 2, name })).toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: c.recordedTitle })).getAllByRole("listitem")).toHaveLength(c.recorded.length);
-    expect(screen.getByText(c.kept(30))).toBeInTheDocument();
+    expect(screen.getByText(c.lead.both, { selector: ":not([hidden])" })).toBeInTheDocument();
+    for (const name of [c.activityTitle, c.recordingTitle, c.whoTitle]) expect(screen.getByRole("heading", { level: 2, name })).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: c.activityTitle })).getAllByRole("listitem")).toHaveLength(c.activity.length);
+    expect(within(screen.getByRole("region", { name: c.activityTitle })).getByText(c.kept(30))).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: c.recordingTitle })).getByText(c.kept(14))).toBeInTheDocument();
+    expect(screen.getByText(c.camera.AllowWithFlag)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: new RegExp(c.agree) })).toHaveLength(1);
     ctrl("Enter");
-    expect(controller.acceptActivityConsent).toHaveBeenCalledOnce();
+    expect(controller.acceptConsent).toHaveBeenCalledOnce();
     await expectNoAxeViolations(container);
   });
 
-  it.each(["loading", "unchecked"] as const)("%s cannot be agreed to yet", (status) => {
-    seed("consent", { enrollment: one, deviceResult: devicesOk, activity: { status } });
-    renderScreen(<ActivityConsentRoute />);
+  it.each([
+    ["activity", { recording: { status: "satisfied" as const } }, c.lead.activity, c.activityTitle, c.recordingTitle],
+    ["recording", { activity: { status: "satisfied" as const } }, c.lead.recording, c.recordingTitle, c.activityTitle],
+  ])("shows only the %s notice when the other needs nothing", (_, over, lead, present, absent) => {
+    seed("consent", { ...both, ...over });
+    renderScreen(<ConsentRoute />);
+    expect(screen.getByText(lead, { selector: ":not([hidden])" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: present })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: absent })).not.toBeInTheDocument();
+  });
+
+  it.each(["Block", "AllowWithFlag", "Allow"] as const)("says what happens when the camera stops under %s", (camera) => {
+    seed("consent", { ...both, recording: { status: "required", policy: { ...recordingPolicy, cameraUnavailablePolicy: camera } } });
+    renderScreen(<ConsentRoute />);
+    expect(within(screen.getByRole("region", { name: c.recordingTitle })).getByText(c.camera[camera])).toBeInTheDocument();
+  });
+
+  it("shows nothing to agree to until both notices are read", () => {
+    seed("consent", { ...both, recording: { status: "loading" } });
+    renderScreen(<ConsentRoute />);
+    expect(screen.queryByRole("heading", { level: 2, name: c.activityTitle })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: new RegExp(c.checking) })).toBeDisabled();
     ctrl("Enter");
-    expect(controller.acceptActivityConsent).not.toHaveBeenCalled();
+    expect(controller.acceptConsent).not.toHaveBeenCalled();
+  });
+
+  it("keeps the agree button's state in text while saving", () => {
+    seed("consent", { ...both, activity: { status: "accepting", policy: activityPolicy } });
+    renderScreen(<ConsentRoute />);
+    expect(screen.getByRole("button", { name: new RegExp(c.saving) })).toBeDisabled();
+    ctrl("Enter");
+    expect(controller.acceptConsent).not.toHaveBeenCalled();
+  });
+
+  it("says the camera notice changed when it is shown again after a new version", () => {
+    seed("consent", { ...both, activity: { status: "satisfied" }, recording: { status: "required", policy: recordingPolicy, changed: true } });
+    renderScreen(<ConsentRoute />);
+    expect(screen.getByText(c.changed, { selector: ":not([hidden])" })).toBeInTheDocument();
   });
 
   it("offers Try again after a failed read and announces it urgently", () => {
-    seed("consent", { enrollment: one, deviceResult: devicesOk, activity: { status: "loading" } });
-    renderScreen(<ActivityConsentRoute />);
+    seed("consent", { ...both, activity: { status: "loading" } });
+    renderScreen(<ConsentRoute />);
     announcements.mockClear();
-    act(() => seed("consent", { enrollment: one, deviceResult: devicesOk, activity: { status: "failed", during: "load" } }));
+    act(() => seed("consent", { ...both, activity: { status: "failed", during: "load" } }));
     expect(announcements).toHaveBeenCalledExactlyOnceWith(c.errLoad, { assertive: true });
     ctrl("Enter");
-    expect(controller.retryActivityPolicy).toHaveBeenCalledOnce();
+    expect(controller.retryConsent).toHaveBeenCalledOnce();
   });
 
-  it("sends the student to the invigilator when trying again cannot help", () => {
-    seed("consent", { enrollment: one, deviceResult: devicesOk, activity: { status: "failed", during: "accept", policy, code: "ACTIVITY_CONSENT_LOCKED" } });
-    renderScreen(<ActivityConsentRoute />);
-    expect(screen.getByText(c.errBlocked.ACTIVITY_CONSENT_LOCKED!, { selector: ':not([hidden])' })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: new RegExp(testDay.start.seeInvigilator) })).toBeDisabled();
-    ctrl("Enter");
-    expect(controller.retryActivityPolicy).not.toHaveBeenCalled();
-  });
+  it.each(["ACTIVITY_CONSENT_LOCKED", "ACTIVITY_FORBIDDEN", "RECORDING_FORBIDDEN", "RECORDING_NOT_FOUND", "CONSENT_LOCKED", "RECORDING_NOT_ALLOWED"])(
+    "sends the student to the invigilator for %s", (code) => {
+      const failed = { status: "failed" as const, during: "accept" as const, code };
+      seed("consent", { ...both, ...(code.startsWith("ACTIVITY") ? { activity: { ...failed, policy: activityPolicy } } : { recording: { ...failed, policy: recordingPolicy } }) });
+      renderScreen(<ConsentRoute />);
+      expect(screen.getByText(c.errBlocked[code]!, { selector: ":not([hidden])" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: new RegExp(testDay.start.seeInvigilator) })).toBeDisabled();
+      ctrl("Enter");
+      expect(controller.retryConsent).not.toHaveBeenCalled();
+    });
 });
 
 describe("Ended", () => {
