@@ -7,8 +7,9 @@ export type AttemptStatus = "Active" | "Submitted" | "Cancelled";
 export interface SelectionAnswer { kind: "Single" | "Multiple"; selectedOptionIds: string[] }
 /** The whole program for a Coding question, in one of the runtimes the question allows. Runs use the saved answer. */
 export interface CodingAnswer { kind: "Coding"; sourceCode: string; languageCode: string }
-/** Essay answers are not supported. */
-export type AnswerPayload = SelectionAnswer | CodingAnswer;
+/** The whole essay, exactly as typed (no trimming). An empty text clears the answer. */
+export interface EssayAnswer { kind: "Essay"; text: string }
+export type AnswerPayload = SelectionAnswer | CodingAnswer | EssayAnswer;
 export interface AnswerOperation<Answer extends AnswerPayload = AnswerPayload> {
   operationId: string;
   baseRevision: number;

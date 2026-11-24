@@ -20,6 +20,7 @@ import { useAttemptGestures } from "../hooks/useAttemptGestures";
 import { useOutageAnnouncement } from "../hooks/useOutageAnnouncement";
 import { useExamTimer } from "../hooks/useExamTimer";
 import { useExamPlayerView } from "../hooks/useExamPlayerView";
+import { useEssayDraft } from "../hooks/useEssayDraft";
 import { ExamAssessmentPlayer } from "../components/ExamAssessmentPlayer";
 import { ProblemDialog, SubmitConfirmDialog } from "../components/AttemptDialogs";
 import { ReceiptDetails, ReleaseAfterReceipt, SubmissionReceipt } from "../components/SubmissionReceipt";
@@ -115,8 +116,15 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
   useEffect(() => {
     attempt?.setEditingAllowed(answeringAllowed && Boolean(submission?.canEdit));
   }, [attempt, submission, answeringAllowed, submissionState.phase]);
+  const questions = toExamQuestions(snapshot);
+  // Each essay is typed into local text and saved shortly after; everything below saves it first.
+  const essays = useEssayDraft({
+    questions, answers: answers.answers, save: (questionId, text) => edit(a => a.setText(questionId, text)),
+    currentQuestionId: navigation.view === "question" ? navigation.questionId : null,
+  });
   useEffect(() => {
     if (timeUp && submission) {
+      essays.flush();
       setConfirmOpen(false);
       void submission.recoverFinalization();
     }
@@ -138,7 +146,6 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
   /** Applies an edit only while the student may answer. */
   const edit = (apply: (attempt: AttemptAnswers) => void) => { if (canEdit && attempt) apply(attempt); };
 
-  const questions = toExamQuestions(snapshot);
   // A run tests the program the exam service has saved, so it waits for this edit's save and runs that revision.
   const runCode = async (questionId: string, code: string) => {
     const coding = snapshot.questions.find(q => q.attemptQuestionId === questionId)?.coding;
@@ -177,7 +184,7 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
     <GestureCamera videoRef={gesture.videoRef} debug={gesture.debug} settings={gesture.settings} cameraOn={gesture.mode === "gesture"} />
     <ExamAssessmentPlayer focusOnMount entryDescription={entryDescription} title={title}
       candidate={{ id: candidateId, name: candidateName ?? candidateId }}
-      questions={questions} answers={answers.answers} flagged={[]} interactionLocked={!canEdit}
+      questions={questions} answers={essays.answers} flagged={[]} interactionLocked={!canEdit}
       navigation={navigation} onNavigationChange={setNavigation} optionsOpen={optionsOpen} onOptionsOpenChange={setOptionsOpen}
       inputModeIndicator={<GestureIndicator mode={gesture.mode} starting={gesture.starting} onToggle={gesture.toggle} offered={gesture.offered} />}
       timeLimit={timeLimit} exam={exam}
@@ -188,14 +195,16 @@ function ActiveAttempt({ admission, snapshot, candidateId, candidateName, title,
             connectivity banner is already saying it. */}
         <span role="status" className="sr-only">{offline && !lockdownReportsOutage ? examPlayerStrings.offlineNotice : ""}</span>
       </>}
-      onGoToSubmission={submission?.canEdit && answeringAllowed ? () => setConfirmOpen(true) : undefined}
+      feedback={essays.countLine ? <p className="text-right text-base tabular-nums text-muted-foreground">{essays.countLine}</p> : undefined}
+      onGoToSubmission={submission?.canEdit && answeringAllowed ? () => { essays.flush(); setConfirmOpen(true); } : undefined}
       onAnswerChange={(questionId, optionId) => edit(a => a.select(questionId, optionId))}
       onSelectionChange={(questionId, optionIds) => edit(a => a.setSelection(questionId, optionIds))}
       onClearAnswer={questionId => edit(a => a.clear(questionId))}
       onCodeChange={(questionId, code) => edit(a => a.setCode(questionId, code))}
+      onTextChange={essays.change}
       onRunCode={runCode} onToggleFlag={() => {}} />
     <ProblemDialog problem={confirmOpen ? null : problem} />
     <SubmitConfirmDialog open={confirmOpen} onOpenChange={setConfirmOpen} canConfirm={answeringAllowed && !timeUp}
-      onConfirm={() => void submission?.request()} />
+      onConfirm={() => { essays.flush(); void submission?.request(); }} />
   </>;
 }

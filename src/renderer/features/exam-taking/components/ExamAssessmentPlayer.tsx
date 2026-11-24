@@ -23,10 +23,15 @@ type Props = Omit<AssessmentPlayerProps, "questions" | "answers" | "onAnswerChan
    * code: an unanswered question. Without it, a code change is refused.
    */
   onCodeChange?: (questionId: string, code: string | undefined) => void;
+  /**
+   * Offered only by a host that can durably save an Essay answer, exactly as typed; `""` leaves it unanswered. Without
+   * it, an essay change is refused.
+   */
+  onTextChange?: (questionId: string, text: string) => void;
 };
 
 /** Validated presentation boundary between the live attempt and shared player. */
-export function ExamAssessmentPlayer({ questions, answers, onAnswerChange, onSelectionChange, onClearAnswer, onCodeChange, ...props }: Props) {
+export function ExamAssessmentPlayer({ questions, answers, onAnswerChange, onSelectionChange, onClearAnswer, onCodeChange, onTextChange, ...props }: Props) {
   const [eventError, setEventError] = useState<ExamPlayerDataError | null>(null);
   let playerQuestions;
   let playerAnswers;
@@ -57,6 +62,10 @@ export function ExamAssessmentPlayer({ questions, answers, onAnswerChange, onSel
         onCodeChange(questionId, value);
         return;
       }
+      if (onTextChange && questions.some(q => q.id === questionId && q.kind === "essay") && (value === undefined || typeof value === "string")) {
+        onTextChange(questionId, value ?? "");
+        return;
+      }
       if (value === undefined && onClearAnswer && questions.some(q => q.id === questionId)) {
         onClearAnswer(questionId);
         return;
@@ -64,7 +73,7 @@ export function ExamAssessmentPlayer({ questions, answers, onAnswerChange, onSel
       let answer;
       try {
         answer = toExamAnswer(questions, questionId, value);
-        if (("optionIds" in answer && !onSelectionChange) || "code" in answer) throw new ExamPlayerDataError("answer");
+        if (("optionIds" in answer && !onSelectionChange) || "code" in answer || "text" in answer) throw new ExamPlayerDataError("answer");
       } catch (cause) {
         if (!(cause instanceof ExamPlayerDataError)) throw cause;
         setEventError(cause);

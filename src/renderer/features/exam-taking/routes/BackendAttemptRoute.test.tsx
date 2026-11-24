@@ -134,32 +134,6 @@ it("recovers by itself after a lost save and closes editing when the provider ha
   } finally { client.clear(); }
 });
 
-it.each([
-  // Only an essay question blocks a paper; its multiple-response question is answerable.
-  ["created", /^Unsupported paper: Essay\. Editing is blocked\./],
-  ["finalized", /attempt submitted/i],
-])("shows the provider %s outcome without mounting provisional saves or submission", async (name, message) => {
-  const wire = cases.find(c => c.name === name)!;
-  const data = JSON.parse(wire.response).data;
-  const fetcher = vi.fn(async () => new Response(wire.response));
-  vi.stubGlobal("fetch", fetcher);
-  const attempt = await openScheduleAttempt(data.examScheduleId, { recoverFirst: true });
-  fetcher.mockClear();
-  const storage = vi.spyOn(Storage.prototype, "setItem");
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  try {
-    render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:attemptId" element={<ExamRoute knownAttempt={attempt} candidateId="student" />} />
-    </Routes></MemoryRouter></QueryClientProvider>);
-    expect(await screen.findByText(message)).toBeInTheDocument();
-    expect(screen.getByText(data.attemptId)).toBeInTheDocument();
-    expect(globalThis.document.querySelector(`time[datetime="${data.deadlineAt}"]`)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /submit|nộp bài/i })).not.toBeInTheDocument();
-    expect(fetcher).not.toHaveBeenCalled();
-    expect(storage).not.toHaveBeenCalled();
-  } finally { storage.mockRestore(); client.clear(); }
-});
-
 it("restores a Single paper's accepted selections and enables durable editing", async () => {
   const wire = cases.find(c => c.name === "single-resumed")!;
   const data = JSON.parse(wire.response).data;

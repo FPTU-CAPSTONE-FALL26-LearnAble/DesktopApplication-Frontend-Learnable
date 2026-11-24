@@ -65,7 +65,9 @@ it("still sends only the closed submission request", async () => {
 it.each([
   ["a repeated multiple-response option", (a: Answer) => ({ kind: "Multiple", selectedOptionIds: [a.selectedOptionIds[0], a.selectedOptionIds[0]] })],
   ["two single-choice options", () => ({ kind: "Single", selectedOptionIds: [crypto.randomUUID(), crypto.randomUUID()] })],
-  ["an essay answer", () => ({ kind: "Essay", text: "not supported" })],
+  ["an essay over the exam service's limit", () => ({ kind: "Essay", text: "x".repeat(100_001) })],
+  ["an essay without text", () => ({ kind: "Essay", text: null })],
+  ["an essay with options", () => ({ kind: "Essay", text: "", selectedOptionIds: [] })],
   ["an extra answer field", (a: Answer) => ({ ...a, text: null })],
 ])("refuses to send a final answer with %s", async (_name, change) => {
   const provider = wire("multiple-submission");

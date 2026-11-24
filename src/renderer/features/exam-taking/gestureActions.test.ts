@@ -22,3 +22,16 @@ it("says which multiple-response option a gesture changed, with the count, in on
   expect(announce).toHaveBeenCalledTimes(2);
   expect(announce).toHaveBeenLastCalledWith("Deselected B, No options selected");
 });
+
+it("does nothing with option gestures on an Essay question, which is answered by typing (E8)", () => {
+  const essay: ExamQuestion = { id: "e1", kind: "essay", stem: "Explain", options: [], essay: { format: "Text", maxWords: null } };
+  const select = vi.fn(), setSelection = vi.fn();
+  const target: GestureTarget = {
+    questions: [essay], navigation: { questionId: "e1", view: "question", filter: "all" }, navigate: () => {}, answers: {},
+    select, setSelection,
+  };
+  for (const action of ["confirm", "optionA", "optionB"] as const) applyGestureAction(action, target);
+  expect(select).not.toHaveBeenCalled();
+  expect(setSelection).not.toHaveBeenCalled();
+  expect(announce).not.toHaveBeenCalled();
+});

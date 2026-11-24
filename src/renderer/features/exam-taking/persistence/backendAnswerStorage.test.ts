@@ -6,7 +6,7 @@ import { openAnswerStorage } from "@/lib/autosave/answerStorage";
 const attemptId = "10000000-0000-4000-8000-000000000001";
 const questionId = "10000000-0000-4000-8000-000000000002";
 const optionId = "10000000-0000-4000-8000-000000000003";
-const record = (): BackendAnswerRecord => ({ version: 2, candidateId: "student", attemptId, editSequence: 1,
+const record = (): BackendAnswerRecord => ({ version: 3, candidateId: "student", attemptId, editSequence: 1,
   questions: [{ questionId, accepted: { revision: 4, selectedOptionIds: [optionId], lastOperationId: "10000000-0000-4000-8000-000000000004" },
     draft: { editId: 1, selectedOptionIds: [optionId] }, pending: { editId: 1, operationId: "10000000-0000-4000-8000-000000000005",
       baseRevision: 4, revision: 5, answer: { kind: "Single", selectedOptionIds: [optionId] } } }] });
@@ -74,4 +74,26 @@ it("reads a journal written before multiple-response answers as the same one-opt
   const cleared = { ...record(), version: 1, editSequence: 0, questions: [{ questionId, accepted: { revision: 0, optionId: null, lastOperationId: null }, draft: null, pending: null }] };
   localStorage.setItem(key, JSON.stringify(cleared));
   expect(createBackendAnswerStorage("student", attemptId).read()?.questions[0].accepted).toEqual({ revision: 0, selectedOptionIds: [], lastOperationId: null });
+});
+
+it("round-trips an essay's text exactly, and reads a version 2 journal as version 3 unchanged (T2)", () => {
+  const key = `learnable.exam.answers.v1:${JSON.stringify(["student", attemptId])}`;
+  const operationId = "10000000-0000-4000-8000-000000000006";
+  const essay: BackendAnswerRecord = { version: 3, candidateId: "student", attemptId, editSequence: 1,
+    questions: [{ questionId, accepted: { revision: 1, selectedOptionIds: [], text: " typed  as is ", lastOperationId: operationId },
+      draft: { editId: 1, selectedOptionIds: [], text: "" },
+      pending: { editId: 1, operationId: "10000000-0000-4000-8000-000000000007", baseRevision: 1, revision: 2, answer: { kind: "Essay", text: "" } } }] };
+  createBackendAnswerStorage("student", attemptId).write(essay);
+  expect(createBackendAnswerStorage("student", attemptId).read()).toEqual(essay);
+  localStorage.setItem(key, JSON.stringify({ ...record(), version: 2 }));
+  expect(createBackendAnswerStorage("student", attemptId).read()).toEqual(record());
+});
+
+it.each([
+  ["text and a selection", { revision: 4, selectedOptionIds: [optionId], text: "both", lastOperationId: "10000000-0000-4000-8000-000000000004" }],
+  ["text and a program", { revision: 4, selectedOptionIds: [], text: "both", code: { sourceCode: "x", languageCode: "c-gcc" }, lastOperationId: "10000000-0000-4000-8000-000000000004" }],
+  ["text before any save", { revision: 0, selectedOptionIds: [], text: "", lastOperationId: null }],
+])("refuses a journal side holding %s (T2)", (_name, accepted) => {
+  const value = { ...record(), questions: [{ questionId, accepted, draft: null, pending: null }] } as BackendAnswerRecord;
+  expect(() => createBackendAnswerStorage("student", attemptId).write(value)).toThrow(AnswerRecoveryRequired);
 });

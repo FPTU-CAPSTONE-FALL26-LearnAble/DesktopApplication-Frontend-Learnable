@@ -6,11 +6,11 @@ type SnapshotQuestion = AttemptSnapshot["questions"][number];
 type SnapshotCoding = NonNullable<SnapshotQuestion["coding"]>;
 
 /**
- * The question types this paper has that the player cannot answer. Single choice, multiple response and C Coding are
- * answerable. An essay question, or a Coding question in another language, blocks the whole paper.
+ * The question types this paper has that the player cannot answer. Single choice, multiple response, Essay and C Coding
+ * are answerable. A Coding question in another language blocks the whole paper.
  */
 export function unsupportedQuestionTypes(snapshot: AttemptSnapshot): string[] {
-  const unsupported = snapshot.questions.filter(q => q.questionType === "Essay" || (q.questionType === "Coding" && !isC(q)));
+  const unsupported = snapshot.questions.filter(q => q.questionType === "Coding" && !isC(q));
   return [...new Set(unsupported.map(q => q.questionType))];
 }
 
@@ -33,6 +33,15 @@ function toExamQuestion(q: SnapshotQuestion): ExamQuestion {
         samples: q.coding.examples.map(e => ({ input: e.input, output: e.expectedOutput })),
         starterCode: q.coding.starterCode,
       },
+    };
+  }
+  if (q.questionType === "Essay") {
+    return {
+      id: q.attemptQuestionId,
+      kind: "essay",
+      stem: q.content,
+      options: [],
+      essay: { format: q.answerFormat ?? "Text", maxWords: q.maxWords },
     };
   }
   return {

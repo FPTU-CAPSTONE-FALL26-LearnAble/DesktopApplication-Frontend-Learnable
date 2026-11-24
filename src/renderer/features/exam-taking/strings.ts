@@ -2,6 +2,27 @@ export const examPlayerStrings = {
   singleChoice: "Multiple choice",
   multipleResponse: "Multiple response",
   coding: "Coding (C)",
+  essay: "Essay",
+  plantUml: "PlantUML",
+  /** Added to an Essay question's text, so the limit is read with the question. */
+  essayWordLimit: (maxWords: number) => `Word limit: ${maxWords.toLocaleString("en-US")} words.`,
+  /** Added to a PlantUML question's text: what to type, since the field's own label is the essay one. */
+  plantUmlHint: "Write your PlantUML code in the field below. It is not drawn.",
+  /** The essay count line; the limit is advisory and going over it never blocks typing. */
+  essayWords: (words: number, maxWords: number | null) => {
+    const count = `${words.toLocaleString("en-US")} ${words === 1 ? "word" : "words"}`;
+    if (maxWords === null) return count;
+    return words > maxWords
+      ? `${count}, ${(words - maxWords).toLocaleString("en-US")} over the ${maxWords.toLocaleString("en-US")}-word limit`
+      : `${words.toLocaleString("en-US")} of ${maxWords.toLocaleString("en-US")} words`;
+  },
+  essayLines: (lines: number) => `${lines.toLocaleString("en-US")} ${lines === 1 ? "line" : "lines"}`,
+  /** Said once, politely, when the count goes over the limit, and once when it comes back under. */
+  essayOverLimit: (maxWords: number) => `Over the ${maxWords.toLocaleString("en-US")}-word limit. You can keep writing.`,
+  essayWithinLimit: (maxWords: number) => `Back within the ${maxWords.toLocaleString("en-US")}-word limit.`,
+  /** Said assertively when text beyond the exam service's limit is refused. */
+  essayTooLong: (maxCharacters: number) =>
+    `The answer has reached the ${maxCharacters.toLocaleString("en-US")}-character limit. Text beyond it was not added.`,
   /** Section labels in a Coding question's statement. */
   codingInput: "Input",
   codingOutput: "Output",

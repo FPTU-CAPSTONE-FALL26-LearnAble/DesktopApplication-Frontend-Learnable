@@ -14,7 +14,7 @@ const answerKeyField = z.null({ message: "Answer key sent to a student" }).optio
 const content = z.string().refine(value => value.trim().length > 0, "Must not be blank");
 /**
  * A saved selection, closed because the exam service rejects unknown request fields. An empty selection clears the
- * answer; a multiple-response selection is any distinct subset of the options. Essay answers are not supported.
+ * answer; a multiple-response selection is any distinct subset of the options.
  */
 const singleAnswer = z.object({ kind: z.literal("Single"), selectedOptionIds: z.array(id).max(1) }).strict();
 const multipleAnswer = z.object({ kind: z.literal("Multiple"), selectedOptionIds: z.array(id).refine(unique, "Duplicate option") }).strict();
@@ -25,7 +25,11 @@ const languageCode = z.string().min(1);
 /** A saved program. The exam service checks that `languageCode` is one the question allows. */
 export const codingAnswerSchema = z.object({ kind: z.literal("Coding"),
   sourceCode: z.string().max(CODING_SOURCE_MAX).refine(source => !source.includes("\u0000"), "NUL in source"), languageCode }).strict();
-export const answerPayloadSchema = z.discriminatedUnion("kind", [singleAnswer, multipleAnswer, codingAnswerSchema]);
+/** The exam service's essay limit, in UTF-16 code units (the same count as `String.length`). */
+export const ESSAY_TEXT_MAX = 100_000;
+/** A saved essay, sent exactly as typed. `""` clears it; the word limit is advisory and never checked here. */
+export const essayAnswerSchema = z.object({ kind: z.literal("Essay"), text: z.string().max(ESSAY_TEXT_MAX) }).strict();
+export const answerPayloadSchema = z.discriminatedUnion("kind", [singleAnswer, multipleAnswer, codingAnswerSchema, essayAnswerSchema]);
 export const submissionRequestSchema = z.object({ operationId: id, finalAnswers: z.array(z.object({
   operationId: id, attemptQuestionId: id, baseRevision: revision, revision: positive, answer: answerPayloadSchema,
 }).strict()).max(100) }).strict().superRefine((request, ctx) => {
