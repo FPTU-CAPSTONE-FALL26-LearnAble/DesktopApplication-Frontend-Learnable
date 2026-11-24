@@ -1,6 +1,5 @@
 import { useEffect, useId, useState, type MutableRefObject } from "react";
-import { isScheduleScope, type Capability, type PolicyScope, type PreflightApi, type PreflightResult, type ScheduleRefusal, type SignedPolicy } from "@shared/contracts/preflight";
-import { retrievePolicy } from "@/api/policy";
+import type { Capability, PreflightApi, PreflightResult, ScheduleRefusal, ScheduleScope } from "@shared/contracts/preflight";
 
 /**
  * Copy for screen-reader users: short sentences, one fact per list item, the action named the way its button is
@@ -28,8 +27,8 @@ export const PREFLIGHT_HEADING_ID = "exam-rules-review";
 /** Set by an embedded panel to its entry action while entering is possible, `null` otherwise. */
 export type PreflightEntry = MutableRefObject<(() => void) | null>;
 
-export function PreflightPanel({ scope, api = window.learnable?.preflight, retrieve = retrievePolicy, onEntry, embedded = false, entry }: {
-  scope: PolicyScope; api?: PreflightApi; retrieve?: (scope: Exclude<PolicyScope, { scheduleId: string }>) => Promise<SignedPolicy>;
+export function PreflightPanel({ scope, api = window.learnable?.preflight, onEntry, embedded = false, entry }: {
+  scope: ScheduleScope; api?: PreflightApi;
   onEntry?: (preflight: PreflightResult) => Promise<void>;
   /** Part of another screen: one level below that screen's heading, its width and type. */
   embedded?: boolean;
@@ -48,23 +47,18 @@ export function PreflightPanel({ scope, api = window.learnable?.preflight, retri
   const [busy, setBusy] = useState(false);
   const [consumed, setConsumed] = useState(false);
   const [now, setNow] = useState(Date.now());
-  const target = isScheduleScope(scope) ? scope.scheduleId : scope.examId;
+  const target = scope.scheduleId;
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
 
   async function prepare() {
     setBusy(true); setResult(undefined); setConsumed(false); setMessage("");
     try {
       if (!api) throw new Error("Desktop bridge unavailable");
-      if (isScheduleScope(scope)) {
-        const outcome = await api.prepareSchedule(scope);
-        if (outcome.ok) { setResult(outcome.preflight); setMessage(summary(outcome.preflight, Boolean(onEntry))); }
-        else setMessage(refusals[outcome.reason]);
-      } else {
-        const prepared = await api.prepare(scope, await retrieve(scope));
-        setResult(prepared); setMessage(summary(prepared, Boolean(onEntry)));
-      }
+      const outcome = await api.prepareSchedule(scope);
+      if (outcome.ok) { setResult(outcome.preflight); setMessage(summary(outcome.preflight, Boolean(onEntry))); }
+      else setMessage(refusals[outcome.reason]);
     } catch {
-      setMessage(isScheduleScope(scope) ? "This computer could not be checked. Try again." : "The exam rules could not be loaded. Try again.");
+      setMessage("This computer could not be checked. Try again.");
     }
     finally { setBusy(false); }
   }

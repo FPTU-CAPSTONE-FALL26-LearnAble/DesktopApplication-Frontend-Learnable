@@ -42,7 +42,7 @@ it("saves an answer made after the access token expired, without the student see
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="student" />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute candidateId="student" />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText("Answers saved");
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -94,7 +94,7 @@ it("keeps answering through an outage across the token expiry and delivers the r
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="student" />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute candidateId="student" />} />
       <Route path="*" element={<p>Sign-in screen</p>} />
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText("Answers saved");

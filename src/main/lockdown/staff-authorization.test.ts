@@ -1,6 +1,5 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import type { IpcMainInvokeEvent } from "electron";
@@ -10,9 +9,9 @@ import { createBridge, privateKey, signed } from "./test-bridge";
 
 const handlers = vi.hoisted(() => new Map<string, (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown>());
 vi.mock("electron", () => ({ ipcMain: { handle: (n: string, h: (e: IpcMainInvokeEvent, ...a: unknown[]) => unknown) => handlers.set(n, h), on() {} } }));
-const staffPublic = readFileSync("fixtures/staff-issuer/public.pem", "utf8");
+const staffPublic = readFileSync("src/main/test-keys/staff.public.pem", "utf8");
 const staffKeys = { "staff-test": staffPublic, "staff-development-only": staffPublic };
-const staffPrivate = readFileSync("fixtures/staff-issuer/private.pem", "utf8");
+const staffPrivate = readFileSync("src/main/test-keys/staff.private.pem", "utf8");
 const staffSigned = (value: unknown, purpose = "staff-authorization", keyId = "staff-test", key = staffPrivate) => signed(value, purpose, keyId, key);
 
 async function session(keys: Record<string, string> | undefined = staffKeys) {
@@ -231,17 +230,6 @@ it("round-trips the staff transfer token format", () => {
   expect(decodeStaffToken(encodeStaffToken(envelope))).toEqual(envelope);
   expect(() => decodeStaffToken("LA-STAFF1." + "A".repeat(3000))).toThrow();
   expect(() => decodeStaffToken("garbage")).toThrow();
-});
-
-it("accepts what the development staff tool issues from the published challenge, and only once", async () => {
-  const b = await session();
-  b.lockdown.observe("process-inspection-unavailable", true);
-  b.lockdown.observe("process-inspection-unavailable", false);
-  const challenge = (await b.state()).staffChallenge!;
-  const token = execFileSync("node", ["fixtures/staff-issuer/issue.mjs", challenge, "resume", "60", "1000"], { encoding: "utf8" }).trim();
-  const document = decodeStaffToken(token);
-  expect(await b.send(LOCKDOWN_IPC.resume, document)).toMatchObject({ ok: true, state: { phase: "Active" } });
-  expect(await b.send(LOCKDOWN_IPC.resume, document)).toMatchObject({ ok: false });
 });
 
 it("without staff trust material publishes no challenge, refuses every staff document and leaves emergency exit to preserve the attempt", async () => {

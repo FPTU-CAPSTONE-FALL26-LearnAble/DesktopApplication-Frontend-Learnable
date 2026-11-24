@@ -24,7 +24,7 @@ it("clears a saved single-choice answer from the keyboard, announces it, saves i
   const user = userEvent.setup();
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="clear-ui" />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute candidateId="clear-ui" />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText("Answers saved");
     await user.click(screen.getByRole("button", { name: "Next" }));

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const targets = process.argv.length > 2 ? process.argv.slice(2) : [path.join(root, 'out/main'), path.join(root, 'release/win-unpacked/resources/app.asar')];
-const demoKeys = ['fixtures/policy-service/public.pem', 'fixtures/staff-issuer/public.pem'].map(file => fs.readFileSync(path.join(root, file), 'utf8').replace(/-----[^-]+-----|\s+/g, ''));
+const demoKeys = ['src/main/test-keys/policy.public.pem', 'src/main/test-keys/staff.public.pem'].map(file => fs.readFileSync(path.join(root, file), 'utf8').replace(/-----[^-]+-----|\s+/g, ''));
 const markers = ['staff-development-only', '"development-only"', 'development-http-only', ...demoKeys];
 
 function* files(target) {

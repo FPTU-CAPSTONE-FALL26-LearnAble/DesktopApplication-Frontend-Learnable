@@ -35,7 +35,7 @@ function serve(attempt: string, job = "coding-job-wrong-answer") {
 function show(snapshot: AttemptSnapshot, candidateId: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${snapshot.attemptId}`]}><Routes>
-    <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId={candidateId} />} />
+    <Route path="/thi/:attemptId" element={<ExamRoute candidateId={candidateId} />} />
   </Routes></MemoryRouter></QueryClientProvider>);
   return { ...view, client };
 }

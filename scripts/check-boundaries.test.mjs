@@ -72,9 +72,7 @@ test("rejects retired enrollment routes and WebSocket clients outside tests", ()
   });
   assert.equal(errors.filter((error) => error.includes("retired")).length, 4);
 });
-test("allows exam-session calls only behind the development fixture issuer", () => {
-  assert.deepEqual(check({
-    "src/renderer/api/exam.ts": 'import { developmentIssuer } from "./admission"; export const read = () => fetch("/exam-sessions/x");',
-    "src/renderer/api/admission.ts": "export const developmentIssuer = undefined;",
-  }), []);
+test("rejects exam-session calls anywhere in production source", () => {
+  const errors = check({ "src/renderer/api/exam.ts": 'export const read = () => fetch("/exam-sessions/x");' });
+  assert.equal(errors.filter((error) => error.includes("retired route /exam-sessions")).length, 1);
 });

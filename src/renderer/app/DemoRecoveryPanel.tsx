@@ -64,7 +64,6 @@ export function DemoRecoveryPanel() {
     </div>
     {error && <p role="alert" className="mt-2">{error}</p>}
     {collapsed ? null : <div id="demo-recovery-details" className="mt-2 space-y-2">
-      {state?.phase !== "active" && state?.phase !== "arming" && <p className="m-0"><a className="underline" href="#/preflight">Review signed exam policy and readiness</a></p>}
       <p className="m-0">Maximum five minutes. Emergency exit: Ctrl+Alt+Shift+F12 or the button below. Windows security and Task Manager remain available. Forced recovery may lose unsaved in-memory edits. Work already saved on this device remains available for recovery. Exiting does not submit an exam.</p>
       <p aria-hidden className="m-0 font-medium">{status}</p>
       <div className="flex flex-wrap gap-2">

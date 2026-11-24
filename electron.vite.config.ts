@@ -2,7 +2,6 @@ import { defineConfig, loadEnv } from "electron-vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
-import { readFileSync } from "node:fs";
 import { httpConnectSources, parseHttpHosts } from "./src/main/preflight/api-root";
 
 export default defineConfig(({ command, mode }) => {
@@ -18,8 +17,9 @@ export default defineConfig(({ command, mode }) => {
         __HTTP_API_HOSTS__: JSON.stringify(command === "serve" ? { "development-http-only": httpHosts } : {}),
         // Development-only opt-in to run real-schedule lockdown under the 5-minute demo recovery profile; empty in every production build.
         __DEV_SCHEDULE_PROFILE__: JSON.stringify(command === "serve" ? (env.VITE_DEV_SCHEDULE_PROFILE ?? "") : ""),
-        __STAFF_KEYS__: JSON.stringify(command === "serve" ? { "staff-development-only": readFileSync(path.resolve(__dirname, "fixtures/staff-issuer/public.pem"), "utf8") } : {}),
-        __POLICY_KEYS__: JSON.stringify(command === "serve" ? { "development-only": readFileSync(path.resolve(__dirname, "fixtures/policy-service/public.pem"), "utf8") } : {}),
+        // No build pins signed-policy or staff trust: the backend issues neither (ADR 0006, 0009).
+        __STAFF_KEYS__: JSON.stringify({}),
+        __POLICY_KEYS__: JSON.stringify({}),
       },
       resolve: { alias: { "@shared": path.resolve(__dirname, "src/shared") } },
       build: { outDir: "out/main" },
@@ -39,8 +39,8 @@ export default defineConfig(({ command, mode }) => {
       publicDir: "public",
       plugins: [react(), tailwindcss(), ...(command === "serve" ? [{
         name: "development-connect-csp",
-        // The policy fixture, plus the hosts the exam window may sign in to over HTTP in development.
-        transformIndexHtml: (html: string) => html.replace("connect-src 'self' ws: https:", ["connect-src 'self' ws: https: http://127.0.0.1:4319", ...httpConnectSources(httpHosts)].join(" ")),
+        // The hosts the exam window may sign in to over HTTP in development.
+        transformIndexHtml: (html: string) => html.replace("connect-src 'self' ws: https:", ["connect-src 'self' ws: https:", ...httpConnectSources(httpHosts)].join(" ")),
       }] : [])],
       resolve: {
         alias: {

@@ -81,7 +81,7 @@ it("pauses for a re-sign-in when renewal is refused mid-attempt, rejects another
   function Exam() {
     const [state, setState] = useState(lockdown.state);
     useEffect(() => { lockdown.listeners.add(setState); return () => { lockdown.listeners.delete(setState); }; }, []);
-    return <><SignInAgainPanel state={state} api={api} /><ExamRoute backendAttempt candidateId="student" answeringAllowed={state.canAnswer} /></>;
+    return <><SignInAgainPanel state={state} api={api} /><ExamRoute candidateId="student" answeringAllowed={state.canAnswer} /></>;
   }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {

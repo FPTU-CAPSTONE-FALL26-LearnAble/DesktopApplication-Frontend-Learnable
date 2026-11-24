@@ -15,7 +15,7 @@ declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: str
 const cases = __ATTEMPT_PROVIDER_CASES__.cases;
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-it.each([false, true])("reconciles the provider receipt and only requests signed release for a protected attempt (%s)", async protectedAttempt => {
+it.each([false, true])("reconciles the provider receipt and only asks main to confirm release for a protected attempt (%s)", async protectedAttempt => {
   const start = cases.find(c => c.name === "submission-start")!;
   const accepted = cases.find(c => c.name === "submission-accepted")!;
   const data = JSON.parse(start.response).data;
@@ -24,18 +24,17 @@ it.each([false, true])("reconciles the provider receipt and only requests signed
   serverClock.sync(data.serverNow, Date.now(), Date.now());
   vi.spyOn(crypto, "randomUUID").mockReturnValueOnce(request.finalAnswers[0].operationId as ReturnType<typeof crypto.randomUUID>)
     .mockReturnValue(request.operationId as ReturnType<typeof crypto.randomUUID>);
-  const presentSubmission = vi.fn().mockResolvedValueOnce({ ok: false })
+  const confirmSubmission = vi.fn().mockResolvedValueOnce({ ok: false })
     .mockResolvedValue({ ok: true, state: { reason: "verified-submission" } });
   const emergencyExit = vi.fn(), admissionFailed = vi.fn();
-  vi.stubGlobal("learnable", { lockdown: { presentSubmission, emergencyExit, admissionFailed } });
-  const admission = protectedAttempt ? { schemaVersion: 1 as const, purpose: "exam-admission" as const,
+  vi.stubGlobal("learnable", { lockdown: { confirmSubmission, emergencyExit, admissionFailed } });
+  const admission = protectedAttempt ? { schemaVersion: 2 as const, purpose: "exam-admission" as const,
+    scheduleId: data.examScheduleId, enrollmentId: data.enrollmentId,
     attemptId: data.attemptId, sessionId: data.attemptId, examId: data.examScheduleId, candidateId: "submit-ui",
     policyId: "policy", policyVersion: 1, lockdownId: "lockdown", deviceChallenge: "a".repeat(64),
     policyChallenge: "b".repeat(64), deadline: Date.parse(data.deadlineAt), serverTime: 0, issuedAt: 0, expiresAt: 60000 } : undefined;
-  const document = { keyId: "test-key", payload: "service-transport", signature: "A".repeat(86) + "==" };
   const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
     if (init?.method === "PUT") throw new TypeError("lost save response");
-    if (String(_url).endsWith("/exam-submission-status")) return Response.json(document);
     if (String(_url).endsWith("/submit")) return new Response(accepted.response);
     return new Response(start.response);
   });
@@ -43,7 +42,7 @@ it.each([false, true])("reconciles the provider receipt and only requests signed
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="submit-ui" admission={admission} />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute candidateId="submit-ui" admission={admission} />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText("Answers saved");
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -53,14 +52,14 @@ it.each([false, true])("reconciles the provider receipt and only requests signed
     await userEvent.click(screen.getByRole("button", { name: "Submit attempt" }));
     await userEvent.click(screen.getByRole("button", { name: "Confirm submission" }));
     if (protectedAttempt) {
-      expect(await screen.findByRole("alert")).toHaveTextContent("Signed submission could not be verified");
+      expect(await screen.findByRole("alert")).toHaveTextContent("Submission receipt could not be verified");
       expect(screen.queryByText(result.receipt.receiptId)).not.toBeInTheDocument();
-      await userEvent.click(screen.getByRole("button", { name: "Retry signed verification" }));
-      await screen.findByText("Signed submission verified. Exam restrictions released.");
-      expect(presentSubmission).toHaveBeenCalledTimes(2);
-      expect(presentSubmission).toHaveBeenLastCalledWith(expect.objectContaining({ lockdownId: admission!.lockdownId, document }));
+      await userEvent.click(screen.getByRole("button", { name: "Retry verification" }));
+      await screen.findByText("Submission receipt verified. Exam restrictions released.");
+      expect(confirmSubmission).toHaveBeenCalledTimes(2);
+      expect(confirmSubmission).toHaveBeenLastCalledWith({ requestId: expect.any(String), lockdownId: admission!.lockdownId });
       expect(fetcher.mock.calls.filter(([url]) => String(url).endsWith("/submit"))).toHaveLength(1);
-    } else expect(presentSubmission).not.toHaveBeenCalled();
+    } else expect(confirmSubmission).not.toHaveBeenCalled();
     await screen.findByText("Submission confirmed. Editing is closed.");
     expect(screen.getByText(result.receipt.receiptId)).toBeInTheDocument();
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
@@ -95,7 +94,7 @@ it("keeps a restarted view locked until its pending save is verified against the
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="restarted-ui" authoritativeDeadline={Date.parse(data.deadlineAt)} />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute candidateId="restarted-ui" authoritativeDeadline={Date.parse(data.deadlineAt)} />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText("Loading saved answers…");
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
@@ -125,7 +124,7 @@ it("recovers by itself after a lost save and closes editing when the provider ha
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="recovery-ui" />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute candidateId="recovery-ui" />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText("Answers saved");
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -170,7 +169,7 @@ it("restores a Single paper's accepted selections and enables durable editing", 
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="student" authoritativeDeadline={Date.parse(data.deadlineAt)} />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute candidateId="student" authoritativeDeadline={Date.parse(data.deadlineAt)} />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText("Answers saved");
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -193,7 +192,7 @@ it("saves a selection through the provider contract and reports saved after ackn
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="student" />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute candidateId="student" />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText("Answers saved");
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -217,7 +216,7 @@ it("shows a recoverable storage error, prevents an unsafe send, and retries the 
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="student" />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute candidateId="student" />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText("Answers saved");
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -243,7 +242,7 @@ it.each(["suspended", "deadline"])("keeps %s attempts closed for answer changes"
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="student" answeringAllowed={reason !== "suspended"} />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute candidateId="student" answeringAllowed={reason !== "suspended"} />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     // A dialog in the middle of the screen says why; nothing behind it can be changed. At the deadline the attempt is
     // finalized; this fixture cannot confirm that, so the submission problem is what the student is shown.
@@ -277,7 +276,7 @@ it("recovers the receipt at expiry without submitting or granting normal unlock 
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="expiry" />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute candidateId="expiry" />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText("Submission confirmed. Editing is closed.");
     expect(screen.getByText(JSON.parse(finalized.response).data.receipt.receiptId)).toBeInTheDocument();
@@ -301,7 +300,7 @@ it("keeps storage retry available beside a recovered receipt for an unapplied su
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="failed-successor-ui" />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute candidateId="failed-successor-ui" />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText("Answers saved");
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -360,7 +359,7 @@ it("rejects a malformed snapshot on recovery without falling through to legacy q
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${envelope.data.attemptId}`]}><Routes>
-      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="student" />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute candidateId="student" />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     expect(await screen.findByRole("alert")).toHaveTextContent("Unable to load a valid exam attempt");
     expect(fetcher).toHaveBeenCalledTimes(1);
@@ -395,7 +394,7 @@ it("keeps answering through a full outage, says so without alarm, and delivers t
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="outage-ui" />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute candidateId="outage-ui" />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText("Answers saved");
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -434,7 +433,7 @@ it("keeps editing open and updates the displayed deadline when authoritativeDead
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   try {
     const view = (deadline: number) => <QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="extended-ui" authoritativeDeadline={deadline} />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute candidateId="extended-ui" authoritativeDeadline={deadline} />} />
     </Routes></MemoryRouter></QueryClientProvider>;
     const rendered = render(view(initialDeadline));
     await screen.findByText("Answers saved");
@@ -458,7 +457,7 @@ it("offers the player's contrast and text size without Language, and hides and s
   const root = document.documentElement;
   try {
     const view = render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data.attemptId}`]}><Routes>
-      <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="student" authoritativeDeadline={Date.parse(data.deadlineAt)} />} />
+      <Route path="/thi/:attemptId" element={<ExamRoute candidateId="student" authoritativeDeadline={Date.parse(data.deadlineAt)} />} />
     </Routes></MemoryRouter></QueryClientProvider>);
     await screen.findByText("Answers saved");
     const options = screen.getByRole("button", { name: "Open options" });

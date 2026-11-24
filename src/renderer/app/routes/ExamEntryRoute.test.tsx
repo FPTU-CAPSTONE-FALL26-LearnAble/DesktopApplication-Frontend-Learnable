@@ -15,7 +15,7 @@ vi.mock("@/features/auth", () => ({ useAuthStore: (select: (state: { user: { id:
 afterEach(() => { cleanup(); state.exam.mockClear(); state.handoff.enrollment = undefined; delete window.learnable; });
 function renderAt(id: string) { return render(<MemoryRouter initialEntries={[`/thi/${id}`]}><Routes><Route path="/thi/:attemptId" element={<ExamEntryRoute />} /></Routes></MemoryRouter>); }
 function desktop(sessionId = "current", candidateId = "candidate") {
-  const value: LockdownState = { phase: "Active", sequence: 5, lockdownId: "owned", deviceChallenge: "challenge", policyChallenge: "policy-challenge", examId: "exam", candidateId, policyId: "policy", policyVersion: 1, demoDeadline: 300000, suspensions: [], detectedApplications: [], staffChallenge: null, connectivity: "connected", statusChallenge: null, graceEndsAt: null, admission: { schemaVersion: 1, purpose: "exam-admission", sessionId, candidateId, examId: "exam", attemptId: "attempt", lockdownId: "owned", deviceChallenge: "challenge", policyChallenge: "policy-challenge", policyId: "policy", policyVersion: 1, issuedAt: 0, expiresAt: 60000, serverTime: 0, deadline: 1800000 }, canAnswer: true, reason: null };
+  const value: LockdownState = { phase: "Active", sequence: 5, lockdownId: "owned", deviceChallenge: "challenge", policyChallenge: "policy-challenge", examId: "exam", candidateId, policyId: "policy", policyVersion: 1, demoDeadline: 300000, suspensions: [], detectedApplications: [], staffChallenge: null, connectivity: "connected", statusChallenge: null, graceEndsAt: null, admission: { schemaVersion: 1, purpose: "exam-admission", sessionId, candidateId, examId: "exam", attemptId: sessionId, lockdownId: "owned", deviceChallenge: "challenge", policyChallenge: "policy-challenge", policyId: "policy", policyVersion: 1, issuedAt: 0, expiresAt: 60000, serverTime: 0, deadline: 1800000 }, canAnswer: true, reason: null };
   let listener: (value: LockdownState) => void = () => {};
   const unsubscribe = vi.fn();
   window.learnable = { lockdown: { getState: async () => value, onState: (fn: typeof listener) => { listener = fn; return unsubscribe; } } } as unknown as NonNullable<Window["learnable"]>;
@@ -44,9 +44,9 @@ it("hands matching devices to the admitted player and locks editing on suspensio
   view.unmount(); expect(b.unsubscribe).toHaveBeenCalledOnce();
 });
 
-it("binds backend recovery to the signed attempt identity while keeping the signed session identity distinct", async () => {
+it("admits the player only for the attempt and schedule main admitted", async () => {
   state.handoff.enrollment = { scheduleId: "exam", examName: "Exam", subjectCode: "Unknown", subjectName: "Unknown", room: "Room", seat: "Unknown", durationMinutes: null, scheduleStatus: "Open", shiftStart: "start", shiftEnd: "end", checkInOpensAt: "start" };
-  desktop("signed-session");
+  desktop("attempt");
   renderAt("attempt");
-  await waitFor(() => expect(state.exam).toHaveBeenCalledWith(expect.objectContaining({ backendAttempt: true, authoritativeDeadline: 1800000 })));
+  await waitFor(() => expect(state.exam).toHaveBeenCalledWith(expect.objectContaining({ authoritativeDeadline: 1800000 })));
 });

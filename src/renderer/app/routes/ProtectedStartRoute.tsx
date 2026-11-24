@@ -19,7 +19,7 @@ export function ProtectedStartRoute() {
     heading?.focus();
   }, []);
   const review = enrollment
-    ? <ProtectedEntryPanel embedded entry={entry} examId={enrollment.scheduleId} scheduleId={enrollment.scheduleId} onEntry={result => retryProtectedEntry(result.preflightId)} />
+    ? <ProtectedEntryPanel embedded entry={entry} scheduleId={enrollment.scheduleId} onEntry={result => retryProtectedEntry(result.preflightId)} />
     : undefined;
   return <StartExamRoute review={review} onReview={enterOrShowRules} />;
 }

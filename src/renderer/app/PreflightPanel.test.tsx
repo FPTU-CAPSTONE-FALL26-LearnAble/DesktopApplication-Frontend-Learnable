@@ -6,23 +6,24 @@ import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations
 import { PreflightPanel } from "./PreflightPanel";
 
 afterEach(cleanup);
-const scope = { examId: "exam-1", candidateId: "candidate-1" };
+const scope = { scheduleId: "00000000-0000-4000-8000-0000000000aa" };
+const ids = { examId: "exam-1", candidateId: "candidate-1" };
+const ok = (preflight: PreflightResult) => ({ ok: true as const, preflight });
 function result(required = false): PreflightResult {
-  const policy = { ...scope, schemaVersion: 1 as const, purpose: "exam-policy" as const, policyId: "policy-1", version: 1, issuedAt: Date.now(), expiresAt: Date.now() + 60000, challenge: "a".repeat(64), profile: "demo" as const, navigation: { app: [], resources: [], api: [], media: [], authentication: [] }, capabilities: capabilities.map(id => ({ id, required })), forbiddenApplications: ["forbidden.exe"], approvedAssistiveTools: ["NVDA"], clipboard: { clearOnEntry: true, allowCopy: false, allowPaste: true, accommodation: "Approved clipboard accommodation" }, exit: { staffAuthorizationRequired: true as const, emergencyDemoExit: true, maxDemoSeconds: 300 as const } };
+  const policy = { ...ids, schemaVersion: 1 as const, purpose: "exam-policy" as const, policyId: "policy-1", version: 1, issuedAt: Date.now(), expiresAt: Date.now() + 60000, challenge: "a".repeat(64), profile: "demo" as const, navigation: { app: [], resources: [], api: [], media: [], authentication: [] }, capabilities: capabilities.map(id => ({ id, required })), forbiddenApplications: ["forbidden.exe"], approvedAssistiveTools: ["NVDA"], clipboard: { clearOnEntry: true, allowCopy: false, allowPaste: true, accommodation: "Approved clipboard accommodation" }, exit: { staffAuthorizationRequired: true as const, emergencyDemoExit: true, maxDemoSeconds: 300 as const } };
   return { preflightId: "preflight-1", policy, checks: capabilities.map(id => ({ id, required, status: "unknown", detail: "Unavailable: not implemented" })), ready: !required, warnings: required ? [] : ["input-restrictions: unknown — reduced protection"], expiresAt: policy.expiresAt };
 }
 it("checks this computer by itself, lists only checks that did not pass, and enters without a separate agreement", async () => {
   const user = userEvent.setup();
   const prepared = result();
-  const api = { prepare: vi.fn(async () => prepared), prepareSchedule: vi.fn(), requestEntry: vi.fn(async () => ({ eligible: true, restrictionsEnabled: false as const, admissionAvailable: false as const, preflight: prepared })) };
-  const retrieve = vi.fn(async () => ({ keyId: "fixture", payload: "transport-only", signature: "signature" }));
-  const { container } = render(<PreflightPanel scope={scope} api={api} retrieve={retrieve} />);
+  const api = { prepare: vi.fn(), prepareSchedule: vi.fn(async () => ok(prepared)), requestEntry: vi.fn(async () => ({ eligible: true, restrictionsEnabled: false as const, admissionAvailable: false as const, preflight: prepared })) };
+  const { container } = render(<PreflightPanel scope={scope} api={api} />);
   expect(screen.getByText(/Your clipboard is cleared when you enter/)).toBeVisible();
   expect(screen.getByText(/Phone photos are not blocked/)).toBeVisible();
   expect(screen.getByText(/Do Not Disturb/)).toBeVisible();
   // No button to start the check: it runs as soon as the rules are shown.
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("This computer is ready."));
-  expect(api.prepare).toHaveBeenCalledWith(scope, { keyId: "fixture", payload: "transport-only", signature: "signature" });
+  expect(api.prepareSchedule).toHaveBeenCalledWith(scope);
   expect(screen.getAllByRole("listitem").every(item => (item.textContent ?? "").length < 120)).toBe(true);
   expect(screen.getByText("Blocking shortcuts that switch apps: could not be checked.")).toBeVisible();
   expect(screen.getByText("Close these apps first: forbidden.exe.")).toBeVisible();
@@ -44,8 +45,8 @@ it("hands the checked computer to entry when Enter exam is pressed", async () =>
   const user = userEvent.setup();
   const prepared = result();
   const onEntry = vi.fn(async () => {});
-  render(<PreflightPanel scope={scope} api={{ prepare: vi.fn(async () => prepared), prepareSchedule: vi.fn(), requestEntry: vi.fn() }}
-    retrieve={async () => ({ keyId: "fixture", payload: "p", signature: "s" })} onEntry={onEntry} />);
+  render(<PreflightPanel scope={scope} api={{ prepare: vi.fn(), prepareSchedule: vi.fn(async () => ok(prepared)), requestEntry: vi.fn() }}
+    onEntry={onEntry} />);
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("This computer is ready. Press Enter exam to start."));
   await user.click(screen.getByRole("button", { name: "Enter exam" }));
   expect(onEntry).toHaveBeenCalledWith(prepared);
@@ -55,8 +56,8 @@ it("embedded with the host's Enter exam: shows no button of its own and enters t
   const prepared = result();
   const onEntry = vi.fn(async () => {});
   const entry: { current: (() => void) | null } = { current: null };
-  render(<PreflightPanel embedded entry={entry} scope={scope} api={{ prepare: vi.fn(async () => prepared), prepareSchedule: vi.fn(), requestEntry: vi.fn() }}
-    retrieve={async () => ({ keyId: "fixture", payload: "p", signature: "s" })} onEntry={onEntry} />);
+  render(<PreflightPanel embedded entry={entry} scope={scope} api={{ prepare: vi.fn(), prepareSchedule: vi.fn(async () => ok(prepared)), requestEntry: vi.fn() }}
+    onEntry={onEntry} />);
   await waitFor(() => expect(entry.current).not.toBeNull());
   expect(screen.getByText("By entering, you agree to these rules.")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Enter exam" })).not.toBeInTheDocument();
@@ -68,24 +69,24 @@ it("embedded with the host's Enter exam: shows no button of its own and enters t
 
 it("checks again by itself once a check runs out", async () => {
   const short = { ...result(), expiresAt: Date.now() + 1200 };
-  const api = { prepare: vi.fn(async () => ({ ...short, expiresAt: api.prepare.mock.calls.length > 1 ? Date.now() + 60_000 : short.expiresAt })), prepareSchedule: vi.fn(), requestEntry: vi.fn() };
-  render(<PreflightPanel scope={scope} api={api} retrieve={async () => ({ keyId: "fixture", payload: "p", signature: "s" })} />);
-  await waitFor(() => expect(api.prepare).toHaveBeenCalledTimes(1));
-  await waitFor(() => expect(api.prepare).toHaveBeenCalledTimes(2), { timeout: 4000 });
+  const api = { prepare: vi.fn(), prepareSchedule: vi.fn(async () => ok({ ...short, expiresAt: api.prepareSchedule.mock.calls.length > 1 ? Date.now() + 60_000 : short.expiresAt })), requestEntry: vi.fn() };
+  render(<PreflightPanel scope={scope} api={api} />);
+  await waitFor(() => expect(api.prepareSchedule).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(api.prepareSchedule).toHaveBeenCalledTimes(2), { timeout: 4000 });
   await waitFor(() => expect(screen.getByRole("button", { name: "Check again (preview)" })).toBeEnabled());
 });
 
 it("blocks when a required check did not pass and offers Check again after a failed load", async () => {
   const user = userEvent.setup();
-  const api = { prepare: vi.fn(async () => result(true)), prepareSchedule: vi.fn(), requestEntry: vi.fn() };
   let unavailable = false;
-  render(<PreflightPanel scope={scope} api={api} retrieve={async () => { if (unavailable) throw new Error("offline"); return { keyId: "fixture", payload: "transport", signature: "sig" }; }} />);
+  const api = { prepare: vi.fn(), prepareSchedule: vi.fn(async () => { if (unavailable) throw new Error("offline"); return ok(result(true)); }), requestEntry: vi.fn() };
+  render(<PreflightPanel scope={scope} api={api} />);
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(`You cannot enter yet. ${capabilities.length} checks need attention.`));
   expect(screen.getByText("Fix these, then check again:")).toBeVisible();
   expect(screen.queryByRole("button", { name: /Enter exam|preview/ })).not.toBeInTheDocument();
   unavailable = true;
   await user.click(screen.getByRole("button", { name: "Check again" }));
-  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("The exam rules could not be loaded. Try again."));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("This computer could not be checked. Try again."));
   expect(screen.getByRole("button", { name: "Check again" })).toBeEnabled();
   expect(api.requestEntry).not.toHaveBeenCalled();
 });

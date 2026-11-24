@@ -42,7 +42,7 @@ function operations(...saves: Wire[]) {
 function show(candidateId: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data().attemptId}`]}><Routes>
-    <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId={candidateId} />} />
+    <Route path="/thi/:attemptId" element={<ExamRoute candidateId={candidateId} />} />
   </Routes></MemoryRouter></QueryClientProvider>);
   return { ...view, client };
 }

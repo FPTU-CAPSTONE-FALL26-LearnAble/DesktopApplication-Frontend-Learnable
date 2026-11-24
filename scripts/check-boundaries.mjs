@@ -61,9 +61,8 @@ function imports(source, file) {
   return result;
 }
 
-// The exam service has no enrollment, exam-session or WebSocket routes. Exam-session calls survive only
-// in the module that sends them to the development fixture issuer.
-const retiredRoutes = [{ route: "/exam-enrollments" }, { route: "/exam-sessions", allowedIn: "src/renderer/api/exam.ts" }];
+// The exam service has no enrollment, exam-session or WebSocket routes.
+const retiredRoutes = [{ route: "/exam-enrollments" }, { route: "/exam-sessions" }];
 function retiredUses(source, file) {
   const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
   const result = [];

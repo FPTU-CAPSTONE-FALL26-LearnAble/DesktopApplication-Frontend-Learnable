@@ -10,8 +10,8 @@ import { createPreflight } from "./coordinator";
 const handlers = vi.hoisted(() => new Map<string, (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown>());
 vi.mock("electron", () => ({ ipcMain: { handle: (n: string, h: (e: IpcMainInvokeEvent, ...a: unknown[]) => unknown) => handlers.set(n, h) } }));
 const scope = { examId: "exam-1", candidateId: "student-1" };
-const privateKey = readFileSync("fixtures/policy-service/private.pem", "utf8");
-const publicKey = readFileSync("fixtures/policy-service/public.pem", "utf8");
+const privateKey = readFileSync("src/main/test-keys/policy.private.pem", "utf8");
+const publicKey = readFileSync("src/main/test-keys/policy.public.pem", "utf8");
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
   if (value && typeof value === "object") return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${canonical((value as Record<string, unknown>)[k])}`).join(",")}}`;

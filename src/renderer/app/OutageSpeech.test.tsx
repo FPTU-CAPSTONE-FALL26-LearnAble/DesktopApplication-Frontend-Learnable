@@ -57,7 +57,7 @@ it("speaks an outage once when the lockdown banner already reports it", async ()
   const server = outageServer();
   const client = renderExam(server.data.attemptId, <>
     <ServiceConnectivity state={lockdown("interrupted")} />
-    <ExamRoute backendAttempt candidateId="outage-once" connectivity="interrupted" />
+    <ExamRoute candidateId="outage-once" connectivity="interrupted" />
   </>);
   try {
     await screen.findByText("Answers saved");

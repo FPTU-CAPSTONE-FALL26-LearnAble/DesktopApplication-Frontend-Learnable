@@ -71,7 +71,7 @@ it("opens the live exam on its contents heading, with the time left and the exam
 
 it("says the outage itself when no lockdown reports it, and says once that answers are being sent again", async () => {
   const server = outageServer();
-  const client = renderExam(server.data.attemptId, <ExamRoute backendAttempt candidateId="outage-back" connectivity="connected" />);
+  const client = renderExam(server.data.attemptId, <ExamRoute candidateId="outage-back" connectivity="connected" />);
   try {
     await screen.findByText("Answers saved");
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -88,7 +88,7 @@ it("says the outage itself when no lockdown reports it, and says once that answe
 
 it("stays quiet about the return when the lockdown banner reported the outage", async () => {
   const server = outageServer();
-  const element = (connectivity: LockdownState["connectivity"]) => <ExamRoute backendAttempt candidateId="outage-banner" connectivity={connectivity} />;
+  const element = (connectivity: LockdownState["connectivity"]) => <ExamRoute candidateId="outage-banner" connectivity={connectivity} />;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const tree = (connectivity: LockdownState["connectivity"]) => <QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${server.data.attemptId}`]}><Routes>
     <Route path="/thi/:attemptId" element={element(connectivity)} />

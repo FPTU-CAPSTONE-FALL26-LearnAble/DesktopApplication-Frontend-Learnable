@@ -1,6 +1,5 @@
 import { createHashRouter, Navigate } from "react-router";
 import { ExamEntryRoute } from "./routes/ExamEntryRoute";
-import { PreflightRoute } from "./routes/PreflightRoute";
 import { SchedulePolicyRoute } from "./routes/SchedulePolicyRoute";
 import { DeviceCheckRoute } from "@/features/device-check";
 import { DesktopHomeDemoRoute } from "@/app/dev/demos/DesktopHomeDemoRoute";
@@ -24,7 +23,6 @@ import { EndedRoute } from "@/features/exam-day";
  * test-day quyết định màn nào được hiện (BR-11, UC-18).
  */
 export const router = createHashRouter([
-  { path: "/preflight/:attemptId?", element: <PreflightRoute /> },
   { path: "/schedules/:scheduleId/policy", element: <SchedulePolicyRoute /> },
   { path: "/", element: <Navigate to={TEST_DAY_PATHS.signIn} replace /> },
   {

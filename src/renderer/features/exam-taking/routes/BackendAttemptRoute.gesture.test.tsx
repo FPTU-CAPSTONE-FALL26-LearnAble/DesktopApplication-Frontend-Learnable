@@ -54,7 +54,7 @@ function operations(...saves: Wire[]) {
 function show(deviceResult: DeviceResult | null = devices) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/thi/${data().attemptId}`]}><Routes>
-    <Route path="/thi/:attemptId" element={<ExamRoute backendAttempt candidateId="gesture-student" deviceResult={deviceResult} />} />
+    <Route path="/thi/:attemptId" element={<ExamRoute candidateId="gesture-student" deviceResult={deviceResult} />} />
   </Routes></MemoryRouter></QueryClientProvider>);
   return { ...view, client };
 }
