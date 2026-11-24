@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiFailure } from "@/api/client";
 import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
 import { useAuthStore } from "@/features/auth";
-import type { Ports } from "@/features/device-check";
+import { deviceCheckStrings, type Ports } from "@/features/device-check";
 import { testDayStore } from "../store/testDayStore";
 import { initialContext, initialState, type Context, type Step } from "../machine/types";
 import { NOW, devicesOk, entry, schedule, later } from "../machine/fixtures";
@@ -436,7 +436,7 @@ describe("TD-04 Check devices", () => {
       await screen.findByRole("button", { name: /^Continue/ });
       ctrl("Enter"); // done → go now
       await waitFor(() =>
-        expect(controller.devicesDone).toHaveBeenCalledWith({ ...devicesOk, cameraDeviceId: "cam-1", gestureVersion: null }),
+        expect(controller.devicesDone).toHaveBeenCalledWith({ ...devicesOk, cameraDeviceId: "cam-1", gestureVersion: null, microphoneOk: null }),
       );
     } finally {
       vi.useRealTimers();
@@ -461,8 +461,71 @@ describe("TD-04 Check devices", () => {
         gestures: DEFAULT_GESTURE_SETTINGS,
         // These tests run without a gesture configuration, so the built-in settings (no version) are handed on.
         gestureVersion: null,
+        // These fake ports have no microphone, so there was no microphone check.
+        microphoneOk: null,
       }),
     );
+  });
+});
+
+/** Fake ports with a microphone: each recording is voiced or silent as `voiced` says, in order. */
+function micDevicePorts(voiced: boolean[]): Ports {
+  const results = [...voiced];
+  return {
+    ...fakeDevicePorts(true),
+    audio: { list: async () => [{ deviceId: "out-1", label: "Speaker" }], playTone: async () => {}, playClip: async () => {}, stop: () => {} },
+    microphone: {
+      list: async () => [{ deviceId: "mic-1", label: "Mic" }],
+      record: async () => ({ clipUrl: "blob:clip", voiced: results.shift() ?? false }),
+      stop: () => {},
+    },
+  };
+}
+
+describe("TD-04 Microphone and speaker check", () => {
+  beforeEach(() => {
+    seed("devices", { enrollment: one });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Intro → camera → get ready for the speaker test. */
+  async function toPrepare(ports: Ports) {
+    const view = renderScreen(<DevicesRoute ports={ports} />);
+    ctrl("Enter");
+    await screen.findByRole("button", { name: /^Continue/ });
+    ctrl("Enter");
+    await screen.findByRole("button", { name: /Start speaker test/ });
+    return view;
+  }
+
+  it("gets the student ready, records, plays back and reports a working microphone", async () => {
+    const { container } = await toPrepare(micDevicePorts([true]));
+    expect(screen.getByRole("list", { name: deviceCheckStrings.ui.mic.stepsLabel })).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+    ctrl("Enter");
+    await act(async () => { await vi.advanceTimersByTimeAsync(7000); });
+    await screen.findByRole("heading", { name: deviceCheckStrings.ui.mic.playbackTitle });
+    ctrl("1");
+    expect(await screen.findByText(`${deviceCheckStrings.ui.done.microphoneResult} · Mic`)).toBeInTheDocument();
+    ctrl("Enter");
+    await waitFor(() => expect(controller.devicesDone).toHaveBeenCalledWith(expect.objectContaining({ microphoneOk: true, audioOutputDeviceId: "out-1" })));
+  });
+
+  it("after a silent recording offers the tone only, and flags the microphone when the tone is heard", async () => {
+    await toPrepare(micDevicePorts([false]));
+    ctrl("Enter");
+    await act(async () => { await vi.advanceTimersByTimeAsync(7000); });
+    await screen.findByRole("heading", { name: deviceCheckStrings.ui.mic.noVoiceTitle });
+    expect(screen.getByRole("button", { name: /Record again/ })).toBeEnabled();
+    ctrl("3");
+    expect(await screen.findByText(deviceCheckStrings.ui.mic.toneFallback)).toBeInTheDocument();
+    ctrl("1");
+    expect(await screen.findByText(deviceCheckStrings.ui.done.microphoneFlagged)).toBeInTheDocument();
+    ctrl("Enter");
+    await waitFor(() => expect(controller.devicesDone).toHaveBeenCalledWith(expect.objectContaining({ microphoneOk: false, audioOk: true })));
   });
 });
 

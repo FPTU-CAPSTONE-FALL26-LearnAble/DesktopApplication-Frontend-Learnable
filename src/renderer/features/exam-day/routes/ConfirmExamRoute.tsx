@@ -252,7 +252,7 @@ function ChooseView({
       {loadFailed ? (
         <StatusBanner
           tone="danger"
-          icon={<CircleAlert className="text-destructive" />}
+          icon={<CircleAlert />}
         >
           {t.availabilityError}
         </StatusBanner>
@@ -264,7 +264,7 @@ function ChooseView({
         </StatusBanner>
       ) : null}
       {several ? (
-        <div className="flex flex-wrap items-start gap-6">
+        <div className="flex flex-wrap items-start justify-center gap-6">
           <fieldset ref={choicesRef}
             onFocusCapture={event => { if (event.target instanceof HTMLInputElement) focusedChoice.current = event.target.value; }}
             onBlurCapture={event => { if (event.relatedTarget) focusedChoice.current = null; }}
@@ -331,7 +331,7 @@ function ChooseView({
         <ExamDetails {...detailsOf(selected)} />
       ) : null}
 
-      <p className="m-0 flex items-center gap-[0.625em] text-base text-info-foreground">
+      <p className="m-0 flex items-center justify-center gap-[0.625em] text-center text-base text-info-foreground">
         <Info aria-hidden className="size-[1.375em] shrink-0" />
         {t.notYours}
       </p>

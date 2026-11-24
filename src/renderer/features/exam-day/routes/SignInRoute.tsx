@@ -121,6 +121,7 @@ function SignInScreen() {
   return (
     <TestDayShell
       step="signIn"
+      width="form"
       footer={
         <TestDayFooter
           action={
@@ -150,7 +151,7 @@ function SignInScreen() {
       {loadFailed ? (
         <StatusBanner
           tone="danger"
-          icon={<CircleAlert className="text-destructive" />}
+          icon={<CircleAlert />}
         >
           {testDay.common.errorPrefix} {testDay.common.loadError}
         </StatusBanner>
@@ -163,7 +164,7 @@ function SignInScreen() {
       {serverError && !loadFailed ? (
         <StatusBanner
           tone="danger"
-          icon={<CircleAlert className="text-destructive" />}
+          icon={<CircleAlert />}
         >
           <span id="signin-server-error" ref={errorSummary} tabIndex={-1} aria-describedby="password-again">{testDay.common.errorPrefix} {serverError}</span>
         </StatusBanner>
@@ -177,7 +178,7 @@ function SignInScreen() {
           event.preventDefault();
           if (!busy) void submit();
         }}
-        className="mt-4 flex max-w-[32.5em] flex-col gap-2 text-base"
+        className="mx-auto mt-4 flex w-full max-w-[32.5em] flex-col gap-2 text-base"
       >
         {/* Đo bằng em: phóng theo cỡ chữ (nút Accessibility). Hết chỗ thì nhãn
             xuống dòng trên ô nhập thay vì ép ô nhập hẹp lại. */}

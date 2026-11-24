@@ -18,10 +18,15 @@ type Props = Omit<AssessmentPlayerProps, "questions" | "answers" | "onAnswerChan
   onSelectionChange?: (questionId: string, optionIds: string[]) => void;
   /** Offered only by a host that can durably save an empty selection; without it, clearing stays unavailable. */
   onClearAnswer?: (questionId: string) => void;
+  /**
+   * Offered only by a host that can durably save a Coding answer. `undefined` is a program left empty or as the starter
+   * code: an unanswered question. Without it, a code change is refused.
+   */
+  onCodeChange?: (questionId: string, code: string | undefined) => void;
 };
 
 /** Validated presentation boundary between the live attempt and shared player. */
-export function ExamAssessmentPlayer({ questions, answers, onAnswerChange, onSelectionChange, onClearAnswer, ...props }: Props) {
+export function ExamAssessmentPlayer({ questions, answers, onAnswerChange, onSelectionChange, onClearAnswer, onCodeChange, ...props }: Props) {
   const [eventError, setEventError] = useState<ExamPlayerDataError | null>(null);
   let playerQuestions;
   let playerAnswers;
@@ -48,6 +53,10 @@ export function ExamAssessmentPlayer({ questions, answers, onAnswerChange, onSel
     questions={playerQuestions}
     answers={playerAnswers}
     onAnswerChange={(questionId, value) => {
+      if (onCodeChange && questions.some(q => q.id === questionId && q.kind === "coding") && (value === undefined || typeof value === "string")) {
+        onCodeChange(questionId, value);
+        return;
+      }
       if (value === undefined && onClearAnswer && questions.some(q => q.id === questionId)) {
         onClearAnswer(questionId);
         return;
@@ -55,7 +64,7 @@ export function ExamAssessmentPlayer({ questions, answers, onAnswerChange, onSel
       let answer;
       try {
         answer = toExamAnswer(questions, questionId, value);
-        if ("optionIds" in answer && !onSelectionChange) throw new ExamPlayerDataError("answer");
+        if (("optionIds" in answer && !onSelectionChange) || "code" in answer) throw new ExamPlayerDataError("answer");
       } catch (cause) {
         if (!(cause instanceof ExamPlayerDataError)) throw cause;
         setEventError(cause);
@@ -65,7 +74,7 @@ export function ExamAssessmentPlayer({ questions, answers, onAnswerChange, onSel
         onSelectionChange?.(answer.questionId, answer.optionIds);
         // The synced pattern's legend says several options may be chosen; this says how many now are.
         announce(examPlayerStrings.selectedCount(answer.optionIds.length));
-      } else onAnswerChange(answer.questionId, answer.optionId);
+      } else if ("optionId" in answer) onAnswerChange(answer.questionId, answer.optionId);
     }}
   />;
 }

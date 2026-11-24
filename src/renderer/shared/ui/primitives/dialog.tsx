@@ -1,7 +1,7 @@
 /* SYNCED FROM learnable-web — do not edit in this repo.
    Edit src/shared/... in learnable-web and run pnpm sync:ui. */
 import * as React from "react"
-import { cn } from "cn"
+import { cn } from "@/shared/ui/cn"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "@/shared/ui/primitives/button"

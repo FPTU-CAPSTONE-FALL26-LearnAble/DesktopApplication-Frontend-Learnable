@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { Video, VideoOff } from "lucide-react";
 import { cn } from "@/shared/ui/cn";
-import { A11ySettingsButton } from "@/features/a11y-profile";
 import { useA11ySettings } from "@/features/a11y-profile";
 import { testDay as t } from "../strings";
 import { StepTabs, type TestDayStep } from "./StepTabs";
@@ -35,13 +34,15 @@ export interface TestDayShellProps {
   camera?: TestDayCamera;
   /** Thường là <TestDayFooter>. */
   footer: ReactNode;
+  /** "form" for the sign-in and password screens (35rem); everything else is "content" (56.25rem). */
+  width?: "form" | "content";
   children: ReactNode;
 }
 
 /**
- * Khung chung TD-01 → TD-05 (spec §3): stepper trên cùng + dải danh
- * tính ở mép phải, nội dung canh trái trên nền trắng (chỉ vùng này cuộn), footer
- * cố định ở đáy. Màn con tự render <h1> trong children.
+ * Khung chung TD-01 → TD-05 (spec §3): stepper giữa đầu màn + dải danh tính ở
+ * mép phải, nội dung là một cột canh giữa (chỉ vùng này cuộn), footer cố định ở
+ * đáy. Màn con tự render <h1> và đoạn giới thiệu ngay sau; shell canh giữa hai phần đó.
  *
  * Chữ từ 150% (nút Accessibility): header + footer phình theo chữ và chiếm quá
  * nửa khung, nên cả trang cuộn chung thay vì ghim hai thanh này (WCAG 1.4.10).
@@ -51,6 +52,7 @@ export function TestDayShell({
   identity,
   camera,
   footer,
+  width = "content",
   children,
 }: TestDayShellProps) {
   const pageScroll = useA11ySettings((s) => s.textScale >= 150);
@@ -63,9 +65,11 @@ export function TestDayShell({
         pageScroll ? "min-h-dvh" : "h-dvh overflow-hidden max-sm:h-auto max-sm:min-h-dvh max-sm:overflow-visible",
       )}
     >
-      <header className="flex shrink-0 flex-wrap items-stretch justify-between gap-x-6 border-b border-border">
+      {/* Always centred. From lg three columns put identity on the right; below it identity moves under the stepper. */}
+      <header className="grid shrink-0 grid-cols-1 justify-items-center border-b border-border lg:grid-cols-[minmax(0,1fr)_minmax(0,46rem)_minmax(0,1fr)] lg:gap-x-6">
+        <span aria-hidden className="max-lg:hidden" />
         <StepTabs current={step} />
-        <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-4 pr-0.5">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center justify-center gap-4 pr-0.5 lg:justify-self-end lg:justify-end">
           {identity ? (
             <div role="group" aria-label={t.identity.label} className="flex min-w-0 flex-col items-end justify-center gap-1 px-3 py-3 max-sm:basis-full">
               <span data-readable className="text-right text-base font-medium wrap-anywhere">
@@ -101,7 +105,6 @@ export function TestDayShell({
               </span>
             </div>
           ) : null}
-          <A11ySettingsButton />
         </div>
       </header>
 
@@ -109,7 +112,13 @@ export function TestDayShell({
         id="main"
         className={cn("flex-1", !pageScroll && "min-h-0 overflow-y-auto max-sm:overflow-visible")}
       >
-        <div className="flex w-full max-w-310 flex-col gap-5.5 px-12 py-10">
+        <div
+          className={cn(
+            "mx-auto flex w-full flex-col gap-5.5 px-12 py-10",
+            "[&>h1]:text-center [&>h1+section]:text-center [&>h1+section_p]:mx-auto",
+            width === "form" ? "max-w-[calc(35rem+6rem)]" : "max-w-[calc(56.25rem+6rem)]",
+          )}
+        >
           {statusFailed ? <div role="alert">
             Exam entry could not be verified. Check your connection and try again.
             <button type="button" onClick={() => void testDayController.retryLoad()}>Retry entry status</button>

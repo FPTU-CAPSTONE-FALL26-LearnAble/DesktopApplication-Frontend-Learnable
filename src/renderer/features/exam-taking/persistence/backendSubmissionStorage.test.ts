@@ -1,11 +1,11 @@
 import { afterEach, expect, it } from "vitest";
 import { createBackendSubmissionStorage, type SubmissionJournal } from "./backendSubmissionStorage";
-import type { AttemptSnapshot, SubmissionRequest, SubmissionResult } from "@shared/domain/attempt";
+import type { AttemptSnapshot, SelectionAnswer, SubmissionRequest, SubmissionResult } from "@shared/domain/attempt";
 
-declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string; request: SubmissionRequest }[] };
+declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string; request: SubmissionRequest<SelectionAnswer> }[] };
 const wire = (name: string) => __ATTEMPT_PROVIDER_CASES__.cases.find(c => c.name === name)!;
 const snapshot = () => JSON.parse(wire("submission-start").response).data as AttemptSnapshot;
-function journal(): SubmissionJournal & { request: SubmissionRequest } {
+function journal(): SubmissionJournal & { request: SubmissionRequest<SelectionAnswer> } {
   const data = snapshot();
   return { version: 1, candidateId: "student", attemptId: data.attemptId, deadlineAt: data.deadlineAt,
     request: structuredClone(wire("submission-accepted").request), result: null };

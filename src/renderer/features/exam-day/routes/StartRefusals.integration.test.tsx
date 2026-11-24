@@ -55,6 +55,7 @@ it.each([
   ["start-refused-CAMERA_REQUIRED_UNAVAILABLE", testDay.start.refused.CAMERA_REQUIRED_UNAVAILABLE],
   ["start-refused-ENTRY_WINDOW_CLOSED", testDay.start.refused.ENTRY_WINDOW_CLOSED],
   ["start-refused-EXAM_UNAVAILABLE", testDay.start.refused.EXAM_UNAVAILABLE],
+  ["start-refused-RECORDING_CONSENT_REQUIRED", testDay.start.refused.RECORDING_CONSENT_REQUIRED],
 ])("tells the student to see the invigilator for a recorded %s refusal, once", async (name, message) => {
   const { controller } = await refuse(name);
   try {
@@ -71,6 +72,7 @@ it.each([
 it.each([
   ["start-refused-PAPER_UNAVAILABLE", testDay.start.refused.PAPER_UNAVAILABLE],
   ["start-refused-TIMING_CONFIGURATION_CONFLICT", testDay.start.refused.TIMING_CONFIGURATION_CONFLICT],
+  ["start-refused-INVALID_RECORDING_POLICY", testDay.start.refused.INVALID_RECORDING_POLICY],
 ])("tells the student the exam itself is misconfigured for a recorded %s refusal, once", async (name, message) => {
   const { controller } = await refuse(name);
   try {

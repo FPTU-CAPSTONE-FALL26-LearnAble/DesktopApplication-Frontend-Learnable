@@ -25,7 +25,7 @@ const fixture = spawn(process.execPath, ["fixtures/policy-service/server.mjs"], 
   windowsHide: true, stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, POLICY_FIXTURE_PORT: "4319" },
 });
 const mockBackend = spawn(process.execPath, ["fixtures/backend-mock/server.mjs"], {
-  windowsHide: true, stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, MOCK_API_PORT: "4000" },
+  windowsHide: true, stdio: ["ignore", "pipe", "inherit"], env: { ...process.env, MOCK_API_PORT: "4000", MOCK_FLOW: "open" },
 });
 
 async function until(check, description) {

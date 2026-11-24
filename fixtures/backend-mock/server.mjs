@@ -54,6 +54,137 @@ const QUESTIONS = [
   },
 ];
 
+// Extra demo questions. Single/Multiple only (the desktop does not answer essays), four options each to match the A–D gestures.
+const EXTRA_QUESTIONS = [
+  ["Single", "What does CPU stand for?",
+    ["Central Processing Unit", "Computer Personal Unit", "Central Program Utility", "Control Processing Unit"]],
+  ["Single", "Which unit is used to measure the clock speed of a processor?",
+    ["Gigahertz (GHz)", "Gigabytes (GB)", "Megapixels (MP)", "Watts (W)"]],
+  ["Multiple", "Which of the following are operating systems?",
+    ["Windows", "Linux", "Microsoft Word", "macOS"]],
+  ["Single", "How many bits are in one byte?",
+    ["4", "8", "16", "32"]],
+  ["Multiple", "Which of the following are output devices?",
+    ["Speaker", "Monitor", "Keyboard", "Printer"]],
+  ["Single", "Which type of software is a web browser?",
+    ["Application software", "System firmware", "Device driver", "Operating system kernel"]],
+  ["Multiple", "Which of the following help people with visual impairments use a computer?",
+    ["Screen reader", "Screen magnifier", "High-contrast theme", "Disabling the keyboard"]],
+  ["Single", "Which storage device usually keeps data after the computer is turned off?",
+    ["Hard disk drive", "RAM", "CPU cache", "CPU registers"]],
+];
+EXTRA_QUESTIONS.forEach(([questionType, content, choices], index) => {
+  const n = index + 3;
+  QUESTIONS.push({
+    attemptQuestionId: id(1000 + n),
+    questionType,
+    position: n,
+    content,
+    maxWords: null,
+    audio: null,
+    referenceAnswer: null,
+    options: choices.map((choice, i) => ({
+      optionId: id(2000 + n * 10 + i + 1), position: i + 1, label: "ABCD"[i], content: choice, audio: null, isCorrect: null,
+    })),
+  });
+});
+
+// A C Coding question, last on the paper (CodingAttemptController). Only the public tests are sent, as examples.
+const CODING_STARTER = "#include <stdio.h>\n\nint main(void) {\n    \n    return 0;\n}\n";
+const CODING_QUESTION = {
+  attemptQuestionId: id(1000 + QUESTIONS.length + 1),
+  questionType: "Coding",
+  position: QUESTIONS.length + 1,
+  content: "Read a whole number `n`, then `n` integers. Print the sum of the integers that are **even**.\n\nNegative numbers and 0 count too.",
+  maxWords: null,
+  audio: null,
+  referenceAnswer: null,
+  options: [],
+  images: [],
+  answerFormat: null,
+  coding: {
+    languageCode: "c-gcc-9.2.0",
+    starterCode: CODING_STARTER,
+    starterCodes: { "c-gcc-9.2.0": CODING_STARTER },
+    inputDescription: "The first line holds `n`. The second line holds `n` integers separated by spaces.",
+    outputDescription: "One line with the sum of the even integers.",
+    constraints: "1 <= n <= 1000; each integer is between -1000000 and 1000000.",
+    cpuSeconds: 1,
+    wallSeconds: 2,
+    memoryKb: 65536,
+    examples: [
+      { input: "5\n1 2 3 4 5", expectedOutput: "6" },
+      { input: "3\n7 9 11", expectedOutput: "0" },
+      { input: "4\n-2 4 0 3", expectedOutput: "2" },
+    ],
+  },
+};
+QUESTIONS.push(CODING_QUESTION);
+const CODE_RUN_LIMIT = 10;
+
+/**
+ * Scripted sandbox results, chosen by what the program contains (there is no compiler here):
+ * `#error` → compile error at that line; `MOCK_INFRA` → sandbox failure; `for (;;)` or `while (1)` → time limit;
+ * `NULL` → runtime error; `% 2` → every example passes; anything else prints nothing, so examples expecting output fail.
+ */
+function scriptRun(sourceCode) {
+  const examples = CODING_QUESTION.coding.examples;
+  const every = (result) => examples.map(() => ({ stdout: null, stderr: null, compilationOutput: null, ...result }));
+  const lines = sourceCode.split("\n");
+  const errorLine = lines.findIndex((line) => line.includes("#error"));
+  if (errorLine >= 0) {
+    const column = lines[errorLine].indexOf("#error") + 2;
+    return { status: "Completed", publicResults: every({ verdict: "CompilationError",
+      compilationOutput: `main.c: In function 'main':\nmain.c:${errorLine + 1}:${column}: error: #error ${lines[errorLine].split("#error")[1].trim()}\n` }) };
+  }
+  if (sourceCode.includes("MOCK_INFRA")) return { status: "InfrastructureFailed", publicResults: null };
+  if (/for\s*\(\s*;\s*;\s*\)|while\s*\(\s*1\s*\)/.test(sourceCode)) return { status: "Completed", publicResults: every({ verdict: "TimeLimitExceeded" }) };
+  if (sourceCode.includes("NULL")) return { status: "Completed", publicResults: every({ verdict: "RuntimeError", stderr: "Segmentation fault (core dumped)\n" }) };
+  const solved = sourceCode.includes("% 2");
+  return { status: "Completed", publicResults: examples.map((example) => {
+    const stdout = solved ? `${example.expectedOutput}\n` : "";
+    return { verdict: stdout.trim() === example.expectedOutput ? "Accepted" : "WrongAnswer", stdout, stderr: null, compilationOutput: null };
+  }) };
+}
+
+// Exam-day flow (entry-status). The student moves through the same stages as on the real exam day:
+//   checkIn → waiting for the lecturer to check them in        (NotCheckedIn, schedule Published)
+//   waiting → checked in: devices, consent, waiting room        (WaitingForOpen, Present, Published)
+//   open    → the lecturer opened the exam; the app starts it   (ReadyToStart, Present, Open)
+// MOCK_FLOW=auto (default) moves on by itself: check-in MOCK_CHECKIN_SECONDS after the check-in screen first asks,
+// opening MOCK_OPEN_SECONDS after the activity consent is accepted (or MOCK_WAITING_OPEN_SECONDS after the first
+// waiting read when activity logging is off). MOCK_FLOW=manual waits for the control page at /dev.
+// MOCK_FLOW=open starts open, as this mock did before, to go straight to the exam.
+const FLOW_MODE = ["auto", "manual", "open"].includes(process.env.MOCK_FLOW) ? process.env.MOCK_FLOW : "auto";
+const CHECKIN_SECONDS = Number(process.env.MOCK_CHECKIN_SECONDS || 10);
+const OPEN_SECONDS = Number(process.env.MOCK_OPEN_SECONDS || 20);
+const WAITING_OPEN_SECONDS = Number(process.env.MOCK_WAITING_OPEN_SECONDS || 60);
+let flowStage = FLOW_MODE === "open" ? "open" : "checkIn"; // "checkIn" | "waiting" | "open"
+let flowBase = Date.now(); // Shift times are fixed from here, so they do not move between polls.
+let checkInAt = null; // When auto mode checks the student in.
+let openAt = null; // When auto mode opens the exam.
+
+function resetFlow() {
+  flowStage = FLOW_MODE === "open" ? "open" : "checkIn";
+  flowBase = Date.now();
+  checkInAt = null;
+  openAt = null;
+}
+
+/** Moves the auto flow on when its time has come; called before every flow read. */
+function advanceFlow() {
+  if (FLOW_MODE !== "auto") return;
+  const now = Date.now();
+  if (flowStage === "checkIn" && checkInAt !== null && now >= checkInAt) flowStage = "waiting";
+  if (flowStage === "waiting" && openAt !== null && now >= openAt) flowStage = "open";
+}
+
+function setFlowStage(stage) {
+  flowStage = stage;
+  checkInAt = null;
+  openAt = null;
+}
+
 // Server state (in-memory, reset on server restart or POST /dev/reset)
 let emptySchedules = false;
 let attemptId = randomUUID(); // New each start, so answers kept on this computer from an earlier run never meet a reset server under the same attempt.
@@ -62,6 +193,8 @@ let attemptDeadline = Date.now() + 60 * 60 * 1000; // 60 minutes
 let attemptStartedAt = Date.now() - 60 * 1000;
 let answers = new Map(); // questionId -> { kind, selectedOptionIds, text, revision, lastOperationId, serverSavedAt }
 let operations = new Map(); // operationId -> { operationType, revision, processedAt, payload }
+// submissionId -> { questionId, operationId, revision, createdAt, result }. A run reads Pending, then Running, then its result.
+let codingJobs = new Map();
 let receipt = null;
 // Activity logging consent (ActivityConsentController). On by default so the consent step can be exercised;
 // start the server with MOCK_ACTIVITY_ENABLED=false, or POST /dev/activity, to turn it off.
@@ -90,6 +223,7 @@ const GESTURE_BINDINGS = [
 let attemptStarted = false;
 
 function resetState() {
+  resetFlow();
   activityConsent = null;
   attemptStarted = false;
   emptySchedules = false;
@@ -99,7 +233,38 @@ function resetState() {
   attemptStartedAt = Date.now() - 60 * 1000;
   answers.clear();
   operations.clear();
+  codingJobs.clear();
   receipt = null;
+}
+
+/** A run as the student polls it: queued, running, then its scripted result. */
+function codingJobView(submissionId, job) {
+  const elapsed = Date.now() - job.createdAt;
+  const status = elapsed < 700 ? "Pending" : elapsed < 1500 ? "Running" : job.result.status;
+  return { submissionId, status, publicResults: status === "Completed" ? job.result.publicResults : null };
+}
+
+/** A saved answer as the exam service stores it: a Coding answer keeps its program and runtime, and no selection. */
+function storedAnswer(answer, revision, operationId, savedAt) {
+  const coding = answer.kind === "Coding";
+  return {
+    kind: answer.kind,
+    selectedOptionIds: coding ? null : answer.selectedOptionIds ? [...answer.selectedOptionIds].sort() : [],
+    text: answer.text || null,
+    ...(coding ? { sourceCode: answer.sourceCode, languageCode: answer.languageCode } : {}),
+    revision,
+    lastOperationId: operationId,
+    serverSavedAt: savedAt,
+  };
+}
+
+/** The exam service's Coding answer rule: a program of at most 16,384 characters in a runtime the question allows. */
+function invalidCodingAnswer(questionId, answer) {
+  if (answer?.kind !== "Coding") return null;
+  if (questionId !== CODING_QUESTION.attemptQuestionId) return "Answer kind does not match the question type.";
+  if (typeof answer.sourceCode !== "string" || answer.sourceCode.length > 16384 || answer.sourceCode.includes("\0")) return "Invalid Coding answer.";
+  if (!Object.hasOwn(CODING_QUESTION.coding.starterCodes, answer.languageCode)) return "This runtime is not allowed for the question.";
+  return null;
 }
 
 function sendJson(res, statusCode, payload) {
@@ -140,6 +305,7 @@ function buildAttemptSnapshot() {
       kind: a.kind,
       selectedOptionIds: a.selectedOptionIds ?? null,
       text: a.text ?? null,
+      ...(a.kind === "Coding" ? { sourceCode: a.sourceCode, languageCode: a.languageCode } : {}),
     },
     revision: a.revision,
     lastOperationId: a.lastOperationId,
@@ -164,6 +330,64 @@ function buildAttemptSnapshot() {
     answers: savedAnswers,
     receipt,
   };
+}
+
+/** Entry status for the current exam-day stage (ExamEntryController). Arms the auto-flow timers as screens ask. */
+function entryStatusView() {
+  advanceFlow();
+  const base = { examScheduleId: SCHEDULE_ID, enrollmentId: ENROLLMENT_ID, serverTime: iso() };
+  if (attemptStatus === "Submitted") {
+    return { ...base, state: "Submitted", canEnterWaitingRoom: false, canStartExam: false, scheduleStatus: "Open",
+      attendanceStatus: "Present", openedAt: iso(flowBase), attemptId: null,
+      messageCode: "EXAM_SUBMITTED", announcementText: "Your attempt has been submitted." };
+  }
+  if (flowStage === "checkIn") {
+    if (FLOW_MODE === "auto" && checkInAt === null) checkInAt = Date.now() + CHECKIN_SECONDS * 1000;
+    return { ...base, state: "NotCheckedIn", canEnterWaitingRoom: false, canStartExam: false, scheduleStatus: "Published",
+      attendanceStatus: "NotCheckedIn", openedAt: null, attemptId: null,
+      messageCode: "EXAM_CHECK_IN_REQUIRED", announcementText: "Please wait for the lecturer to check you in." };
+  }
+  if (flowStage === "waiting") {
+    // With activity logging off there is no consent to wait for: open a while after the first waiting read.
+    if (FLOW_MODE === "auto" && openAt === null && !activityEnabled) openAt = Date.now() + WAITING_OPEN_SECONDS * 1000;
+    return { ...base, state: "WaitingForOpen", canEnterWaitingRoom: true, canStartExam: false, scheduleStatus: "Published",
+      attendanceStatus: "Present", openedAt: null, attemptId: null,
+      messageCode: "EXAM_WAITING_FOR_OPEN", announcementText: "You are checked in. Please wait for your lecturer to open the exam." };
+  }
+  const inProgress = attemptStarted && attemptStatus === "Active";
+  return { ...base, state: inProgress ? "InProgress" : "ReadyToStart", canEnterWaitingRoom: true, canStartExam: true,
+    scheduleStatus: "Open", attendanceStatus: "Present", openedAt: iso(openAt ?? flowBase),
+    attemptId: inProgress ? attemptId : null,
+    messageCode: inProgress ? "EXAM_IN_PROGRESS" : "EXAM_READY_TO_START",
+    announcementText: inProgress ? "Your exam is in progress." : "The exam is open." };
+}
+
+function flowView() {
+  const seconds = (at) => (at === null ? null : Math.max(0, Math.ceil((at - Date.now()) / 1000)));
+  return { mode: FLOW_MODE, stage: flowStage, checkInInSeconds: seconds(checkInAt), openInSeconds: seconds(openAt),
+    activityEnabled, consentAccepted: activityConsent?.policyVersion === ACTIVITY_POLICY_VERSION, attemptStarted, attemptStatus };
+}
+
+/** A small control page to move the exam day on by hand, as the lecturer would. */
+function devPage() {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Mock exam day</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem}
+button{font:inherit;padding:.5rem 1rem;margin:.25rem .25rem .25rem 0;cursor:pointer}pre{background:#f4f4f5;padding:1rem;border-radius:.5rem}</style>
+</head><body><h1>Mock exam day</h1>
+<p>Sign in with any email and password (password <code>sai-mat-khau</code> is refused; email <code>doi-mat-khau</code> must change the password). Each sign-in starts the exam day again.</p>
+<h2>Lecturer</h2>
+<p><button data-stage="checkIn">Not checked in</button><button data-stage="waiting">Check the student in</button><button data-stage="open">Open the exam</button><button data-stage="reset">Reset everything</button></p>
+<h2>Other cases</h2>
+<p><button data-hook="activity">Toggle activity logging</button><button data-hook="empty">Toggle no exams</button><button data-hook="gestures">New gesture settings</button></p>
+<pre id="state" aria-live="polite"></pre>
+<script>
+const show = (d) => { document.getElementById("state").textContent = JSON.stringify(d, null, 2); };
+const refresh = () => fetch("/dev/flow").then(r => r.json()).then(r => show(r.data));
+document.querySelectorAll("[data-stage]").forEach(b => b.onclick = () =>
+  fetch("/dev/flow", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stage: b.dataset.stage }) }).then(refresh));
+document.querySelectorAll("[data-hook]").forEach(b => b.onclick = () => fetch("/dev/" + b.dataset.hook, { method: "POST" }).then(refresh));
+refresh(); setInterval(refresh, 1000);
+</script></body></html>`;
 }
 
 const server = createServer(async (req, res) => {
@@ -197,6 +421,30 @@ const server = createServer(async (req, res) => {
     if (pathname === "/dev/reset" && method === "POST") {
       resetState();
       ok(res, { reset: true, attemptId }, "Mock state reset to initial");
+      return;
+    }
+    if (pathname === "/dev" && method === "GET") {
+      advanceFlow();
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(devPage());
+      return;
+    }
+    if (pathname === "/dev/flow" && method === "GET") {
+      advanceFlow();
+      ok(res, flowView());
+      return;
+    }
+    if (pathname === "/dev/flow" && method === "POST") {
+      const body = await parseJson(req);
+      if (body.stage === "reset") {
+        resetState();
+      } else if (!["checkIn", "waiting", "open"].includes(body.stage)) {
+        fail(res, 400, "stage must be checkIn, waiting, open or reset");
+        return;
+      } else {
+        setFlowStage(body.stage);
+      }
+      ok(res, flowView(), `Exam-day stage: ${flowStage}`);
       return;
     }
     if (pathname === "/dev/empty" && method === "POST") {
@@ -240,6 +488,11 @@ const server = createServer(async (req, res) => {
         return;
       }
       const isMustChange = body.identifier === "doi-mat-khau";
+      // Each sign-in walks the exam day again, unless an exam is already under way (resume).
+      if (!attemptStarted && !isMustChange) {
+        resetFlow();
+        activityConsent = null;
+      }
       ok(res, {
         mustChangePassword: isMustChange,
         role: "Student",
@@ -345,7 +598,8 @@ const server = createServer(async (req, res) => {
         return;
       }
 
-      const now = Date.now();
+      advanceFlow();
+      const open = flowStage === "open";
       ok(res, {
         items: [
           {
@@ -356,15 +610,15 @@ const server = createServer(async (req, res) => {
               examRoomId: id(503),
               examName: "Final Exam - Computer Science & Programming",
               roomName: "BE-301",
-              startsAt: iso(now - 10 * 60 * 1000), // started 10m ago
-              endsAt: iso(now + 80 * 60 * 1000),   // ends in 80m
-              entryOpensAt: iso(now - 30 * 60 * 1000),
-              entryClosesAt: iso(now + 20 * 60 * 1000),
-              openedAt: iso(now - 10 * 60 * 1000),
-              openedBy: id(504),
+              startsAt: iso(flowBase + 15 * 60 * 1000),
+              endsAt: iso(flowBase + 105 * 60 * 1000),
+              entryOpensAt: iso(flowBase - 15 * 60 * 1000),
+              entryClosesAt: iso(flowBase + 35 * 60 * 1000),
+              openedAt: open ? iso() : null,
+              openedBy: open ? id(504) : null,
               closedAt: null,
               invigilationSlotId: null,
-              status: "Open",
+              status: open ? "Open" : "Published",
             },
             seatCode: "A-01",
             invigilatorRole: null,
@@ -390,20 +644,7 @@ const server = createServer(async (req, res) => {
         fail(res, 404, "Exam schedule not found.");
         return;
       }
-      ok(res, {
-        examScheduleId: SCHEDULE_ID,
-        enrollmentId: ENROLLMENT_ID,
-        state: attemptStatus === "Submitted" ? "Submitted" : "ReadyToStart",
-        canEnterWaitingRoom: true,
-        canStartExam: attemptStatus !== "Submitted",
-        scheduleStatus: "Open",
-        attendanceStatus: "Present",
-        openedAt: iso(Date.now() - 10 * 60 * 1000),
-        attemptId: attemptStarted && attemptStatus === "Active" ? attemptId : null,
-        serverTime: iso(),
-        messageCode: attemptStatus === "Submitted" ? "EXAM_SUBMITTED" : "EXAM_READY_TO_START",
-        announcementText: attemptStatus === "Submitted" ? "Your attempt has been submitted." : "The exam is open.",
-      });
+      ok(res, entryStatusView());
       return;
     }
 
@@ -460,6 +701,8 @@ const server = createServer(async (req, res) => {
           return;
         }
         activityConsent = { consentAt: iso(), policyVersion: body.policyVersion };
+        // The student finished the devices and accepted: open the exam a little later, so the waiting room shows.
+        if (FLOW_MODE === "auto" && flowStage === "waiting" && openAt === null) openAt = Date.now() + OPEN_SECONDS * 1000;
       }
       ok(res, { scheduleId: SCHEDULE_ID, ...activityConsent });
       return;
@@ -478,6 +721,11 @@ const server = createServer(async (req, res) => {
       return;
     }
     if (schedAttemptMatch && method === "POST") {
+      advanceFlow();
+      if (!attemptStarted && flowStage !== "open") {
+        fail(res, 409, "The exam has not been opened yet.", "EXAM_NOT_OPEN");
+        return;
+      }
       if (!attemptStarted && activityEnabled && activityConsent?.policyVersion !== ACTIVITY_POLICY_VERSION) {
         fail(res, 409, "Accept the activity policy before starting the exam.", "ACTIVITY_CONSENT_REQUIRED");
         return;
@@ -518,16 +766,14 @@ const server = createServer(async (req, res) => {
 
       const body = await parseJson(req);
       const savedAt = iso();
+      const invalid = invalidCodingAnswer(questionId, body.answer);
+      if (invalid) {
+        fail(res, 400, invalid, "INVALID_ANSWER");
+        return;
+      }
 
       // Store answer
-      answers.set(questionId, {
-        kind: body.answer.kind,
-        selectedOptionIds: body.answer.selectedOptionIds ? [...body.answer.selectedOptionIds].sort() : [],
-        text: body.answer.text || null,
-        revision: body.revision,
-        lastOperationId: body.operationId,
-        serverSavedAt: savedAt,
-      });
+      answers.set(questionId, storedAnswer(body.answer, body.revision, body.operationId, savedAt));
 
       // Track operation
       operations.set(body.operationId, {
@@ -597,14 +843,7 @@ const server = createServer(async (req, res) => {
       // Apply any final answers
       if (Array.isArray(body.finalAnswers)) {
         for (const item of body.finalAnswers) {
-          answers.set(item.attemptQuestionId, {
-            kind: item.answer.kind,
-            selectedOptionIds: item.answer.selectedOptionIds ? [...item.answer.selectedOptionIds].sort() : [],
-            text: item.answer.text || null,
-            revision: item.revision,
-            lastOperationId: item.operationId,
-            serverSavedAt: submittedAt,
-          });
+          answers.set(item.attemptQuestionId, storedAnswer(item.answer, item.revision, item.operationId, submittedAt));
           operations.set(item.operationId, {
             operationType: "SaveAnswer",
             revision: item.revision,
@@ -653,6 +892,62 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    // ------------------------------------------------------------------------
+    // 10. Coding: run the saved program against the examples, then poll the job
+    // ------------------------------------------------------------------------
+    const codeRunMatch = pathname.match(new RegExp(`^${BASE}/exam-attempts/([^/]+)/questions/([^/]+)/code-runs$`));
+    if (codeRunMatch && method === "POST") {
+      const [, reqAttemptId, questionId] = codeRunMatch;
+      if (!attemptStarted || reqAttemptId !== attemptId) {
+        fail(res, 404, "Attempt not found");
+        return;
+      }
+      if (questionId !== CODING_QUESTION.attemptQuestionId) {
+        fail(res, 400, "Select a Coding question.", "INVALID_ANSWER");
+        return;
+      }
+      const body = await parseJson(req);
+      if (!Number.isSafeInteger(body.expectedRevision) || body.expectedRevision < 1) {
+        fail(res, 400, "Validation failed", ["ExpectedRevision: 'Expected Revision' must be between 1 and 9007199254740991."]);
+        return;
+      }
+      const existing = [...codingJobs.entries()].find(([, job]) => job.operationId === body.operationId);
+      if (existing) {
+        if (existing[1].revision !== body.expectedRevision) {
+          fail(res, 409, "Operation ID was already used for a different request.", "CODING_REQUEST_REJECTED");
+          return;
+        }
+        sendJson(res, 202, { success: true, message: "Request processed successfully", data: codingJobView(...existing), errors: null });
+        return;
+      }
+      const saved = answers.get(questionId);
+      const refusal = attemptStatus !== "Active" ? "The attempt is no longer accepting code."
+        : !saved || saved.kind !== "Coding" || saved.revision !== body.expectedRevision || !saved.sourceCode?.trim()
+          ? "Save a valid Coding answer before running or submitting."
+        : [...codingJobs.values()].filter((job) => job.questionId === questionId).length >= CODE_RUN_LIMIT
+          ? "The Coding limit for this question has been reached." : null;
+      if (refusal) {
+        fail(res, 409, refusal, "CODING_REQUEST_REJECTED");
+        return;
+      }
+      const submissionId = randomUUID();
+      const job = { questionId, operationId: body.operationId, revision: body.expectedRevision, createdAt: Date.now(), result: scriptRun(saved.sourceCode) };
+      codingJobs.set(submissionId, job);
+      sendJson(res, 202, { success: true, message: "Request processed successfully", data: codingJobView(submissionId, job), errors: null });
+      return;
+    }
+
+    const codingJobMatch = pathname.match(new RegExp(`^${BASE}/me/coding-jobs/([^/]+)$`));
+    if (codingJobMatch && method === "GET") {
+      const job = codingJobs.get(codingJobMatch[1]);
+      if (!job) {
+        fail(res, 404, "Coding submission not found.", "NOT_FOUND");
+        return;
+      }
+      ok(res, codingJobView(codingJobMatch[1], job));
+      return;
+    }
+
     // Unmatched
     fail(res, 404, `Endpoint ${method} ${pathname} not found`);
   } catch (err) {
@@ -665,4 +960,6 @@ server.listen(PORT, "127.0.0.1", () => {
   console.log(`[MockBackend] Base URL: http://127.0.0.1:${PORT}${BASE}`);
   console.log(`[MockBackend] Health:   http://127.0.0.1:${PORT}/health`);
   console.log(`[MockBackend] Controls: POST /dev/reset | POST /dev/empty | POST /dev/extend`);
+  console.log(`[MockBackend] Exam day: ${FLOW_MODE} flow; open http://127.0.0.1:${PORT}/dev to check in and open the exam by hand`);
+  console.log(`[MockBackend] Coding:   the last question is C; see README for the scripted run results`);
 });

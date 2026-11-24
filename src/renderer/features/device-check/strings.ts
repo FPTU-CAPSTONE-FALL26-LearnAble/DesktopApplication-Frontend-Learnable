@@ -53,6 +53,16 @@ export const deviceCheck = {
   done: (seconds: number): string =>
     `Your devices are ready. Continuing in ${seconds} seconds. Press Ctrl+Enter to continue now, or Ctrl+3 to stop the timer.`,
   timerStopped: "Timer stopped. Press Ctrl+Enter when you are ready.",
+  /** Get ready for the speaker test: said when the step opens and with Ctrl+5. */
+  micPrepare:
+    "Next is the speaker test. After the tone, say your full name into the microphone. Your speakers will then play it back. Press Ctrl+Enter when you are ready. Press Ctrl+5 to hear this again.",
+  /** Said as the recording plays back. */
+  playbackQuestion: (output?: string): string =>
+    `Your speakers are playing your recording${output ? ` on ${output}` : ""}. If you hear it, press Ctrl+1. If not, press Ctrl+2. Press Ctrl+3 to play it again.`,
+  noVoice:
+    "We didn't pick up your voice. Check that the microphone is not muted, or press Ctrl+4 to change microphone. Press Ctrl+Enter to record again, or Ctrl+3 to test your speakers with a tone only.",
+  /** Said before the tone when the microphone did not work. */
+  toneFallback: "We could not hear you through the microphone, so your speakers are now tested with a tone.",
   handNotDetected: "Hand not detected. Keyboard input is now active.", // MSG15
   cameraSkipped:
     "Continuing without a camera. Keyboard input is now active. Your session will be flagged for review.",
@@ -107,6 +117,9 @@ export const deviceCheck = {
       notHeard: "I don’t hear it",
       playAgain: "Play sound again",
       repeatQuestion: "Repeat question",
+      switchMic: "Change microphone",
+      recordAgain: "Record again",
+      toneOnly: "Tone only",
     },
     intro: {
       title: "Check your camera and speakers",
@@ -169,6 +182,39 @@ export const deviceCheck = {
       no: "No",
       band: "Pressing No tries the next output.",
     },
+    mic: {
+      title: "Microphone and speaker check",
+      lead: "You speak, we record it, then your speakers play it back.",
+      stagesLabel: "Speaker test stages",
+      stages: ["Get ready", "Speak", "Listen"],
+      stepsLabel: "What happens next",
+      steps: [
+        { title: "You hear a short tone.", detail: "Recording starts after it. Spoken instructions pause until it ends." },
+        { title: "After the tone, say your full name.", detail: "You have 5 seconds. A second tone marks the end." },
+        { title: "Your speakers play it back.", detail: "If you hear your voice, press Ctrl+1. If not, press Ctrl+2." },
+      ],
+      current: "Microphone:",
+      change: "Change microphone",
+      start: "Start speaker test",
+      recording: "Recording. Say your full name now.",
+      secondsLeft: (seconds: number) => `${seconds} ${seconds === 1 ? "second" : "seconds"} left`,
+      levelHeard: "We can hear you.",
+      levelQuiet: "Speak a little louder.",
+      recordingNote: "A short tone marks the start and the end.",
+      recordingAction: "Recording…",
+      playbackTitle: "Did you hear your voice?",
+      playing: (output: string) => `Your speakers are playing your recording on ${output}`,
+      playAgain: "Play again",
+      yes: "Yes, I heard it",
+      no: "No, I didn't",
+      playbackBand: "If you choose No, a test tone checks your speakers on their own.",
+      noVoiceTitle: "We didn't pick up your voice",
+      noVoiceBody: "Check that the microphone is not muted, or pick another one. Then record again.",
+      recordAgain: "Record again",
+      toneOnly: "Test speakers with a tone only",
+      noVoiceBand: "After two tries without your voice, the tone-only test starts by itself.",
+      toneFallback: "Your microphone did not pick up your voice, so we are checking your speakers on their own with a test tone.",
+    },
     audioError: {
       title: "No sound heard",
       lead: "You can’t continue until you can hear the test sound.",
@@ -193,6 +239,9 @@ export const deviceCheck = {
       cameraSkippedResult: "No camera. You answer with the keyboard, and the session is flagged for review.",
       speakers: "Speakers",
       speakersResult: "Working",
+      microphone: "Microphone",
+      microphoneResult: "Working",
+      microphoneFlagged: "Not working. You can still take the exam with the keyboard and gestures. Tell your lecturer.",
       input: "Answer with",
       inputGesture: "Hand gestures or keyboard.",
       inputKeyboard: "Keyboard. Hand gestures are not available.",

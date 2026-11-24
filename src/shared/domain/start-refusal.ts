@@ -5,12 +5,16 @@
 export const START_REFUSALS = {
   EXAM_NOT_OPEN: "wait",
   ACTIVITY_CONSENT_REQUIRED: "consent",
+  // Camera-recorded exams need the recording policy accepted first. The desktop has no recording-consent screen yet,
+  // so the student is pointed to the website or the invigilator, then retries.
+  RECORDING_CONSENT_REQUIRED: "invigilator",
   CHECK_IN_REQUIRED: "invigilator",
   CAMERA_REQUIRED_UNAVAILABLE: "invigilator",
   ENTRY_WINDOW_CLOSED: "invigilator",
   EXAM_UNAVAILABLE: "invigilator",
   PAPER_UNAVAILABLE: "exam-problem",
   TIMING_CONFIGURATION_CONFLICT: "exam-problem",
+  INVALID_RECORDING_POLICY: "exam-problem",
 } as const;
 export type StartRefusal = keyof typeof START_REFUSALS;
 export type StartRefusalOutcome = (typeof START_REFUSALS)[StartRefusal];

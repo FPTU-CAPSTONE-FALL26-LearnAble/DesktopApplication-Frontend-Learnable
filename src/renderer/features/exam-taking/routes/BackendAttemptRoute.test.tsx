@@ -9,9 +9,9 @@ import userEvent from "@testing-library/user-event";
 import { serverClock } from "@/lib/time/serverClock";
 import { openAttemptAnswers } from "../machine/attemptAnswers";
 import { createBackendAnswerStorage } from "../persistence/backendAnswerStorage";
-import type { SubmissionRequest } from "@shared/domain/attempt";
+import type { SelectionAnswer, SubmissionRequest } from "@shared/domain/attempt";
 
-declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string; request: SubmissionRequest }[] };
+declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string; request: SubmissionRequest<SelectionAnswer> }[] };
 const cases = __ATTEMPT_PROVIDER_CASES__.cases;
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 

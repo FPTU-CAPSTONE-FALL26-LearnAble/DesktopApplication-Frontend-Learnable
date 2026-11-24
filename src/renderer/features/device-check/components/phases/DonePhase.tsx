@@ -1,4 +1,5 @@
 import { useContext } from "react";
+import { TriangleAlert } from "lucide-react";
 import { Button, Kbd } from "@/shared/ui/primitives";
 import { deviceCheck as t } from "../../strings";
 import { ActionBar, EmbeddedContext, ResultList, ResultRow } from "../CardParts";
@@ -36,6 +37,20 @@ export function DonePhase({ dc }: { dc: DeviceCheckApi }) {
         <ResultRow label={t.ui.done.camera} strongLabel>
           {c.cameraSkipped ? t.ui.done.cameraSkippedResult : join(t.ui.done.cameraResult, camera)}
         </ResultRow>
+        {c.result.microphoneOk === true ? (
+          <ResultRow label={t.ui.done.microphone} strongLabel>
+            {join(t.ui.done.microphoneResult, c.mics[c.micIndex]?.label)}
+          </ResultRow>
+        ) : null}
+        {c.result.microphoneOk === false ? (
+          <ResultRow
+            label={t.ui.done.microphone}
+            strongLabel
+            icon={<TriangleAlert aria-hidden className="size-[1.5em] shrink-0 text-warning-foreground" />}
+          >
+            <span className="text-warning-foreground">{t.ui.done.microphoneFlagged}</span>
+          </ResultRow>
+        ) : null}
         <ResultRow label={t.ui.done.speakers} strongLabel>
           {join(t.ui.done.speakersResult, output)}
         </ResultRow>

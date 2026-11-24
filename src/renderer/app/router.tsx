@@ -6,6 +6,7 @@ import { DeviceCheckRoute } from "@/features/device-check";
 import { DesktopHomeDemoRoute } from "@/app/dev/demos/DesktopHomeDemoRoute";
 import { AssessmentPlayerDemoRoute } from "@/app/dev/demos/AssessmentPlayerDemoRoute";
 import { TestDayShellDemoRoute } from "@/app/dev/demos/TestDayShellDemoRoute";
+import { CodingWorkspaceDemoRoute } from "@/app/dev/demos/CodingWorkspaceDemoRoute";
 import { TEST_DAY_PATHS, TestDayGuard } from "@/features/exam-day";
 import { SignInRoute, GestureUpdateRoute } from "@/features/exam-day";
 import { ConfirmExamRoute } from "@/features/exam-day";
@@ -45,4 +46,5 @@ export const router = createHashRouter([
   { path: "/thi-thu", element: <AssessmentPlayerDemoRoute /> },
   { path: "/desktop-demos/assessment-player", element: <AssessmentPlayerDemoRoute /> },
   { path: "/desktop-demos/test-day-shell", element: <TestDayShellDemoRoute /> },
+  { path: "/desktop-demos/coding-workspace", element: <CodingWorkspaceDemoRoute /> },
 ]);

@@ -1,13 +1,13 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { AttemptSnapshot, SubmissionRequest } from "@shared/domain/attempt";
+import type { AttemptSnapshot, SelectionAnswer, SubmissionRequest } from "@shared/domain/attempt";
 import { serverClock } from "@/lib/time/serverClock";
 import { openAttemptAnswers } from "./attemptAnswers";
 import { openBackendSubmission } from "./backendSubmission";
 import { createBackendSubmissionStorage } from "../persistence/backendSubmissionStorage";
 import { createBackendAnswerStorage } from "../persistence/backendAnswerStorage";
 
-declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string; request: SubmissionRequest }[] };
+declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string; request: SubmissionRequest<SelectionAnswer> }[] };
 const wire = (name: string) => __ATTEMPT_PROVIDER_CASES__.cases.find(c => c.name === name)!;
 const snapshot = () => JSON.parse(wire("submission-start").response).data as AttemptSnapshot;
 beforeEach(() => serverClock.sync(snapshot().serverNow, Date.now(), Date.now()));
@@ -31,7 +31,7 @@ it("recovers the existing receipt when a new save triggers deadline finalization
     expect(retained.accepted.revision).toBe(2);
     expect(retained.accepted.selectedOptionIds).toEqual([data.answers[0].answer.selectedOptionIds![0]]);
     expect(retained.draft?.selectedOptionIds).toEqual([lateOption]);
-    expect(retained.pending?.answer.selectedOptionIds).toEqual([lateOption]);
+    expect(retained.pending?.answer).toMatchObject({ selectedOptionIds: [lateOption] });
     expect(controller.canEdit).toBe(false);
     expect(fetcher.mock.calls.map(([url, init]) => [String(url), init?.method ?? "GET"])).toEqual([
       [`/api/v1/exam-attempts/${data.attemptId}/answers/${question.attemptQuestionId}`, "PUT"],

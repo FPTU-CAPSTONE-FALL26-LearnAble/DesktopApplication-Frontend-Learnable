@@ -62,8 +62,11 @@ const emit = (action: string) => act(() => (startGestureRecognition.mock.calls[0
 
 it("starts the checked camera with the configured settings and answers a mixed paper by gesture", async () => {
   const snapshot = data(), choose = wire("multiple-single-save"), first = wire("multiple-save"), more = wire("multiple-save-more");
-  operations(choose, first, more);
-  const fetcher = serve(wire("multiple-created"), choose, first, more);
+  // The exam service shuffles question order, so the paper is answered in its own order.
+  const singleFirst = ordered(snapshot)[0].questionType === "Single";
+  const saves = singleFirst ? [choose, first, more] : [first, more, choose];
+  operations(...saves);
+  const fetcher = serve(wire("multiple-created"), ...saves);
   const { client } = show();
   try {
     await screen.findByText("Answers saved");
@@ -71,25 +74,30 @@ it("starts the checked camera with the configured settings and answers a mixed p
     expect(startGestureRecognition.mock.calls[0][0]).toMatchObject({ deviceId: "cam-1", settings });
     expect(window.learnable?.reportCameraState).toHaveBeenCalledWith("on");
 
-    // Contents → question 1 (single choice): the gesture selects that option.
-    emit("next");
-    expect(screen.getByRole("heading", { name: /^Question 1 of 2/ })).toBeInTheDocument();
-    emit(optionAction(snapshot, choose.request.answer.selectedOptionIds[0]));
-    await screen.findByText("Answers saved");
-
-    // Question 2 (multiple response): option gestures toggle, and the count is spoken.
-    emit("next");
-    expect(screen.getByRole("heading", { name: /^Question 2 of 2/ })).toBeInTheDocument();
-    emit(optionAction(snapshot, first.request.answer.selectedOptionIds[0]));
-    expect(announce).toHaveBeenLastCalledWith(expect.stringMatching(/^Selected [A-Z], 1 option selected$/));
-    await screen.findByText("Answers saved");
-    const added = more.request.answer.selectedOptionIds.find(id => id !== first.request.answer.selectedOptionIds[0])!;
-    emit(optionAction(snapshot, added));
-    expect(announce).toHaveBeenLastCalledWith(expect.stringMatching(/^Selected [A-Z], 2 options selected$/));
-    await screen.findByText("Answers saved");
+    // Single choice: the gesture selects that option.
+    const answerSingle = async () => {
+      emit(optionAction(snapshot, choose.request.answer.selectedOptionIds[0]));
+      await screen.findByText("Answers saved");
+    };
+    // Multiple response: option gestures toggle, and the count is spoken.
+    const answerMultiple = async () => {
+      emit(optionAction(snapshot, first.request.answer.selectedOptionIds[0]));
+      expect(announce).toHaveBeenLastCalledWith(expect.stringMatching(/^Selected [A-Z], 1 option selected$/));
+      await screen.findByText("Answers saved");
+      const added = more.request.answer.selectedOptionIds.find(id => id !== first.request.answer.selectedOptionIds[0])!;
+      emit(optionAction(snapshot, added));
+      expect(announce).toHaveBeenLastCalledWith(expect.stringMatching(/^Selected [A-Z], 2 options selected$/));
+      await screen.findByText("Answers saved");
+    };
+    // Contents → question 1 → question 2.
+    for (const [index, question] of ordered(snapshot).entries()) {
+      emit("next");
+      expect(screen.getByRole("heading", { name: new RegExp(`^Question ${index + 1} of 2`) })).toBeInTheDocument();
+      await (question.questionType === "Single" ? answerSingle() : answerMultiple());
+    }
 
     const puts = fetcher.mock.calls.filter(([, init]) => init?.method === "PUT").map(([, init]) => JSON.parse(String(init?.body)));
-    expect(puts).toEqual([choose.request, first.request, more.request]);
+    expect(puts).toEqual(saves.map(save => save.request));
 
     // Past the last question is Review; back again returns to it.
     emit("next");

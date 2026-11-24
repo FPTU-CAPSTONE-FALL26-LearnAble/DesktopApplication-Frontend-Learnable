@@ -29,7 +29,7 @@ export function ExamDetails({
   return (
     <section
       aria-labelledby={headingId}
-      className="flex max-w-[53.75em] flex-col gap-[1.125em] rounded-lg border border-border p-6 text-base"
+      className="mx-auto flex w-full max-w-[53.75em] flex-col gap-[1.125em] rounded-lg border border-border p-6 text-base"
     >
       <div data-readable className="flex flex-col gap-[0.25em]">
         <span className="font-mono text-base font-semibold text-muted-foreground">

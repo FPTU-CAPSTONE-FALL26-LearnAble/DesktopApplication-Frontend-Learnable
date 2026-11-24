@@ -1,8 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { getAttempt, openScheduleAttempt } from "./attempt";
+import { submissionRequestSchema } from "@shared/contracts/attempt";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
 
-declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; path: string; method: string; status: number; response: string }[] };
+declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; path: string; method: string; status: number; response: string; request?: unknown }[] };
 export const attemptCases = __ATTEMPT_PROVIDER_CASES__.cases;
 afterEach(() => vi.unstubAllGlobals());
 
@@ -144,4 +145,73 @@ it("recovers a lost start response by the same schedule without another creation
   expect(fetcher.mock.calls.map(([url, init]) => [url, init.method ?? "GET"])).toEqual([
     [`/api/v1${wire.path}`, "POST"], [`/api/v1${wire.path}`, "GET"], [`/api/v1/exam-attempts/${data.attemptId}`, "GET"],
   ]);
+});
+
+// Coding: a C question next to a single-choice one, as the exam service sends it.
+type CodingQuestionWire = AttemptSnapshot["questions"][number] & { coding: NonNullable<AttemptSnapshot["questions"][number]["coding"]> };
+const codingQuestion = (data: AttemptSnapshot) => data.questions.find(q => q.questionType === "Coding") as CodingQuestionWire;
+const codingAnswer = (data: AttemptSnapshot) => data.answers.find(a => a.attemptQuestionId === codingQuestion(data).attemptQuestionId)!;
+
+it("starts a provider Coding paper and keeps the question's statement parts, runtimes and examples", async () => {
+  const wire = attemptCases.find(c => c.name === "coding-created")!;
+  const data = JSON.parse(wire.response).data;
+  vi.stubGlobal("fetch", vi.fn().mockImplementation(async (_url, init) => new Response(wire.response, { status: init.method === "POST" ? wire.status : 200 })));
+  const attempt = await openScheduleAttempt(data.examScheduleId);
+  expect(attempt.attempt).toEqual(data);
+  const coding = codingQuestion(attempt.attempt!).coding;
+  expect(Object.keys(coding.starterCodes)).toContain(coding.languageCode);
+  expect(coding.examples.length).toBeGreaterThan(0);
+});
+
+it.each(["coding-snapshot", "coding-finalized"])("loads the provider %s with its saved program and runtime", async name => {
+  const envelope = JSON.parse(attemptCases.find(c => c.name === name)!.response);
+  const understood = structuredClone(envelope.data);
+  const added = { addedByBackend: "ignored" };
+  // A runtime map gains keys only as new runtimes, so it is left as sent; every other level gains a field.
+  const coding = codingQuestion(envelope.data).coding;
+  for (const node of [coding, ...coding.examples, codingAnswer(envelope.data).answer]) Object.assign(node, added);
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(envelope))));
+  const snapshot = await getAttempt(understood.attemptId);
+  expect(snapshot).toEqual(understood);
+  expect(codingAnswer(snapshot).answer).toMatchObject({ kind: "Coding", selectedOptionIds: null, text: null });
+});
+
+it.each<[string, (data: AttemptSnapshot) => void]>([
+  ["Coding question without its settings", data => { delete (codingQuestion(data) as Partial<CodingQuestionWire>).coding; }],
+  ["Coding settings on a choice question", data => { Object.assign(data.questions.find(q => q.questionType === "Single")!, { coding: codingQuestion(data).coding }); }],
+  ["default runtime the question does not allow", data => { codingQuestion(data).coding.languageCode = "python3"; }],
+  ["options on a Coding question", data => { codingQuestion(data).options = data.questions.find(q => q.questionType === "Single")!.options; }],
+  ["answer format on a Coding question", data => { codingQuestion(data).answerFormat = "Text"; }],
+  ["unknown answer format", data => { Object.assign(codingQuestion(data), { answerFormat: "Markdown" }); }],
+  ["saved program in a runtime the question does not allow", data => { codingAnswer(data).answer.languageCode = "python3"; }],
+  ["saved Coding answer without its program", data => { delete codingAnswer(data).answer.sourceCode; }],
+  ["saved Coding answer carrying a selection", data => { codingAnswer(data).answer.selectedOptionIds = []; }],
+  ["program on a saved choice answer", data => { Object.assign(data.answers.find(a => a.answer.kind === "Single")!.answer, { sourceCode: "int main(void) { return 0; }" }); }],
+])("rejects %s in a Coding snapshot", async (name, mutate) => {
+  const envelope = JSON.parse(attemptCases.find(c => c.name === "coding-snapshot")!.response);
+  if (name === "program on a saved choice answer") {
+    // The provider Coding paper has no saved choice answer, so borrow the resumed paper's.
+    const resumed = JSON.parse(attemptCases.find(c => c.name === "resumed")!.response).data;
+    const choice = resumed.answers[0];
+    const question = resumed.questions.find((q: { attemptQuestionId: string }) => q.attemptQuestionId === choice.attemptQuestionId);
+    envelope.data.questions = envelope.data.questions.filter((q: { questionType: string }) => q.questionType === "Coding")
+      .concat({ ...question, position: 99 });
+    envelope.data.answers.push(choice);
+  }
+  mutate(envelope.data);
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(envelope))));
+  await expect(getAttempt(envelope.data.attemptId)).rejects.toMatchObject({ detail: { kind: "parse" } });
+});
+
+it("accepts the provider's final Coding answer and refuses one the exam service would reject", () => {
+  const request = attemptCases.find(c => c.name === "coding-submission")!.request as { finalAnswers: { answer: Record<string, unknown> }[] };
+  expect(submissionRequestSchema.parse(request)).toEqual(request);
+  const changed = (answer: Record<string, unknown>) => submissionRequestSchema.safeParse({ ...request, finalAnswers: [{ ...request.finalAnswers[0], answer }] }).success;
+  const answer = request.finalAnswers[0].answer;
+  expect(changed({ ...answer, sourceCode: "x".repeat(16_384) })).toBe(true);
+  expect(changed({ ...answer, sourceCode: "x".repeat(16_385) })).toBe(false);
+  expect(changed({ ...answer, sourceCode: "int main(void) {\u0000}" })).toBe(false);
+  expect(changed({ ...answer, languageCode: "" })).toBe(false);
+  expect(changed({ ...answer, selectedOptionIds: [] })).toBe(false);
+  expect(changed({ kind: "Coding", sourceCode: answer.sourceCode })).toBe(false);
 });

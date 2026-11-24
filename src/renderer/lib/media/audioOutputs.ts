@@ -76,7 +76,7 @@ export function distinctOutputs(devices: Pick<MediaDeviceInfo, "deviceId" | "lab
   });
 }
 
-export function createAudioPort(): Ports["audio"] {
+export function createAudioPort(): Ports["audio"] & { playClip: NonNullable<Ports["audio"]["playClip"]> } {
   const toneUri = sineWavBlobUrl();
   let current: HTMLAudioElement | null = null;
 
@@ -88,33 +88,37 @@ export function createAudioPort(): Ports["audio"] {
       return outputs;
     },
 
-    async playTone(deviceId) {
-      current?.pause();
-      const audio = new Audio(toneUri) as SinkCapableAudio;
-      // "default" / "" là loa hệ thống — không cần (và không nên) setSinkId.
-      if (audio.setSinkId && deviceId && deviceId !== "default") {
-        try {
-          await audio.setSinkId(deviceId);
-          log("playTone: setSinkId ok →", deviceId);
-        } catch (error) {
-          // Không đặt được sink (quyền / id lạ) — phát trên loa mặc định.
-          log("playTone: setSinkId lỗi →", error);
-        }
-      } else {
-        log("playTone: loa mặc định (deviceId =", deviceId, ")");
-      }
-      current = audio;
-      try {
-        await audio.play();
-        log("playTone: đang phát âm thử");
-      } catch (error) {
-        log("playTone: play() lỗi →", error);
-      }
-    },
+    playTone: (deviceId) => play(toneUri, deviceId),
+
+    playClip: (clipUrl, deviceId) => play(clipUrl, deviceId),
 
     stop() {
       current?.pause();
       current = null;
     },
   };
+
+  async function play(src: string, deviceId: string): Promise<void> {
+    current?.pause();
+    const audio = new Audio(src) as SinkCapableAudio;
+    // "default" / "" là loa hệ thống — không cần (và không nên) setSinkId.
+    if (audio.setSinkId && deviceId && deviceId !== "default") {
+      try {
+        await audio.setSinkId(deviceId);
+        log("playTone: setSinkId ok →", deviceId);
+      } catch (error) {
+        // Không đặt được sink (quyền / id lạ) — phát trên loa mặc định.
+        log("playTone: setSinkId lỗi →", error);
+      }
+    } else {
+      log("playTone: loa mặc định (deviceId =", deviceId, ")");
+    }
+    current = audio;
+    try {
+      await audio.play();
+      log("playTone: đang phát âm thử");
+    } catch (error) {
+      log("playTone: play() lỗi →", error);
+    }
+  }
 }

@@ -1,7 +1,7 @@
 /* SYNCED FROM learnable-web — do not edit in this repo.
    Edit src/shared/... in learnable-web and run pnpm sync:ui. */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Menu } from "lucide-react";
+import { Check, Menu } from "lucide-react";
 import { Button } from "@/shared/ui/primitives/button";
 import { Tabs, TabsContent } from "@/shared/ui/primitives/tabs";
 import { vi } from "@/shared/strings/vi";
@@ -9,12 +9,12 @@ import {
   answerState,
   type Answer,
   type Answers,
+  type CodeRunResult,
   type PlayerFilter,
   type PlayerNavigation,
   type PlayerQuestion as PlayerQuestionData,
   type PlayerView,
 } from "./assessment-player-types";
-import { AssessmentPlayerFooter } from "./AssessmentPlayerFooter";
 import { AssessmentPlayerOverview } from "./AssessmentPlayerOverview";
 import {
   AssessmentPlayerOptions,
@@ -25,13 +25,20 @@ import {
 import { AssessmentPlayerShell } from "./AssessmentPlayerShell";
 import { PlayerQuestion } from "./PlayerQuestion";
 import { QuestionContentsTable } from "./QuestionContentsTable";
+import { QuestionNavigatorPanel } from "./QuestionNavigatorPanel";
+import { QuestionStrip, type TestsSummary } from "./QuestionStrip";
+import { QuestionPager } from "./QuestionPager";
+import { ExamTimeBar, formatClock } from "./ExamTimeBar";
+import { ExamInfo, type ExamInfoProps } from "./ExamInfo";
 
 export interface AssessmentPlayerProps {
   /** Assessment name shown above the contents table. */
   title: string;
   candidate: { id: string; name: string };
-  /** Optional course/exam code displayed in the top bar. */
+  /** Optional course/exam code displayed in the top bar. Prefer `exam`. */
   examCode?: string;
+  /** Exam name, ID and server-issued verification image, shown beside the candidate. */
+  exam?: ExamInfoProps;
   /** Optional remaining time string displayed centered in the top bar. */
   remainingTime?: string;
   questions: PlayerQuestionData[];
@@ -47,6 +54,8 @@ export interface AssessmentPlayerProps {
   /** Connection/save status label; defaults to "Connected" for standalone demos. */
   status?: ReactNode;
   timer?: ReactNode;
+  /** Draws the media-player style time bar in the questions panel; ignored when `timer` is given. */
+  timeLimit?: { remainingMs: number; totalMs: number; deadlineAt?: string };
   saveStatus?: ReactNode;
   inputModeIndicator?: ReactNode;
   /** Prevent answer, reset and flag changes while submitting or expired. */
@@ -69,6 +78,8 @@ export interface AssessmentPlayerProps {
   focusOnMount?: boolean;
   /** Admission context read with the first Contents heading only. */
   entryDescription?: string;
+  /** Runs a coding question's code against its sample tests (never scored). */
+  onRunCode?: (questionId: string, code: string) => Promise<CodeRunResult>;
 }
 
 const filters: PlayerFilter[] = ["all", "unanswered", "flagged"];
@@ -81,6 +92,7 @@ export function AssessmentPlayer({
   title,
   candidate,
   examCode,
+  exam,
   remainingTime,
   questions,
   answers,
@@ -91,6 +103,7 @@ export function AssessmentPlayer({
   onNavigationChange,
   status = vi.exam.player.connected,
   timer,
+  timeLimit,
   saveStatus,
   inputModeIndicator,
   interactionLocked = false,
@@ -108,6 +121,7 @@ export function AssessmentPlayer({
   feedback,
   focusOnMount = false,
   entryDescription,
+  onRunCode,
 }: AssessmentPlayerProps) {
   const [localNavigation, setLocalNavigation] = useState<PlayerNavigation>({
     questionId: null,
@@ -138,6 +152,36 @@ export function AssessmentPlayer({
   };
 
   const current = questions[index];
+  // Coding questions take the whole width.
+  const coding = view === "question" && current?.kind === "coding";
+  // A coding assessment (every question is coding) navigates with the bottom
+  // question strip on every screen, review included, never the side panel.
+  const codingExam =
+    questions.length > 0 &&
+    questions.every((question) => question.kind === "coding");
+  const useStrip = coding || codingExam;
+  // Latest run per coding question: reopening the question shows it again,
+  // and the question strip shows its test count.
+  const [runResults, setRunResults] = useState<Record<string, CodeRunResult>>(
+    {},
+  );
+  // Coding questions whose run is still going (shown on the strip and on return).
+  const [pendingRuns, setPendingRuns] = useState<Record<string, true>>({});
+  const runSummaries = useMemo(() => {
+    const summaries: Record<string, TestsSummary> = {};
+    for (const question of questions) {
+      const result = runResults[question.id];
+      if (!result) continue;
+      summaries[question.id] = {
+        passed:
+          result.status === "compiled"
+            ? result.tests.filter((test) => test.outcome === "passed").length
+            : 0,
+        total: question.coding?.samples.length ?? 0,
+      };
+    }
+    return summaries;
+  }, [questions, runResults]);
   const mainRef = useRef<HTMLElement>(null);
   const optionsButtonRef = useRef<HTMLButtonElement>(null);
   const previousPosition = useRef({ view, questionId: current?.id });
@@ -181,10 +225,81 @@ export function AssessmentPlayer({
     [answers, filter, flagged, questions],
   );
 
+  const panelTimer =
+    timer ?? (timeLimit ? <ExamTimeBar {...timeLimit} /> : remainingTime);
+  const headerTimer =
+    timer ??
+    (timeLimit
+      ? vi.exam.timeBar.left(formatClock(timeLimit.remainingMs))
+      : remainingTime);
+
   const goTo = (nextIndex: number) => {
     const question = questions[nextIndex];
     if (question) navigate({ questionId: question.id, view: "question" });
   };
+
+  const navigatorItems = questions.map((question) => ({
+    id: question.id,
+    answered: answerState(answers[question.id]),
+    flagged: flagged.includes(question.id),
+  }));
+
+  const questionNode = current ? (
+    <PlayerQuestion
+      key={current.id}
+      question={current}
+      questionNumber={index + 1}
+      questionCount={questions.length}
+      answer={answers[current.id]}
+      flagged={flagged.includes(current.id)}
+      onAnswerChange={(value) => {
+        if (
+          !interactionLocked &&
+          !optionsOpen &&
+          (canClearAnswer || answerState(value))
+        ) {
+          onAnswerChange(current.id, value);
+        }
+      }}
+      onReset={
+        canClearAnswer
+          ? () => {
+              if (!interactionLocked && !optionsOpen) {
+                onAnswerChange(current.id, undefined);
+              }
+            }
+          : undefined
+      }
+      onToggleFlag={() => {
+        if (!interactionLocked && !optionsOpen) {
+          onToggleFlag(current.id);
+        }
+      }}
+      disabled={interactionLocked}
+      lastCodeRun={current ? runResults[current.id] : undefined}
+      codeRunPending={current ? Boolean(pendingRuns[current.id]) : false}
+      className={coding ? undefined : "mx-auto max-w-player"}
+      onRunCode={
+        onRunCode && current
+          ? async (code: string) => {
+              const questionId = current.id;
+              setPendingRuns((all) => ({ ...all, [questionId]: true }));
+              try {
+                const result = await onRunCode(questionId, code);
+                setRunResults((all) => ({ ...all, [questionId]: result }));
+                return result;
+              } finally {
+                setPendingRuns((all) => {
+                  const rest = { ...all };
+                  delete rest[questionId];
+                  return rest;
+                });
+              }
+            }
+          : undefined
+      }
+    />
+  ) : null;
 
   return (
     <Tabs
@@ -195,8 +310,16 @@ export function AssessmentPlayer({
       <AssessmentPlayerShell
         candidate={candidate}
         status={status}
-        meta={examCode}
-        center={timer ?? remainingTime}
+        meta={exam ? undefined : examCode}
+        examInfo={exam ? <ExamInfo {...exam} /> : undefined}
+        center={
+          headerTimer ? (
+            // Shown here only while the questions panel is hidden.
+            <div className={useStrip ? undefined : "lg:hidden"}>
+              {headerTimer}
+            </div>
+          ) : undefined
+        }
         trailing={
           <div className="flex flex-wrap items-center justify-end gap-3">
             {saveStatus}
@@ -211,21 +334,13 @@ export function AssessmentPlayer({
               aria-expanded={optionsOpen}
               onClick={() => setOptionsOpen(!optionsOpen)}
             >
-              <Menu aria-hidden className="size-[calc(1.25rem*var(--text-scale))]" />
+              <Menu
+                aria-hidden
+                className="size-[calc(1.25rem*var(--text-scale))]"
+              />
               <span>{vi.exam.player.options}</span>
             </Button>
           </div>
-        }
-        footer={
-          <AssessmentPlayerFooter
-            answers={answers}
-            currentIndex={index}
-            flagged={flagged}
-            questions={questions}
-            view={view}
-            onGoTo={goTo}
-            onViewChange={(nextView: PlayerView) => navigate({ view: nextView })}
-          />
         }
       >
         <AssessmentPlayerOptions
@@ -243,84 +358,112 @@ export function AssessmentPlayer({
           onRestoreFocus={() => optionsButtonRef.current?.focus()}
         />
         {feedback}
-        <main
-          ref={mainRef}
-          id="main"
-          className="flex min-h-0 w-full flex-1 flex-col px-2 pt-0"
-        >
-          <div className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto rounded border border-border bg-background px-4 py-8 sm:px-8 sm:py-10">
-            <div className="mx-auto w-full max-w-player">
-              {view === "question" && current ? (
-                <fieldset disabled={interactionLocked} className="min-w-0">
-                  <PlayerQuestion
-                    key={current.id}
-                    question={current}
-                    questionNumber={index + 1}
-                    questionCount={questions.length}
-                    answer={answers[current.id]}
-                    flagged={flagged.includes(current.id)}
-                    onAnswerChange={(value) => {
-                      if (
-                        !interactionLocked &&
-                        !optionsOpen &&
-                        (canClearAnswer || answerState(value))
-                      ) {
-                        onAnswerChange(current.id, value);
-                      }
-                    }}
-                    onReset={
-                      canClearAnswer
-                        ? () => {
-                            if (!interactionLocked && !optionsOpen) {
-                              onAnswerChange(current.id, undefined);
-                            }
-                          }
-                        : undefined
-                    }
-                    onToggleFlag={() => {
-                      if (!interactionLocked && !optionsOpen) {
-                        onToggleFlag(current.id);
-                      }
-                    }}
-                    disabled={interactionLocked}
-                    className="mx-auto max-w-player"
-                  />
+        {/* DOM order = reading/Tab order: question, its controls, then the navigator. */}
+        <div className="flex min-h-0 flex-1">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <main
+              ref={mainRef}
+              id="main"
+              className="flex min-h-0 w-full flex-1 flex-col p-2 pt-0"
+            >
+              {coding ? (
+                <fieldset
+                  disabled={interactionLocked}
+                  className="flex min-h-0 min-w-0 flex-1 flex-col"
+                >
+                  {questionNode}
                 </fieldset>
               ) : (
-                <section
-                  aria-labelledby={
-                    view === "review" ? "review-heading" : "contents-heading"
-                  }
-                >
-                  <AssessmentPlayerOverview
-                    title={title}
-                    entryDescription={
-                      showEntryDescription ? entryDescription : undefined
-                    }
-                    answeredCount={answeredCount}
-                    flaggedCount={flaggedCount}
-                    questionCount={questions.length}
-                    view={view}
-                    onFinishAndSubmit={onGoToSubmission}
-                    interactionLocked={interactionLocked}
-                  />
-                  {filters.map((tab) => (
-                    <TabsContent key={tab} value={tab} className="mt-5">
-                      <QuestionContentsTable
-                        questions={questions}
-                        visibleQuestions={visibleQuestions}
-                        answers={answers}
-                        flagged={flagged}
-                        showFlagColumn={view === "contents"}
-                        onOpenQuestion={goTo}
-                      />
-                    </TabsContent>
-                  ))}
-                </section>
+                <div className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto rounded border border-border bg-background px-4 py-8 sm:px-8 sm:py-10">
+                  <div className="mx-auto w-full max-w-player">
+                    {view === "question" && current ? (
+                      <fieldset
+                        disabled={interactionLocked}
+                        className="min-w-0"
+                      >
+                        {questionNode}
+                      </fieldset>
+                    ) : (
+                      <section
+                        aria-labelledby={
+                          view === "review"
+                            ? "review-heading"
+                            : "contents-heading"
+                        }
+                      >
+                        <AssessmentPlayerOverview
+                          title={title}
+                          entryDescription={
+                            showEntryDescription ? entryDescription : undefined
+                          }
+                          answeredCount={answeredCount}
+                          flaggedCount={flaggedCount}
+                          questionCount={questions.length}
+                          view={view}
+                          onFinishAndSubmit={onGoToSubmission}
+                          interactionLocked={interactionLocked}
+                        />
+                        {filters.map((tab) => (
+                          <TabsContent key={tab} value={tab} className="mt-5">
+                            <QuestionContentsTable
+                              questions={questions}
+                              visibleQuestions={visibleQuestions}
+                              answers={answers}
+                              flagged={flagged}
+                              showFlagColumn={view === "contents"}
+                              onOpenQuestion={goTo}
+                            />
+                          </TabsContent>
+                        ))}
+                      </section>
+                    )}
+                  </div>
+                </div>
               )}
-            </div>
+            </main>
+            {useStrip ? (
+              <div className="mx-2 mb-2 flex shrink-0 items-stretch gap-1 rounded border border-border bg-background p-1 shadow-xs">
+                <QuestionStrip
+                  className="flex-1"
+                  questions={navigatorItems}
+                  currentIndex={view === "question" ? index : null}
+                  results={runSummaries}
+                  running={pendingRuns}
+                  onNavigate={goTo}
+                />
+                <Button
+                  type="button"
+                  size="exam"
+                  className="h-auto"
+                  onClick={() => navigate({ view: "review" })}
+                >
+                  <Check aria-hidden />
+                  {vi.exam.questionsPanel.review}
+                </Button>
+              </div>
+            ) : (
+              <QuestionPager
+                currentIndex={index}
+                questionCount={questions.length}
+                view={view}
+                onGoTo={goTo}
+                onViewChange={(nextView: PlayerView) =>
+                  navigate({ view: nextView })
+                }
+              />
+            )}
           </div>
-        </main>
+          {useStrip ? null : (
+            <QuestionNavigatorPanel
+              className="mr-2 mb-2 hidden w-full max-w-navigator shrink-0 lg:flex"
+              questions={navigatorItems}
+              currentIndex={view === "question" ? index : null}
+              onNavigate={goTo}
+              onReview={() => navigate({ view: "review" })}
+              timer={panelTimer}
+            />
+          )}
+        </div>
       </AssessmentPlayerShell>
     </Tabs>
   );

@@ -31,6 +31,11 @@ export function AudioPhase({ dc }: { dc: DeviceCheckApi }) {
   return (
     <>
       <StepHeading>{t.ui.audio.title}</StepHeading>
+      {c.micFailed ? (
+        <p className="m-0 rounded-lg bg-info px-[1.1em] py-[0.9em] text-base font-semibold text-info-foreground">
+          {t.ui.mic.toneFallback}
+        </p>
+      ) : null}
       <div className="flex items-center gap-4 rounded-xl bg-secondary px-5 py-4">
         <Button variant="outline" size="lg" onClick={dc.replay} aria-keyshortcuts="Control+3" className="shrink-0 text-base">
           <Play aria-hidden className="fill-current" />
