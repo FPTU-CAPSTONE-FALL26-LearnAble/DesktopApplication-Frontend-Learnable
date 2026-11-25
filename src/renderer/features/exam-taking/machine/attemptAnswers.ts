@@ -1,11 +1,10 @@
-import { ESSAY_TEXT_MAX } from "@shared/contracts/attempt";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
 import { getAnswerOperationStatus, getAttempt, saveAttemptAnswer } from "@/api/attempt";
 import { ApiFailure, isFailureKind, isOutage, wasUnsent } from "@/api/client";
 import { serverClock } from "@/lib/time/serverClock";
-import { AnswerRecoveryRequired, createBackendAnswerStorage, isCode, isSelection, isText, isUnanswered, payloadValue, sameValue,
-  sideFields, sideValue,
-  type AnswerValue, type BackendAnswerRecord, type BackendAnswerStorage } from "../persistence/backendAnswerStorage";
+import { AnswerRecoveryRequired, createBackendAnswerStorage, type BackendAnswerRecord, type BackendAnswerStorage } from "../persistence/backendAnswerStorage";
+import { isPayloadFor, rulesFor, type QuestionTypeRules } from "../question-types/rules";
+import { canonical, isCode, isSelection, isUnanswered, payloadValue, sameValue, sideFields, sideValue, type AnswerValue } from "../question-types/value";
 import { sameAttemptIdentity } from "./attemptIdentity";
 
 export interface AttemptAnswersState {
@@ -19,26 +18,18 @@ export interface AttemptAnswersState {
   answers: Record<string, string | string[]>;
 }
 type QuestionRecord = BackendAnswerRecord["questions"][number];
-type AnswerKind = "Single" | "Multiple" | "Coding" | "Essay";
-/** The exam service's canonical (ordinal) order, so a selection compares and replays identically. */
-const canonical = (optionIds: readonly string[]) => [...new Set(optionIds)].sort();
 /** The newest intent for a question: a draft, else the operation in flight, else what the exam service accepted. */
 const newest = (q: QuestionRecord): AnswerValue => q.draft ? sideValue(q.draft) : q.pending ? payloadValue(q.pending.answer) : sideValue(q.accepted);
-function createAnswerOperation(edit: NonNullable<QuestionRecord["draft"]>, baseRevision: number, kind: AnswerKind): NonNullable<QuestionRecord["pending"]> {
-  return { editId: edit.editId, operationId: crypto.randomUUID(), baseRevision, revision: baseRevision + 1,
-    answer: kind === "Coding" && edit.code ? { kind, ...edit.code }
-      : kind === "Essay" ? { kind, text: edit.text ?? "" }
-        : { kind: kind === "Multiple" ? "Multiple" : "Single", selectedOptionIds: edit.selectedOptionIds } };
+function createAnswerOperation(edit: NonNullable<QuestionRecord["draft"]>, baseRevision: number, rules: QuestionTypeRules): NonNullable<QuestionRecord["pending"]> {
+  return { editId: edit.editId, operationId: crypto.randomUUID(), baseRevision, revision: baseRevision + 1, answer: rules.toPayload(edit) };
 }
-const answerKind = (snapshot: AttemptSnapshot, questionId: string) =>
-  snapshot.questions.find(q => q.attemptQuestionId === questionId)?.questionType as AnswerKind;
+/** The rules of a question the journal holds; the journal only ever holds the paper's own questions. */
+const rulesOf = (snapshot: AttemptSnapshot, questionId: string) =>
+  rulesFor(snapshot.questions.find(q => q.attemptQuestionId === questionId)!);
 const acceptedBaseline = (saved: AttemptSnapshot["answers"][number] | undefined): QuestionRecord["accepted"] => {
   const answer = saved?.answer;
-  const code = answer?.kind === "Coding" && answer.sourceCode !== undefined && answer.languageCode !== undefined
-    ? { sourceCode: answer.sourceCode, languageCode: answer.languageCode } : undefined;
-  const text = answer?.kind === "Essay" && answer.text !== null ? answer.text : undefined;
-  return { revision: saved?.revision ?? 0, selectedOptionIds: canonical(answer?.selectedOptionIds ?? []), ...(code ? { code } : {}),
-    ...(text !== undefined ? { text } : {}), lastOperationId: saved?.lastOperationId ?? null };
+  return { revision: saved?.revision ?? 0, selectedOptionIds: canonical(answer?.selectedOptionIds ?? []),
+    ...(answer ? rulesFor({ questionType: answer.kind }).savedFields(answer) : {}), lastOperationId: saved?.lastOperationId ?? null };
 };
 
 function mergeRecoveredAnswers(record: BackendAnswerRecord, fresh: AttemptSnapshot,
@@ -62,7 +53,7 @@ function mergeRecoveredAnswers(record: BackendAnswerRecord, fresh: AttemptSnapsh
         || !sameValue(sideValue(baseline), sideValue(q.accepted))) conflicts.add(q.questionId);
       // Negative lookup + unchanged authoritative baseline permits only identical replay.
     } else if (q.draft && baseline.revision !== q.accepted.revision) {
-      q.pending = createAnswerOperation(q.draft, q.accepted.revision, answerKind(fresh, q.questionId));
+      q.pending = createAnswerOperation(q.draft, q.accepted.revision, rulesOf(fresh, q.questionId));
       conflicts.add(q.questionId);
     }
     q.accepted = baseline;
@@ -75,18 +66,6 @@ function mergeRecoveredAnswers(record: BackendAnswerRecord, fresh: AttemptSnapsh
  */
 const RETRY_DELAYS_MS = [500, 1500, 4000, 10_000];
 const BOUNDED_RETRIES = 3;
-/**
- * An answer this question can hold: its own options, and at most one for single choice; for a Coding question, a program
- * in a runtime it allows; for an Essay question, a text within the exam service's limit. Either may hold nothing yet.
- */
-const acceptable = (question: AttemptSnapshot["questions"][number], value: AnswerValue) => {
-  if (question.questionType === "Coding") {
-    return isCode(value) ? Object.hasOwn(question.coding?.starterCodes ?? {}, value.languageCode) : isSelection(value) && !value.length;
-  }
-  if (question.questionType === "Essay") return isText(value) ? value.text.length <= ESSAY_TEXT_MAX : isSelection(value) && !value.length;
-  return isSelection(value) && (question.questionType === "Multiple" || (question.questionType === "Single" && value.length <= 1))
-    && value.every(option => question.options.some(o => o.optionId === option));
-};
 export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId: string,
   storage: BackendAnswerStorage = createBackendAnswerStorage(candidateId, snapshot.attemptId), answeringAllowed = true,
   signal?: AbortSignal) {
@@ -126,10 +105,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
       // The newest intent wins, including a cleared draft over an older selection.
       const value = newest(q);
       if (isUnanswered(value)) return [];
-      if (isCode(value)) return [[q.questionId, value.sourceCode]];
-      if (isText(value)) return [[q.questionId, value.text]];
-      const options = value as readonly string[];
-      return [[q.questionId, answerKind(snapshot, q.questionId) === "Multiple" ? [...options] : options[0]]];
+      return [[q.questionId, rulesOf(snapshot, q.questionId).toPlayerAnswer(value)]];
     })) };
     for (const listener of listeners) listener();
   };
@@ -237,7 +213,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
     if (unsent?.draft) {
       const next = structuredClone(record);
       const current = next.questions.find(q => q.questionId === unsent.questionId)!;
-      current.pending = createAnswerOperation(unsent.draft, current.accepted.revision, answerKind(snapshot, current.questionId));
+      current.pending = createAnswerOperation(unsent.draft, current.accepted.revision, rulesOf(snapshot, current.questionId));
       commit(next, () => { busy(); publish(); pump(); });
       return;
     }
@@ -305,9 +281,9 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
           || stored.questions.length !== baseline.questions.length
           || stored.questions.some(q => {
             const question = snapshot.questions.find(b => b.attemptQuestionId === q.questionId);
-            return !question || (q.pending && q.pending.answer.kind !== question.questionType)
+            return !question || (q.pending && !isPayloadFor(question, q.pending.answer))
               || [sideValue(q.accepted), ...(q.draft ? [sideValue(q.draft)] : []), ...(q.pending ? [payloadValue(q.pending.answer)] : [])]
-                .some(value => !acceptable(question, value));
+                .some(value => !rulesFor(question).acceptable(question, value));
           })) throw new AnswerRecoveryRequired();
         record = stored;
         recoveryAllowed = true;
@@ -334,20 +310,19 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
   /** A cleared question, or a Coding question's program in the runtime it last used. */
   const setAnswer = (questionId: string, sourceCode: string | undefined) => {
     const question = snapshot.questions.find(q => q.attemptQuestionId === questionId);
-    // A cleared essay is saved as an empty text, like an emptied program.
-    if (question?.questionType === "Essay") { if (sourceCode === undefined) edit(questionId, { text: "" }); return; }
-    if (question?.questionType !== "Coding") { if (sourceCode === undefined) edit(questionId, []); return; }
+    if (!question) return;
+    const rules = rulesFor(question);
     const current = record.questions.find(q => q.questionId === questionId);
-    const last = current ? newest(current) : [];
-    const languageCode = isCode(last) ? last.languageCode : question.coding?.languageCode ?? "";
-    edit(questionId, { sourceCode: sourceCode ?? "", languageCode });
+    const emptied = rules.cleared(question, current ? newest(current) : []);
+    if (sourceCode === undefined) edit(questionId, emptied);
+    else if (rules.takesCode && isCode(emptied)) edit(questionId, { ...emptied, sourceCode });
   };
   const edit = (questionId: string, answer: AnswerValue) => {
     if (!active || submissionLocked || !hydrated || terminal || !editingAllowed || status === "storage-error" || status === "recovery-required" || status === "conflict" || status === "auth-required" || snapshot.status !== "Active"
       || serverClock.now() >= Date.parse(deadlineAt)) return;
     const question = snapshot.questions.find(q => q.attemptQuestionId === questionId);
     const value = isSelection(answer) ? canonical(answer) : answer;
-    if (!question || !acceptable(question, value)) return;
+    if (!question || !rulesFor(question).acceptable(question, value)) return;
     const next = structuredClone(record);
     const current = next.questions.find(q => q.questionId === questionId)!;
     // An unchanged program or text is not sent again.
@@ -364,7 +339,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
     }
     next.editSequence++;
     current.draft = { editId: next.editSequence, ...sideFields(value) };
-    if (!current.pending) current.pending = createAnswerOperation(current.draft, current.accepted.revision, question.questionType as AnswerKind);
+    if (!current.pending) current.pending = createAnswerOperation(current.draft, current.accepted.revision, rulesFor(question));
     commit(next, () => { if (!reconciling) busy(); publish(); pump(); });
   };
   await initialize();
@@ -397,7 +372,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
       for (const q of next.questions) {
         // A successor must wait for recovery of its predecessor, never guess its baseline.
         if (q.pending && q.draft?.editId !== q.pending.editId) throw new AnswerRecoveryRequired();
-        if (!q.pending && q.draft) q.pending = createAnswerOperation(q.draft, q.accepted.revision, answerKind(snapshot, q.questionId));
+        if (!q.pending && q.draft) q.pending = createAnswerOperation(q.draft, q.accepted.revision, rulesOf(snapshot, q.questionId));
       }
       storage.write(next);
       record = next;
@@ -423,7 +398,8 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
      * was saved. Text over the exam service's limit is refused. Unchanged text is not sent again.
      */
     setText(questionId: string, text: string) {
-      if (snapshot.questions.find(q => q.attemptQuestionId === questionId)?.questionType === "Essay") edit(questionId, { text });
+      const question = snapshot.questions.find(q => q.attemptQuestionId === questionId);
+      if (question && rulesFor(question).takesText) edit(questionId, { text });
     },
     /**
      * Waits until this question's program is saved and gives the revision the exam service accepted it at; a run tests

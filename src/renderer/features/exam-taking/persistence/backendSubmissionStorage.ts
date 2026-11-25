@@ -2,6 +2,7 @@ import { z } from "zod";
 import { attemptReceiptSchema, submissionRequestSchema, submissionResultSchema } from "@shared/contracts/attempt";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
 import { validateSubmissionResult } from "@/api/attempt";
+import { rulesFor } from "../question-types/rules";
 
 const journalSchema = z.object({ version: z.literal(1), candidateId: z.string().min(1), attemptId: z.string().uuid(),
   deadlineAt: z.string().datetime({ offset: true }), request: submissionRequestSchema.nullable(),
@@ -17,10 +18,7 @@ export function validateSubmissionJournal(value: unknown, candidateId: string, s
     || Date.parse(record.deadlineAt) !== Date.parse(expectedDeadlineAt)
     || record.request?.finalAnswers.some(a => {
       const question = snapshot.questions.find(q => q.attemptQuestionId === a.attemptQuestionId);
-      const answer = a.answer;
-      return question?.questionType !== answer.kind || (answer.kind === "Coding"
-        ? !question.coding || !Object.hasOwn(question.coding.starterCodes, answer.languageCode)
-        : answer.kind !== "Essay" && answer.selectedOptionIds.some(option => !question.options.some(o => o.optionId === option)));
+      return !question || !rulesFor(question).payloadFits(question, a.answer);
     })) throw new Error("Submission identity changed");
   if (record.result) {
     if (!record.request || record.recoveredReceipt) throw new Error("Invalid submission result");
