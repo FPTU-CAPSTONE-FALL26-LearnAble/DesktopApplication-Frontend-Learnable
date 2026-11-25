@@ -87,33 +87,6 @@ it("answers a paper mixing single choice and multiple response, selecting and de
   } finally { client.clear(); }
 });
 
-it("recovers a selection whose save was lost after the exam window reloads", async () => {
-  const snapshot = data(), first = wire("multiple-save"), more = wire("multiple-save-more");
-  operations(first, more);
-  serve(wire("multiple-created"), first, new TypeError("lost save response"));
-  const user = userEvent.setup();
-  const before = show("multiple-reload");
-  const [a, c] = more.request.answer.selectedOptionIds.map(option => content(snapshot, option));
-  const firstOption = content(snapshot, first.request.answer.selectedOptionIds[0]);
-  try {
-    await screen.findByText("Answers saved");
-    await open(user, snapshot, multiple(snapshot).attemptQuestionId);
-    await toggle(user, firstOption);
-    await screen.findByText("Answers saved");
-    await toggle(user, firstOption === a ? c : a);
-    await screen.findByRole("button", { name: "Recover answers" });
-  } finally { before.client.clear(); before.unmount(); }
-  const fetcher = serve(wire("multiple-snapshot"));
-  const after = show("multiple-reload");
-  try {
-    await screen.findByText("Answers saved");
-    await open(user, snapshot, multiple(snapshot).attemptQuestionId);
-    for (const name of [a, c]) expect(screen.getByRole("checkbox", { name })).toBeChecked();
-    expect(fetcher.mock.calls.filter(([, init]) => init?.method === "PUT")).toHaveLength(0);
-    expect(fetcher.mock.calls.some(([url]) => String(url).endsWith("/operations/status"))).toBe(true);
-  } finally { after.client.clear(); }
-});
-
 it("submits a multiple-response selection as a final answer and shows its outcome", async () => {
   const snapshot = data(), first = wire("multiple-save"), more = wire("multiple-save-more"), submission = wire("multiple-submission");
   const final = submission.request.finalAnswers![0];

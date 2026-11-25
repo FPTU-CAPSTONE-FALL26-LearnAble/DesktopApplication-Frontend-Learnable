@@ -32,11 +32,19 @@ describe("attemptGates", () => {
   it("stops editing while the submit confirmation is open", () => {
     expect(attemptGates({ ...editing, confirmOpen: true })).toMatchObject({ canEdit: false, canSubmit: true });
   });
+
+  it("keeps answering and submitting open while the exam service is unreachable", () => {
+    expect(attemptGates({ ...editing, answers: "offline" })).toEqual({ storageError: false, canEdit: true, canSubmit: true });
+  });
 });
 
 describe("attemptProblem", () => {
   it("shows nothing while the student can answer", () => {
     expect(titleOf({})).toBeNull();
+  });
+
+  it("asks nothing of the student during an outage: it is said quietly, not as a problem", () => {
+    expect(titleOf({ answers: "offline" })).toBeNull();
   });
 
   it("puts storage failure before every other problem", () => {
