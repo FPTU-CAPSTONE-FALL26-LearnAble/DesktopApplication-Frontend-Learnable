@@ -1,7 +1,7 @@
 import { Camera, CameraOff, Hand, Keyboard } from "lucide-react";
 import { Button } from "@/shared/ui/primitives/button";
 import { vi } from "@/shared/strings/vi";
-import type { InputMode } from "../hooks/useGestureInput";
+import type { InputMode } from "../gestures/model";
 
 /**
  * The switch's fixed name: with `aria-pressed` it reads "Gesture input, pressed" while gestures are on. The visible

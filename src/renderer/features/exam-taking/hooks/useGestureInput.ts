@@ -3,16 +3,7 @@ import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
 import { startGestureRecognition, type GestureAction, type GestureController, type GestureFrame } from "@/lib/gesture/recognizer";
 import type { GestureSettings } from "@shared/domain/gestures";
-
-export type InputMode = "keyboard" | "gesture";
-
-/** What the development preview shows: the latest frame and the latest action. Written per frame, read on a timer. */
-export interface GestureDebug {
-  frame: GestureFrame | null;
-  /** Frames recognised so far, for the frame rate. */
-  frames: number;
-  lastAction: { action: GestureAction; gesture: string; at: number } | null;
-}
+import type { GestureDebug, InputMode } from "../gestures/model";
 
 /**
  * FR-05 / FR-30 / RULE-02: cử chỉ là chế độ nhập BỔ SUNG — bàn phím luôn hoạt

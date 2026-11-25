@@ -1,9 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { GestureSettings } from "@shared/domain/gestures";
-import type { GestureDebug } from "../hooks/useGestureInput";
-
-/** Development builds show the preview (not in tests); VITE_GESTURE_PREVIEW=false turns it off. */
-export const GESTURE_PREVIEW = import.meta.env.DEV && import.meta.env.MODE !== "test" && import.meta.env.VITE_GESTURE_PREVIEW !== "false";
+import type { GestureDebug } from "../gestures/model";
 
 /** The preview reads the latest frame this often; reading every frame would slow recognition down. */
 const REFRESH_MS = 100;
