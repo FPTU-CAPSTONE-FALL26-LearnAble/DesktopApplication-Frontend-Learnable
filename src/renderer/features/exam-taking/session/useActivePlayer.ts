@@ -1,0 +1,134 @@
+import { useEffect, useState } from "react";
+import type { AttemptSnapshot } from "@shared/domain/attempt";
+import type { LockdownState } from "@shared/contracts/lockdown";
+import type { DeviceResult } from "@shared/domain/devices";
+import type { PlayerSetting } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
+import type { PlayerNavigation } from "@/shared/ui/patterns/exam/assessment-player-types";
+import { vi } from "@/shared/strings/vi";
+import { examPlayerStrings } from "../strings";
+import { toExamQuestions } from "./attemptSnapshot";
+import { CodeNotSaved, type AttemptAnswers } from "../answers/openAttemptAnswers";
+import { attemptGates, attemptProblem } from "./gates";
+import { runSavedCode } from "./codeRun";
+import { useAttemptSession } from "./useAttemptSession";
+import { useAttemptGestures } from "../gestures/useAttemptGestures";
+import { useOutageAnnouncement } from "./useOutageAnnouncement";
+import { useExamTimer } from "./useExamTimer";
+import { useExamPlayerView } from "../player/useExamPlayerView";
+import { useEssayDraft } from "../player/useEssayDraft";
+
+export interface ActivePlayerInput {
+  snapshot: AttemptSnapshot;
+  candidateId: string;
+  title: string;
+  authoritativeDeadline?: number;
+  answeringAllowed: boolean;
+  deviceResult: DeviceResult | null;
+  connectivity?: LockdownState["connectivity"];
+}
+
+/**
+ * Everything an active attempt's screen does, without the screen: the answer and submission engines, the timer, the
+ * essay drafts, gestures, the player's navigation and overlays, and which edits are allowed. The route only renders it.
+ */
+export function useActivePlayer({ snapshot, candidateId, title, authoritativeDeadline, answeringAllowed, deviceResult, connectivity }: ActivePlayerInput) {
+  useEffect(() => { document.title = vi.exam.pageTitle(title); }, [title]);
+
+  // Controlled so gestures can move through Contents, the questions and Review like the keyboard does.
+  const [navigation, setNavigation] = useState<PlayerNavigation>({ questionId: null, view: "contents", filter: "all" });
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  // Contrast and Text size are chosen inside the Options overlay; the remaining time is shown or hidden in place.
+  const playerView = useExamPlayerView();
+  const [timerVisible, setTimerVisible] = useState(true);
+
+  const session = useAttemptSession({ snapshot, candidateId, authoritativeDeadline });
+  const { attempt, submission, answers, submissionState, deadlineAt } = session;
+  const { remainingMs } = useExamTimer(deadlineAt, () => {});
+  const timeUp = remainingMs <= 0;
+  // The snapshot has no duration, so the exam opens by saying how much time is left. Fixed at entry: the clock itself
+  // is never read out every minute.
+  const [entryDescription] = useState(() => examPlayerStrings.entryTimeRemaining(Math.max(1, Math.ceil(remainingMs / 60_000))));
+
+  const lockdownReportsOutage = connectivity !== undefined && connectivity !== "connected";
+  useOutageAnnouncement(answers.status, lockdownReportsOutage);
+
+  useEffect(() => {
+    attempt?.setEditingAllowed(answeringAllowed && Boolean(submission?.canEdit));
+  }, [attempt, submission, answeringAllowed, submissionState.phase]);
+  const questions = toExamQuestions(snapshot);
+  // Each essay is typed into local text and saved shortly after; everything below saves it first.
+  const essays = useEssayDraft({
+    questions, answers: answers.answers, save: (questionId, text) => edit(a => a.setText(questionId, text)),
+    currentQuestionId: navigation.view === "question" ? navigation.questionId : null,
+  });
+  useEffect(() => {
+    if (timeUp && submission) {
+      essays.flush();
+      setConfirmOpen(false);
+      void submission.recoverFinalization();
+    }
+  }, [timeUp, submission]);
+
+  const conditions = {
+    opened: Boolean(attempt), openFailed: session.openFailed, answers: answers.status,
+    submissionOpened: Boolean(submission), submissionCanEdit: Boolean(submission?.canEdit), submission: submissionState,
+    answeringAllowed, timeUp, confirmOpen,
+  };
+  const { storageError, canEdit } = attemptGates(conditions);
+  const problem = attemptProblem(conditions, {
+    retryStorage: session.retryStorage,
+    confirmConflict: () => attempt?.confirmConflict(),
+    recoverAnswers: () => attempt?.recover(),
+    recoverSubmission: () => void submission?.retry(),
+    openSubmit: () => setConfirmOpen(true),
+  });
+  /** Applies an edit only while the student may answer. */
+  const edit = (apply: (attempt: AttemptAnswers) => void) => { if (canEdit && attempt) apply(attempt); };
+
+  // A run tests the program the exam service has saved, so it waits for this edit's save and runs that revision.
+  const runCode = async (questionId: string, code: string) => {
+    const coding = snapshot.questions.find(q => q.attemptQuestionId === questionId)?.coding;
+    if (!attempt || !coding || !canEdit) throw new CodeNotSaved();
+    const revision = await attempt.savedRevision(questionId, code);
+    return runSavedCode({ attemptId: snapshot.attemptId, questionId }, revision, coding.examples);
+  };
+
+  const submitted = submissionState.phase === "submitted";
+  const gesture = useAttemptGestures({
+    deviceResult,
+    canStart: Boolean(attempt) && canEdit,
+    blocked: !canEdit || Boolean(problem) || optionsOpen,
+    submitted,
+    target: {
+      questions, navigation, navigate: setNavigation, answers: answers.answers,
+      select: (questionId, optionId) => edit(a => a.select(questionId, optionId)),
+      setSelection: (questionId, optionIds) => edit(a => a.setSelection(questionId, optionIds)),
+    },
+  });
+
+  const selectSetting = (next: PlayerSetting) => {
+    // The button's aria-pressed says whether the time is now hidden.
+    if (next === "remainingTime") setTimerVisible(visible => !visible);
+  };
+  // The bar spans start to the current deadline, so an extension lengthens the whole limit.
+  const timeLimit = timerVisible
+    ? { remainingMs, totalMs: Math.max(remainingMs, Date.parse(deadlineAt) - Date.parse(snapshot.startedAt)), deadlineAt }
+    : undefined;
+
+  return {
+    opened: Boolean(attempt), answersStatus: answers.status, submissionState, submitted, storageError, canEdit, problem,
+    questions, essays, gesture, entryDescription, lockdownReportsOutage, offline: answers.status === "offline",
+    navigation, setNavigation, optionsOpen, setOptionsOpen, confirmOpen, setConfirmOpen,
+    playerView, timerVisible, timeLimit, selectSetting, timeUp, runCode,
+    retryStorage: () => attempt?.retryStorage(),
+    /** Opens the submit confirmation, when the student may submit. */
+    goToSubmission: submission?.canEdit && answeringAllowed ? () => { essays.flush(); setConfirmOpen(true); } : undefined,
+    confirmSubmit: () => { essays.flush(); void submission?.request(); },
+    select: (questionId: string, optionId: string) => edit(a => a.select(questionId, optionId)),
+    setSelection: (questionId: string, optionIds: string[]) => edit(a => a.setSelection(questionId, optionIds)),
+    clear: (questionId: string) => edit(a => a.clear(questionId)),
+    setCode: (questionId: string, code: string | undefined) => edit(a => a.setCode(questionId, code)),
+  };
+}
+export type ActivePlayer = ReturnType<typeof useActivePlayer>;

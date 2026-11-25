@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkSources } from "./check-boundaries.mjs";
+import { checkSizes, checkSources } from "./check-boundaries.mjs";
 
 const check = (entries) => checkSources(new Map(Object.entries(entries)));
 test("rejects aliased and relative upward dependencies, including type imports", () => {
@@ -75,4 +75,54 @@ test("rejects retired enrollment routes and WebSocket clients outside tests", ()
 test("rejects exam-session calls anywhere in production source", () => {
   const errors = check({ "src/renderer/api/exam.ts": 'export const read = () => fetch("/exam-sessions/x");' });
   assert.equal(errors.filter((error) => error.includes("retired route /exam-sessions")).length, 1);
+});
+
+const ET = "src/renderer/features/exam-taking/";
+test("keeps exam-taking's sub-slices in their direction, with type-only imports exempt", () => {
+  const errors = check({
+    [`${ET}answers/engine.ts`]: 'import "../player/View"; import type { S } from "../session/useThing"; import "../question-types/rules"; import "../attemptService";',
+    [`${ET}player/View.tsx`]: 'import "../answers/engine"; import "../ExamRoute";',
+    [`${ET}session/useThing.ts`]: 'export type S = 1; import "../answers/engine"; import "../player/View";',
+    [`${ET}question-types/rules.ts`]: 'import "../strings";',
+    [`${ET}attemptService.ts`]: "export {};",
+    [`${ET}strings.ts`]: "export {};",
+    [`${ET}ExamRoute.tsx`]: 'import "./session/useThing";',
+  });
+  const direction = errors.filter((error) => error.includes("may not depend on"));
+  assert.deepEqual(direction.map((error) => error.split(":")[0]), [`${ET}answers/engine.ts`, `${ET}player/View.tsx`, `${ET}player/View.tsx`]);
+  assert.ok(direction.some((error) => error.includes("the route")));
+});
+test("keeps exam-taking's engines free of UI and copy at runtime", () => {
+  const errors = check({
+    [`${ET}answers/a.ts`]: 'import { useState } from "react"; import "@/shared/ui/x"; import "../strings"; import type { T } from "@/shared/ui/x";',
+    [`${ET}submission/b.ts`]: 'import "@/features/a11y-profile";',
+    [`${ET}question-types/c.ts`]: 'import "../strings";',
+    "src/renderer/shared/ui/x.ts": "export type T = 1;",
+    "src/renderer/features/a11y-profile/index.ts": "export {};",
+    [`${ET}strings.ts`]: "export {};",
+  });
+  assert.equal(errors.filter((error) => error.includes("UI-free")).length, 4);
+});
+test("allows question-type comparisons only inside question-types/", () => {
+  const errors = check({
+    [`${ET}answers/a.ts`]: 'export const f = (q, a) => q.questionType === "Coding" || "essay" !== a.kind || a.kind === "network";',
+    [`${ET}question-types/b.ts`]: 'export const f = (q) => q.questionType === "Coding";',
+    [`${ET}answers/a.test.ts`]: 'export const f = (q) => q.questionType === "Coding";',
+  });
+  assert.equal(errors.filter((error) => error.includes("compares a question type")).length, 2);
+});
+test("warns on feature files over 300 lines and fails new ones over 400 or pinned ones that grow", () => {
+  const lines = (count) => "x\n".repeat(count);
+  const { warnings, errors } = checkSizes(new Map([
+    ["src/renderer/features/auth/a.ts", lines(301)],
+    ["src/renderer/features/auth/b.ts", lines(401)],
+    ["src/renderer/features/auth/b.test.ts", lines(900)],
+    ["src/renderer/features/exam-day/machine/controller.ts", lines(412)],
+    ["src/renderer/features/device-check/hooks/useDeviceCheck.ts", lines(461)],
+    ["src/renderer/lib/big.ts", lines(900)],
+  ]));
+  assert.deepEqual(warnings.map((warning) => warning.split(":")[0]),
+    ["src/renderer/features/auth/a.ts", "src/renderer/features/exam-day/machine/controller.ts"]);
+  assert.deepEqual(errors.map((error) => error.split(":")[0]),
+    ["src/renderer/features/auth/b.ts", "src/renderer/features/device-check/hooks/useDeviceCheck.ts"]);
 });

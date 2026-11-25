@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ApiFailure, request } from "./client";
+import { ApiFailure, isFailureKind, request } from "./client";
 
 /**
  * Coding runs against the exam service's sandbox. A run tests the answer the exam service has saved at a revision, never
@@ -67,7 +67,7 @@ function delay(ms: number, signal?: AbortSignal) {
     signal?.addEventListener("abort", stop, { once: true });
   });
 }
-const networkFailure = (error: unknown) => error instanceof ApiFailure && error.detail.kind === "network";
+const networkFailure = (error: unknown) => isFailureKind(error, "network");
 
 /**
  * Runs the answer saved at `expectedRevision` and waits until the job completes, returning it with its results. The

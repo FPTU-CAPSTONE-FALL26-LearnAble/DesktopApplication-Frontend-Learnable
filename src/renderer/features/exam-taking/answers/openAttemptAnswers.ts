@@ -1,0 +1,347 @@
+import type { AttemptSnapshot } from "@shared/domain/attempt";
+import { examService, type AttemptService } from "../attemptService";
+import { ApiFailure, isFailureKind, isOutage, wasUnsent } from "@/api/client";
+import { serverClock } from "@/lib/time/serverClock";
+import { AnswerRecoveryRequired, createBackendAnswerStorage, type BackendAnswerRecord, type BackendAnswerStorage } from "./storage";
+import { rulesFor } from "../question-types/rules";
+import { acceptedBaseline, mergeRecoveredAnswers } from "./record";
+import { isCode, sideValue, type AnswerValue } from "../question-types/value";
+import { acknowledgeOperation, applyEdit, clearedOrCode, confirmConflicts, prepareFinal, publishedAnswers, queueUnsentDraft,
+  storedJournalFits } from "./transitions";
+import { cannotSave, failureStatus, isHalted, openedStatus, type AnswersStatus } from "./status";
+import { sameAttemptIdentity } from "../attemptIdentity";
+
+export interface AttemptAnswersState {
+  /** `offline`: the exam service cannot be reached. Answering continues; retained answers are sent once it returns. */
+  status: AnswersStatus;
+  finalized?: boolean;
+  /**
+   * Answered questions only: a single-choice question maps to its option, a multiple-response question to its selection,
+   * a Coding question to its program, an Essay question to its text (whitespace-only text included).
+   */
+  answers: Record<string, string | string[]>;
+}
+/**
+ * Backoff for automatic retries. A failure that is not an outage gets the first three; an outage (or a request the
+ * exam service never acted on) keeps the last delay until the service is reachable again.
+ */
+const RETRY_DELAYS_MS = [500, 1500, 4000, 10_000];
+const BOUNDED_RETRIES = 3;
+export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId: string,
+  storage: BackendAnswerStorage = createBackendAnswerStorage(candidateId, snapshot.attemptId), answeringAllowed = true,
+  signal?: AbortSignal, service: AttemptService = examService) {
+  let record: BackendAnswerRecord = {
+    version: 3, candidateId, attemptId: snapshot.attemptId, editSequence: 0,
+    questions: snapshot.questions.map(q => ({ questionId: q.attemptQuestionId,
+      accepted: acceptedBaseline(snapshot.answers.find(a => a.attemptQuestionId === q.attemptQuestionId)), draft: null, pending: null })),
+  };
+  let status: AttemptAnswersState["status"] = "saved";
+  const listeners = new Set<() => void>();
+  let retry: (() => void) | null = null;
+  let deferredAcknowledgment: (() => void) | null = null;
+  let active = !signal?.aborted;
+  let sending = false;
+  let uncertain = false;
+  let reconciling = false;
+  let recoveryAllowed = false;
+  let retryCount = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let deadlineAt = snapshot.deadlineAt;
+  /** The exam service is out of reach. Answering continues into the journal, and nothing here gives up retrying. */
+  let outage = false;
+  /** Resends of an operation the exam service did not act on; unbounded, because the outage may outlast the retry budget. */
+  let resendCount = 0;
+  let resendTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The status while work is in hand: an outage stays announced as one, so a retry never flips what is spoken. */
+  const busy = () => { status = outage ? "offline" : "saving"; };
+  let terminal = snapshot.status !== "Active";
+  let conflicts = new Set<string>();
+  let editingAllowed = answeringAllowed;
+  let submissionLocked = false;
+  let recoveringForSubmission = false;
+  let hydrated = false;
+  let state: AttemptAnswersState;
+  const publish = () => {
+    state = { status, ...(terminal ? { finalized: true } : {}), answers: publishedAnswers(record, snapshot) };
+    for (const listener of listeners) listener();
+  };
+  const close = () => {
+    active = false;
+    if (timer) clearTimeout(timer);
+    if (resendTimer) clearTimeout(resendTimer);
+    listeners.clear();
+    signal?.removeEventListener("abort", close);
+  };
+  signal?.addEventListener("abort", close, { once: true });
+  const commit = (next: BackendAnswerRecord, after: () => void) => {
+    try { storage.write(next); }
+    catch {
+      status = "storage-error";
+      retry = () => commit(next, after);
+      publish();
+      return;
+    }
+    record = next;
+    retry = null;
+    if (deferredAcknowledgment) {
+      const acknowledge = deferredAcknowledgment;
+      deferredAcknowledgment = null;
+      acknowledge();
+    } else after();
+  };
+  const scheduleRecovery = (unbounded = false) => {
+    if (!active || submissionLocked || timer || (!unbounded && retryCount >= BOUNDED_RETRIES) || status === "auth-required" || status === "conflict" || terminal) return;
+    timer = setTimeout(() => { timer = undefined; void reconcile(); }, RETRY_DELAYS_MS[Math.min(retryCount++, RETRY_DELAYS_MS.length - 1)]);
+  };
+  /** Sends the same pending operation again later. While answering is suspended, resuming sends it instead. */
+  const scheduleResend = () => {
+    if (!active || resendTimer) return;
+    resendTimer = setTimeout(() => { resendTimer = undefined; pump(); }, RETRY_DELAYS_MS[Math.min(resendCount++, RETRY_DELAYS_MS.length - 1)]);
+  };
+  /**
+   * A save or check that may or may not have landed. Nothing more is sent until a read-only check settles it. In an
+   * outage the student keeps answering and the check repeats until the service returns; otherwise it is bounded and
+   * answering waits for recovery.
+   */
+  const recoveryFailure = (error: unknown) => {
+    uncertain = true;
+    outage = isOutage(error);
+    status = failureStatus(error, status, outage, hydrated);
+    publish();
+    if (outage) scheduleRecovery(true);
+    else if (!(error instanceof ApiFailure) || isFailureKind(error, "parse")) scheduleRecovery();
+  };
+  const reconcile = async () => {
+    if (!active || sending || reconciling || status === "storage-error" || !recoveryAllowed || terminal) return;
+    reconciling = true;
+    status = !hydrated ? "hydrating" : outage ? "offline" : "reconciling"; publish();
+    try {
+      const operations = new Map<string, Awaited<ReturnType<AttemptService["answerOperationStatus"]>>>();
+      let lookupError: unknown;
+      for (const q of record.questions) if (q.pending) {
+        try { operations.set(q.pending.operationId, await service.answerOperationStatus(snapshot.attemptId, q.pending.operationId)); }
+        catch (error) { lookupError = error; break; }
+      }
+      const fresh = await service.getAttempt(snapshot.attemptId);
+      if (!active) return;
+      if (!sameAttemptIdentity(snapshot, fresh)) throw new AnswerRecoveryRequired();
+      if (Date.parse(fresh.deadlineAt) > Date.parse(deadlineAt)) deadlineAt = fresh.deadlineAt;
+      if (fresh.status !== "Active") {
+        terminal = true;
+        const finalize = () => { status = "finalized"; publish(); };
+        if (status as AttemptAnswersState["status"] === "storage-error") deferredAcknowledgment = finalize;
+        else finalize();
+        return;
+      }
+      // A failed lookup never establishes that the write was absent.
+      if (lookupError) throw lookupError;
+      const applySnapshot = () => {
+        try {
+          const merged = mergeRecoveredAnswers(record, fresh, operations);
+          commit(merged.next, () => {
+            hydrated = true;
+            uncertain = false;
+            outage = false;
+            conflicts = merged.conflicts;
+            status = conflicts.size ? "conflict" : "saving";
+            publish();
+            if (!conflicts.size) pump();
+          });
+        } catch (error) { recoveryFailure(error); }
+      };
+      if (status as AttemptAnswersState["status"] === "storage-error") deferredAcknowledgment = applySnapshot;
+      else applySnapshot();
+    } catch (error) { if (active) recoveryFailure(error); }
+    finally { reconciling = false; publish(); pump(); }
+  };
+  const pump = () => {
+    if (!active || sending || reconciling || terminal || isHalted(status)) return;
+    // In an outage the scheduled check settles it; anything else needs recovery before another send.
+    if (uncertain) { if (!outage) { status = "recovery-required"; publish(); } return; }
+    if ((submissionLocked && !recoveringForSubmission) || (!editingAllowed && !recoveringForSubmission)
+      || serverClock.now() >= Date.parse(deadlineAt)) return;
+    const queued = queueUnsentDraft(record, snapshot);
+    if (queued) {
+      commit(queued, () => { busy(); publish(); pump(); });
+      return;
+    }
+    const question = record.questions.find(q => q.pending);
+    if (!question?.pending) { recoveringForSubmission = false; status = "saved"; publish(); return; }
+    const operation = question.pending;
+    sending = true;
+    busy();
+    publish();
+    const { editId: _editId, ...payload } = operation;
+    void service.saveAnswer(snapshot.attemptId, question.questionId, payload).then(ack => {
+      if (!active) return;
+      if (Date.parse(ack.deadlineAt) < Date.parse(deadlineAt) || ack.status === "Cancelled") throw new AnswerRecoveryRequired();
+      if (Date.parse(ack.deadlineAt) > Date.parse(deadlineAt)) deadlineAt = ack.deadlineAt;
+      if (ack.status === "Submitted") terminal = true;
+      const acknowledge = () => {
+        sending = false;
+        const next = acknowledgeOperation(record, question.questionId, operation, ack.acceptedRevision);
+        if (!next) { status = "recovery-required"; publish(); return; }
+        retryCount = 0;
+        resendCount = 0;
+        outage = false;
+        commit(next, () => { status = terminal ? "finalized" : "saving"; publish(); pump(); });
+      };
+      if (status === "storage-error") deferredAcknowledgment = acknowledge;
+      else acknowledge();
+    }).catch(error => {
+      if (!active) return;
+      sending = false;
+      if (error instanceof ApiFailure && (error.detail.code === "DEADLINE_REACHED" || error.detail.code === "ATTEMPT_FINALIZED")) {
+        terminal = true;
+        if (timer) clearTimeout(timer);
+        if (status !== "storage-error") status = "finalized";
+        publish();
+        return;
+      }
+      if (wasUnsent(error)) {
+        // The exam service did not act on it (its sign-in could not be renewed while out of reach): nothing is
+        // uncertain, so the operation stays pending as it is, answering continues, and the same request goes again.
+        outage = true;
+        busy();
+        publish();
+        scheduleResend();
+        return;
+      }
+      recoveryAllowed = true;
+      recoveryFailure(error);
+      if (error instanceof ApiFailure && error.detail.code === "ANSWER_REVISION_CONFLICT") scheduleRecovery();
+    });
+  };
+  const initialize = async () => {
+    try {
+      await storage.checkLegacy();
+      if (!active) { publish(); return; }
+      const stored = storage.read();
+      if (stored) {
+        if (!storedJournalFits(stored, snapshot, candidateId)) throw new AnswerRecoveryRequired();
+        record = stored;
+        recoveryAllowed = true;
+        if (stored.questions.some(q => q.pending)) {
+          if (terminal) { status = "finalized"; publish(); return; }
+          uncertain = true;
+          await reconcile();
+          return;
+        }
+        const merged = mergeRecoveredAnswers(stored, snapshot, new Map());
+        record = merged.next;
+        conflicts = merged.conflicts;
+      }
+      storage.write(record);
+      hydrated = true;
+      status = openedStatus(terminal, conflicts, record);
+      retry = null;
+    } catch (error) {
+      status = error instanceof AnswerRecoveryRequired || (error instanceof Error && error.name === "LegacyAnswersNeedOwnership") ? "recovery-required" : "storage-error";
+      retry = status === "storage-error" ? () => { void initialize(); } : null;
+    }
+    publish();
+  };
+  /** A cleared question, or a Coding question's program in the runtime it last used. */
+  const setAnswer = (questionId: string, sourceCode: string | undefined) => {
+    const value = clearedOrCode(record, snapshot, questionId, sourceCode);
+    if (value !== null) edit(questionId, value);
+  };
+  const edit = (questionId: string, answer: AnswerValue) => {
+    if (!active || submissionLocked || !hydrated || terminal || !editingAllowed || isHalted(status) || snapshot.status !== "Active"
+      || serverClock.now() >= Date.parse(deadlineAt)) return;
+    const outcome = applyEdit(record, snapshot, questionId, answer);
+    if (outcome.kind === "dropped") commit(outcome.next, () => { publish(); pump(); });
+    else if (outcome.kind === "drafted") commit(outcome.next, () => { if (!reconciling) busy(); publish(); pump(); });
+  };
+  await initialize();
+  return {
+    getState: () => state,
+    getDeadlineAt: () => deadlineAt,
+    extendDeadline(nextDeadlineAt: string) {
+      if (!active || terminal || Date.parse(nextDeadlineAt) <= Date.parse(deadlineAt)) return;
+      deadlineAt = nextDeadlineAt;
+      publish();
+      pump();
+    },
+    subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    setEditingAllowed(allowed: boolean) { editingAllowed = allowed; if (allowed) pump(); },
+    lockForSubmission() { submissionLocked = true; if (timer) clearTimeout(timer); if (resendTimer) clearTimeout(resendTimer); },
+    async prepareFinalAnswers() {
+      submissionLocked = true;
+      recoveringForSubmission = false;
+      if (status === "storage-error") throw new AnswerRecoveryRequired();
+      if (sending || reconciling) await new Promise<void>((resolve, reject) => {
+        const listener = () => {
+          if (status === "storage-error") { listeners.delete(listener); reject(new AnswerRecoveryRequired()); }
+          else if (!sending && !reconciling) { listeners.delete(listener); resolve(); }
+        };
+        listeners.add(listener);
+      });
+      if (!active || (status as AttemptAnswersState["status"]) === "storage-error" || status === "conflict" || status === "auth-required"
+        || (!hydrated && !terminal)) throw new AnswerRecoveryRequired();
+      const { next, operations } = prepareFinal(record, snapshot);
+      storage.write(next);
+      record = next;
+      return operations;
+    },
+    /** Chooses the one option of a single-choice question. */
+    select(questionId: string, optionId: string) { edit(questionId, [optionId]); },
+    /** Replaces the whole selection of a question: for multiple response, any distinct subset of its options. */
+    setSelection(questionId: string, optionIds: readonly string[]) { edit(questionId, optionIds); },
+    /** Leaves the question unanswered. An answer the exam service never received is simply dropped, with no request. */
+    clear(questionId: string) { setAnswer(questionId, undefined); },
+    /**
+     * Replaces a Coding question's program; `undefined` leaves it unanswered, saved as an empty program once one was
+     * saved. The runtime stays the one last used, else the question's own.
+     */
+    setCode(questionId: string, sourceCode: string | undefined) { setAnswer(questionId, sourceCode); },
+    /**
+     * Replaces an Essay question's text, exactly as typed; `""` leaves it unanswered, saved as an empty text once one
+     * was saved. Text over the exam service's limit is refused. Unchanged text is not sent again.
+     */
+    setText(questionId: string, text: string) {
+      const question = snapshot.questions.find(q => q.attemptQuestionId === questionId);
+      if (question && rulesFor(question).takesText) edit(questionId, { text });
+    },
+    /**
+     * Waits until this question's program is saved and gives the revision the exam service accepted it at; a run tests
+     * that saved revision. Refused with {@link CodeNotSaved} when the saved program is not `sourceCode` (or is empty), or
+     * when saving is blocked or out of reach.
+     */
+    savedRevision(questionId: string, sourceCode: string) {
+      return new Promise<number>((resolve, reject) => {
+        const check = () => {
+          const q = record.questions.find(item => item.questionId === questionId);
+          const blocked = !active || terminal || cannotSave(status);
+          if (q && !q.draft && !q.pending) {
+            const saved = sideValue(q.accepted);
+            if (isCode(saved) && saved.sourceCode === sourceCode && sourceCode !== "") resolve(q.accepted.revision);
+            else reject(new CodeNotSaved());
+          } else if (!q || blocked) reject(new CodeNotSaved());
+          else return;
+          listeners.delete(check);
+        };
+        listeners.add(check);
+        check();
+      });
+    },
+    retryStorage() { retry?.(); },
+    recover() {
+      if (timer) clearTimeout(timer);
+      timer = undefined; retryCount = 0;
+      // Explicit recovery may drain revisioned saves while all new editing stays locked.
+      recoveringForSubmission = submissionLocked;
+      void reconcile();
+    },
+    confirmConflict() {
+      if (!active || status !== "conflict" || terminal) return;
+      commit(confirmConflicts(record, conflicts), () => { uncertain = false; status = "saving"; publish(); pump(); });
+    },
+    close,
+  };
+}
+export type AttemptAnswers = Awaited<ReturnType<typeof openAttemptAnswers>>;
+/** The program to run is not the one the exam service has saved, or it could not be saved. */
+export class CodeNotSaved extends Error {
+  constructor() { super("Code not saved"); this.name = "CodeNotSaved"; }
+}
