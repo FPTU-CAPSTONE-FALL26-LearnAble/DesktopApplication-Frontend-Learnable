@@ -15,6 +15,7 @@ import { ProblemDialog, SubmitConfirmDialog } from "./player/AttemptDialogs";
 import { ReceiptDetails, ReleaseAfterReceipt, SubmissionReceipt } from "./player/SubmissionReceipt";
 import { GestureIndicator } from "./gestures/GestureIndicator";
 import { GestureCamera } from "./gestures/GestureCamera";
+import { QuestionAudioControls, useQuestionAudio } from "./player/QuestionAudio";
 
 interface AttemptRouteProps {
   admission?: Admission;
@@ -81,6 +82,7 @@ function ClosedAttempt({ admission, snapshot, unsupported, authoritativeDeadline
 function ActiveAttempt({ admission, candidateName, exam, ...input }: Omit<AttemptRouteProps, "knownAttempt"> & ActivePlayerInput) {
   const player = useActivePlayer(input);
   const { gesture, essays } = player;
+  const audio = useQuestionAudio(input.snapshot, !player.submitted && player.navigation.view === "question" ? player.navigation.questionId : null);
 
   if (player.submitted) return <SubmissionReceipt admission={admission} snapshot={input.snapshot} submission={player.submissionState}
     storageError={player.storageError} onRetryStorage={player.retryStorage} />;
@@ -101,7 +103,10 @@ function ActiveAttempt({ admission, candidateName, exam, ...input }: Omit<Attemp
             connectivity banner is already saying it. */}
         <span role="status" className="sr-only">{player.offline && !player.lockdownReportsOutage ? examPlayerStrings.offlineNotice : ""}</span>
       </>}
-      feedback={essays.countLine ? <p className="text-right text-base tabular-nums text-muted-foreground">{essays.countLine}</p> : undefined}
+      feedback={audio.question || essays.countLine ? <>
+        <QuestionAudioControls player={audio} />
+        {essays.countLine ? <p className="text-right text-base tabular-nums text-muted-foreground">{essays.countLine}</p> : null}
+      </> : undefined}
       onGoToSubmission={player.goToSubmission}
       onAnswerChange={player.select} onSelectionChange={player.setSelection} onClearAnswer={player.clear}
       onCodeChange={player.setCode} onTextChange={essays.change}

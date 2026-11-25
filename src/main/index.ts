@@ -33,6 +33,10 @@ import { createProcessObserver } from "./processes/observer";
 import { createCompanionSource } from "./processes/companion";
 import { createVmObserver } from "./vm/observer";
 import { createInputObserver } from "./input/observer";
+import { createExamAudioCache } from "./exam-audio/cache";
+import { registerExamAudioHandlers } from "./exam-audio/ipc";
+import { createBackendClient } from "./preflight/backend-client";
+import { attemptSnapshotSchema } from "@shared/contracts/attempt";
 declare const __API_BASE_URL__: string;
 declare const __HTTP_API_HOSTS__: Record<string, string[]>;
 declare const __DEV_SCHEDULE_PROFILE__: string;
@@ -130,6 +134,30 @@ startDesktopShell(() => {
     },
   });
   registerLockdownHandlers(lockdown, getMainWindow, getRendererUrl());
+  // Question and option audio of the admitted attempt, downloaded into memory once admitted: the signed links expire
+  // 10 minutes after each read, and the restricted exam window cannot reach the storage host itself.
+  const audioClient = createBackendClient(signedInBackend);
+  // A private in-memory session: no disk cache, no cookies, outside the exam window's request rules (main's own reads).
+  const audioSession = session.fromPartition("learnable-exam-audio", { cache: false });
+  const examAudio = createExamAudioCache({
+    now: () => Date.now(),
+    download: (url, signal) => audioSession.fetch(url, { signal, redirect: "error", credentials: "omit" }),
+    read: async (attemptId, signal) => {
+      const token = await audioClient.token();
+      if (!token) throw new Error("Signed out");
+      return attemptSnapshotSchema.parse(await audioClient.call("GET", `/exam-attempts/${encodeURIComponent(attemptId)}`, token, 8 * 1024 * 1024, signal));
+    },
+  });
+  const admittedAttempt = () => {
+    const { phase, admission } = lockdown.state();
+    return admission && ["Active", "Suspended"].includes(phase) ? admission.attemptId : null;
+  };
+  lockdown.onState(() => {
+    const attemptId = admittedAttempt();
+    if (attemptId) void examAudio.prepare(attemptId);
+    else if (["Idle", "Released"].includes(lockdown.state().phase)) examAudio.clear();
+  });
+  registerExamAudioHandlers(examAudio, admittedAttempt, () => app.isAccessibilitySupportEnabled(), getMainWindow, getRendererUrl());
   // Camera on and off stay on this computer: recorded in the local audit, bound to whatever attempt main holds.
   registerCameraAudit({
     audit, getWindow: getMainWindow, rendererUrl: getRendererUrl(), now: () => Math.floor(uptime() * 1000),

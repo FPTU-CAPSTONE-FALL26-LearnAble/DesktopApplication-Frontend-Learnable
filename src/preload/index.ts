@@ -4,6 +4,7 @@ import type { RenewalOutcome, SignInPair } from "@shared/contracts/auth";
 import { DEMO_IPC } from "@shared/contracts/demo-recovery";
 import { PREFLIGHT_IPC, type ScheduleScope } from "@shared/contracts/preflight";
 import { RESOURCE_IPC, type BlockedResource, type ResourceApi } from "@shared/contracts/resources";
+import { EXAM_AUDIO_IPC, type ExamAudioApi } from "@shared/contracts/exam-audio";
 import { LOCKDOWN_IPC, type LockdownApi, type LockdownState } from "@shared/contracts/lockdown";
 
 const stateListeners = new Set<(state: LockdownState) => void>();
@@ -51,6 +52,10 @@ const resources: ResourceApi = {
 const learnableApi = {
   lockdown,
   resources,
+  examAudio: {
+    get: request => ipcRenderer.invoke(EXAM_AUDIO_IPC.get, request),
+    screenReaderActive: () => ipcRenderer.invoke(EXAM_AUDIO_IPC.screenReader),
+  } satisfies ExamAudioApi,
   preflight: {
     prepareSchedule: (scope: ScheduleScope) => ipcRenderer.invoke(PREFLIGHT_IPC.prepareSchedule, scope),
     requestEntry: (id: string) => ipcRenderer.invoke(PREFLIGHT_IPC.entry, id),

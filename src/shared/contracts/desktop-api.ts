@@ -3,6 +3,7 @@ import type { RenewalOutcome, SignInPair } from "./auth";
 import type { PreflightApi } from "./preflight";
 import type { LockdownApi } from "./lockdown";
 import type { ResourceApi } from "./resources";
+import type { ExamAudioApi } from "./exam-audio";
 export const IPC = {
   examStarted: "exam:started",
   cameraState: "camera:state",
@@ -17,6 +18,8 @@ export const MAX_TOKEN_LENGTH = 16_384;
 export interface LearnableApi {
   lockdown: LockdownApi;
   resources: ResourceApi;
+  /** The admitted attempt's question and option audio, held by main. */
+  examAudio: ExamAudioApi;
   preflight: PreflightApi;
   demo: DemoApi;
   /** A currently valid access token from main's sign-in session; main renews it first when little validity remains. */
