@@ -10,8 +10,13 @@ export interface BackendSubmissionState {
   receipt: AttemptReceipt | null;
   result: SubmissionResult | null;
   outcomes: (SubmissionResult["finalAnswerResults"][number] & { questionId: string })[];
-  error: string | null;
+  error: SubmissionError | null;
 }
+
+/** Why the submission stopped. The screen words it (`examPlayerStrings.submissionErrors`); this module never does. */
+export type SubmissionError =
+  | "pending" | "storage-unrecoverable" | "accepted-receipt-not-saved" | "finalized-receipt-not-saved"
+  | "recovery-not-recorded" | "answers-need-recovery" | "submission-not-recorded" | "sign-in-required" | "unconfirmed";
 
 /** Ordinary receipts establish attempt outcome only. No native restriction release is requested. */
 export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: string, answers: AttemptAnswers,
@@ -39,7 +44,7 @@ export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: st
       }
     }
   };
-  const publish = (phase: BackendSubmissionState["phase"], error: string | null = null) => {
+  const publish = (phase: BackendSubmissionState["phase"], error: SubmissionError | null = null) => {
     if (!active) return;
     state = { phase, error, result: phase === "submitted" ? acknowledged : null,
       outcomes: phase === "submitted" ? (acknowledged?.finalAnswerResults ?? []).map(result => ({ ...result,
@@ -55,13 +60,13 @@ export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: st
       if (journal || snapshot.status !== "Active") answers.lockForSubmission();
       if (journal?.recoveredReceipt) { recoveredReceipt = journal.recoveredReceipt; publish("submitted"); }
       else if (journal?.result) { acknowledged = journal.result; publish("submitted"); }
-      else if (journal) publish("recovery-required", "Submission is pending. Recover the same request and receipt.");
+      else if (journal) publish("recovery-required", "pending");
       else publish("editing");
-    } catch { publish("storage-error", "Unable to recover submission storage. Saved work is retained. Retry storage recovery."); }
+    } catch { publish("storage-error", "storage-unrecoverable"); }
   };
-  const persistCompletion = (next: SubmissionJournal, errorMessage: string) => {
+  const persistCompletion = (next: SubmissionJournal, failure: SubmissionError) => {
     try { store.write(next); journal = next; }
-    catch { publish("storage-error", errorMessage); return; }
+    catch { publish("storage-error", failure); return; }
     if (timer) clearTimeout(timer);
     publish("submitted");
   };
@@ -69,11 +74,11 @@ export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: st
     // Validate the entire manifest against the frozen paper before retaining acceptance.
     const next = validateSubmissionJournal({ ...journal!, result }, candidateId, snapshot, deadlineAt);
     acknowledged = result;
-    persistCompletion(next, "The server accepted submission, but the receipt could not be saved locally. Retry receipt recovery.");
+    persistCompletion(next, "accepted-receipt-not-saved");
   };
   const persistReceipt = () => {
     const next = validateSubmissionJournal({ ...journal!, recoveredReceipt }, candidateId, snapshot, deadlineAt);
-    persistCompletion(next, "The attempt is finalized, but its receipt could not be saved locally. Retry receipt recovery.");
+    persistCompletion(next, "finalized-receipt-not-saved");
   };
   const run = async (): Promise<void> => {
     syncDeadline();
@@ -88,7 +93,7 @@ export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: st
         const next: SubmissionJournal = { version: 1, candidateId, attemptId: snapshot.attemptId,
           deadlineAt, request: null, result: null };
         try { store.write(next); journal = next; }
-        catch { publish("storage-error", "Unable to record receipt recovery. Editing remains closed. Retry storage."); return; }
+        catch { publish("storage-error", "recovery-not-recorded"); return; }
       }
       publish("reconciling");
       const fresh = await getAttempt(snapshot.attemptId);
@@ -116,10 +121,10 @@ export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: st
         validateSubmissionJournal(next, candidateId, snapshot, deadlineAt);
       } catch {
         if (terminalRecovery || answers.getState().finalized) { terminalRecovery = true; return run(); }
-        publish("recovery-required", "Answers need recovery before submission. Pending selections are retained."); return;
+        publish("recovery-required", "answers-need-recovery"); return;
       }
       try { store.write(next); journal = next; }
-      catch { publish("storage-error", "Unable to record submission on this device. No submission was sent. Retry storage."); return; }
+      catch { publish("storage-error", "submission-not-recorded"); return; }
     } else {
       publish("reconciling");
       // Even when a submit operation is found, replay retrieves its stored final-answer results.
@@ -147,8 +152,7 @@ export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: st
     const job = run().catch(error => {
       if (!active) return;
       const auth = isFailureKind(error, "unauthorized");
-      publish("recovery-required", auth ? "Sign in again to recover submission. Saved work is retained."
-        : "Submission is unconfirmed. Editing remains closed. Recover the same request and receipt.");
+      publish("recovery-required", auth ? "sign-in-required" : "unconfirmed");
       const transient = isOutcomeUnknown(error);
       if (transient && retries < 3) timer = setTimeout(() => { void request(); }, [500, 1500, 4000][retries++]);
     }).finally(() => { busy = null; });

@@ -1,5 +1,6 @@
 import type { AttemptAnswersState } from "./attemptAnswers";
 import type { BackendSubmissionState } from "./backendSubmission";
+import { examPlayerStrings } from "../strings";
 
 /** Everything that decides whether the student may answer or submit, and what stops them. */
 export interface AttemptConditions {
@@ -79,7 +80,7 @@ export function attemptProblem(c: AttemptConditions, handlers: ProblemHandlers):
   };
   if (c.submission.error || c.submission.phase === "recovery-required" || c.submission.phase === "storage-error") return {
     title: "Submission problem",
-    message: c.submission.error ?? "Your submission could not be confirmed. Your answers are retained.",
+    message: c.submission.error ? examPlayerStrings.submissionErrors[c.submission.error] : "Your submission could not be confirmed. Your answers are retained.",
     actions: [{ label: "Recover submission", onPress: handlers.recoverSubmission }],
   };
   if (c.opened && c.timeUp) return {

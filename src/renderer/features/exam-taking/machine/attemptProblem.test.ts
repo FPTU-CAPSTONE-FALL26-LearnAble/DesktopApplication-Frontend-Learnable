@@ -53,7 +53,12 @@ describe("attemptProblem", () => {
   });
 
   it("reports a submission error before the deadline", () => {
-    expect(titleOf({ submission: { phase: "editing", error: "Lost" }, timeUp: true })).toBe("Submission problem");
+    expect(titleOf({ submission: { phase: "editing", error: "unconfirmed" }, timeUp: true })).toBe("Submission problem");
+  });
+
+  it("words a submission error from its code", () => {
+    const problem = attemptProblem({ ...editing, submission: { phase: "recovery-required", error: "sign-in-required" } }, handlers);
+    expect(problem?.message).toBe("Sign in again to recover submission. Saved work is retained.");
   });
 
   it("says time is up, then that the exam is submitting", () => {

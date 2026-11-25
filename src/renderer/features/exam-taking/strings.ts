@@ -1,3 +1,5 @@
+import type { SubmissionError } from "./machine/backendSubmission";
+
 export const examPlayerStrings = {
   singleChoice: "Multiple choice",
   multipleResponse: "Multiple response",
@@ -40,4 +42,26 @@ export const examPlayerStrings = {
   offlineNotice: "The exam service cannot be reached. You can keep answering. Your answers are saved on this device and will be sent when the service is reachable.",
   /** Said once when saving resumes after an outage that only this screen reported. */
   backOnline: "The connection is back. Your answers are being sent.",
+  /** The live attempt could not be read, or is not this attempt. */
+  attemptLoadFailed: "Unable to load a valid exam attempt. Editing remains blocked. Recover the same attempt; its original deadline remains in effect.",
+  retryLoad: "Try again",
+  attemptLoading: "Loading exam attempt…",
+  /** A closed attempt: submitted (and, under lockdown, its receipt still being checked), cancelled, or unanswerable. */
+  checkingSubmission: "Checking submission. Editing is closed.",
+  attemptSubmitted: "Attempt submitted. Editing is closed.",
+  attemptCancelled: "Attempt cancelled. Editing is closed.",
+  unsupportedPaper: (questionTypes: readonly string[]) =>
+    `Unsupported paper: ${questionTypes.join(", ")}. Editing is blocked. Contact your examiner. Your attempt and original deadline remain in effect.`,
+  /** Why a submission stopped, keyed by the submission's error code. */
+  submissionErrors: {
+    pending: "Submission is pending. Recover the same request and receipt.",
+    "storage-unrecoverable": "Unable to recover submission storage. Saved work is retained. Retry storage recovery.",
+    "accepted-receipt-not-saved": "The server accepted submission, but the receipt could not be saved locally. Retry receipt recovery.",
+    "finalized-receipt-not-saved": "The attempt is finalized, but its receipt could not be saved locally. Retry receipt recovery.",
+    "recovery-not-recorded": "Unable to record receipt recovery. Editing remains closed. Retry storage.",
+    "answers-need-recovery": "Answers need recovery before submission. Pending selections are retained.",
+    "submission-not-recorded": "Unable to record submission on this device. No submission was sent. Retry storage.",
+    "sign-in-required": "Sign in again to recover submission. Saved work is retained.",
+    unconfirmed: "Submission is unconfirmed. Editing remains closed. Recover the same request and receipt.",
+  } satisfies Record<SubmissionError, string>,
 } as const;

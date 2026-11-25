@@ -51,10 +51,10 @@ export function BackendAttemptRoute({ answeringAllowed = true, deviceResult = nu
   });
 
   if (loaded.status === "error") return <main id="main" className="p-6">
-    <p role="alert">Unable to load a valid exam attempt. Editing remains blocked. Recover the same attempt; its original deadline remains in effect.</p>
-    <Button onClick={loaded.retry}>Try again</Button>
+    <p role="alert">{examPlayerStrings.attemptLoadFailed}</p>
+    <Button onClick={loaded.retry}>{examPlayerStrings.retryLoad}</Button>
   </main>;
-  if (loaded.status === "loading") return <main id="main" className="p-6"><p role="status">Loading exam attempt…</p></main>;
+  if (loaded.status === "loading") return <main id="main" className="p-6"><p role="status">{examPlayerStrings.attemptLoading}</p></main>;
 
   const { snapshot, candidateId } = loaded;
   const unsupported = unsupportedQuestionTypes(snapshot);
@@ -73,9 +73,9 @@ function ClosedAttempt({ admission, snapshot, unsupported, authoritativeDeadline
   if (admission && snapshot.receipt) return <main id="main" className="space-y-4 p-6">
     <ReleaseAfterReceipt admission={admission}><ReceiptDetails receipt={snapshot.receipt} /></ReleaseAfterReceipt>
   </main>;
-  const message = snapshot.status === "Submitted" ? admission ? "Checking submission. Editing is closed." : "Attempt submitted. Editing is closed."
-    : snapshot.status === "Cancelled" ? "Attempt cancelled. Editing is closed."
-    : `Unsupported paper: ${unsupported.join(", ")}. Editing is blocked. Contact your examiner. Your attempt and original deadline remain in effect.`;
+  const message = snapshot.status === "Submitted" ? admission ? examPlayerStrings.checkingSubmission : examPlayerStrings.attemptSubmitted
+    : snapshot.status === "Cancelled" ? examPlayerStrings.attemptCancelled
+    : examPlayerStrings.unsupportedPaper(unsupported);
   const deadlineAt = effectiveDeadline(snapshot.deadlineAt, authoritativeDeadline);
   return <main id="main" className="space-y-4 p-6">
     <p role={snapshot.status === "Active" ? "alert" : "status"}>{message}</p>
