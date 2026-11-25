@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { onAuthenticationRejected, onPasswordChangeRequired, request } from "./client";
+import { ApiFailure, isFailureKind, isOutage, isOutcomeUnknown, onAuthenticationRejected, onPasswordChangeRequired, request, wasUnsent } from "./client";
 
 const { get, renew } = vi.hoisted(() => ({ get: vi.fn(), renew: vi.fn() }));
 vi.mock("@/lib/auth/tokenStore", () => ({ tokenStore: { get, renew } }));
@@ -111,5 +111,29 @@ describe("a request refused for expiry", () => {
     const fetch = vi.fn(async () => expired()); vi.stubGlobal("fetch", fetch);
     await expect(request("/auth/me", z.unknown(), { token: "candidate-token" })).rejects.toMatchObject({ detail: { kind: "unauthorized" } });
     expect(renew).not.toHaveBeenCalled();
+  });
+});
+
+describe("failure classification", () => {
+  const failure = (detail: ConstructorParameters<typeof ApiFailure>[0]) => new ApiFailure(detail);
+  const cases = [
+    { name: "network", error: failure({ kind: "network" }), outage: true, unknown: true, unsent: false },
+    { name: "unsent network", error: failure({ kind: "network", unsent: true }), outage: true, unknown: true, unsent: true },
+    { name: "server 503", error: failure({ kind: "server", status: 503 }), outage: true, unknown: true, unsent: false },
+    { name: "server 429", error: failure({ kind: "server", status: 429 }), outage: false, unknown: false, unsent: false },
+    { name: "parse", error: failure({ kind: "parse" }), outage: false, unknown: true, unsent: false },
+    { name: "unauthorized", error: failure({ kind: "unauthorized", status: 401 }), outage: false, unknown: false, unsent: false },
+    { name: "conflict", error: failure({ kind: "conflict", status: 409 }), outage: false, unknown: false, unsent: false },
+    { name: "not an ApiFailure", error: new Error("boom"), outage: false, unknown: false, unsent: false },
+  ];
+  it.each(cases)("$name", ({ error, outage, unknown, unsent }) => {
+    expect(isOutage(error)).toBe(outage);
+    expect(isOutcomeUnknown(error)).toBe(unknown);
+    expect(wasUnsent(error)).toBe(unsent);
+  });
+  it("matches a kind only on an ApiFailure", () => {
+    expect(isFailureKind(failure({ kind: "unauthorized" }), "unauthorized")).toBe(true);
+    expect(isFailureKind(failure({ kind: "forbidden" }), "unauthorized")).toBe(false);
+    expect(isFailureKind(new Error("unauthorized"), "unauthorized")).toBe(false);
   });
 });

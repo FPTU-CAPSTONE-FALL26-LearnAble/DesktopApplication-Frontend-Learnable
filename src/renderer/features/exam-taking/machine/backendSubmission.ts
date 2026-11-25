@@ -1,5 +1,5 @@
 import type { AttemptReceipt, AttemptSnapshot, SubmissionResult } from "@shared/domain/attempt";
-import { ApiFailure } from "@/api/client";
+import { ApiFailure, isFailureKind, isOutcomeUnknown } from "@/api/client";
 import { getAttempt, getSubmissionOperationStatus, submitAttempt } from "@/api/attempt";
 import { createBackendSubmissionStorage, validateSubmissionJournal, type BackendSubmissionStorage, type SubmissionJournal } from "../persistence/backendSubmissionStorage";
 import type { AttemptAnswers } from "./attemptAnswers";
@@ -146,11 +146,10 @@ export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: st
     if (timer) clearTimeout(timer);
     const job = run().catch(error => {
       if (!active) return;
-      const auth = error instanceof ApiFailure && error.detail.kind === "unauthorized";
+      const auth = isFailureKind(error, "unauthorized");
       publish("recovery-required", auth ? "Sign in again to recover submission. Saved work is retained."
         : "Submission is unconfirmed. Editing remains closed. Recover the same request and receipt.");
-      const transient = error instanceof ApiFailure && (error.detail.kind === "network" || error.detail.kind === "parse"
-        || (error.detail.status ?? 0) >= 500);
+      const transient = isOutcomeUnknown(error);
       if (transient && retries < 3) timer = setTimeout(() => { void request(); }, [500, 1500, 4000][retries++]);
     }).finally(() => { busy = null; });
     busy = job;

@@ -39,6 +39,18 @@ export class ApiFailure extends Error {
   }
 }
 
+/** A failure of this kind. */
+export const isFailureKind = (error: unknown, kind: ApiError["kind"]): error is ApiFailure =>
+  error instanceof ApiFailure && error.detail.kind === kind;
+/** No answer from the exam service at all, or a server fault: an outage, which may last longer than any retry budget. */
+export const isOutage = (error: unknown): error is ApiFailure =>
+  isFailureKind(error, "network") || (isFailureKind(error, "server") && (error.detail.status ?? 0) >= 500);
+/** The request may or may not have taken effect: an outage, or a response that could not be read. */
+export const isOutcomeUnknown = (error: unknown): error is ApiFailure => isOutage(error) || isFailureKind(error, "parse");
+/** The exam service definitively did not act on the request, so sending the same request again is safe. */
+export const wasUnsent = (error: unknown): error is ApiFailure =>
+  error instanceof ApiFailure && error.detail.kind === "network" && error.detail.unsent === true;
+
 const BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 
 export async function request<T>(

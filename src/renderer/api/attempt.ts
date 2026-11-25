@@ -1,4 +1,4 @@
-import { ApiFailure, request } from "./client";
+import { ApiFailure, isOutcomeUnknown, request } from "./client";
 import { attemptSnapshotSchema, answerAcknowledgmentSchema, answerOperationStatusSchema, submissionRequestSchema, submissionResultSchema, submissionOperationStatusSchema } from "@shared/contracts/attempt";
 import type { AttemptSnapshot, AnswerOperation, SubmissionRequest, SubmissionResult } from "@shared/domain/attempt";
 import type { PlayerAttempt } from "@shared/domain/exam";
@@ -83,8 +83,7 @@ export async function openScheduleAttempt(scheduleId: string, options: AttemptEn
   if (!located) {
     try { located = await read("POST"); }
     catch (error) {
-      if (!(error instanceof ApiFailure) || !(error.detail.kind === "network" || error.detail.kind === "parse"
-        || (error.detail.kind === "server" && (error.detail.status ?? 0) >= 500))) throw error;
+      if (!isOutcomeUnknown(error)) throw error;
       // Creation may already have committed. This recovery never issues another POST.
       located = await read("GET");
     }

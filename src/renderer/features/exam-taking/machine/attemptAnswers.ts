@@ -1,7 +1,7 @@
 import { ESSAY_TEXT_MAX } from "@shared/contracts/attempt";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
 import { getAnswerOperationStatus, getAttempt, saveAttemptAnswer } from "@/api/attempt";
-import { ApiFailure } from "@/api/client";
+import { ApiFailure, isFailureKind, isOutage, wasUnsent } from "@/api/client";
 import { serverClock } from "@/lib/time/serverClock";
 import { AnswerRecoveryRequired, createBackendAnswerStorage, isCode, isSelection, isText, isUnanswered, payloadValue, sameValue,
   sideFields, sideValue,
@@ -87,9 +87,6 @@ const acceptable = (question: AttemptSnapshot["questions"][number], value: Answe
   return isSelection(value) && (question.questionType === "Multiple" || (question.questionType === "Single" && value.length <= 1))
     && value.every(option => question.options.some(o => o.optionId === option));
 };
-/** No answer from the exam service at all, or a server fault: an outage, which may last longer than any retry budget. */
-const isOutage = (error: unknown) => error instanceof ApiFailure
-  && (error.detail.kind === "network" || (error.detail.kind === "server" && (error.detail.status ?? 0) >= 500));
 export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId: string,
   storage: BackendAnswerStorage = createBackendAnswerStorage(candidateId, snapshot.attemptId), answeringAllowed = true,
   signal?: AbortSignal) {
@@ -178,13 +175,13 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
     uncertain = true;
     outage = isOutage(error);
     if (status !== "storage-error") {
-      status = error instanceof ApiFailure && error.detail.kind === "unauthorized" ? "auth-required"
+      status = isFailureKind(error, "unauthorized") ? "auth-required"
         // Before the first check against the server there is nothing safe to edit, so it stays checking.
         : outage ? (hydrated ? "offline" : "hydrating") : "recovery-required";
     }
     publish();
     if (outage) scheduleRecovery(true);
-    else if (!(error instanceof ApiFailure) || error.detail.kind === "parse") scheduleRecovery();
+    else if (!(error instanceof ApiFailure) || isFailureKind(error, "parse")) scheduleRecovery();
   };
   const reconcile = async () => {
     if (!active || sending || reconciling || status === "storage-error" || !recoveryAllowed || terminal) return;
@@ -283,7 +280,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
         publish();
         return;
       }
-      if (error instanceof ApiFailure && error.detail.kind === "network" && error.detail.unsent) {
+      if (wasUnsent(error)) {
         // The exam service did not act on it (its sign-in could not be renewed while out of reach): nothing is
         // uncertain, so the operation stays pending as it is, answering continues, and the same request goes again.
         outage = true;
