@@ -16,7 +16,7 @@ const accepted = z.object({ revision, selectedOptionIds: selection, code: code.o
 const draft = z.object({ editId: revision, selectedOptionIds: selection, code: code.optional(), text: text.optional() }).strict();
 const pending = z.object({
   editId: revision, operationId: id, baseRevision: revision, revision,
-  answer: answerPayloadSchema.refine(answer => answer.kind === "Coding" || answer.kind === "Essay" || isCanonical(answer.selectedOptionIds), "Selection not canonical"),
+  answer: answerPayloadSchema.refine(answer => !("selectedOptionIds" in answer) || isCanonical(answer.selectedOptionIds), "Selection not canonical"),
 }).strict();
 
 const recordSchema = z.object({

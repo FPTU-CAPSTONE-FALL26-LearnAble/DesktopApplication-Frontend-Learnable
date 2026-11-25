@@ -41,17 +41,27 @@ function allowed(from, to) {
 function imports(source, file) {
   const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
   const result = [];
-  function add(node, specifier) {
+  function add(node, specifier, typeOnly = false) {
     const line = ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1;
-    result.push({ specifier: specifier && ts.isStringLiteralLike(specifier) ? specifier.text : null, line });
+    result.push({ specifier: specifier && ts.isStringLiteralLike(specifier) ? specifier.text : null, line, typeOnly });
+  }
+  /** An import or export that brings in types only, and so adds no runtime dependency. */
+  function typeOnly(node) {
+    if (ts.isExportDeclaration(node)) return node.isTypeOnly;
+    const clause = node.importClause;
+    if (!clause) return false;
+    if (clause.isTypeOnly) return true;
+    const named = clause.namedBindings;
+    return !clause.name && named !== undefined && ts.isNamedImports(named) && named.elements.length > 0
+      && named.elements.every((element) => element.isTypeOnly);
   }
   function visit(node) {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
-      if (node.moduleSpecifier) add(node, node.moduleSpecifier);
+      if (node.moduleSpecifier) add(node, node.moduleSpecifier, typeOnly(node));
     } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
       add(node, node.arguments[0]);
     } else if (ts.isImportTypeNode(node)) {
-      add(node, ts.isLiteralTypeNode(node.argument) ? node.argument.literal : null);
+      add(node, ts.isLiteralTypeNode(node.argument) ? node.argument.literal : null, true);
     } else if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "require") {
       add(node, node.arguments[0]);
     }
@@ -82,6 +92,87 @@ function retiredUses(source, file) {
   return result;
 }
 
+/**
+ * Inside exam-taking, the route composes the session, which drives the engines (answers, submission) and the
+ * presentational parts (player, gestures). Every part may use question-types and the slice's shared root files
+ * (strings, the service port, attempt identity). Type-only imports carry no runtime dependency and are exempt.
+ */
+const EXAM_TAKING = "src/renderer/features/exam-taking/";
+const examTakingDeps = {
+  route: ["session", "player", "gestures", "answers", "submission", "question-types", "shared"],
+  session: ["answers", "submission", "player", "gestures", "question-types", "shared"],
+  submission: ["answers", "question-types", "shared"],
+  answers: ["question-types", "shared"],
+  player: ["question-types", "shared"],
+  gestures: ["player", "question-types", "shared"],
+  "question-types": ["shared"],
+  shared: [],
+};
+function examTakingPart(file) {
+  if (!file.startsWith(EXAM_TAKING)) return null;
+  const rest = file.slice(EXAM_TAKING.length);
+  if (!rest.includes("/")) return /^(ExamRoute(\.[^/]*)?\.tsx?|index\.ts)$/.test(rest) ? "route" : "shared";
+  return rest.slice(0, rest.indexOf("/"));
+}
+/**
+ * The engines hold no UI at runtime: no React, no shared UI, no accessibility code, and no copy (they publish codes).
+ * Types are allowed: the player-side question table speaks the shared player's types.
+ */
+const ENGINE_PARTS = ["answers", "submission", "question-types"];
+function engineImportProblem(part, specifier, target) {
+  if (!ENGINE_PARTS.includes(part)) return null;
+  if (specifier === "react" || specifier.startsWith("react/") || specifier === "react-dom" || specifier.startsWith("react-dom/")) return "React";
+  if (target?.startsWith("src/renderer/shared/ui/")) return "shared UI";
+  if (target?.startsWith("src/renderer/features/a11y-profile/") || target?.startsWith("src/renderer/lib/accessibility/")) return "accessibility code";
+  if (part !== "question-types" && target === `${EXAM_TAKING}strings.ts`) return "copy (publish an error code instead)";
+  return null;
+}
+/** Question types are told apart only inside question-types/, through their rules. */
+const QUESTION_TYPE_LITERALS = new Set(["Single", "Multiple", "Coding", "Essay", "single", "multiple", "coding", "essay"]);
+function questionTypeComparisons(source, file) {
+  const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  const result = [];
+  const equality = [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken,
+    ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken];
+  const typeField = (node) => (ts.isPropertyAccessExpression(node) && ["questionType", "kind"].includes(node.name.text))
+    || (ts.isIdentifier(node) && ["questionType", "kind"].includes(node.text));
+  const typeLiteral = (node) => ts.isStringLiteralLike(node) && QUESTION_TYPE_LITERALS.has(node.text);
+  function visit(node) {
+    if (ts.isBinaryExpression(node) && equality.includes(node.operatorToken.kind)
+      && ((typeField(node.left) && typeLiteral(node.right)) || (typeLiteral(node.left) && typeField(node.right)))) {
+      result.push(ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(ast);
+  return result;
+}
+/**
+ * Feature files stay small enough to read whole: over 300 lines is a warning, over 400 an error. Files already past
+ * 400 when the limit arrived may not grow; split them when next touched.
+ */
+const SIZE_WARN = 300;
+const SIZE_FAIL = 400;
+const OVERSIZED = new Map([
+  ["src/renderer/features/exam-day/machine/controller.ts", 412],
+  ["src/renderer/features/exam-taking/answers/openAttemptAnswers.ts", 412],
+  ["src/renderer/features/device-check/hooks/useDeviceCheck.ts", 460],
+]);
+/** Size warnings and errors for feature source files (not tests). */
+export function checkSizes(sources) {
+  const warnings = [];
+  const errors = [];
+  for (const [rawFile, code] of sources) {
+    const file = normalize(rawFile);
+    if (!file.startsWith("src/renderer/features/") || /\.(test|spec)\.[cm]?[jt]sx?$/.test(file)) continue;
+    const lines = code.split("\n").length - (code.endsWith("\n") ? 1 : 0);
+    const limit = OVERSIZED.get(file) ?? SIZE_FAIL;
+    if (lines > limit) errors.push(`${file}: ${lines} lines, over the ${limit}-line limit; split it`);
+    else if (lines > SIZE_WARN) warnings.push(`${file}: ${lines} lines, over ${SIZE_WARN}`);
+  }
+  return { warnings, errors };
+}
+
 /** Analyze a virtual or real source tree; fixtures exercise the same resolver as CLI. */
 export function checkSources(input, extraFiles = []) {
   const sources = new Map([...input].map(([file, code]) => [normalize(file), code]));
@@ -92,7 +183,11 @@ export function checkSources(input, extraFiles = []) {
   for (const [file, code] of sources) {
     const from = owner(file);
     if (!isTest(file)) for (const { line, message } of retiredUses(code, file)) errors.push(`${file}:${line}: ${message}`);
-    for (const { specifier, line } of imports(code, file)) {
+    const part = isTest(file) ? null : examTakingPart(file);
+    if (part && part !== "question-types") {
+      for (const line of questionTypeComparisons(code, file)) errors.push(`${file}:${line}: compares a question type; ask its rules in question-types/`);
+    }
+    for (const { specifier, line, typeOnly } of imports(code, file)) {
       const report = (message) => errors.push(`${file}:${line}: ${message}`);
       if (specifier === null) { report("nonliteral import cannot be checked"); continue; }
       let base;
@@ -100,6 +195,8 @@ export function checkSources(input, extraFiles = []) {
       else if (specifier.startsWith("@/")) base = `src/renderer/${specifier.slice(2)}`;
       else if (specifier.startsWith(".")) base = path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier));
       else {
+        const engine = part && !typeOnly && engineImportProblem(part, specifier, null);
+        if (engine) errors.push(`${file}:${line}: ${part}/ is UI-free and may not import ${engine}`);
         if (from === "domain" || (from === "contracts" && specifier !== "zod") ||
             (from === "preload" && !isTest(file) && specifier !== "electron") ||
             (from.startsWith("renderer:") || from.startsWith("feature:")) &&
@@ -114,6 +211,14 @@ export function checkSources(input, extraFiles = []) {
       const to = owner(target);
       if (!allowed(from, to) && !(isTest(file) && to === "renderer:mocks" && from.startsWith("renderer:"))) report(`forbidden dependency ${from} -> ${to} (${specifier})`);
       if (to.startsWith("feature:") && from !== to && target !== `src/renderer/features/${to.slice(8)}/index.ts`) report(`consume feature public API: ${specifier}`);
+      if (part) {
+        const engine = !typeOnly && engineImportProblem(part, specifier, target);
+        if (engine) report(`${part}/ is UI-free and may not import ${engine}`);
+        const targetPart = examTakingPart(target);
+        if (targetPart && targetPart !== part && !typeOnly && !isTest(target) && !examTakingDeps[part].includes(targetPart)) {
+          report(`exam-taking ${part}/ may not depend on ${targetPart === "route" ? "the route" : `${targetPart}/`} (${specifier})`);
+        }
+      }
       if (!isTest(file) && !isTest(target) && from !== to) {
         if (!graph.has(from)) graph.set(from, new Set());
         graph.get(from).add(to);
@@ -145,7 +250,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const files = walk(path.join(root, "src")).map((file) => normalize(path.relative(root, file)))
     .filter((file) => !file.startsWith("src/renderer/public/"));
   const sources = new Map(files.filter((file) => /\.[cm]?[jt]sx?$/.test(file)).map((file) => [file, fs.readFileSync(path.join(root, file), "utf8")]));
-  const errors = checkSources(sources, files);
+  const sizes = checkSizes(sources);
+  if (sizes.warnings.length) console.warn(sizes.warnings.map((warning) => `warning: ${warning}`).join("\n"));
+  const errors = [...checkSources(sources, files), ...sizes.errors];
   if (errors.length) { console.error(errors.join("\n")); process.exitCode = 1; }
   else console.log(`Package boundaries passed (${sources.size} source files).`);
 }
