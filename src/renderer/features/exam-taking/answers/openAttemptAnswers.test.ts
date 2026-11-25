@@ -820,3 +820,26 @@ describe("mid-exam deadline extensions", () => {
     attempt.close();
   });
 });
+
+it("says when the exam service has no such attempt, and clears that once the attempt is found again", async () => {
+  const data = snapshot(), first = wire("single-save");
+  vi.spyOn(crypto, "randomUUID").mockReturnValue(first.request.operationId);
+  // The server lost the attempt (a restarted mock, say): every check is refused as not found.
+  let known = false;
+  const missing = () => new Response(JSON.stringify({ success: false, message: "Attempt not found", data: null, errors: null }), { status: 404 });
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>(async (url, init) => {
+    if (init?.method === "PUT") throw new TypeError("lost");
+    if (!known) return missing();
+    return new Response(wire(String(url).endsWith("/operations/status") ? "single-operation-absent" : "single-created").response);
+  }));
+  const attempt = await openAttemptAnswers(data, "attempt-missing");
+  attempt.select(data.questions[0].attemptQuestionId, first.request.answer.selectedOptionIds[0]);
+  await vi.waitFor(() => expect(attempt.getState()).toMatchObject({ status: "recovery-required", attemptMissing: true }));
+  // Answers stay on this device.
+  expect(attempt.getState().answers).toEqual({ [data.questions[0].attemptQuestionId]: first.request.answer.selectedOptionIds[0] });
+  known = true;
+  attempt.recover();
+  await vi.waitFor(() => expect(attempt.getState().attemptMissing).toBeUndefined());
+  expect(attempt.getState().status).not.toBe("recovery-required");
+  attempt.close();
+});

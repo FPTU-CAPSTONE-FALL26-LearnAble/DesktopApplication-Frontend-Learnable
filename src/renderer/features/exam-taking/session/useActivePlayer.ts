@@ -71,7 +71,7 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
   }, [timeUp, submission]);
 
   const conditions = {
-    opened: Boolean(attempt), openFailed: session.openFailed, answers: answers.status,
+    opened: Boolean(attempt), openFailed: session.openFailed, answers: answers.status, attemptMissing: answers.attemptMissing,
     submissionOpened: Boolean(submission), submissionCanEdit: Boolean(submission?.canEdit), submission: submissionState,
     answeringAllowed, timeUp, confirmOpen,
   };
