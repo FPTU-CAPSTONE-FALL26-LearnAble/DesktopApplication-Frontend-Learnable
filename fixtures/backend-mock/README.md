@@ -80,7 +80,7 @@ Every sign-in walks the whole exam day, so each screen can be seen: sign in → 
 
 Starting an attempt before the exam is open is refused with `409 EXAM_NOT_OPEN`. A sign-in while an attempt is under way keeps the stage, so resuming still works.
 
-Control page: **http://127.0.0.1:4000/dev**, with buttons to check the student in, open the exam, reset, and toggle no exams and gesture settings, plus the consent scenarios below. It shows the stage, the auto countdowns and the consent state.
+Control page: **http://127.0.0.1:4000/dev**, with buttons to check the student in, open the exam, reset, simulate a network outage, and toggle no exams and gesture settings, plus the consent scenarios below. It shows the stage, the auto countdowns and the consent state.
 
 ## Consent screens
 
@@ -113,6 +113,7 @@ Start-up equivalents: `MOCK_ACTIVITY_SCENARIO`, `MOCK_RECORDING_SCENARIO`, `MOCK
 * `POST /dev/flow`: Sets the stage (`{ "stage": "checkIn" | "waiting" | "open" | "reset" }`)
 
 * `POST /dev/reset`: Resets the exam-day stage, attempt, answers and consent records to initial state (no attempt started); the consent scenarios are kept
+* `POST /dev/network`: Simulates an outage without restarting the server (`{ "mode": "online" | "unreachable" | "lose-responses" }`, or no body to toggle online/unreachable). `unreachable` drops every API connection, as when the service cannot be reached; `lose-responses` applies each request and then drops the connection, as when a save lands but its answer is lost. `/dev` stays reachable. Use this instead of stopping the server: a restart creates a new attempt, so the app's saved answers can no longer be recovered (404 "Attempt not found")
 * `POST /dev/empty`: Toggles empty schedules (`items: []`, simulating live backend currently)
 * `POST /dev/gestures`: Saves a new gesture configuration version, turning gestures on/off (`{ "enabled": false }`, or no body to toggle). The next sign-in then asks the student to update this computer's gesture settings
 * `POST /dev/consent`: Sets the consent scenarios (`{ "activity": "normal", "recording": "version-change", "cameraPolicy": "Block", "delayMs": 1500 }`; any field may be left out)
