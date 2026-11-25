@@ -3,14 +3,17 @@ import { examService, type AttemptService } from "../attemptService";
 import { ApiFailure, isFailureKind, isOutage, wasUnsent } from "@/api/client";
 import { serverClock } from "@/lib/time/serverClock";
 import { AnswerRecoveryRequired, createBackendAnswerStorage, type BackendAnswerRecord, type BackendAnswerStorage } from "./storage";
-import { isPayloadFor, rulesFor } from "../question-types/rules";
-import { acceptedBaseline, createAnswerOperation, mergeRecoveredAnswers, newest, rulesOf } from "./record";
-import { canonical, isCode, isSelection, isUnanswered, payloadValue, sameValue, sideFields, sideValue, type AnswerValue } from "../question-types/value";
+import { rulesFor } from "../question-types/rules";
+import { acceptedBaseline, mergeRecoveredAnswers } from "./record";
+import { isCode, sideValue, type AnswerValue } from "../question-types/value";
+import { acknowledgeOperation, applyEdit, clearedOrCode, confirmConflicts, prepareFinal, publishedAnswers, queueUnsentDraft,
+  storedJournalFits } from "./transitions";
+import { cannotSave, failureStatus, isHalted, openedStatus, type AnswersStatus } from "./status";
 import { sameAttemptIdentity } from "../attemptIdentity";
 
 export interface AttemptAnswersState {
   /** `offline`: the exam service cannot be reached. Answering continues; retained answers are sent once it returns. */
-  status: "saved" | "saving" | "offline" | "storage-error" | "recovery-required" | "hydrating" | "reconciling" | "conflict" | "auth-required" | "finalized";
+  status: AnswersStatus;
   finalized?: boolean;
   /**
    * Answered questions only: a single-choice question maps to its option, a multiple-response question to its selection,
@@ -59,12 +62,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
   let hydrated = false;
   let state: AttemptAnswersState;
   const publish = () => {
-    state = { status, ...(terminal ? { finalized: true } : {}), answers: Object.fromEntries(record.questions.flatMap(q => {
-      // The newest intent wins, including a cleared draft over an older selection.
-      const value = newest(q);
-      if (isUnanswered(value)) return [];
-      return [[q.questionId, rulesOf(snapshot, q.questionId).toPlayerAnswer(value)]];
-    })) };
+    state = { status, ...(terminal ? { finalized: true } : {}), answers: publishedAnswers(record, snapshot) };
     for (const listener of listeners) listener();
   };
   const close = () => {
@@ -108,11 +106,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
   const recoveryFailure = (error: unknown) => {
     uncertain = true;
     outage = isOutage(error);
-    if (status !== "storage-error") {
-      status = isFailureKind(error, "unauthorized") ? "auth-required"
-        // Before the first check against the server there is nothing safe to edit, so it stays checking.
-        : outage ? (hydrated ? "offline" : "hydrating") : "recovery-required";
-    }
+    status = failureStatus(error, status, outage, hydrated);
     publish();
     if (outage) scheduleRecovery(true);
     else if (!(error instanceof ApiFailure) || isFailureKind(error, "parse")) scheduleRecovery();
@@ -161,18 +155,14 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
     finally { reconciling = false; publish(); pump(); }
   };
   const pump = () => {
-    if (!active || sending || reconciling || terminal || status === "storage-error" || status === "recovery-required"
-      || status === "conflict" || status === "auth-required") return;
+    if (!active || sending || reconciling || terminal || isHalted(status)) return;
     // In an outage the scheduled check settles it; anything else needs recovery before another send.
     if (uncertain) { if (!outage) { status = "recovery-required"; publish(); } return; }
     if ((submissionLocked && !recoveringForSubmission) || (!editingAllowed && !recoveringForSubmission)
       || serverClock.now() >= Date.parse(deadlineAt)) return;
-    const unsent = record.questions.find(q => q.draft && !q.pending);
-    if (unsent?.draft) {
-      const next = structuredClone(record);
-      const current = next.questions.find(q => q.questionId === unsent.questionId)!;
-      current.pending = createAnswerOperation(unsent.draft, current.accepted.revision, rulesOf(snapshot, current.questionId));
-      commit(next, () => { busy(); publish(); pump(); });
+    const queued = queueUnsentDraft(record, snapshot);
+    if (queued) {
+      commit(queued, () => { busy(); publish(); pump(); });
       return;
     }
     const question = record.questions.find(q => q.pending);
@@ -189,17 +179,11 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
       if (ack.status === "Submitted") terminal = true;
       const acknowledge = () => {
         sending = false;
-        const next = structuredClone(record);
-        const current = next.questions.find(q => q.questionId === question.questionId)!;
-        if (current.pending?.operationId !== operation.operationId || current.pending.revision !== ack.acceptedRevision) {
-          status = "recovery-required"; publish(); return;
-        }
-        current.accepted = { revision: ack.acceptedRevision, ...sideFields(payloadValue(operation.answer)), lastOperationId: operation.operationId };
-        current.pending = null;
+        const next = acknowledgeOperation(record, question.questionId, operation, ack.acceptedRevision);
+        if (!next) { status = "recovery-required"; publish(); return; }
         retryCount = 0;
         resendCount = 0;
         outage = false;
-        if (current.draft?.editId === operation.editId) current.draft = null;
         commit(next, () => { status = terminal ? "finalized" : "saving"; publish(); pump(); });
       };
       if (status === "storage-error") deferredAcknowledgment = acknowledge;
@@ -234,15 +218,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
       if (!active) { publish(); return; }
       const stored = storage.read();
       if (stored) {
-        const baseline = record;
-        if (stored.candidateId !== candidateId || stored.attemptId !== snapshot.attemptId
-          || stored.questions.length !== baseline.questions.length
-          || stored.questions.some(q => {
-            const question = snapshot.questions.find(b => b.attemptQuestionId === q.questionId);
-            return !question || (q.pending && !isPayloadFor(question, q.pending.answer))
-              || [sideValue(q.accepted), ...(q.draft ? [sideValue(q.draft)] : []), ...(q.pending ? [payloadValue(q.pending.answer)] : [])]
-                .some(value => !rulesFor(question).acceptable(question, value));
-          })) throw new AnswerRecoveryRequired();
+        if (!storedJournalFits(stored, snapshot, candidateId)) throw new AnswerRecoveryRequired();
         record = stored;
         recoveryAllowed = true;
         if (stored.questions.some(q => q.pending)) {
@@ -257,7 +233,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
       }
       storage.write(record);
       hydrated = true;
-      status = terminal ? "finalized" : conflicts.size ? "conflict" : record.questions.some(q => q.draft) ? "saving" : "saved";
+      status = openedStatus(terminal, conflicts, record);
       retry = null;
     } catch (error) {
       status = error instanceof AnswerRecoveryRequired || (error instanceof Error && error.name === "LegacyAnswersNeedOwnership") ? "recovery-required" : "storage-error";
@@ -267,38 +243,15 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
   };
   /** A cleared question, or a Coding question's program in the runtime it last used. */
   const setAnswer = (questionId: string, sourceCode: string | undefined) => {
-    const question = snapshot.questions.find(q => q.attemptQuestionId === questionId);
-    if (!question) return;
-    const rules = rulesFor(question);
-    const current = record.questions.find(q => q.questionId === questionId);
-    const emptied = rules.cleared(question, current ? newest(current) : []);
-    if (sourceCode === undefined) edit(questionId, emptied);
-    else if (rules.takesCode && isCode(emptied)) edit(questionId, { ...emptied, sourceCode });
+    const value = clearedOrCode(record, snapshot, questionId, sourceCode);
+    if (value !== null) edit(questionId, value);
   };
   const edit = (questionId: string, answer: AnswerValue) => {
-    if (!active || submissionLocked || !hydrated || terminal || !editingAllowed || status === "storage-error" || status === "recovery-required" || status === "conflict" || status === "auth-required" || snapshot.status !== "Active"
+    if (!active || submissionLocked || !hydrated || terminal || !editingAllowed || isHalted(status) || snapshot.status !== "Active"
       || serverClock.now() >= Date.parse(deadlineAt)) return;
-    const question = snapshot.questions.find(q => q.attemptQuestionId === questionId);
-    const value = isSelection(answer) ? canonical(answer) : answer;
-    if (!question || !rulesFor(question).acceptable(question, value)) return;
-    const next = structuredClone(record);
-    const current = next.questions.find(q => q.questionId === questionId)!;
-    // An unchanged program or text is not sent again.
-    if (!isSelection(value) && sameValue(newest(current), value)) return;
-    if (isUnanswered(value)) {
-      // Already empty, or about to be: nothing more to send.
-      if (isUnanswered(newest(current))) return;
-      // An answer the exam service never received is dropped rather than sent and then cleared.
-      if (!current.pending && isUnanswered(sideValue(current.accepted))) {
-        current.draft = null;
-        commit(next, () => { publish(); pump(); });
-        return;
-      }
-    }
-    next.editSequence++;
-    current.draft = { editId: next.editSequence, ...sideFields(value) };
-    if (!current.pending) current.pending = createAnswerOperation(current.draft, current.accepted.revision, rulesFor(question));
-    commit(next, () => { if (!reconciling) busy(); publish(); pump(); });
+    const outcome = applyEdit(record, snapshot, questionId, answer);
+    if (outcome.kind === "dropped") commit(outcome.next, () => { publish(); pump(); });
+    else if (outcome.kind === "drafted") commit(outcome.next, () => { if (!reconciling) busy(); publish(); pump(); });
   };
   await initialize();
   return {
@@ -326,19 +279,10 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
       });
       if (!active || (status as AttemptAnswersState["status"]) === "storage-error" || status === "conflict" || status === "auth-required"
         || (!hydrated && !terminal)) throw new AnswerRecoveryRequired();
-      const next = structuredClone(record);
-      for (const q of next.questions) {
-        // A successor must wait for recovery of its predecessor, never guess its baseline.
-        if (q.pending && q.draft?.editId !== q.pending.editId) throw new AnswerRecoveryRequired();
-        if (!q.pending && q.draft) q.pending = createAnswerOperation(q.draft, q.accepted.revision, rulesOf(snapshot, q.questionId));
-      }
+      const { next, operations } = prepareFinal(record, snapshot);
       storage.write(next);
       record = next;
-      return next.questions.flatMap(q => {
-        if (!q.pending) return [];
-        const { editId: _editId, ...operation } = q.pending;
-        return [{ ...operation, attemptQuestionId: q.questionId }];
-      });
+      return operations;
     },
     /** Chooses the one option of a single-choice question. */
     select(questionId: string, optionId: string) { edit(questionId, [optionId]); },
@@ -368,8 +312,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
       return new Promise<number>((resolve, reject) => {
         const check = () => {
           const q = record.questions.find(item => item.questionId === questionId);
-          const blocked = !active || terminal || (["storage-error", "recovery-required", "conflict", "auth-required", "offline", "finalized"] as const)
-            .some(value => value === status);
+          const blocked = !active || terminal || cannotSave(status);
           if (q && !q.draft && !q.pending) {
             const saved = sideValue(q.accepted);
             if (isCode(saved) && saved.sourceCode === sourceCode && sourceCode !== "") resolve(q.accepted.revision);
@@ -392,15 +335,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
     },
     confirmConflict() {
       if (!active || status !== "conflict" || terminal) return;
-      const next = structuredClone(record);
-      for (const q of next.questions) {
-        // Explicit confirmation replaces a rejected operation, never an uncertain replay.
-        if (q.pending && conflicts.has(q.questionId)) {
-          q.draft ??= { editId: q.pending.editId, ...sideFields(payloadValue(q.pending.answer)) };
-          q.pending = null;
-        }
-      }
-      commit(next, () => { uncertain = false; status = "saving"; publish(); pump(); });
+      commit(confirmConflicts(record, conflicts), () => { uncertain = false; status = "saving"; publish(); pump(); });
     },
     close,
   };
