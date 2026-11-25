@@ -55,7 +55,8 @@ const QUESTIONS = [
   },
 ];
 
-// Extra demo questions. Single/Multiple only (the desktop does not answer essays), four options each to match the A–D gestures.
+// Extra demo questions. Single/Multiple have four options each to match the A–D gestures; an Essay has, instead of
+// options, its answer format and word limit (a PlantUml essay never has one).
 const EXTRA_QUESTIONS = [
   ["Single", "What does CPU stand for?",
     ["Central Processing Unit", "Computer Personal Unit", "Central Program Utility", "Control Processing Unit"]],
@@ -73,9 +74,20 @@ const EXTRA_QUESTIONS = [
     ["Screen reader", "Screen magnifier", "High-contrast theme", "Disabling the keyboard"]],
   ["Single", "Which storage device usually keeps data after the computer is turned off?",
     ["Hard disk drive", "RAM", "CPU cache", "CPU registers"]],
+  ["Essay", "Explain why screen readers matter for people with visual impairments. Give one example of a task they make possible.",
+    { answerFormat: "Text", maxWords: 150 }],
+  ["Essay", "Write a PlantUML class diagram with a Student class and a Course class, where a student enrolls in many courses.",
+    { answerFormat: "PlantUml", maxWords: null }],
 ];
 EXTRA_QUESTIONS.forEach(([questionType, content, choices], index) => {
   const n = index + 3;
+  if (questionType === "Essay") {
+    QUESTIONS.push({
+      attemptQuestionId: id(1000 + n), questionType, position: n, content, maxWords: choices.maxWords,
+      audio: null, referenceAnswer: null, options: [], images: [], answerFormat: choices.answerFormat,
+    });
+    return;
+  }
   QUESTIONS.push({
     attemptQuestionId: id(1000 + n),
     questionType,
@@ -249,13 +261,17 @@ function codingJobView(submissionId, job) {
   return { submissionId, status, publicResults: status === "Completed" ? job.result.publicResults : null };
 }
 
-/** A saved answer as the exam service stores it: a Coding answer keeps its program and runtime, and no selection. */
+/**
+ * A saved answer as the exam service stores it: a Coding answer keeps its program and runtime, and no selection; an
+ * Essay keeps its text exactly as sent (`""` included), and no selection.
+ */
 function storedAnswer(answer, revision, operationId, savedAt) {
   const coding = answer.kind === "Coding";
+  const essay = answer.kind === "Essay";
   return {
     kind: answer.kind,
-    selectedOptionIds: coding ? null : answer.selectedOptionIds ? [...answer.selectedOptionIds].sort() : [],
-    text: answer.text || null,
+    selectedOptionIds: coding || essay ? null : answer.selectedOptionIds ? [...answer.selectedOptionIds].sort() : [],
+    text: essay ? answer.text : null,
     ...(coding ? { sourceCode: answer.sourceCode, languageCode: answer.languageCode } : {}),
     revision,
     lastOperationId: operationId,
@@ -269,6 +285,15 @@ function invalidCodingAnswer(questionId, answer) {
   if (questionId !== CODING_QUESTION.attemptQuestionId) return "Answer kind does not match the question type.";
   if (typeof answer.sourceCode !== "string" || answer.sourceCode.length > 16384 || answer.sourceCode.includes("\0")) return "Invalid Coding answer.";
   if (!Object.hasOwn(CODING_QUESTION.coding.starterCodes, answer.languageCode)) return "This runtime is not allowed for the question.";
+  return null;
+}
+
+/** The exam service's Essay answer rule: a non-null text of at most 100,000 characters, with no options or program. */
+function invalidEssayAnswer(questionId, answer) {
+  if (answer?.kind !== "Essay") return null;
+  if (QUESTIONS.find((q) => q.attemptQuestionId === questionId)?.questionType !== "Essay") return "Answer kind does not match the question type.";
+  if (typeof answer.text !== "string" || answer.text.length > 100000
+    || answer.selectedOptionIds != null || answer.sourceCode != null || answer.languageCode != null) return "Invalid Essay answer.";
   return null;
 }
 
@@ -745,7 +770,7 @@ const server = createServer(async (req, res) => {
 
       const body = await parseJson(req);
       const savedAt = iso();
-      const invalid = invalidCodingAnswer(questionId, body.answer);
+      const invalid = invalidCodingAnswer(questionId, body.answer) ?? invalidEssayAnswer(questionId, body.answer);
       if (invalid) {
         fail(res, 400, invalid, "INVALID_ANSWER");
         return;

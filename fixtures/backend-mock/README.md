@@ -43,7 +43,7 @@ VITE_DEV_SCHEDULE_PROFILE=demo
 * `GET /api/v1/me/exam-schedules/:id/attempt`: Existing attempt snapshot (404 until one is started)
 * `POST /api/v1/me/exam-schedules/:id/attempt`: Starts the attempt; `409 ACTIVITY_CONSENT_REQUIRED`, then `409 RECORDING_CONSENT_REQUIRED`, while a needed notice is not accepted
 * `GET /api/v1/exam-attempts/:id`: Current attempt snapshot with answers
-* `PUT /api/v1/exam-attempts/:id/answers/:questionId`: Saves answer with revision
+* `PUT /api/v1/exam-attempts/:id/answers/:questionId`: Saves answer with revision. The paper has two Essay questions (positions 11 and 12, before the Coding one): a Text essay with a 150-word limit and a PlantUml essay. An Essay answer is `{ "kind": "Essay", "text" }`, stored exactly as sent (`""` clears it); text over 100,000 characters, extra fields, or Essay on another question type gets `400 INVALID_ANSWER`
 * `POST /api/v1/exam-attempts/:id/operations/status`: Operation status poll
 * `POST /api/v1/exam-attempts/:id/submit`: Submits attempt & issues receipt
 * `POST /api/v1/exam-attempts/:id/questions/:questionId/code-runs`: Runs the saved program of the paper's last question (C Coding, runtime `c-gcc-9.2.0`) against its 3 examples (`{ "operationId", "expectedRevision" }` → `202`). Refused with `409 CODING_REQUEST_REJECTED` when the revision is not the saved one, the program is blank, 10 runs are used up, or the attempt is closed; the `message` says which
