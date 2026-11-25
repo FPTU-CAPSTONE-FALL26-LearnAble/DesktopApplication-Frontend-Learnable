@@ -12,8 +12,6 @@ export const signInRequestSchema = sessionRequestSchema.extend({ pair: signInPai
 export type SignInFailure = "other-account" | "password-change-required" | "not-accepted";
 /** Why main refused a lockdown request: wrong state, an attempt read that does not match the admission, stale service time, or a re-sign-in. */
 export type LockdownFailure = "invalid-state" | "wrong-binding" | "expired" | SignInFailure;
-/** Observations the renderer may report. They are evidence of nothing but a failed request and can never authorize a transition. */
-export const uiObservationSchema = sessionRequestSchema.extend({ observation: z.enum(["service-unreachable"]) }).strict();
 /** The agreed reconnection window before answering is suspended. */
 export const SERVICE_GRACE_MS = 30_000;
 /**
@@ -55,7 +53,6 @@ export type LockdownResult = { ok: true; state: LockdownState } | { ok: false; e
 export interface LockdownApi {
   getState(): Promise<LockdownState>;
   requestEntry(request: z.infer<typeof entrySchema>): Promise<LockdownResult>;
-  reportObservation(request: z.infer<typeof uiObservationSchema>): Promise<LockdownResult>;
   /** Main re-reads the admitted attempt itself and accepts only the same attempt, with an unchanged or later deadline. */
   reconcileAttempt(request: z.infer<typeof sessionRequestSchema>): Promise<LockdownResult>;
   /**
@@ -71,4 +68,4 @@ export interface LockdownApi {
   resumeSignIn(request: z.infer<typeof signInRequestSchema>): Promise<LockdownResult>;
   onState(listener: (state: LockdownState) => void): () => void;
 }
-export const LOCKDOWN_IPC = { state: "lockdown:get-state", entry: "lockdown:enter", reconcile: "lockdown:reconcile-attempt", confirmSubmission: "lockdown:confirm-submission", observation: "lockdown:report-observation", exit: "lockdown:emergency-exit", signIn: "lockdown:resume-sign-in", subscribe: "lockdown:subscribe", unsubscribe: "lockdown:unsubscribe", changed: "lockdown:state" } as const;
+export const LOCKDOWN_IPC = { state: "lockdown:get-state", entry: "lockdown:enter", reconcile: "lockdown:reconcile-attempt", confirmSubmission: "lockdown:confirm-submission", exit: "lockdown:emergency-exit", signIn: "lockdown:resume-sign-in", subscribe: "lockdown:subscribe", unsubscribe: "lockdown:unsubscribe", changed: "lockdown:state" } as const;

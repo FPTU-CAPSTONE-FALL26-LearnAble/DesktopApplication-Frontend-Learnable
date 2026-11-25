@@ -4,8 +4,6 @@ export const DEMO_LEASE_MS = 300_000;
 export const PRODUCTION_LEASE_MARGIN_MS = 600_000;
 /** Hard ceiling for any production lease, also compiled into the watchdog. */
 export const PRODUCTION_LEASE_MAX_MS = 21_600_000;
-/** Longest silence from a healthy main process and renderer before the watchdog recovers. */
-export const UNHEALTHY_MAIN_MS = 10_000;
 
 /**
  * A development build's lease length from `VITE_DEV_LEASE_MINUTES`: whole minutes from 5 to 360, so a demo session can
