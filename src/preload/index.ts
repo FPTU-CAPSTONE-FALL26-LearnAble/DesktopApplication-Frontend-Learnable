@@ -13,7 +13,6 @@ const deliverState = (_event: unknown, state: LockdownState) => {
 const lockdown: LockdownApi = {
   getState: () => ipcRenderer.invoke(LOCKDOWN_IPC.state),
   requestEntry: request => ipcRenderer.invoke(LOCKDOWN_IPC.entry, request),
-  reportObservation: request => ipcRenderer.invoke(LOCKDOWN_IPC.observation, request),
   reconcileAttempt: request => ipcRenderer.invoke(LOCKDOWN_IPC.reconcile, request),
   confirmSubmission: request => ipcRenderer.invoke(LOCKDOWN_IPC.confirmSubmission, request),
   emergencyExit: request => ipcRenderer.invoke(LOCKDOWN_IPC.exit, request),

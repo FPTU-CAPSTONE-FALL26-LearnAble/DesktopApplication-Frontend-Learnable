@@ -5,7 +5,7 @@ import { admitSchedule, verifyProtectedSubmission } from "./admission";
 const admitting: LockdownState = { phase: "Admitting", sequence: 3, lockdownId: "00000000-0000-4000-8000-000000000001", deviceChallenge: "a".repeat(64), policyChallenge: "a".repeat(64), examId: "exam", candidateId: "candidate", policyId: "policy", policyVersion: 1, demoDeadline: 300000, admission: null, canAnswer: false, reason: null, suspensions: [], detectedApplications: [], connectivity: "connected", graceEndsAt: null };
 function bridge() {
   const admitted = { schemaVersion: 2 as const, purpose: "exam-admission" as const, examId: "exam", scheduleId: "exam", enrollmentId: "enrollment", candidateId: "candidate", sessionId: "existing-session", attemptId: "existing-attempt", lockdownId: admitting.lockdownId!, deviceChallenge: admitting.deviceChallenge!, policyChallenge: admitting.policyChallenge!, policyId: "policy", policyVersion: 1, issuedAt: 1000, expiresAt: 61000, serverTime: 1000, deadline: 1801000 };
-  const api = { getState: vi.fn(), requestEntry: vi.fn(async () => ({ ok: true as const, state: admitting })), reportObservation: vi.fn(), reconcileAttempt: vi.fn(), confirmSubmission: vi.fn(), emergencyExit: vi.fn(), resumeSignIn: vi.fn(), onState: () => () => {} } satisfies LockdownApi;
+  const api = { getState: vi.fn(), requestEntry: vi.fn(async () => ({ ok: true as const, state: admitting })), reconcileAttempt: vi.fn(), confirmSubmission: vi.fn(), emergencyExit: vi.fn(), resumeSignIn: vi.fn(), onState: () => () => {} } satisfies LockdownApi;
   return { api, admitted };
 }
 // --- Real schedule admission (ticket 18): main does the work, the renderer only asks to enter ---

@@ -142,6 +142,18 @@ export function createLockdown(ports: {
     graceEndsAt = ports.now() + SERVICE_GRACE_MS;
     graceTimer = setTimeout(connectivityLost, SERVICE_GRACE_MS);
   }
+  /**
+   * Main's own read went unanswered: answering continues, and the student is told how long the reconnection window
+   * has left. It starts the notice only; ending it takes a response main itself received, or the window running out.
+   */
+  function connectivityInterrupted() {
+    if (!current.admission || !["Active", "Suspended"].includes(current.phase) || current.connectivity !== "connected") return;
+    // A refused sign-in or a submission being confirmed explains the failed read; the student is already told why.
+    if (suspensions.has("sign-in-refused") || suspensions.has("submission-reconciliation")) return;
+    record("connectivity.interrupted");
+    current = { ...current, connectivity: "interrupted", graceEndsAt, sequence: current.sequence + 1 };
+    for (const listener of listeners) { try { listener(state()); } catch { /* An observer cannot block enforcement. */ } }
+  }
   function setTimers(deadline: number) {
     clearTimeout(timer);
     timer = setTimeout(() => { if (current.phase === "Active" || current.phase === "Suspended") suspend("deadline-expired", "deadline"); }, Math.max(0, Math.min(2147483647, deadline - ports.now())));
@@ -149,7 +161,8 @@ export function createLockdown(ports: {
   function stopPolling() { clearTimeout(pollTimer); pollTimer = undefined; polling?.abort(); polling = undefined; }
   /**
    * Main asks the backend for the admitted attempt on a fixed cadence. A response main itself received is service
-   * contact; a failure is not, and the 30-second window then runs out on its own. The renderer plays no part.
+   * contact; a failure is not: it starts the interruption notice, and the 30-second window then runs out on its own.
+   * The renderer plays no part.
    */
   function startPolling() {
     stopPolling();
@@ -159,7 +172,11 @@ export function createLockdown(ports: {
         if (controller.signal.aborted) return;
         // Read each tick: an extension replaces the held admission, and a poll bound to the old one would never run again.
         const admission = current.admission;
-        try { if (admission) await reconcile(admission, controller.signal); } catch { /* No contact: the reconnection window keeps running. */ }
+        try { if (admission) await reconcile(admission, controller.signal); }
+        catch (error) {
+          // No contact: the reconnection window keeps running. A read refused for the lockdown's own state is no outage.
+          if (!controller.signal.aborted && !(error instanceof LockdownError && error.code === "invalid-state")) connectivityInterrupted();
+        }
         if (!controller.signal.aborted) next();
       }, ports.pollMs ?? 10_000);
     };
@@ -476,16 +493,6 @@ export function createLockdown(ports: {
     observe: observeSecurity,
     /** Main-only: acts on a forbidden-application assessment from the companion; there is no renderer or IPC route to it. */
     observeProcesses,
-    /** A renderer hint that the service did not answer. It can start an interruption notice, never end one. */
-    reportObservation(lockdownId: string, observation: "service-unreachable") {
-      if (observation !== "service-unreachable" || lockdownId !== current.lockdownId || !current.admission || !["Active", "Suspended"].includes(current.phase)) throw new LockdownError("invalid-state");
-      if (current.connectivity === "connected" && !suspensions.has("submission-reconciliation")) {
-        record("connectivity.interrupted", undefined, "renderer");
-        current = { ...current, connectivity: "interrupted", graceEndsAt, sequence: current.sequence + 1 };
-        for (const listener of listeners) { try { listener(state()); } catch { /* An observer cannot block enforcement. */ } }
-      }
-      return state();
-    },
     /**
      * Main-only: the exam service refused to renew the sign-in. During an admitted attempt this pauses answering for a
      * re-sign-in inside the lockdown and says the attempt holds the sign-in; it never releases, creates or submits

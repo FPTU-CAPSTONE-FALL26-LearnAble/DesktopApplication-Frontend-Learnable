@@ -1,6 +1,6 @@
 import { createRendererAuthorizer } from "../security/authorize-renderer";
 import { ipcMain, type BrowserWindow } from "electron";
-import { signInRequestSchema, entrySchema, uiObservationSchema, LOCKDOWN_IPC, sessionRequestSchema, type LockdownResult } from "@shared/contracts/lockdown";
+import { signInRequestSchema, entrySchema, LOCKDOWN_IPC, sessionRequestSchema, type LockdownResult } from "@shared/contracts/lockdown";
 import { createHash } from "node:crypto";
 import { LockdownError, type createLockdown } from "./coordinator";
 
@@ -46,8 +46,6 @@ export function registerLockdownHandlers(lockdown: ReturnType<typeof createLockd
     });
   }
   register(LOCKDOWN_IPC.entry, value => entrySchema.parse(value), ({ preflightId }) => lockdown.requestEntry(preflightId));
-  // Renderer-sourced hints get their own budget so they can never starve emergency exit.
-  register(LOCKDOWN_IPC.observation, value => uiObservationSchema.parse(value), ({ lockdownId, observation }) => lockdown.reportObservation(lockdownId, observation), 30, 60_000);
   // A typing error at the re-sign-in prompt must not lock the student out, nor may the prompt flood the exam service.
   register(LOCKDOWN_IPC.signIn, value => signInRequestSchema.parse(value), ({ lockdownId, pair }) => lockdown.resumeSignIn(lockdownId, pair), 8, 60_000);
   register(LOCKDOWN_IPC.reconcile, value => sessionRequestSchema.parse(value), ({ lockdownId }) => lockdown.reconcileAttempt(lockdownId), 30, 60_000);

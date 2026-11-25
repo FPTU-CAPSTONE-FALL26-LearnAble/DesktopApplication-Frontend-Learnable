@@ -36,8 +36,7 @@ async function admitted() {
   const script = (fn: () => Promise<AttemptIdentity>) => { service.next = fn; };
   const down = () => script(() => Promise.reject(new AdmissionRefused("unavailable")));
   const up = (overrides: Partial<AttemptIdentity> = {}) => script(() => Promise.resolve(read({ serverTime: now, ...overrides })));
-  const report = () => b.invoke(LOCKDOWN_IPC.observation, { requestId: randomUUID(), lockdownId: s.lockdownId, observation: "service-unreachable" });
-  return { ...b, observe: (value: typeof overrides) => { overrides = value; }, s, advance, down, up, report, calls };
+  return { ...b, observe: (value: typeof overrides) => { overrides = value; }, s, advance, down, up, calls };
 }
 
 it("main's own poll keeps the connection alive indefinitely while the service answers", async () => {
@@ -56,14 +55,29 @@ it("keeps answering through 29.999 seconds without service and suspends at 30 se
   expect(await b.state()).toMatchObject({ phase: "Suspended", canAnswer: false, connectivity: "disconnected", suspensions: ["service-disconnected"] });
 });
 
-it("a renderer report starts an interruption but never ends one, and is no service contact", async () => {
+it("a failed read of main's own starts the interruption notice, counting down from the last contact", async () => {
+  const b = await admitted();
+  const before = (await b.state()).sequence;
+  b.down();
+  await b.advance(10_000);
+  const interrupted = await b.state();
+  expect(interrupted).toMatchObject({ phase: "Active", canAnswer: true, connectivity: "interrupted", graceEndsAt: 31_000 });
+  expect(interrupted.sequence).toBeGreaterThan(before);
+  // Further failures leave the window where it was: only a response main receives can move it.
+  await b.advance(10_000);
+  expect(await b.state()).toMatchObject({ connectivity: "interrupted", graceEndsAt: 31_000, canAnswer: true });
+  await b.advance(10_000);
+  expect(await b.state()).toMatchObject({ phase: "Suspended", connectivity: "disconnected", graceEndsAt: null });
+});
+
+it("ends the interruption notice when main itself hears from the service again, without suspending", async () => {
   const b = await admitted();
   b.down();
-  expect(await b.report()).toMatchObject({ ok: true, state: { connectivity: "interrupted", phase: "Active" } });
-  await b.advance(30_000);
-  expect(await b.state()).toMatchObject({ phase: "Suspended", connectivity: "disconnected" });
-  expect(await b.invoke(LOCKDOWN_IPC.observation, { requestId: randomUUID(), lockdownId: b.s.lockdownId, observation: "service-reachable" })).toMatchObject({ ok: false });
-  expect(await b.state()).toMatchObject({ phase: "Suspended" });
+  await b.advance(10_000);
+  expect(await b.state()).toMatchObject({ connectivity: "interrupted" });
+  b.up();
+  await b.advance(10_000);
+  expect(await b.state()).toMatchObject({ phase: "Active", canAnswer: true, connectivity: "connected", graceEndsAt: null, suspensions: [] });
 });
 
 it("restores only when main itself receives an active response, and clears only the connectivity reason", async () => {
