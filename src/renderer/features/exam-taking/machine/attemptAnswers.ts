@@ -75,7 +75,6 @@ function mergeRecoveredAnswers(record: BackendAnswerRecord, fresh: AttemptSnapsh
  */
 const RETRY_DELAYS_MS = [500, 1500, 4000, 10_000];
 const BOUNDED_RETRIES = 3;
-/** No answer from the exam service at all, or a server fault: an outage, which may last longer than any retry budget. */
 /**
  * An answer this question can hold: its own options, and at most one for single choice; for a Coding question, a program
  * in a runtime it allows; for an Essay question, a text within the exam service's limit. Either may hold nothing yet.
@@ -88,6 +87,7 @@ const acceptable = (question: AttemptSnapshot["questions"][number], value: Answe
   return isSelection(value) && (question.questionType === "Multiple" || (question.questionType === "Single" && value.length <= 1))
     && value.every(option => question.options.some(o => o.optionId === option));
 };
+/** No answer from the exam service at all, or a server fault: an outage, which may last longer than any retry budget. */
 const isOutage = (error: unknown) => error instanceof ApiFailure
   && (error.detail.kind === "network" || (error.detail.kind === "server" && (error.detail.status ?? 0) >= 500));
 export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId: string,
