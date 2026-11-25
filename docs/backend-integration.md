@@ -28,8 +28,8 @@ Main makes these calls itself, with its own copy of the sign-in. It follows no r
 | `GET …/activity-policy`, `POST …/activity-consent` | The activity-record notice | `renderer/api/activity.ts` |
 | `GET …/recording-policy`, `POST …/recording-consent` | The camera-recording notice | `renderer/api/recording.ts` |
 | `GET /exam-attempts/{id}` | Opening the admitted attempt in the player | `renderer/api/attempt.ts` |
-| `PUT /exam-attempts/{id}/answers/{questionId}`, `POST …/operations/status` | Saving answers with revisions, and checking saves whose outcome is unsure | `renderer/api/attempt.ts`, driven by `features/exam-taking/machine/attemptAnswers.ts` |
-| `POST /exam-attempts/{id}/submit` | Submitting, with one operation ID so a retry never submits twice | `renderer/api/attempt.ts`, driven by `features/exam-taking/machine/backendSubmission.ts` |
+| `PUT /exam-attempts/{id}/answers/{questionId}`, `POST …/operations/status` | Saving answers with revisions, and checking saves whose outcome is unsure | `renderer/api/attempt.ts`, driven by `features/exam-taking/answers/openAttemptAnswers.ts` |
+| `POST /exam-attempts/{id}/submit` | Submitting, with one operation ID so a retry never submits twice | `renderer/api/attempt.ts`, driven by `features/exam-taking/submission/openBackendSubmission.ts` |
 | `POST /exam-attempts/{id}/questions/{questionId}/code-runs`, `GET /me/coding-jobs/{id}` | Running a coding answer against its examples | `renderer/api/coding.ts` |
 
 ### Rules for these calls

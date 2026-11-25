@@ -1,4 +1,4 @@
-import type { SubmissionError } from "./machine/backendSubmission";
+import type { SubmissionError } from "./submission/openBackendSubmission";
 
 export const examPlayerStrings = {
   singleChoice: "Multiple choice",

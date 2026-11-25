@@ -4,8 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
 import { ESSAY_TEXT_MAX } from "@shared/contracts/attempt";
 import { serverClock } from "@/lib/time/serverClock";
-import { createBackendAnswerStorage } from "../persistence/backendAnswerStorage";
-import { openAttemptAnswers } from "./attemptAnswers";
+import { createBackendAnswerStorage } from "./storage";
+import { openAttemptAnswers } from "./openAttemptAnswers";
 
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string }[] };
 const wire = (name: string) => __ATTEMPT_PROVIDER_CASES__.cases.find(c => c.name === name)!;

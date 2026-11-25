@@ -3,8 +3,8 @@ import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
 import { serverClock } from "@/lib/time/serverClock";
-import { createBackendAnswerStorage } from "../persistence/backendAnswerStorage";
-import { CodeNotSaved, openAttemptAnswers } from "./attemptAnswers";
+import { createBackendAnswerStorage } from "./storage";
+import { CodeNotSaved, openAttemptAnswers } from "./openAttemptAnswers";
 
 type Uuid = ReturnType<typeof crypto.randomUUID>;
 interface CodingSave { operationId: Uuid; baseRevision: number; revision: number; answer: { kind: "Coding"; sourceCode: string; languageCode: string } }

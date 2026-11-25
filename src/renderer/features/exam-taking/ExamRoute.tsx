@@ -5,16 +5,16 @@ import type { Admission, LockdownState } from "@shared/contracts/lockdown";
 import type { DeviceResult } from "@shared/domain/devices";
 import { Button } from "@/shared/ui/primitives/button";
 import type { ExamInfoProps } from "@/shared/ui/patterns/exam/ExamInfo";
-import { examPlayerStrings } from "../strings";
-import { effectiveDeadline, unsupportedQuestionTypes } from "../adapters/attemptSnapshot";
-import { saveStatusText } from "../machine/attemptProblem";
-import { useAttemptSnapshot } from "../hooks/useAttemptSnapshot";
-import { useActivePlayer, type ActivePlayerInput } from "../session/useActivePlayer";
-import { ExamAssessmentPlayer } from "../components/ExamAssessmentPlayer";
-import { ProblemDialog, SubmitConfirmDialog } from "../components/AttemptDialogs";
-import { ReceiptDetails, ReleaseAfterReceipt, SubmissionReceipt } from "../components/SubmissionReceipt";
-import { GestureIndicator } from "../components/GestureIndicator";
-import { GestureCamera } from "../components/GestureCamera";
+import { examPlayerStrings } from "./strings";
+import { effectiveDeadline, unsupportedQuestionTypes } from "./session/attemptSnapshot";
+import { saveStatusText } from "./session/gates";
+import { useAttemptSnapshot } from "./session/useAttemptSnapshot";
+import { useActivePlayer, type ActivePlayerInput } from "./session/useActivePlayer";
+import { ExamAssessmentPlayer } from "./player/ExamAssessmentPlayer";
+import { ProblemDialog, SubmitConfirmDialog } from "./player/AttemptDialogs";
+import { ReceiptDetails, ReleaseAfterReceipt, SubmissionReceipt } from "./player/SubmissionReceipt";
+import { GestureIndicator } from "./gestures/GestureIndicator";
+import { GestureCamera } from "./gestures/GestureCamera";
 
 interface AttemptRouteProps {
   admission?: Admission;
@@ -33,7 +33,8 @@ interface AttemptRouteProps {
   connectivity?: LockdownState["connectivity"];
 }
 
-export function BackendAttemptRoute({ answeringAllowed = true, deviceResult = null, ...props }: AttemptRouteProps) {
+/** Guarded live player for a backend attempt. App composition supplies identity and the exam-day handoff. */
+export function ExamRoute({ answeringAllowed = true, deviceResult = null, ...props }: AttemptRouteProps) {
   const { attemptId } = useParams<"attemptId">();
   const loaded = useAttemptSnapshot({
     attemptId, candidateId: props.candidateId, knownAttempt: props.knownAttempt, authoritativeDeadline: props.authoritativeDeadline,

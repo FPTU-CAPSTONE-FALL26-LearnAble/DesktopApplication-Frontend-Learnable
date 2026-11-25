@@ -4,8 +4,8 @@ import { describeElement } from "@/lib/accessibility/describeElement";
 import type { PlayerNavigation } from "@/shared/ui/patterns/exam/assessment-player-types";
 import type { ExamQuestion } from "@shared/domain/exam";
 import type { GestureAction } from "@shared/domain/gestures";
-import { examPlayerStrings } from "./strings";
-import { playerRulesFor } from "./question-types/player";
+import { examPlayerStrings } from "../strings";
+import { playerRulesFor } from "../question-types/player";
 
 /** Configured "option A–D" gestures, as the displayed position of the option. */
 const OPTION_INDEX: Partial<Record<GestureAction, number>> = { optionA: 0, optionB: 1, optionC: 2, optionD: 3 };

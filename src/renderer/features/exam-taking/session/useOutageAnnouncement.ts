@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { announce } from "@/shared/a11y/announcer";
-import type { AttemptAnswersState } from "../machine/attemptAnswers";
+import type { AttemptAnswersState } from "../answers/openAttemptAnswers";
 import { examPlayerStrings } from "../strings";
 
 /**

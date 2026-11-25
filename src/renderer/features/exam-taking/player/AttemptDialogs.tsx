@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/shared/
 import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/shared/ui/primitives/alert-dialog";
-import type { Problem } from "../machine/attemptProblem";
+import type { Problem } from "../session/gates";
 
 /**
  * A problem that stops the student answering, in the middle of the screen. It cannot be dismissed: it closes when the

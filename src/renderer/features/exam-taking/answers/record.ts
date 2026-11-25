@@ -1,6 +1,6 @@
 import type { AttemptSnapshot } from "@shared/domain/attempt";
-import type { AttemptService } from "../machine/attemptService";
-import { AnswerRecoveryRequired, type BackendAnswerRecord } from "../persistence/backendAnswerStorage";
+import type { AttemptService } from "../attemptService";
+import { AnswerRecoveryRequired, type BackendAnswerRecord } from "./storage";
 import { rulesFor, type QuestionTypeRules } from "../question-types/rules";
 import { canonical, payloadValue, sameValue, sideValue, type AnswerValue } from "../question-types/value";
 

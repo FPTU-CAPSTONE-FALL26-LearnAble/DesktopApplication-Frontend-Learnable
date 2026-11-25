@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ExamQuestion } from "@shared/domain/exam";
-import { adaptExamAnswers, adaptExamQuestions, ExamPlayerDataError, toExamAnswer } from "./assessmentPlayer";
+import { adaptExamAnswers, adaptExamQuestions, ExamPlayerDataError, toExamAnswer } from "./adapt";
 
 const question: ExamQuestion = {
   id: "question/server-17", stem: "Choose a response", stemLang: "vi",

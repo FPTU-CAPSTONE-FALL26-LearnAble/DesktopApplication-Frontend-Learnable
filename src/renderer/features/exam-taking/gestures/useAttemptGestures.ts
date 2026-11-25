@@ -1,8 +1,8 @@
 import { useEffect } from "react";
 import type { DeviceResult } from "@shared/domain/devices";
 import { DEFAULT_GESTURE_SETTINGS } from "@shared/domain/gestures";
-import { GESTURE_PREVIEW } from "../gestures/model";
-import { applyGestureAction, readFocusedContent, type GestureTarget } from "../gestureActions";
+import { GESTURE_PREVIEW } from "./model";
+import { applyGestureAction, readFocusedContent, type GestureTarget } from "./actions";
 import { useGestureInput } from "./useGestureInput";
 
 /**

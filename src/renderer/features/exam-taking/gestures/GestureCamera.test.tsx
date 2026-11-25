@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { DEFAULT_GESTURE_SETTINGS } from "@shared/domain/gestures";
-import { GESTURE_PREVIEW, type GestureDebug } from "../gestures/model";
+import { GESTURE_PREVIEW, type GestureDebug } from "./model";
 import { GestureCamera } from "./GestureCamera";
 
 const settings = { ...DEFAULT_GESTURE_SETTINGS, minScore: 0.8, holdMs: 500 };

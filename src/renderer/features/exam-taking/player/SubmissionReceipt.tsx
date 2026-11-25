@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { Admission } from "@shared/contracts/lockdown";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
 import { Button } from "@/shared/ui/primitives/button";
-import type { BackendSubmissionState } from "../machine/backendSubmission";
+import type { BackendSubmissionState } from "../submission/openBackendSubmission";
 import { VerifiedRelease } from "./VerifiedRelease";
 
 type Receipt = { receiptId: string; submittedAt: string };

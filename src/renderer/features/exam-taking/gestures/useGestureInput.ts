@@ -3,7 +3,7 @@ import { announce } from "@/shared/a11y/announcer";
 import { vi } from "@/shared/strings/vi";
 import { startGestureRecognition, type GestureAction, type GestureController, type GestureFrame } from "@/lib/gesture/recognizer";
 import type { GestureSettings } from "@shared/domain/gestures";
-import type { GestureDebug, InputMode } from "../gestures/model";
+import type { GestureDebug, InputMode } from "./model";
 
 /**
  * FR-05 / FR-30 / RULE-02: cử chỉ là chế độ nhập BỔ SUNG — bàn phím luôn hoạt

@@ -1,8 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
-import { openAttemptAnswers, type AttemptAnswers, type AttemptAnswersState } from "../machine/attemptAnswers";
-import { openBackendSubmission, type BackendSubmission, type BackendSubmissionState } from "../machine/backendSubmission";
-import { effectiveDeadline } from "../adapters/attemptSnapshot";
+import { openAttemptAnswers, type AttemptAnswers, type AttemptAnswersState } from "../answers/openAttemptAnswers";
+import { openBackendSubmission, type BackendSubmission, type BackendSubmissionState } from "../submission/openBackendSubmission";
+import { effectiveDeadline } from "./attemptSnapshot";
 
 const loadingAnswers: AttemptAnswersState = { status: "saving", answers: {} };
 const loadingSubmission: BackendSubmissionState = { phase: "preparing", result: null, receipt: null, outcomes: [], error: null };

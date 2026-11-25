@@ -1,5 +1,5 @@
-import type { AttemptAnswersState } from "./attemptAnswers";
-import type { BackendSubmissionState } from "./backendSubmission";
+import type { AttemptAnswersState } from "../answers/openAttemptAnswers";
+import type { BackendSubmissionState } from "../submission/openBackendSubmission";
 import { examPlayerStrings } from "../strings";
 
 /** Everything that decides whether the student may answer or submit, and what stops them. */

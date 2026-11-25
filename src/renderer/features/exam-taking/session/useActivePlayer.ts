@@ -6,16 +6,16 @@ import type { PlayerSetting } from "@/shared/ui/patterns/exam/AssessmentPlayerOp
 import type { PlayerNavigation } from "@/shared/ui/patterns/exam/assessment-player-types";
 import { vi } from "@/shared/strings/vi";
 import { examPlayerStrings } from "../strings";
-import { toExamQuestions } from "../adapters/attemptSnapshot";
-import { CodeNotSaved, type AttemptAnswers } from "../machine/attemptAnswers";
-import { attemptGates, attemptProblem } from "../machine/attemptProblem";
-import { runSavedCode } from "../machine/codeRun";
-import { useAttemptSession } from "../hooks/useAttemptSession";
-import { useAttemptGestures } from "../hooks/useAttemptGestures";
-import { useOutageAnnouncement } from "../hooks/useOutageAnnouncement";
-import { useExamTimer } from "../hooks/useExamTimer";
-import { useExamPlayerView } from "../hooks/useExamPlayerView";
-import { useEssayDraft } from "../hooks/useEssayDraft";
+import { toExamQuestions } from "./attemptSnapshot";
+import { CodeNotSaved, type AttemptAnswers } from "../answers/openAttemptAnswers";
+import { attemptGates, attemptProblem } from "./gates";
+import { runSavedCode } from "./codeRun";
+import { useAttemptSession } from "./useAttemptSession";
+import { useAttemptGestures } from "../gestures/useAttemptGestures";
+import { useOutageAnnouncement } from "./useOutageAnnouncement";
+import { useExamTimer } from "./useExamTimer";
+import { useExamPlayerView } from "../player/useExamPlayerView";
+import { useEssayDraft } from "../player/useEssayDraft";
 
 export interface ActivePlayerInput {
   snapshot: AttemptSnapshot;

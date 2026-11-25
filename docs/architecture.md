@@ -99,7 +99,7 @@ Recovery comes first ([ADR 0002](adr/0002-demo-recovery-takes-priority-over-lock
 
 ## Answers and submission
 
-The exam player is `features/exam-taking/routes/BackendAttemptRoute.tsx`, built on the shared `AssessmentPlayer`.
+The exam player is `features/exam-taking/ExamRoute.tsx`, built on the shared `AssessmentPlayer`.
 
 - **Saving.** Each edit is saved to `localStorage` under `learnable.exam.answers.v1:[candidate, attempt]`, then sent to the backend with its revision.
 - **Unsure saves.** After a network error, the operation status is asked before anything is retried. A revision conflict asks the student to recover, and nothing is overwritten silently. "Saved" is shown only after the backend has acknowledged the edit.

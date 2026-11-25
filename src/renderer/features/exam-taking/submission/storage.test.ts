@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from "vitest";
-import { createBackendSubmissionStorage, type SubmissionJournal } from "./backendSubmissionStorage";
+import { createBackendSubmissionStorage, type SubmissionJournal } from "./storage";
 import type { AttemptSnapshot, SelectionAnswer, SubmissionRequest, SubmissionResult } from "@shared/domain/attempt";
 
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string; request: SubmissionRequest<SelectionAnswer> }[] };

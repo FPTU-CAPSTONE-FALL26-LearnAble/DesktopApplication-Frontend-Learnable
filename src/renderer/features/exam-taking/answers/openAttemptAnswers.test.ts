@@ -1,9 +1,9 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { openAttemptAnswers } from "./attemptAnswers";
+import { openAttemptAnswers } from "./openAttemptAnswers";
 import { submissionRequestSchema } from "@shared/contracts/attempt";
-import { createBackendAnswerStorage } from "../persistence/backendAnswerStorage";
+import { createBackendAnswerStorage } from "./storage";
 import type { AttemptSnapshot, SubmissionRequest } from "@shared/domain/attempt";
 import { openAnswerStorage } from "@/lib/autosave/answerStorage";
 import { serverClock } from "@/lib/time/serverClock";

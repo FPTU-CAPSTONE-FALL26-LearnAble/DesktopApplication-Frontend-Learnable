@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
-import { AnswerRecoveryRequired, type BackendAnswerRecord } from "../persistence/backendAnswerStorage";
+import { AnswerRecoveryRequired, type BackendAnswerRecord } from "./storage";
 import { acceptedBaseline, mergeRecoveredAnswers, newest, type QuestionRecord } from "./record";
 
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string }[] };

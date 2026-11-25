@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { announce } from "@/shared/a11y/announcer";
 import type { ExamQuestion } from "@shared/domain/exam";
-import { applyGestureAction, type GestureTarget } from "./gestureActions";
+import { applyGestureAction, type GestureTarget } from "./actions";
 
 vi.mock("@/shared/a11y/announcer", () => ({ announce: vi.fn() }));
 afterEach(() => { vi.mocked(announce).mockClear(); });

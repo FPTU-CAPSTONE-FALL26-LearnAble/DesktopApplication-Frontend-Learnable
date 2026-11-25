@@ -1,1 +1,1 @@
-export { ExamRoute } from "./routes/ExamRoute";
+export { ExamRoute } from "./ExamRoute";

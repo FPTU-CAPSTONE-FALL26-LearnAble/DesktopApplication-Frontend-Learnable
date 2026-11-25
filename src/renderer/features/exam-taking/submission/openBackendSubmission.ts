@@ -1,9 +1,9 @@
 import type { AttemptReceipt, AttemptSnapshot, SubmissionResult } from "@shared/domain/attempt";
 import { ApiFailure, isFailureKind, isOutcomeUnknown } from "@/api/client";
-import { examService, type AttemptService } from "./attemptService";
-import { createBackendSubmissionStorage, validateSubmissionJournal, type BackendSubmissionStorage, type SubmissionJournal } from "../persistence/backendSubmissionStorage";
-import type { AttemptAnswers } from "./attemptAnswers";
-import { sameAttemptIdentity } from "./attemptIdentity";
+import { examService, type AttemptService } from "../attemptService";
+import { createBackendSubmissionStorage, validateSubmissionJournal, type BackendSubmissionStorage, type SubmissionJournal } from "./storage";
+import type { AttemptAnswers } from "../answers/openAttemptAnswers";
+import { sameAttemptIdentity } from "../attemptIdentity";
 
 export interface BackendSubmissionState {
   phase: "editing" | "preparing" | "submitting" | "reconciling" | "recovery-required" | "storage-error" | "submitted";

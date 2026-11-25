@@ -9,7 +9,7 @@ import {
   adaptExamQuestions,
   ExamPlayerDataError,
   toExamAnswer,
-} from "../adapters/assessmentPlayer";
+} from "./adapt";
 
 type Props = Omit<AssessmentPlayerProps, "questions" | "answers" | "onAnswerChange" | "onStartOver" | "canClearAnswer"> & {
   questions: ExamQuestion[];

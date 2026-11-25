@@ -2,10 +2,10 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AttemptSnapshot, SelectionAnswer, SubmissionRequest } from "@shared/domain/attempt";
 import { serverClock } from "@/lib/time/serverClock";
-import { openAttemptAnswers } from "./attemptAnswers";
-import { openBackendSubmission } from "./backendSubmission";
-import { createBackendSubmissionStorage } from "../persistence/backendSubmissionStorage";
-import { createBackendAnswerStorage } from "../persistence/backendAnswerStorage";
+import { openAttemptAnswers } from "../answers/openAttemptAnswers";
+import { openBackendSubmission } from "./openBackendSubmission";
+import { createBackendSubmissionStorage } from "./storage";
+import { createBackendAnswerStorage } from "../answers/storage";
 
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string; request: SubmissionRequest<SelectionAnswer> }[] };
 const wire = (name: string) => __ATTEMPT_PROVIDER_CASES__.cases.find(c => c.name === name)!;

@@ -7,8 +7,8 @@ import { openScheduleAttempt } from "@/api/attempt";
 import { ExamRoute } from "./ExamRoute";
 import userEvent from "@testing-library/user-event";
 import { serverClock } from "@/lib/time/serverClock";
-import { openAttemptAnswers } from "../machine/attemptAnswers";
-import { createBackendAnswerStorage } from "../persistence/backendAnswerStorage";
+import { openAttemptAnswers } from "./answers/openAttemptAnswers";
+import { createBackendAnswerStorage } from "./answers/storage";
 import type { SelectionAnswer, SubmissionRequest } from "@shared/domain/attempt";
 
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string; request: SubmissionRequest<SelectionAnswer> }[] };

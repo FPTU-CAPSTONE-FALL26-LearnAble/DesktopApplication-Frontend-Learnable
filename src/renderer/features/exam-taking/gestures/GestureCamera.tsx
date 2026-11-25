@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { GestureSettings } from "@shared/domain/gestures";
-import type { GestureDebug } from "../gestures/model";
+import type { GestureDebug } from "./model";
 
 /** The preview reads the latest frame this often; reading every frame would slow recognition down. */
 const REFRESH_MS = 100;

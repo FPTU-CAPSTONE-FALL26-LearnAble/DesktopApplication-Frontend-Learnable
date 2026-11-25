@@ -1,6 +1,6 @@
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { AnswerRecoveryRequired, createBackendAnswerStorage, type BackendAnswerRecord } from "./backendAnswerStorage";
+import { AnswerRecoveryRequired, createBackendAnswerStorage, type BackendAnswerRecord } from "./storage";
 import { openAnswerStorage } from "@/lib/autosave/answerStorage";
 
 const attemptId = "10000000-0000-4000-8000-000000000001";

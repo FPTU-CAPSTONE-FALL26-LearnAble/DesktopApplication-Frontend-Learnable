@@ -9,7 +9,7 @@ import type { SubmissionRequest } from "@shared/domain/attempt";
 import { announce } from "@/shared/a11y/announcer";
 import { openScheduleAttempt } from "@/api/attempt";
 import { serverClock } from "@/lib/time/serverClock";
-import { examPlayerStrings } from "../strings";
+import { examPlayerStrings } from "./strings";
 import { ExamRoute } from "./ExamRoute";
 
 vi.mock("@/shared/a11y/announcer", async original => ({ ...await original<typeof import("@/shared/a11y/announcer")>(), announce: vi.fn() }));

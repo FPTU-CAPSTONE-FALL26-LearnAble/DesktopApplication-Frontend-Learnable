@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { attemptGates, attemptProblem, type AttemptConditions } from "./attemptProblem";
+import { attemptGates, attemptProblem, type AttemptConditions } from "./gates";
 
 const editing: AttemptConditions = {
   opened: true, openFailed: false, answers: "saved",

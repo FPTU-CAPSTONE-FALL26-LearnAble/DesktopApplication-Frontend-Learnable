@@ -3,8 +3,8 @@ import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
 import { serverClock } from "@/lib/time/serverClock";
-import { openAttemptAnswers } from "./attemptAnswers";
-import { openBackendSubmission } from "./backendSubmission";
+import { openAttemptAnswers } from "./answers/openAttemptAnswers";
+import { openBackendSubmission } from "./submission/openBackendSubmission";
 import type { AttemptService } from "./attemptService";
 
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string }[] };

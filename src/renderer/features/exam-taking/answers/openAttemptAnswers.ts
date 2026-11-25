@@ -1,12 +1,12 @@
 import type { AttemptSnapshot } from "@shared/domain/attempt";
-import { examService, type AttemptService } from "./attemptService";
+import { examService, type AttemptService } from "../attemptService";
 import { ApiFailure, isFailureKind, isOutage, wasUnsent } from "@/api/client";
 import { serverClock } from "@/lib/time/serverClock";
-import { AnswerRecoveryRequired, createBackendAnswerStorage, type BackendAnswerRecord, type BackendAnswerStorage } from "../persistence/backendAnswerStorage";
+import { AnswerRecoveryRequired, createBackendAnswerStorage, type BackendAnswerRecord, type BackendAnswerStorage } from "./storage";
 import { isPayloadFor, rulesFor } from "../question-types/rules";
-import { acceptedBaseline, createAnswerOperation, mergeRecoveredAnswers, newest, rulesOf } from "../answers/record";
+import { acceptedBaseline, createAnswerOperation, mergeRecoveredAnswers, newest, rulesOf } from "./record";
 import { canonical, isCode, isSelection, isUnanswered, payloadValue, sameValue, sideFields, sideValue, type AnswerValue } from "../question-types/value";
-import { sameAttemptIdentity } from "./attemptIdentity";
+import { sameAttemptIdentity } from "../attemptIdentity";
 
 export interface AttemptAnswersState {
   /** `offline`: the exam service cannot be reached. Answering continues; retained answers are sent once it returns. */

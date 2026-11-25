@@ -14,7 +14,7 @@ const engines = vi.hoisted(() => ({
   submission: { canEdit: true, request: vi.fn(async () => {}), retry: vi.fn(), recoverFinalization: vi.fn(async () => {}) },
   deadlineAt: "",
 }));
-vi.mock("../hooks/useAttemptSession", () => ({
+vi.mock("./useAttemptSession", () => ({
   useAttemptSession: () => ({
     attempt: engines.attempt, submission: engines.submission, answers: { status: "saved", answers: {} },
     submissionState: { phase: "editing" }, deadlineAt: engines.deadlineAt, openFailed: false, retryStorage: vi.fn(),
