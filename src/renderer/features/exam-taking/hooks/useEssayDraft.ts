@@ -3,6 +3,7 @@ import { ESSAY_TEXT_MAX } from "@shared/contracts/attempt";
 import type { ExamQuestion } from "@shared/domain/exam";
 import { announce } from "@/shared/a11y/announcer";
 import { examPlayerStrings } from "../strings";
+import { playerRulesFor } from "../question-types/player";
 
 /** The same wait as the Coding editor's save: long enough not to journal every keystroke. */
 export const ESSAY_SAVE_DELAY_MS = 1000;
@@ -50,7 +51,7 @@ export function useEssayDraft({ questions, answers, save, currentQuestionId, del
   const answersRef = useRef(answers);
   answersRef.current = answers;
 
-  const essay = (questionId: string | null) => questions.find(q => q.id === questionId && q.kind === "essay");
+  const essay = (questionId: string | null) => questions.find(q => q.id === questionId && playerRulesFor(q).typed === "text");
   const textOf = (questionId: string) => {
     const value = liveRef.current[questionId] ?? answersRef.current[questionId];
     return typeof value === "string" ? value : "";

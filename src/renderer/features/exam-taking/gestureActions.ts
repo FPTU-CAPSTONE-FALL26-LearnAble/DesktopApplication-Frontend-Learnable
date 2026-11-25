@@ -5,6 +5,7 @@ import type { PlayerNavigation } from "@/shared/ui/patterns/exam/assessment-play
 import type { ExamQuestion } from "@shared/domain/exam";
 import type { GestureAction } from "@shared/domain/gestures";
 import { examPlayerStrings } from "./strings";
+import { playerRulesFor } from "./question-types/player";
 
 /** Configured "option A–D" gestures, as the displayed position of the option. */
 const OPTION_INDEX: Partial<Record<GestureAction, number>> = { optionA: 0, optionB: 1, optionC: 2, optionD: 3 };
@@ -58,8 +59,9 @@ export function applyGestureAction(action: GestureAction, target: GestureTarget)
     return;
   }
   // Option gestures do nothing on a Coding or Essay question, which is answered by typing (BR-19).
-  if (!question || question.kind === "coding" || question.kind === "essay") return;
-  const multiple = question.kind === "multiple";
+  const selection = question ? playerRulesFor(question).gestureSelection : null;
+  if (!question || !selection) return;
+  const multiple = selection === "multiple";
   if (action === "confirm") {
     if (multiple) return;
     const ids = question.options.map((option) => option.id);

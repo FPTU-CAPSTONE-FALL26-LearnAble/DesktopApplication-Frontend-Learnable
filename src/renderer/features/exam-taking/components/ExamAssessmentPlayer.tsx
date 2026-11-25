@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ExamQuestion } from "@shared/domain/exam";
 import { announce } from "@/shared/a11y/announcer";
 import { examPlayerStrings } from "../strings";
+import { playerRulesFor } from "../question-types/player";
 import { AssessmentPlayer, type AssessmentPlayerProps } from "@/shared/ui/patterns/exam/AssessmentPlayer";
 import {
   adaptExamAnswers,
@@ -58,11 +59,13 @@ export function ExamAssessmentPlayer({ questions, answers, onAnswerChange, onSel
     questions={playerQuestions}
     answers={playerAnswers}
     onAnswerChange={(questionId, value) => {
-      if (onCodeChange && questions.some(q => q.id === questionId && q.kind === "coding") && (value === undefined || typeof value === "string")) {
+      const typed = questions.find(q => q.id === questionId);
+      const typedAs = typed ? playerRulesFor(typed).typed : null;
+      if (onCodeChange && typedAs === "code" && (value === undefined || typeof value === "string")) {
         onCodeChange(questionId, value);
         return;
       }
-      if (onTextChange && questions.some(q => q.id === questionId && q.kind === "essay") && (value === undefined || typeof value === "string")) {
+      if (onTextChange && typedAs === "text" && (value === undefined || typeof value === "string")) {
         onTextChange(questionId, value ?? "");
         return;
       }
