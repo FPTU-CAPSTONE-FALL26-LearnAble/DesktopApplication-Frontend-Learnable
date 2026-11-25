@@ -24,10 +24,10 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 10));
 
 it("launches only the fixed executable with no arguments and arms it with the owning pid, secret and bounded lifetime", async () => {
   const s = setup();
-  const opening = s.source.open(["game.exe", "chat.exe"], { lifetimeMs: 999999, onLost() {} });
+  const opening = s.source.open(["game.exe", "chat.exe"], { lifetimeMs: 99_999_999, onLost() {} });
   await tick();
   expect(s.spawned).toEqual([{ file: "C:\\App\\companion.exe", args: [] }]);
-  expect(s.received).toEqual([`ARM ${secret} 4242 300000`]);
+  expect(s.received).toEqual([`ARM ${secret} 4242 21600000`]);
   s.say(`READY ${secret}`);
   await opening;
   await tick();

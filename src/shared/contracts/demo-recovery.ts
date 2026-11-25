@@ -5,6 +5,8 @@ export interface DemoState {
   restrictionFree: true;
   sessionId: string | null;
   deadline: number | null;
+  /** Length of the session's one lease: five minutes for a demo, longer only when a development build asks for it. */
+  leaseMs: number;
   reason: DemoReason | null;
 }
 export interface DemoObservation {

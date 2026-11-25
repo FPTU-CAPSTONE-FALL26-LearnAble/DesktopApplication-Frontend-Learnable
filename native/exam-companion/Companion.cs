@@ -281,7 +281,8 @@ class Companion {
             foreach (char c in init[1]) if (!Uri.IsHexDigit(c)) throw new Exception();
             int mainPid = int.Parse(init[2]);
             long lifetime = long.Parse(init[3]);
-            if (lifetime < 1000 || lifetime > 300000) throw new Exception();
+            // Bounded by the restriction lease, which never exceeds the 6-hour ceiling (PRODUCTION_LEASE_MAX_MS).
+            if (lifetime < 1000 || lifetime > 21600000) throw new Exception();
             using (Process me = Process.GetCurrentProcess()) {
                 // Only the launching client may drive this process; a recycled or unrelated parent is rejected.
                 if (Parent(me) != mainPid) throw new Exception();

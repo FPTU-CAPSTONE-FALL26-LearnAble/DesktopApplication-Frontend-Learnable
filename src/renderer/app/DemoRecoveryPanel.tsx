@@ -64,7 +64,7 @@ export function DemoRecoveryPanel() {
     </div>
     {error && <p role="alert" className="mt-2">{error}</p>}
     {collapsed ? null : <div id="demo-recovery-details" className="mt-2 space-y-2">
-      <p className="m-0">Maximum five minutes. Emergency exit: Ctrl+Alt+Shift+F12 or the button below. Windows security and Task Manager remain available. Forced recovery may lose unsaved in-memory edits. Work already saved on this device remains available for recovery. Exiting does not submit an exam.</p>
+      <p className="m-0">{leaseLimit(state?.leaseMs)} Emergency exit: Ctrl+Alt+Shift+F12 or the button below. Windows security and Task Manager remain available. Forced recovery may lose unsaved in-memory edits. Work already saved on this device remains available for recovery. Exiting does not submit an exam.</p>
       <p aria-hidden className="m-0 font-medium">{status}</p>
       <div className="flex flex-wrap gap-2">
         {state?.phase === "idle" && <button type="button" className="min-h-10 rounded border border-current px-4" disabled={busy} onClick={() => void start()}>Start safe demo</button>}
@@ -72,4 +72,10 @@ export function DemoRecoveryPanel() {
       </div>
     </div>}
   </aside>;
+}
+
+/** The lease is five minutes unless a development build asked for a longer one. */
+function leaseLimit(leaseMs: number | undefined) {
+  const minutes = Math.round((leaseMs ?? 300_000) / 60_000);
+  return minutes === 5 ? "Maximum five minutes." : `Maximum ${minutes} minutes (development lease).`;
 }

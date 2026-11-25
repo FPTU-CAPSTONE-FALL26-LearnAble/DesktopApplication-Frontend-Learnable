@@ -6,7 +6,7 @@ import type { DemoState } from "@shared/contracts/demo-recovery";
 
 afterEach(() => { cleanup(); delete window.learnable; window.localStorage.clear(); });
 it("explains recovery before entry and leaves immediately through the visible control", async () => {
-  let state: DemoState = { phase: "idle", sequence: 0, restrictionFree: true, sessionId: null, deadline: null, reason: null };
+  let state: DemoState = { phase: "idle", sequence: 0, restrictionFree: true, sessionId: null, deadline: null, leaseMs: 300000, reason: null };
   const demo = {
     getState: async () => state,
     start: async () => (state = { ...state, phase: "active", sessionId: "owned", sequence: 2, deadline: 300000 }),
@@ -24,7 +24,7 @@ it("explains recovery before entry and leaves immediately through the visible co
 });
 
 it("floats collapsed by default and keeps the emergency exit on screen while a demo runs", async () => {
-  let state: DemoState = { phase: "active", sequence: 2, restrictionFree: true, sessionId: "owned", deadline: 300000, reason: null };
+  let state: DemoState = { phase: "active", sequence: 2, restrictionFree: true, sessionId: "owned", deadline: 300000, leaseMs: 300000, reason: null };
   const demo = { getState: async () => state, start: vi.fn(), emergencyExit: vi.fn(async () => (state = { ...state, phase: "released", reason: "emergency-exit" })) };
   window.learnable = { demo } as unknown as LearnableApi;
   render(<DemoRecoveryPanel />);
@@ -45,4 +45,12 @@ it("remembers that the student expanded it", () => {
   unmount();
   render(<DemoRecoveryPanel />);
   expect(screen.getByRole("button", { name: "Hide demo recovery" })).toHaveAttribute("aria-expanded", "true");
+});
+
+it("states a longer development lease instead of five minutes", async () => {
+  const state: DemoState = { phase: "active", sequence: 2, restrictionFree: true, sessionId: "owned", deadline: 7_200_000, leaseMs: 7_200_000, reason: null };
+  window.learnable = { demo: { getState: async () => state, start: vi.fn(), emergencyExit: vi.fn() } } as unknown as LearnableApi;
+  render(<DemoRecoveryPanel />);
+  fireEvent.click(screen.getByRole("button", { name: "Show demo recovery" }));
+  expect(await screen.findByText(/Maximum 120 minutes \(development lease\)\./)).toBeVisible();
 });

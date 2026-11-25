@@ -2,6 +2,7 @@ import { spawn as nodeSpawn, type ChildProcessWithoutNullStreams } from "node:ch
 import { randomBytes } from "node:crypto";
 import type { ProcessMatch, ProcessSession, ProcessSource } from "./observer";
 import { blockedInputKinds, observedInputKinds, type InputEvent, type InputProbe, type InputSession, type InputSource } from "../input/observer";
+import { PRODUCTION_LEASE_MAX_MS } from "../demo-recovery/lease";
 import { vmIndicators, type VmIndicator, type VmReading, type VmSource } from "../vm/observer";
 
 type Spawn = (file: string, args: string[], options: { windowsHide: true; stdio: ["pipe", "pipe", "ignore"] }) => ChildProcessWithoutNullStreams;
@@ -143,7 +144,7 @@ export function createCompanionSource(options: { executable(): string; spawn?: S
         child.stdin.on("error", () => finish(new Error("Companion channel lost")));
         child.on("error", () => finish(new Error("Companion unavailable")));
         child.on("exit", () => finish(new Error("Companion exited")));
-        send(`ARM ${secret} ${options.mainPid ?? process.pid} ${Math.max(1000, Math.min(300000, Math.floor(lifetimeMs)))}`);
+        send(`ARM ${secret} ${options.mainPid ?? process.pid} ${Math.max(1000, Math.min(PRODUCTION_LEASE_MAX_MS, Math.floor(lifetimeMs)))}`);
       });
   }
   return {

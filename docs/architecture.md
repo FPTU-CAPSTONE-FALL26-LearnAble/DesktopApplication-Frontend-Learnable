@@ -79,11 +79,13 @@ Main runs one lockdown session at a time (`src/main/lockdown/coordinator.ts`). I
 
 **Profiles.** Only the `demo` profile can arm restrictions today. Development builds get it from `VITE_DEV_SCHEDULE_PROFILE=demo`. The production `student-owned` profile fails closed until it is approved.
 
+A demo lease is 5 minutes. To run a whole exam under restrictions, a development build can set `VITE_DEV_LEASE_MINUTES` (whole minutes, 5 to 360). Packaged builds ignore both variables.
+
 ## Recovery
 
 Recovery comes first ([ADR 0002](adr/0002-demo-recovery-takes-priority-over-lockdown.md), [ADR 0010](adr/0010-bound-production-recovery-with-an-independent-lease.md)).
 
-- **One fixed lease per session.** The watchdog enforces it on its own. A demo lease is 5 minutes. A production lease runs to the end of the schedule window plus 10 minutes, never more than 6 hours.
+- **One fixed lease per session.** The watchdog enforces it on its own, and the companion exits when it ends. A demo lease is 5 minutes, or `VITE_DEV_LEASE_MINUTES` in a development build. A production lease runs to the end of the schedule window plus 10 minutes, never more than 6 hours.
 - **Watchdog.** It also ends the restrictions if main stops answering for 10 seconds.
 - **Emergency exit.** `Ctrl+Alt+Shift+F12`, or the emergency button, ends the restrictions at once. Windows security and Task Manager stay available.
 - **Nothing persists.** The app makes no lasting change to OS policy.

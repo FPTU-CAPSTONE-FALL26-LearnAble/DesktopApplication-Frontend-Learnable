@@ -15,7 +15,7 @@ interface RecoveryPorts {
 /** Restriction-free recovery only. No attempt, admission, answer or receipt authority. */
 export function createDemoRecovery(ports: RecoveryPorts) {
   const leaseMs = ports.leaseMs ?? DEMO_LEASE_MS;
-  let current: DemoState = { phase: "idle", sequence: 0, restrictionFree: true, sessionId: null, deadline: null, reason: null };
+  let current: DemoState = { phase: "idle", sequence: 0, restrictionFree: true, sessionId: null, deadline: null, leaseMs, reason: null };
   let watchdog: Watchdog | undefined;
   let pending: Promise<DemoState> | undefined;
   let began = 0;

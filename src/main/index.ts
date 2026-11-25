@@ -2,6 +2,7 @@ import { app, clipboard, globalShortcut, net, session } from "electron";
 import { createDemoRecovery } from "./demo-recovery/coordinator";
 import { registerDemoHandlers } from "./demo-recovery/ipc";
 import { launchWatchdog } from "./demo-recovery/watchdog";
+import { DEMO_LEASE_MS, developmentLeaseMs } from "./demo-recovery/lease";
 import path from "node:path";
 import { uptime } from "node:os";
 import { startDesktopShell } from "./desktop-shell/lifecycle";
@@ -35,6 +36,7 @@ import { createInputObserver } from "./input/observer";
 declare const __API_BASE_URL__: string;
 declare const __HTTP_API_HOSTS__: Record<string, string[]>;
 declare const __DEV_SCHEDULE_PROFILE__: string;
+declare const __DEV_LEASE_MINUTES__: string;
 startDesktopShell(() => {
   // HTTP is never accepted by a packaged build, whatever was compiled in.
   const httpHosts = app.isPackaged ? [] : Object.values(__HTTP_API_HOSTS__).flat();
@@ -58,11 +60,16 @@ startDesktopShell(() => {
   const processes = createProcessObserver(companion, { pollMs: 2000 });
   const vm = createVmObserver(companion);
   const input = createInputObserver(companion, { pollMs: 1000 });
+  // Development builds may run real schedules under the demo profile, optionally with a real exam-length lease.
+  const devDemo = !app.isPackaged && __DEV_SCHEDULE_PROFILE__ === "demo";
+  const requestedLeaseMs = devDemo ? developmentLeaseMs(__DEV_LEASE_MINUTES__) : DEMO_LEASE_MS;
+  if (requestedLeaseMs === null) console.error(`[LearnAble] VITE_DEV_LEASE_MINUTES must be whole minutes from 5 to 360; using the 5-minute demo lease.`);
+  const devLeaseMs = requestedLeaseMs ?? DEMO_LEASE_MS;
   const preflight = createPreflight({
     now: policyNow,
     // Main reads the existing backend itself with the stored sign-in; the renderer cannot supply or alter the result.
     schedule: createScheduleSource(signedInBackend),
-    scheduleProfile: !app.isPackaged && __DEV_SCHEDULE_PROFILE__ === "demo" ? "demo" : undefined,
+    scheduleProfile: devDemo ? "demo" : undefined,
     scheduleApiRules,
     observe: async policy => ({
       ...observeSurfaceReadiness({ platform: process.platform, contentProtection: typeof getMainWindow()?.setContentProtection === "function", clipboardClear: typeof clipboard.clear === "function" }),
@@ -74,6 +81,7 @@ startDesktopShell(() => {
   registerPreflightHandlers(preflight, getMainWindow, getRendererUrl(), () => lockdown.state().phase === "Idle");
   const shortcut = "Control+Alt+Shift+F12";
   const demo = createDemoRecovery({
+    leaseMs: devLeaseMs,
     now: () => Math.floor(uptime() * 1000),
     registerEscape: exit => globalShortcut.register(shortcut, exit) && globalShortcut.isRegistered(shortcut),
     unregisterEscape: () => globalShortcut.unregister(shortcut),
