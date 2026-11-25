@@ -1,5 +1,5 @@
 import type { AttemptSnapshot } from "@shared/domain/attempt";
-import { getAnswerOperationStatus, getAttempt, saveAttemptAnswer } from "@/api/attempt";
+import { examService, type AttemptService } from "./attemptService";
 import { ApiFailure, isFailureKind, isOutage, wasUnsent } from "@/api/client";
 import { serverClock } from "@/lib/time/serverClock";
 import { AnswerRecoveryRequired, createBackendAnswerStorage, type BackendAnswerRecord, type BackendAnswerStorage } from "../persistence/backendAnswerStorage";
@@ -33,7 +33,7 @@ const acceptedBaseline = (saved: AttemptSnapshot["answers"][number] | undefined)
 };
 
 function mergeRecoveredAnswers(record: BackendAnswerRecord, fresh: AttemptSnapshot,
-  operations: Map<string, Awaited<ReturnType<typeof getAnswerOperationStatus>>>) {
+  operations: Map<string, Awaited<ReturnType<AttemptService["answerOperationStatus"]>>>) {
   const next = structuredClone(record);
   const conflicts = new Set<string>();
   for (const q of next.questions) {
@@ -68,7 +68,7 @@ const RETRY_DELAYS_MS = [500, 1500, 4000, 10_000];
 const BOUNDED_RETRIES = 3;
 export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId: string,
   storage: BackendAnswerStorage = createBackendAnswerStorage(candidateId, snapshot.attemptId), answeringAllowed = true,
-  signal?: AbortSignal) {
+  signal?: AbortSignal, service: AttemptService = examService) {
   let record: BackendAnswerRecord = {
     version: 3, candidateId, attemptId: snapshot.attemptId, editSequence: 0,
     questions: snapshot.questions.map(q => ({ questionId: q.attemptQuestionId,
@@ -164,13 +164,13 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
     reconciling = true;
     status = !hydrated ? "hydrating" : outage ? "offline" : "reconciling"; publish();
     try {
-      const operations = new Map<string, Awaited<ReturnType<typeof getAnswerOperationStatus>>>();
+      const operations = new Map<string, Awaited<ReturnType<AttemptService["answerOperationStatus"]>>>();
       let lookupError: unknown;
       for (const q of record.questions) if (q.pending) {
-        try { operations.set(q.pending.operationId, await getAnswerOperationStatus(snapshot.attemptId, q.pending.operationId)); }
+        try { operations.set(q.pending.operationId, await service.answerOperationStatus(snapshot.attemptId, q.pending.operationId)); }
         catch (error) { lookupError = error; break; }
       }
-      const fresh = await getAttempt(snapshot.attemptId);
+      const fresh = await service.getAttempt(snapshot.attemptId);
       if (!active) return;
       if (!sameAttemptIdentity(snapshot, fresh)) throw new AnswerRecoveryRequired();
       if (Date.parse(fresh.deadlineAt) > Date.parse(deadlineAt)) deadlineAt = fresh.deadlineAt;
@@ -224,7 +224,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
     busy();
     publish();
     const { editId: _editId, ...payload } = operation;
-    void saveAttemptAnswer(snapshot.attemptId, question.questionId, payload).then(ack => {
+    void service.saveAnswer(snapshot.attemptId, question.questionId, payload).then(ack => {
       if (!active) return;
       if (Date.parse(ack.deadlineAt) < Date.parse(deadlineAt) || ack.status === "Cancelled") throw new AnswerRecoveryRequired();
       if (Date.parse(ack.deadlineAt) > Date.parse(deadlineAt)) deadlineAt = ack.deadlineAt;

@@ -1,6 +1,6 @@
 import type { AttemptReceipt, AttemptSnapshot, SubmissionResult } from "@shared/domain/attempt";
 import { ApiFailure, isFailureKind, isOutcomeUnknown } from "@/api/client";
-import { getAttempt, getSubmissionOperationStatus, submitAttempt } from "@/api/attempt";
+import { examService, type AttemptService } from "./attemptService";
 import { createBackendSubmissionStorage, validateSubmissionJournal, type BackendSubmissionStorage, type SubmissionJournal } from "../persistence/backendSubmissionStorage";
 import type { AttemptAnswers } from "./attemptAnswers";
 import { sameAttemptIdentity } from "./attemptIdentity";
@@ -20,7 +20,7 @@ export type SubmissionError =
 
 /** Ordinary receipts establish attempt outcome only. No native restriction release is requested. */
 export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: string, answers: AttemptAnswers,
-  storage?: BackendSubmissionStorage) {
+  storage?: BackendSubmissionStorage, service: AttemptService = examService) {
   let deadlineAt = answers.getDeadlineAt?.() ?? snapshot.deadlineAt;
   const store = storage ?? createBackendSubmissionStorage(candidateId, snapshot, undefined, () => deadlineAt);
   let state: BackendSubmissionState = { phase: "editing", receipt: null, result: null, outcomes: [], error: null };
@@ -96,7 +96,7 @@ export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: st
         catch { publish("storage-error", "recovery-not-recorded"); return; }
       }
       publish("reconciling");
-      const fresh = await getAttempt(snapshot.attemptId);
+      const fresh = await service.getAttempt(snapshot.attemptId);
       if (!active) return;
       if (!sameAttemptIdentity(snapshot, fresh)) throw new ApiFailure({ kind: "parse" });
       if (Date.parse(fresh.deadlineAt) > Date.parse(deadlineAt)) syncDeadline(fresh.deadlineAt);
@@ -129,8 +129,8 @@ export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: st
       publish("reconciling");
       // Even when a submit operation is found, replay retrieves its stored final-answer results.
       // A snapshot receipt alone cannot tell us whether each final answer was applied.
-      const operation = await getSubmissionOperationStatus(snapshot.attemptId, journal.request!.operationId);
-      const fresh = await getAttempt(snapshot.attemptId);
+      const operation = await service.submissionOperationStatus(snapshot.attemptId, journal.request!.operationId);
+      const fresh = await service.getAttempt(snapshot.attemptId);
       if (!active) return;
       if (!sameAttemptIdentity(snapshot, fresh) || fresh.status === "Cancelled"
         || (operation.found && fresh.status !== "Submitted")) throw new ApiFailure({ kind: "parse" });
@@ -139,7 +139,7 @@ export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: st
     }
     if (!active) return;
     publish("submitting");
-    const result = await submitAttempt(snapshot.attemptId, deadlineAt, journal.request!);
+    const result = await service.submit(snapshot.attemptId, deadlineAt, journal.request!);
     if (reconciledReceipt && JSON.stringify(reconciledReceipt) !== JSON.stringify(result.receipt)) throw new ApiFailure({ kind: "parse" });
     if (active) complete(result);
   };
