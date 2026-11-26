@@ -50,6 +50,7 @@ export const testDay = {
     logOut: "Log out",
     room: "Room",
     seat: "Seat",
+    notAssigned: "Not assigned",
     shift: "Shift",
     date: "Date",
     duration: "Duration",
@@ -147,10 +148,11 @@ export const testDay = {
     scheduled: "Scheduled",
     opensAt: (time: string) => `Opens for check-in at ${time}`,
     finished: "Finished",
+    /** Parts discovery could not fill arrive as "" and are left out. */
     examTitle: (examName: string, subjectName: string) =>
-      `${examName} · ${subjectName}`,
-    when: (date: string, start: string, end: string, minutes: number | "Unknown") =>
-      `${date} · ${start} » ${end} · ${minutes === "Unknown" ? "Unknown" : `${minutes} minutes`}`,
+      [examName, subjectName].filter(Boolean).join(" · "),
+    when: (date: string, start: string, end: string, minutes: number | null) =>
+      [date, `${start} » ${end}`, minutes === null ? "" : `${minutes} minutes`].filter(Boolean).join(" · "),
     speakOne: (
       subject: string,
       exam: string,
@@ -159,7 +161,7 @@ export const testDay = {
       room: string,
       seat: string,
     ) =>
-      `Is this your exam? ${subject} ${exam}, today, ${start} to ${end}, room ${room}, seat ${seat}. Press Ctrl+Enter to confirm.`,
+      `Is this your exam? ${[subject, exam].filter(Boolean).join(" ")}, today, ${start} to ${end}, room ${room}, seat ${seat}. Press Ctrl+Enter to confirm.`,
     speakSeveral:
       "Choose your exam. Use the arrow keys to choose, then press Ctrl+Enter to confirm.",
     option: (
@@ -169,7 +171,7 @@ export const testDay = {
       end: string,
       room: string,
       seat: string,
-    ) => `${subject} ${exam}, ${start} to ${end}, room ${room}, seat ${seat}`,
+    ) => `${[subject, exam].filter(Boolean).join(" ")}, ${start} to ${end}, room ${room}, seat ${seat}`,
   },
 
   noExam: {

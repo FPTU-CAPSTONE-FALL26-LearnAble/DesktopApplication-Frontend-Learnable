@@ -114,7 +114,7 @@ export function TestDayShell({
       >
         <div
           className={cn(
-            "mx-auto flex w-full flex-col gap-5.5 px-12 py-10",
+            "mx-auto flex w-full flex-col gap-4 px-12 py-6",
             "[&>h1]:text-center [&>h1+section]:text-center [&>h1+section_p]:mx-auto",
             width === "form" ? "max-w-[calc(35rem+6rem)]" : "max-w-[calc(56.25rem+6rem)]",
           )}

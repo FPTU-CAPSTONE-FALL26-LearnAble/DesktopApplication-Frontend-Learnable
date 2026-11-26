@@ -44,9 +44,10 @@ it("keeps missing details labeled Unknown and keeps the selected schedule after 
   await user.click(screen.getAllByRole("radio")[19]);
   await user.keyboard("{ArrowRight}");
   expect(screen.getAllByRole("radio")[20]).toBeChecked();
-  for (const label of ["Subject code", "Subject name", "Duration", "Seat"]) {
-    expect(within(screen.getByText(label).parentElement!).getByText("Unknown")).toBeInTheDocument();
-  }
+  // Discovery sends no subject or duration: the card leaves them out instead of printing "Unknown".
+  for (const label of ["Subject code", "Subject name", "Duration"]) expect(screen.queryByText(label)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Unknown/)).not.toBeInTheDocument();
+  expect(within(screen.getByText("Seat").parentElement!).getByText("Not assigned")).toBeInTheDocument();
   replay(provider.updatedPages);
   await act(async () => {
     await load();

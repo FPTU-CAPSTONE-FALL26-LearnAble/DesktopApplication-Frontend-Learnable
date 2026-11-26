@@ -19,7 +19,8 @@ export function ExamDetails({
   items,
   columns = 2,
 }: {
-  code: string;
+  /** Left out when discovery has no subject code. */
+  code?: string;
   title: string;
   meta?: string;
   items: ExamDetailItem[];
@@ -29,12 +30,14 @@ export function ExamDetails({
   return (
     <section
       aria-labelledby={headingId}
-      className="mx-auto flex w-full max-w-[53.75em] flex-col gap-[1.125em] rounded-lg border border-border p-6 text-base"
+      className="mx-auto flex w-full max-w-[53.75em] flex-col gap-[0.875em] rounded-lg border border-border p-5 text-base"
     >
       <div data-readable className="flex flex-col gap-[0.25em]">
-        <span className="font-mono text-base font-semibold text-muted-foreground">
-          {code}
-        </span>
+        {code ? (
+          <span className="font-mono text-base font-semibold text-muted-foreground">
+            {code}
+          </span>
+        ) : null}
         <h2 id={headingId} className="m-0 text-xl/snug font-semibold">
           {title}
         </h2>

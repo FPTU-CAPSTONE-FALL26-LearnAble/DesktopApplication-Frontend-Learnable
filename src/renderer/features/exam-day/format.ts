@@ -33,6 +33,10 @@ export function formatCountdown(ms: number): string {
 
 /** Schedule discovery fills fields the exam service does not send with this placeholder. */
 const UNKNOWN = "Unknown";
+/** False for a field schedule discovery could not fill (`/me/exam-schedules` sends no subject or duration). */
+export const known = (value: string | null | undefined): value is string => Boolean(value) && value !== UNKNOWN;
+/** A field discovery could not fill, as "" so sentences and the card leave it out. */
+export const orEmpty = (value: string): string => (known(value) ? value : "");
 /** The exam's label for a sentence: its name, then its subject code when the exam service gave one. */
 export const examLabel = (exam: { examName: string; subjectCode: string }): string =>
-  [exam.examName, exam.subjectCode].filter((part) => part && part !== UNKNOWN).join(" · ");
+  [exam.examName, exam.subjectCode].filter(known).join(" · ");
