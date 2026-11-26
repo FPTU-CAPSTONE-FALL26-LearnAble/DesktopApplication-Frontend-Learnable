@@ -8,7 +8,7 @@ import {
 } from "../hooks/useTestDayScreen";
 import { useTestDayState } from "../store/testDayStore";
 import { signOutAll } from "../runtime";
-import { testDay } from "../strings";
+import { testDay } from "@/strings";
 
 const t = testDay.ended;
 

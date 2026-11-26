@@ -11,7 +11,7 @@ import { deviceCheckStrings, type Ports } from "@/features/device-check";
 import { testDayStore } from "../store/testDayStore";
 import { initialContext, initialState, type Context, type Step } from "../machine/types";
 import { NOW, devicesOk, entry, schedule, later } from "../machine/fixtures";
-import { testDay } from "../strings";
+import { testDay } from "@/strings";
 
 // Controller thật nói chuyện với mạng — ở test màn hình chỉ cần biết màn gọi gì.
 const controller = vi.hoisted(() => ({

@@ -1,4 +1,5 @@
 import type { Observation, Policy } from "@shared/contracts/preflight";
+import { deviceProtection as t } from "@shared/strings/desktop";
 
 /**
  * What the standard-user companion can say about one policy-listed executable name.
@@ -49,13 +50,13 @@ function judge(policy: PolicyLists, matches: ProcessMatch[]): ProcessAssessment 
     if (!prior || match.identity === "verified") seen.set(listed, { name: listed, identity: match.identity });
   }
   const verified = [...seen.values()].filter(m => m.identity === "verified").map(m => m.name);
-  if (verified.length) return { verdict: "forbidden", applications: verified, observation: { status: "fail", forbidden: true, detail: `Close ${verified.join(", ")} yourself, then check again. The exam app does not close applications for you.` } };
+  if (verified.length) return { verdict: "forbidden", applications: verified, observation: { status: "fail", forbidden: true, detail: t.processes.forbidden(verified) } };
   const unverified = [...seen.values()].map(m => m.name);
-  if (unverified.length) return { verdict: "uncertain", applications: [], observation: { status: "unknown", forbidden: false, detail: `${unverified.join(", ")} appears to be running but could not be verified. Close it, then check again.` } };
-  if (uninspectable) return { verdict: "uncertain", applications: [], observation: { status: "unknown", forbidden: false, detail: "The policy lists an application that this client cannot inspect, so it cannot be ruled out." } };
-  return { verdict: "compliant", applications: [], observation: { status: "pass", forbidden: false, detail: names.length ? "No forbidden applications were found among the listed names. Only those names are checked; unlisted applications are not inspected." : "No forbidden applications are listed." } };
+  if (unverified.length) return { verdict: "uncertain", applications: [], observation: { status: "unknown", forbidden: false, detail: t.processes.unverified(unverified) } };
+  if (uninspectable) return { verdict: "uncertain", applications: [], observation: { status: "unknown", forbidden: false, detail: t.processes.uninspectable } };
+  return { verdict: "compliant", applications: [], observation: { status: "pass", forbidden: false, detail: names.length ? t.processes.noneFound : t.processes.noneListed } };
 }
-const failed = (): ProcessAssessment => ({ verdict: "failed", applications: [], observation: { status: "fail", forbidden: false, detail: "Application inspection failed, so forbidden applications could not be ruled out." } });
+const failed = (): ProcessAssessment => ({ verdict: "failed", applications: [], observation: { status: "fail", forbidden: false, detail: t.processes.failed } });
 
 /** Matches verified policy against companion observations without terminating or listing anything else. */
 export function createProcessObserver(source: ProcessSource, options: { pollMs?: number; preflightLifetimeMs?: number } = {}) {

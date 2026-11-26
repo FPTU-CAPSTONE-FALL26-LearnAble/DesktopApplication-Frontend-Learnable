@@ -8,7 +8,7 @@ import { a11ySettingsStore, applyA11ySettings, startReadAloud } from "@/features
 import { initializeAuth, useAuthStore } from "@/features/auth";
 import { SignInRoute } from "./SignInRoute";
 import { ConfirmExamRoute } from "./ConfirmExamRoute";
-import { testDay } from "../strings";
+import { testDay } from "@/strings";
 import { initialContext, initialState } from "../machine/types";
 import { testDayStore } from "../store/testDayStore";
 import type { RenewalOutcome, SignInPair } from "@shared/contracts/auth";

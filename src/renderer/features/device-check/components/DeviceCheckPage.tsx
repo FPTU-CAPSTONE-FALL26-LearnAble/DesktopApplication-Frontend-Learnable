@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import type { Phase } from "../machine/types";
-import { deviceCheck as t } from "../strings";
+import { deviceCheck as t } from "@/strings";
 import { DeviceProgress } from "./DeviceProgress";
 
 /** The step heading each phase renders; focus moves here when a new step opens. */

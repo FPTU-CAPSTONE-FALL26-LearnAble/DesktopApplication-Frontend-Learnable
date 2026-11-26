@@ -13,6 +13,7 @@ const featureDeps = {
 function owner(file) {
   if (file.startsWith("src/shared/domain/")) return "domain";
   if (file.startsWith("src/shared/contracts/")) return "contracts";
+  if (file.startsWith("src/shared/strings/")) return "strings";
   if (file.startsWith("src/main/")) return "main";
   if (file.startsWith("src/preload/")) return "preload";
   const feature = /^src\/renderer\/features\/([^/]+)\//.exec(file);
@@ -24,16 +25,20 @@ function allowed(from, to) {
   if (from === to) return true;
   if (from === "domain") return false;
   if (from === "contracts") return to === "domain";
-  if (from === "main" || from === "preload") return ["domain", "contracts"].includes(to);
+  // The desktop copy catalog: plain data any layer may read, needing only domain and contract types.
+  if (from === "strings") return ["domain", "contracts"].includes(to);
+  if (from === "main" || from === "preload") return ["domain", "contracts", "strings"].includes(to);
+  // `@/strings` joins the synced shared catalog with the desktop one.
+  if (from === "renderer:strings") return ["renderer:shared", "strings"].includes(to);
   if (to === "main" || to === "preload") return false;
   if (["domain", "contracts"].includes(to)) return true;
   if (from === "renderer:types") return to === "renderer:types";
   if (from === "renderer:shared") return to === "renderer:shared";
-  if (from === "renderer:lib") return ["renderer:types", "renderer:shared"].includes(to);
+  if (from === "renderer:lib") return ["renderer:types", "renderer:shared", "renderer:strings"].includes(to);
   if (from === "renderer:api") return ["renderer:lib", "renderer:types"].includes(to);
   if (from.startsWith("feature:")) {
     if (to.startsWith("feature:")) return (featureDeps[from.slice(8)] ?? []).includes(to.slice(8));
-    return ["renderer:lib", "renderer:api", "renderer:types", "renderer:shared"].includes(to);
+    return ["renderer:lib", "renderer:api", "renderer:types", "renderer:shared", "renderer:strings"].includes(to);
   }
   if (["renderer:app", "renderer:bootstrap", "renderer:mocks", "renderer:test"].includes(from)) return true;
   return false;
@@ -124,7 +129,8 @@ function engineImportProblem(part, specifier, target) {
   if (specifier === "react" || specifier.startsWith("react/") || specifier === "react-dom" || specifier.startsWith("react-dom/")) return "React";
   if (target?.startsWith("src/renderer/shared/ui/")) return "shared UI";
   if (target?.startsWith("src/renderer/features/a11y-profile/") || target?.startsWith("src/renderer/lib/accessibility/")) return "accessibility code";
-  if (part !== "question-types" && target === `${EXAM_TAKING}strings.ts`) return "copy (publish an error code instead)";
+  const copy = target?.startsWith("src/renderer/strings/") || target?.startsWith("src/shared/strings/");
+  if (part !== "question-types" && copy) return "copy (publish an error code instead)";
   return null;
 }
 /** Question types are told apart only inside question-types/, through their rules. */

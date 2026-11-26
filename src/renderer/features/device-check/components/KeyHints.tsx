@@ -1,5 +1,5 @@
 import { Kbd } from "@/shared/ui/primitives";
-import { deviceCheck as t } from "../strings";
+import { deviceCheck as t } from "@/strings";
 
 /**
  * Hàng gợi ý phím tắt ở đáy màn, NẰM DƯỚI thanh bước (canvas). Chip là trang trí;

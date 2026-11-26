@@ -5,7 +5,7 @@ import type { Admission, LockdownState } from "@shared/contracts/lockdown";
 import type { DeviceResult } from "@shared/domain/devices";
 import { Button } from "@/shared/ui/primitives/button";
 import type { ExamInfoProps } from "@/shared/ui/patterns/exam/ExamInfo";
-import { examPlayerStrings } from "./strings";
+import { examPlayer } from "@/strings";
 import { effectiveDeadline, unsupportedQuestionTypes } from "./session/attemptSnapshot";
 import { saveStatusText } from "./session/gates";
 import { useAttemptSnapshot } from "./session/useAttemptSnapshot";
@@ -41,10 +41,10 @@ export function ExamRoute({ answeringAllowed = true, deviceResult = null, ...pro
   });
 
   if (loaded.status === "error") return <main id="main" className="p-6">
-    <p role="alert">{examPlayerStrings.attemptLoadFailed}</p>
-    <Button onClick={loaded.retry}>{examPlayerStrings.retryLoad}</Button>
+    <p role="alert">{examPlayer.attemptLoadFailed}</p>
+    <Button onClick={loaded.retry}>{examPlayer.retryLoad}</Button>
   </main>;
-  if (loaded.status === "loading") return <main id="main" className="p-6"><p role="status">{examPlayerStrings.attemptLoading}</p></main>;
+  if (loaded.status === "loading") return <main id="main" className="p-6"><p role="status">{examPlayer.attemptLoading}</p></main>;
 
   const { snapshot, candidateId } = loaded;
   const unsupported = unsupportedQuestionTypes(snapshot);
@@ -63,16 +63,16 @@ function ClosedAttempt({ admission, snapshot, unsupported, authoritativeDeadline
   if (admission && snapshot.receipt) return <main id="main" className="space-y-4 p-6">
     <ReleaseAfterReceipt admission={admission}><ReceiptDetails receipt={snapshot.receipt} /></ReleaseAfterReceipt>
   </main>;
-  const message = snapshot.status === "Submitted" ? admission ? examPlayerStrings.checkingSubmission : examPlayerStrings.attemptSubmitted
-    : snapshot.status === "Cancelled" ? examPlayerStrings.attemptCancelled
-    : examPlayerStrings.unsupportedPaper(unsupported);
+  const message = snapshot.status === "Submitted" ? admission ? examPlayer.checkingSubmission : examPlayer.attemptSubmitted
+    : snapshot.status === "Cancelled" ? examPlayer.attemptCancelled
+    : examPlayer.unsupportedPaper(unsupported);
   const deadlineAt = effectiveDeadline(snapshot.deadlineAt, authoritativeDeadline);
   return <main id="main" className="space-y-4 p-6">
     <p role={snapshot.status === "Active" ? "alert" : "status"}>{message}</p>
     {/* Internal identifiers are for development only; students never need them. */}
     {import.meta.env.DEV ? <dl>
-      <dt>Attempt</dt><dd>{snapshot.attemptId}</dd>
-      <dt>Deadline</dt><dd><time dateTime={deadlineAt}>{deadlineAt}</time></dd>
+      <dt>{examPlayer.attemptLabel}</dt><dd>{snapshot.attemptId}</dd>
+      <dt>{examPlayer.deadlineLabel}</dt><dd><time dateTime={deadlineAt}>{deadlineAt}</time></dd>
     </dl> : null}
     {snapshot.receipt && !admission ? <ReceiptDetails receipt={snapshot.receipt} /> : null}
   </main>;
@@ -99,7 +99,7 @@ function ActiveAttempt({ admission, candidateName, exam, ...input }: Omit<Attemp
         <span className="text-base text-muted-foreground">{saveStatusText(player.opened, player.answersStatus)}</span>
         {/* Going offline is said once, politely, without cutting off what the student is hearing; not when the app's
             connectivity banner is already saying it. */}
-        <span role="status" className="sr-only">{player.offline && !player.lockdownReportsOutage ? examPlayerStrings.offlineNotice : ""}</span>
+        <span role="status" className="sr-only">{player.offline && !player.lockdownReportsOutage ? examPlayer.offlineNotice : ""}</span>
       </>}
       feedback={essays.countLine ? <p className="text-right text-base tabular-nums text-muted-foreground">{essays.countLine}</p> : undefined}
       onGoToSubmission={player.goToSubmission}

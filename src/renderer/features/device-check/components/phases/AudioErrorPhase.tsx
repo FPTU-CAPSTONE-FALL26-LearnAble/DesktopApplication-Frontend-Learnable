@@ -1,5 +1,5 @@
 import { TriangleAlert, X } from "lucide-react";
-import { deviceCheck as t } from "../../strings";
+import { deviceCheck as t } from "@/strings";
 import {
   ActionBar,
   FixSteps,

@@ -1,7 +1,7 @@
 import { TriangleAlert, VideoOff, X } from "lucide-react";
 import { Button } from "@/shared/ui/primitives";
 import type { CameraErrorReason } from "../../machine/types";
-import { deviceCheck as t } from "../../strings";
+import { deviceCheck as t } from "@/strings";
 import {
   ActionBar,
   FixSteps,

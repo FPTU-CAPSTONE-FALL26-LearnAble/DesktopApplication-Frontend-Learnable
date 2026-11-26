@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Video, VideoOff } from "lucide-react";
 import { cn } from "@/shared/ui/cn";
 import { useA11ySettings } from "@/features/a11y-profile";
-import { testDay as t } from "../strings";
+import { testDay as t } from "@/strings";
 import { StepTabs, type TestDayStep } from "./StepTabs";
 import { useTestDayState } from "../store/testDayStore";
 import { testDayController } from "../runtime";
@@ -121,7 +121,7 @@ export function TestDayShell({
         >
           {statusFailed ? <div role="alert">
             Exam entry could not be verified. Check your connection and try again.
-            <button type="button" onClick={() => void testDayController.retryLoad()}>Retry entry status</button>
+            <button type="button" onClick={() => void testDayController.retryLoad()}>{t.retryEntryStatus}</button>
           </div> : null}
           {children}
         </div>

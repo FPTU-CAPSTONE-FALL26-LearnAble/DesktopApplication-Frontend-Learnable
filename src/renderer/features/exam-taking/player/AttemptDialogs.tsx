@@ -4,6 +4,7 @@ import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/shared/ui/primitives/alert-dialog";
 import type { Problem } from "../session/gates";
+import { examPlayer } from "@/strings";
 
 /**
  * A problem that stops the student answering, in the middle of the screen. It cannot be dismissed: it closes when the
@@ -34,10 +35,10 @@ export function SubmitConfirmDialog({ open, onOpenChange, canConfirm, onConfirm 
 }) {
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent>
-      <DialogTitle>Submit this attempt?</DialogTitle>
-      <DialogDescription>Submission closes editing. Pending final answers will be sent with the same durable request until the server confirms their outcome.</DialogDescription>
-      <Button onClick={() => onOpenChange(false)}>Continue exam</Button>
-      <Button disabled={!canConfirm} onClick={() => { onOpenChange(false); onConfirm(); }}>Confirm submission</Button>
+      <DialogTitle>{examPlayer.submitDialog.title}</DialogTitle>
+      <DialogDescription>{examPlayer.submitDialog.description}</DialogDescription>
+      <Button onClick={() => onOpenChange(false)}>{examPlayer.submitDialog.continue}</Button>
+      <Button disabled={!canConfirm} onClick={() => { onOpenChange(false); onConfirm(); }}>{examPlayer.submitDialog.confirm}</Button>
     </DialogContent>
   </Dialog>;
 }

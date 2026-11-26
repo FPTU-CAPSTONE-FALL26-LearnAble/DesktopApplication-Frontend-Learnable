@@ -18,7 +18,7 @@ import {
 import { useTestDayState } from "../store/testDayStore";
 import { signOutAll, testDayController } from "../runtime";
 import { formatDate, formatTime } from "../format";
-import { testDay } from "../strings";
+import { testDay } from "@/strings";
 
 const t = testDay.confirm;
 const c = testDay.common;
@@ -371,7 +371,7 @@ function NoExamView({
       step="confirmExam"
       identity={identity}
       footer={
-        <TestDayFooter secondary={<Button variant="ghost" size="xl" onClick={() => void testDayController.refreshSchedules()}>Refresh schedules</Button>} action={{ label: c.logOut, onPress: signOutAll }} />
+        <TestDayFooter secondary={<Button variant="ghost" size="xl" onClick={() => void testDayController.refreshSchedules()}>{testDay.refreshSchedules}</Button>} action={{ label: c.logOut, onPress: signOutAll }} />
       }
     >
       <h1 className="m-0 text-3xl/snug font-semibold outline-none">

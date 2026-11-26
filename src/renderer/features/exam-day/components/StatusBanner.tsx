@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@/shared/ui/cn";
-import { testDay } from "../strings";
+import { testDay } from "@/strings";
 
 export type StatusBannerTone = "info" | "success" | "warning" | "danger";
 

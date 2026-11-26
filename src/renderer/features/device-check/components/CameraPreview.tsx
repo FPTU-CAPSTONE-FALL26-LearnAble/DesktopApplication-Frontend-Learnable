@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { CameraOff } from "lucide-react";
 import type { CameraErrorReason } from "../machine/types";
-import { deviceCheck as t } from "../strings";
+import { deviceCheck as t } from "@/strings";
 
 /**
  * Khung xem camera tỉ lệ 4:3 (canvas). Có `stream` → phát hình thật (muted,

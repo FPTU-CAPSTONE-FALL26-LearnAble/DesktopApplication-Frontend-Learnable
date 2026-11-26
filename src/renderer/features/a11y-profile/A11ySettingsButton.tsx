@@ -1,4 +1,5 @@
 import { PersonStanding } from "lucide-react";
+import { accessibilityPanel as t } from "@/strings";
 import { Button } from "@/shared/ui/primitives/button";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import {
@@ -22,22 +23,6 @@ import {
 
 /** Offered reading speeds; a speed from the student's preferences is offered too when it is not one of these. */
 const SPEECH_RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
-
-const t = {
-  open: "Accessibility",
-  title: "Accessibility",
-  description: "Changes apply right away and are kept on this computer.",
-  textSize: "Text size",
-  scale: (n: number) => (n === 100 ? "100% (default)" : `${n}%`),
-  readAloud: "Read aloud",
-  readAloudHint:
-    "Speaks screen messages with the computer voice. Leave this off if you use NVDA or Narrator, or you will hear everything twice.",
-  dark: "Dark theme",
-  zoom: "Zoom",
-  zoomLevel: (n: number) => (n === 100 ? "100% (default)" : `${n}%`),
-  speechRate: "Reading speed",
-  speechRateValue: (rate: number) => (rate === 1 ? "Normal speed (default)" : `${rate} times normal speed`),
-};
 
 function Choices<T extends number>({ legend, name, values, value, label, onChange }: {
   legend: string; name: string; values: readonly T[]; value: T; label: (value: T) => string; onChange: (value: T) => void;

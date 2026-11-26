@@ -6,13 +6,13 @@ import type {
   Answers,
   PlayerQuestion,
 } from "@/shared/ui/patterns/exam/assessment-player-types";
-import { examPlayerStrings } from "../strings";
+import { examPlayer } from "@/strings";
 import { playerRulesFor, type ExamAnswer } from "../question-types/player";
 
 export class ExamPlayerDataError extends Error {
   constructor(public readonly code: "questions" | "answer" | "clear") {
-    super(code === "questions" ? examPlayerStrings.invalidQuestions
-      : code === "clear" ? examPlayerStrings.cannotClear : examPlayerStrings.invalidAnswer);
+    super(code === "questions" ? examPlayer.invalidQuestions
+      : code === "clear" ? examPlayer.cannotClear : examPlayer.invalidAnswer);
     this.name = "ExamPlayerDataError";
   }
 }

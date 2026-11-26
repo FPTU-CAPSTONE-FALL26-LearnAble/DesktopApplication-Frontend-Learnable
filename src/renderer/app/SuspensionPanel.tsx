@@ -1,24 +1,10 @@
 import { useId } from "react";
 import type { LockdownState } from "@shared/contracts/lockdown";
+import { suspension as t } from "@/strings";
 
-const reasonText: Record<string, string> = {
-  "forbidden-process-detected": "A forbidden application is running. Your answers are untouched; closing it alone does not resume the exam.",
-  "process-inspection-unavailable": "Forbidden applications could not be checked, so answering is paused until the check works again.",
-  "required-window-control-failed": "A required exam window control stopped working.",
-  "required-input-control-failed": "The keyboard controls that restrict switching applications stopped working. Your answers are untouched. Answering resumes automatically once they work again; no staff action is needed for this reason alone.",
-  "service-disconnected": "The exam service could not be reached for 30 seconds. Your answers are saved on this device. Answering resumes automatically once the service is verified again; no staff action is needed for this reason alone.",
-  "deadline-expired": "The exam time has ended.",
-  "submission-reconciliation": "The exam is already submitted and is being confirmed.",
-  "sign-in-refused": "The exam service ended your sign-in. Sign in again below with the same account to continue; no staff action is needed for this reason alone.",
-};
-const GENERIC_REASON = "A required exam condition changed.";
-const REASSURANCE = "Your answers are saved and the exam clock keeps running to the original deadline.";
 // Reasons the student clears by fixing the problem and using emergency recovery or a restart (ADR 0009).
 // Lost keyboard controls resume by themselves once the controls hold again.
 const securityReasons = new Set(["forbidden-process-detected", "process-inspection-unavailable", "required-window-control-failed"]);
-
-/** Nothing is uploaded (ADR 0011): the security log stays on this computer, and the copy says so. */
-const LOCAL_ONLY = " Events are recorded on this computer and have not been received by the exam service.";
 
 /** Explains why answering is suspended and how the student recovers. There is no staff authorization (ADR 0009). */
 export function SuspensionPanel({ state }: { state: LockdownState }) {
@@ -33,17 +19,17 @@ export function SuspensionPanel({ state }: { state: LockdownState }) {
     {/* One alert says what happened, why, and that work is safe, with no hidden copy to be read twice. It is keyed by
         the set of reasons, so it is spoken again only when that set changes, not on every state update. */}
     <div key={reasonKey} role="alert">
-      <h2 id={`${field}-title`} className="font-semibold">Answering is suspended</h2>
-      <ul className="list-disc pl-6">{reasons.map(reason => <li key={reason}>{reasonText[reason] ?? GENERIC_REASON}</li>)}</ul>
-      <p className="max-w-prose">{REASSURANCE}</p>
+      <h2 id={`${field}-title`} className="font-semibold">{t.title}</h2>
+      <ul className="list-disc pl-6">{reasons.map(reason => <li key={reason}>{t.reasons[reason] ?? t.genericReason}</li>)}</ul>
+      <p className="max-w-prose">{t.reassurance}</p>
     </div>
-    {reasons.includes("forbidden-process-detected") && state.detectedApplications.length > 0 && <p className="max-w-prose font-medium">Close {state.detectedApplications.join(", ")} yourself. The exam app will not close it for you, and your other applications are left alone.</p>}
-    {canResume && <p className="max-w-prose font-medium">Staff cannot resume this session from here. Resolve the problem described above, then use emergency recovery or restart the app. Your saved answers and the original deadline are kept, and the app re-reads your attempt from the exam service before you can answer again.</p>}
+    {reasons.includes("forbidden-process-detected") && state.detectedApplications.length > 0 && <p className="max-w-prose font-medium">{t.closeApps(state.detectedApplications)}</p>}
+    {canResume && <p className="max-w-prose font-medium">{t.staffCannotResume}</p>}
     {state.securityLogging && <p className="max-w-prose text-base" data-testid="security-logging">{state.securityLogging.status === "degraded"
-      ? `Security logging on this computer is degraded: ${state.securityLogging.unrecordedEvents} recent security event${state.securityLogging.unrecordedEvents === 1 ? " was" : "s were"} not saved.${LOCAL_ONLY} Your answers are not affected.`
+      ? t.loggingDegraded(state.securityLogging.unrecordedEvents)
       : state.securityLogging.droppedEvents > 0
-        ? `Security logging is on.${LOCAL_ONLY} Older local events (${state.securityLogging.droppedEvents}) were removed to respect the local size and age limits, so this computer's log is not a complete history.`
-        : `Security logging is on.${LOCAL_ONLY} The local log is private to this computer, limited in size and age, and can be changed by an administrator.`}</p>}
-    <p className="max-w-prose text-base">Emergency recovery ends restrictions but does not submit the exam. In a demo, Ctrl+Alt+Shift+F12 or the emergency button ends them at once.</p>
+        ? t.loggingTrimmed(state.securityLogging.droppedEvents)
+        : t.loggingOn}</p>}
+    <p className="max-w-prose text-base">{t.emergencyNote}</p>
   </section>;
 }

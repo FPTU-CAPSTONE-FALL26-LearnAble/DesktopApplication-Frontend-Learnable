@@ -1,5 +1,5 @@
 import type { AttemptQuestion } from "@shared/domain/attempt";
-import { examPlayerStrings } from "../strings";
+import { examPlayer } from "@/strings";
 import type { QuestionTypeRules } from "./rules";
 import { isCode, isSelection } from "./value";
 
@@ -8,14 +8,14 @@ type CodingSpec = NonNullable<AttemptQuestion["coding"]>;
 /** The problem text, then its Input, Output and Constraints, and the run limits, as limited Markdown. */
 function codingStatement(content: string, coding: CodingSpec) {
   const sections = [
-    [examPlayerStrings.codingInput, coding.inputDescription],
-    [examPlayerStrings.codingOutput, coding.outputDescription],
-    [examPlayerStrings.codingConstraints, coding.constraints],
+    [examPlayer.codingInput, coding.inputDescription],
+    [examPlayer.codingOutput, coding.outputDescription],
+    [examPlayer.codingConstraints, coding.constraints],
   ].filter(([, text]) => text.trim());
   return [
     content,
     ...sections.map(([label, text]) => `**${label}**\n\n${text}`),
-    examPlayerStrings.codingLimits(coding.cpuSeconds, coding.memoryKb),
+    examPlayer.codingLimits(coding.cpuSeconds, coding.memoryKb),
   ].join("\n\n");
 }
 

@@ -1,5 +1,5 @@
 import { Check, Info, LoaderCircle } from "lucide-react";
-import { deviceCheck as t } from "../../strings";
+import { deviceCheck as t } from "@/strings";
 import { ActionBar } from "../CardParts";
 import { CameraPreview } from "../CameraPreview";
 import { DeviceChange } from "../DeviceChange";

@@ -2,7 +2,7 @@ import { useContext } from "react";
 import { Play, TriangleAlert } from "lucide-react";
 import { Button, Kbd } from "@/shared/ui/primitives";
 import { cn } from "@/shared/ui/cn";
-import { deviceCheck as t } from "../../strings";
+import { deviceCheck as t } from "@/strings";
 import { ActionBar, EmbeddedContext } from "../CardParts";
 import { DeviceChange } from "../DeviceChange";
 import { StepHeading } from "../DeviceCheckPage";

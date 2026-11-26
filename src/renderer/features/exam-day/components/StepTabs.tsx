@@ -1,6 +1,6 @@
 import { Check } from "lucide-react";
 import { cn } from "@/shared/ui/cn";
-import { testDay as t } from "../strings";
+import { testDay as t } from "@/strings";
 import "./stepper.css";
 
 export type TestDayStep =

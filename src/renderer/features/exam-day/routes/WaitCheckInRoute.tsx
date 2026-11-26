@@ -11,7 +11,7 @@ import {
 import { useTestDayState } from "../store/testDayStore";
 import { testDayController } from "../runtime";
 import { formatTime } from "../format";
-import { testDay } from "../strings";
+import { testDay } from "@/strings";
 import { isBlockedEntry } from "@shared/domain/entry-status";
 import { LogOutButton } from "./ConfirmExamRoute";
 

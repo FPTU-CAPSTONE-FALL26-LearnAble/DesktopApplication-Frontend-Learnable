@@ -77,15 +77,29 @@ test("rejects exam-session calls anywhere in production source", () => {
   assert.equal(errors.filter((error) => error.includes("retired route /exam-sessions")).length, 1);
 });
 
+test("lets every layer read the string catalogs, and keeps the desktop catalog free of renderer code", () => {
+  const errors = check({
+    "src/shared/strings/desktop.ts": 'import type { D } from "@shared/domain/d"; import "@/lib/x";',
+    "src/shared/domain/d.ts": "export type D = 1;",
+    "src/renderer/strings/index.ts": 'import "@/shared/strings/en"; import "@shared/strings/desktop";',
+    "src/renderer/shared/strings/en.ts": "export {};",
+    "src/renderer/features/auth/view.ts": 'import "@/strings";',
+    "src/renderer/lib/x.ts": 'import "@/strings";',
+    "src/main/window.ts": 'import "@shared/strings/desktop";',
+  });
+  assert.deepEqual(errors.filter((error) => error.includes("forbidden")).map((error) => error.split(": ").slice(1).join(": ")),
+    ["forbidden dependency strings -> renderer:lib (@/lib/x)"]);
+});
+
 const ET = "src/renderer/features/exam-taking/";
 test("keeps exam-taking's sub-slices in their direction, with type-only imports exempt", () => {
   const errors = check({
     [`${ET}answers/engine.ts`]: 'import "../player/View"; import type { S } from "../session/useThing"; import "../question-types/rules"; import "../attemptService";',
     [`${ET}player/View.tsx`]: 'import "../answers/engine"; import "../ExamRoute";',
     [`${ET}session/useThing.ts`]: 'export type S = 1; import "../answers/engine"; import "../player/View";',
-    [`${ET}question-types/rules.ts`]: 'import "../strings";',
+    [`${ET}question-types/rules.ts`]: 'import "@/strings";',
     [`${ET}attemptService.ts`]: "export {};",
-    [`${ET}strings.ts`]: "export {};",
+    "src/renderer/strings/index.ts": "export {};",
     [`${ET}ExamRoute.tsx`]: 'import "./session/useThing";',
   });
   const direction = errors.filter((error) => error.includes("may not depend on"));
@@ -94,12 +108,12 @@ test("keeps exam-taking's sub-slices in their direction, with type-only imports 
 });
 test("keeps exam-taking's engines free of UI and copy at runtime", () => {
   const errors = check({
-    [`${ET}answers/a.ts`]: 'import { useState } from "react"; import "@/shared/ui/x"; import "../strings"; import type { T } from "@/shared/ui/x";',
+    [`${ET}answers/a.ts`]: 'import { useState } from "react"; import "@/shared/ui/x"; import "@/strings"; import type { T } from "@/shared/ui/x";',
     [`${ET}submission/b.ts`]: 'import "@/features/a11y-profile";',
-    [`${ET}question-types/c.ts`]: 'import "../strings";',
+    [`${ET}question-types/c.ts`]: 'import "@/strings";',
     "src/renderer/shared/ui/x.ts": "export type T = 1;",
     "src/renderer/features/a11y-profile/index.ts": "export {};",
-    [`${ET}strings.ts`]: "export {};",
+    "src/renderer/strings/index.ts": "export {};",
   });
   assert.equal(errors.filter((error) => error.includes("UI-free")).length, 4);
 });

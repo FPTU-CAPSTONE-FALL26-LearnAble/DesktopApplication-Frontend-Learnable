@@ -10,7 +10,7 @@ import { openAnswerStorage } from "@/lib/autosave/answerStorage";
 import { tokenStore } from "@/lib/auth/tokenStore";
 import { useAuthStore, initializeAuth, signIn } from "@/features/auth";
 import { SignInRoute } from "./SignInRoute";
-import { testDay } from "../strings";
+import { testDay } from "@/strings";
 import { initialState } from "../machine/types";
 import { testDayStore } from "../store/testDayStore";
 import type { RenewalOutcome, SignInPair } from "@shared/contracts/auth";

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Clock } from "lucide-react";
 import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
-import { testDay as t } from "../strings";
+import { testDay as t } from "@/strings";
 import { TestDayShell } from "./TestDayShell";
 import { TestDayFooter } from "./TestDayFooter";
 import { StatusBanner } from "./StatusBanner";

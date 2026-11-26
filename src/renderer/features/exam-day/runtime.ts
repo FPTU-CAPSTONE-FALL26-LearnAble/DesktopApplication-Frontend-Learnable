@@ -6,6 +6,7 @@ import { EntryReviewRequired } from "./machine/errors";
 import type { TestDayPorts } from "./machine/types";
 import { testDayStore } from "./store/testDayStore";
 import { admitSchedule } from "@/api/admission";
+import { testDay } from "@/strings";
 import { openAdmittedAttempt } from "@/api/attempt";
 import { acceptActivityConsent, getActivityPolicy } from "@/api/activity";
 import { acceptRecordingConsent, getRecordingPolicy } from "@/api/recording";
@@ -56,7 +57,6 @@ export async function signOutAll(): Promise<void> {
     await useAuthStore.getState().logout();
     testDayController.signOut();
   } catch {
-    const message = "Unable to clear secure sign-in storage. Please try signing out again.";
-    toast.error(message);
+    toast.error(testDay.signOutFailed);
   }
 }

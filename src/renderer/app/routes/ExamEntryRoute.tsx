@@ -8,6 +8,7 @@ import { admitSchedule } from "@/api/admission";
 import { SuspensionPanel } from "../SuspensionPanel";
 import { SignInAgainPanel } from "../SignInAgainPanel";
 import { ServiceConnectivity } from "../ServiceConnectivity";
+import { examEntry } from "@/strings";
 /** App composition owns the handoff between independent features. */
 export function ExamEntryRoute() {
   const { attemptId } = useParams<"attemptId">();
@@ -16,8 +17,8 @@ export function ExamEntryRoute() {
   const restriction = useLockdown();
   if (!restriction?.admission || restriction.admission.attemptId !== attemptId || restriction.candidateId !== user?.id
     || (enrollment && restriction.admission.examId !== enrollment.scheduleId)) {
-    return <main className="p-6"><p role="status">Answering is blocked until protected admission is verified. Existing attempt recovery keeps the original deadline.</p>
-      {enrollment && user && restriction?.phase === "Idle" ? <ProtectedEntryPanel scheduleId={enrollment.scheduleId} onEntry={async result => { await admitSchedule(result.preflightId, enrollment.scheduleId); }} /> : <p>Use emergency recovery if needed. A released demo requires an app restart and service reconciliation.</p>}
+    return <main className="p-6"><p role="status">{examEntry.blocked}</p>
+      {enrollment && user && restriction?.phase === "Idle" ? <ProtectedEntryPanel scheduleId={enrollment.scheduleId} onEntry={async result => { await admitSchedule(result.preflightId, enrollment.scheduleId); }} /> : <p>{examEntry.recoveryHint}</p>}
     </main>;
   }
   const matches = attempt?.attemptId === attemptId;

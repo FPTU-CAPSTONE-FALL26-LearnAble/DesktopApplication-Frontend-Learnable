@@ -1,5 +1,6 @@
 import type { Policy } from "@shared/contracts/preflight";
 import type { SurfaceBlockedKind } from "@shared/contracts/resources";
+import { deviceProtection as t } from "@shared/strings/desktop";
 
 export interface ControlHealth { id: "clipboard-clear" | "capture-exclusion" | "browser-surfaces" | "notifications" | "input-restrictions"; required: boolean; status: "applied" | "failed" | "not-requested"; detail: string }
 interface InputLike { type: string; key: string; control: boolean; shift: boolean; alt: boolean; meta: boolean }
@@ -53,10 +54,10 @@ export async function applySurfaceControls(policy: Policy, ports: SurfacePorts):
   const rollback: (() => void)[] = [];
   const attempt = (id: ControlHealth["id"], isRequired: boolean, detail: string, work: () => void) => {
     try { work(); health.push({ id, required: isRequired, status: "applied", detail }); }
-    catch { health.push({ id, required: isRequired, status: "failed", detail: "Could not be applied; protection is reduced." }); }
+    catch { health.push({ id, required: isRequired, status: "failed", detail: t.surfaces.notApplied }); }
   };
   if (policy.clipboard.clearOnEntry) attempt("clipboard-clear", required("clipboard-clear"), "The current clipboard was cleared once. Clipboard history and cloud copies are not changed.", () => ports.clipboard.clear());
-  else health.push({ id: "clipboard-clear", required: required("clipboard-clear"), status: "not-requested", detail: "Policy does not clear the clipboard." });
+  else health.push({ id: "clipboard-clear", required: required("clipboard-clear"), status: "not-requested", detail: t.surfaces.clipboardNotCleared });
 
   attempt("capture-exclusion", required("capture-exclusion"), CAPTURE_COVERAGE, () => {
     ports.window.setContentProtection(true);
@@ -79,7 +80,7 @@ export async function applySurfaceControls(policy: Policy, ports: SurfacePorts):
     css.catch(() => {});
     rollback.push(() => { void css.then(key => ports.contents.removeInsertedCSS(key)).catch(() => {}); });
   });
-  health.push({ id: "notifications", required: true, status: "applied", detail: "App notifications are suppressed and web notification permission is denied. Windows Do Not Disturb and system overlays remain your responsibility." });
+  health.push({ id: "notifications", required: true, status: "applied", detail: t.surfaces.notifications });
   return {
     health,
     undo() { for (const restore of rollback.splice(0).reverse()) { try { restore(); } catch { /* Release must always complete. */ } } },

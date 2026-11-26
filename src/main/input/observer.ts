@@ -1,4 +1,5 @@
 import type { Observation } from "@shared/contracts/preflight";
+import { deviceProtection as t } from "@shared/strings/desktop";
 
 /**
  * Ordinary app-switching shortcuts the companion suppresses with a low-level keyboard hook, by name only.
@@ -52,8 +53,8 @@ export function createInputObserver(source: InputSource, options: { pollMs?: num
       try {
         session = await source.openInput({ lifetimeMs: options.checkLifetimeMs ?? 10_000, onLost() {} });
         if (await session.check()) return { observation: { status: "pass", detail: INPUT_COVERAGE } };
-        return { observation: { status: "fail", detail: "Shortcut controls could not be installed on this device, so ordinary application switching is not restricted." } };
-      } catch { return { observation: { status: "unknown", detail: "Shortcut controls could not be verified, so ordinary application switching cannot be ruled out." } }; }
+        return { observation: { status: "fail", detail: t.input.notInstalled } };
+      } catch { return { observation: { status: "unknown", detail: t.input.notVerified } }; }
       finally { try { session?.close(); } catch { /* Closing cannot change the verdict. */ } }
     },
     /**

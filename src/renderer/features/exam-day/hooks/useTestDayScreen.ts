@@ -3,7 +3,7 @@ import { useHeadingContext } from "@/lib/accessibility/useHeadingContext";
 import { announce } from "@/shared/a11y/announcer";
 import { useKeymap } from "@/lib/keymap/useKeymap";
 import { useAuthStore } from "@/features/auth";
-import { testDay as t } from "../strings";
+import { testDay as t } from "@/strings";
 import type { TestDayCamera, TestDayIdentity } from "../components/TestDayShell";
 import { useTestDayState } from "../store/testDayStore";
 

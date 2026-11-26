@@ -1,6 +1,6 @@
 import { Camera, CameraOff, Hand, Keyboard } from "lucide-react";
 import { Button } from "@/shared/ui/primitives/button";
-import { vi } from "@/shared/strings/vi";
+import { strings } from "@/strings";
 import type { InputMode } from "./model";
 
 /**
@@ -34,8 +34,8 @@ export function GestureIndicator({
         ) : (
           <Keyboard aria-hidden className="size-5" />
         )}
-        {vi.exam.gesture.modeLabel}:{" "}
-        {gestureOn ? vi.exam.gesture.gesture : vi.exam.gesture.keyboard}
+        {strings.exam.gesture.modeLabel}:{" "}
+        {gestureOn ? strings.exam.gesture.gesture : strings.exam.gesture.keyboard}
       </p>
       <p className="flex items-center gap-2 font-medium">
         {gestureOn ? (
@@ -43,11 +43,11 @@ export function GestureIndicator({
         ) : (
           <CameraOff aria-hidden className="size-5" />
         )}
-        {gestureOn ? vi.exam.gesture.cameraOn : vi.exam.gesture.cameraOff}
+        {gestureOn ? strings.exam.gesture.cameraOn : strings.exam.gesture.cameraOff}
       </p>
       {offered ? (
         <Button variant="secondary" onClick={onToggle} disabled={starting} aria-pressed={gestureOn} aria-label={GESTURE_TOGGLE_LABEL}>
-          {gestureOn ? vi.exam.gesture.keyboard : vi.exam.gesture.gesture}
+          {gestureOn ? strings.exam.gesture.keyboard : strings.exam.gesture.gesture}
         </Button>
       ) : null}
     </div>

@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router";
 import { Providers } from "@/app/providers";
 import { router } from "@/app/router";
+import { boot } from "@/strings";
 import "@/styles/index.css";
 
 // Thanh phản hồi dev agentation. Bật khi: đang DEV VÀ không tắt qua cờ
@@ -53,13 +54,13 @@ async function bootstrap(): Promise<void> {
 }
 function renderSignInRecovery(clearFailed = false): void {
   root.render(<main className="space-y-4 p-6">
-    <h1 className="text-3xl/snug font-medium">Unable to initialize secure sign-in</h1>
-    <p role="alert" className="max-w-prose">{clearFailed ? "Unable to clear the saved sign-in. Please try again." : "Secure storage could not be opened. Retry or clear the saved sign-in to sign in again."}</p>
+    <h1 className="text-3xl/snug font-medium">{boot.title}</h1>
+    <p role="alert" className="max-w-prose">{clearFailed ? boot.clearFailed : boot.storageFailed}</p>
     <div className="flex gap-4">
-      <button onClick={() => void bootstrap()}>Retry</button>
+      <button onClick={() => void bootstrap()}>{boot.retry}</button>
       <button onClick={() => {
         void clearSavedSignIn().then(bootstrap, () => renderSignInRecovery(true));
-      }}>Clear saved sign-in</button>
+      }}>{boot.clear}</button>
     </div>
   </main>);
 }

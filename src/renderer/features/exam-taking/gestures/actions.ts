@@ -1,10 +1,10 @@
 import { announce } from "@/shared/a11y/announcer";
-import { vi } from "@/shared/strings/vi";
+import { strings } from "@/strings";
 import { describeElement } from "@/lib/accessibility/describeElement";
 import type { PlayerNavigation } from "@/shared/ui/patterns/exam/assessment-player-types";
 import type { ExamQuestion } from "@shared/domain/exam";
 import type { GestureAction } from "@shared/domain/gestures";
-import { examPlayerStrings } from "../strings";
+import { examPlayer } from "@/strings";
 import { playerRulesFor } from "../question-types/player";
 
 /** Configured "option A–D" gestures, as the displayed position of the option. */
@@ -68,14 +68,14 @@ export function applyGestureAction(action: GestureAction, target: GestureTarget)
     const current = target.answers[question.id];
     const nextId = ids[(ids.indexOf(typeof current === "string" ? current : "") + 1) % ids.length];
     const option = question.options.find((item) => item.id === nextId);
-    if (option) { announce(vi.announce.answerSelected(option.letter)); target.select(question.id, option.id); }
+    if (option) { announce(strings.announce.answerSelected(option.letter)); target.select(question.id, option.id); }
     return;
   }
   const index = OPTION_INDEX[action];
   const option = index === undefined ? undefined : question.options[index];
   if (!option) return;
   if (!multiple) {
-    announce(vi.announce.answerSelected(option.letter));
+    announce(strings.announce.answerSelected(option.letter));
     target.select(question.id, option.id);
     return;
   }
@@ -87,6 +87,6 @@ export function applyGestureAction(action: GestureAction, target: GestureTarget)
   const ordered = question.options.map((item) => item.id).filter((id) => next.includes(id));
   target.setSelection(question.id, ordered);
   // One announcement: a second call would replace the first before it is heard.
-  const change = next.includes(option.id) ? vi.announce.answerSelected(option.letter) : vi.announce.answerDeselected(option.letter);
-  announce(`${change}, ${examPlayerStrings.selectedCount(ordered.length)}`);
+  const change = next.includes(option.id) ? strings.announce.answerSelected(option.letter) : strings.announce.answerDeselected(option.letter);
+  announce(`${change}, ${examPlayer.selectedCount(ordered.length)}`);
 }

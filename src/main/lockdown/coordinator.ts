@@ -15,6 +15,7 @@ import type { SecurityLoggingStatus } from "@shared/contracts/lockdown";
 import type { SignInPair } from "@shared/contracts/auth";
 import { isStartRefusal, startRefusalReason } from "@shared/domain/start-refusal";
 import type { AuditInput, AuditSource, createAuditStore } from "../audit/store";
+import { deviceProtection as t } from "@shared/strings/desktop";
 
 /** Failure safe to return to the renderer; never carries document content. */
 export class LockdownError extends Error {
@@ -302,7 +303,7 @@ export function createLockdown(ports: {
         // The hook lives and dies with the restriction lease; its release cannot block the remaining cleanup.
         undo = () => { try { result.stop(); } catch { /* Hook release is best effort and repeatable. */ } finally { prior?.(); } };
         if (current.phase !== "Arming") { undo(); undo = undefined; return state(); }
-        controls = [...controls, { id: "input-restrictions", required: requiredInput, status: result.applied ? "applied" : "failed", detail: result.applied ? "Ordinary app-switching shortcuts are blocked for this session." : "Shortcut controls could not be applied; ordinary application switching is not restricted." }];
+        controls = [...controls, { id: "input-restrictions", required: requiredInput, status: result.applied ? "applied" : "failed", detail: result.applied ? t.input.applied : t.input.notApplied }];
         record("control.status", { id: "input-restrictions", status: result.applied ? "applied" : "failed", required: String(requiredInput) });
         if (!result.applied && requiredInput) throw new Error("Required shortcut control unavailable");
       }
