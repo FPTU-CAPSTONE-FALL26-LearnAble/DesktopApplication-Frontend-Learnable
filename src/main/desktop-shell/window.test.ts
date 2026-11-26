@@ -47,7 +47,7 @@ const mock = vi.hoisted(() => {
       themeEvents.listeners.set(name, (themeEvents.listeners.get(name) ?? []).filter(l => l !== listener));
     }),
   };
-  const systemColors: Record<string, string> = { window: "#000000", "window-text": "#ffff00" };
+  const systemColors: Record<string, string> = { window: "#1c1c1c", "window-text": "#ffff00" };
   const systemPreferences = { getColor: vi.fn((name: string) => systemColors[name]) };
   const support = { mica: true };
   const titleBar = { view: { kind: "title-bar", setBounds: vi.fn(), setVisible: vi.fn() }, update: vi.fn(), close: vi.fn(), focusPage: null as null | (() => void) };
@@ -171,11 +171,18 @@ describe("window frame", () => {
     mock.nativeTheme.events.emit("updated");
     expect(mock.window.setBackgroundMaterial).toHaveBeenLastCalledWith("none");
     expect(mock.window.setBackgroundColor).toHaveBeenLastCalledWith("#202020");
-    mock.nativeTheme.shouldUseHighContrastColors = true;
-    mock.nativeTheme.events.emit("updated");
-    expect(mock.window.setBackgroundColor).toHaveBeenLastCalledWith("#000000");
+    // The user's High Contrast colours come from a Windows-only API: run this part as Windows on any host.
+    const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+    Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+    try {
+      mock.nativeTheme.shouldUseHighContrastColors = true;
+      mock.nativeTheme.events.emit("updated");
+    } finally {
+      Object.defineProperty(process, "platform", platform);
+    }
+    expect(mock.window.setBackgroundColor).toHaveBeenLastCalledWith("#1c1c1c");
     expect(view("view").setBackgroundColor).toHaveBeenLastCalledWith("#ffff00");
-    expect(mock.window.setTitleBarOverlay).toHaveBeenLastCalledWith({ color: "#000000", symbolColor: "#ffff00", height: controls });
+    expect(mock.window.setTitleBarOverlay).toHaveBeenLastCalledWith({ color: "#1c1c1c", symbolColor: "#ffff00", height: controls });
   });
 
   it("closes the page and title strip with the window and stops following the theme", () => {
