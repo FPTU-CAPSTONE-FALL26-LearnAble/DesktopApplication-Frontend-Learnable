@@ -1,7 +1,8 @@
-import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
+import type { IpcMainInvokeEvent } from "electron";
+import type { AppWindow } from "../desktop-shell/app-window";
 
 /** Hash routes share a document; credentials and query changes do not. */
-export function createRendererAuthorizer(getWindow: () => BrowserWindow | null, rendererUrl: string) {
+export function createRendererAuthorizer(getWindow: () => AppWindow | null, rendererUrl: string) {
   const expected = new URL(rendererUrl);
   return (event: IpcMainInvokeEvent): void => {
     const win = getWindow();

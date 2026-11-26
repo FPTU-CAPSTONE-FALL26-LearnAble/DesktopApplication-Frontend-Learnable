@@ -1,4 +1,4 @@
-import { BrowserWindow, Menu, app } from "electron";
+import { BaseWindow, Menu, app } from "electron";
 import { createWindow, getMainWindow } from "./window";
 import { configurePermissions } from "./permissions";
 import { registerIpcHandlers } from "./ipc";
@@ -16,7 +16,7 @@ export function startDesktopShell(onReady: () => void = () => {}): void {
     registerIpcHandlers();
     onReady();
     createWindow(kiosk);
-    app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(kiosk); });
+    app.on("activate", () => { if (BaseWindow.getAllWindows().length === 0) createWindow(kiosk); });
   });
   app.on("window-all-closed", () => app.quit());
 }

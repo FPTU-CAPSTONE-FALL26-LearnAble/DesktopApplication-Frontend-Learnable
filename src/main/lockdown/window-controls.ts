@@ -1,8 +1,8 @@
-import { Menu, screen, type BrowserWindow } from "electron";
+import { Menu, screen, type BaseWindow } from "electron";
 
 /** Fullscreen supplies a frameless presentation; leaving it restores the ordinary frame.
  * Every mutation registers its inverse first, including partially failing acquisitions. */
-export async function acquireWindowControls(win: BrowserWindow, failed: () => void, focus: (focused: boolean) => void, signal?: AbortSignal): Promise<() => void> {
+export async function acquireWindowControls(win: BaseWindow, failed: () => void, focus: (focused: boolean) => void, signal?: AbortSignal): Promise<() => void> {
   const rollback: (() => void)[] = [];
   let released = false, entering = true;
   const undo = () => {
