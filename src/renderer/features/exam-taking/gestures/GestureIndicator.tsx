@@ -4,12 +4,6 @@ import { strings } from "@/strings";
 import type { InputMode } from "./model";
 
 /**
- * The switch's fixed name: with `aria-pressed` it reads "Gesture input, pressed" while gestures are on. The visible
- * text names what pressing it switches to. A local constant because the string catalog is synced from web.
- */
-export const GESTURE_TOGGLE_LABEL = "Gesture input";
-
-/**
  * Chỉ báo chế độ nhập + trạng thái camera (FR-05, RULE-08 — sinh viên luôn
  * biết camera đang bật hay tắt). Trạng thái = icon + chữ, không chỉ màu.
  */
@@ -45,9 +39,13 @@ export function GestureIndicator({
         )}
         {gestureOn ? strings.exam.gesture.cameraOn : strings.exam.gesture.cameraOff}
       </p>
+      {/* A toggle: its visible text is its whole name ("Gesture input"), the same in both states, so voice control
+          users say what they see (WCAG 2.5.3). `aria-pressed` and the filled style say whether gestures are on; the
+          mode line above names the current input. */}
       {offered ? (
-        <Button variant="secondary" onClick={onToggle} disabled={starting} aria-pressed={gestureOn} aria-label={GESTURE_TOGGLE_LABEL}>
-          {gestureOn ? strings.exam.gesture.keyboard : strings.exam.gesture.gesture}
+        <Button variant={gestureOn ? "default" : "secondary"} onClick={onToggle} disabled={starting} aria-pressed={gestureOn}>
+          <Hand aria-hidden className="size-5" />
+          {strings.examPlayer.gestureToggle}
         </Button>
       ) : null}
     </div>

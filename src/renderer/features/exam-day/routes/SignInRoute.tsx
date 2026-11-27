@@ -220,13 +220,13 @@ function SignInScreen() {
               <InputGroupButton
                 variant="secondary"
                 className="h-[2.5em] px-[0.75em] rounded-sm"
-                // One name with a pressed state, so it never reads "Hide password, pressed".
-                aria-label={t.showPassword}
+                // A toggle: the visible text is the whole name, the same in both states, so it never reads
+                // "Hide password, pressed" and voice control users say what they see (WCAG 2.5.3).
                 aria-pressed={showPassword}
                 aria-controls="password"
                 onClick={() => setShowPassword((v) => !v)}
               >
-                {showPassword ? t.hidePassword : t.showPassword}
+                {t.showPassword}
               </InputGroupButton>
             </InputGroupAddon>
           </InputGroup>

@@ -85,7 +85,6 @@ export const testDay = {
     showPassword: "Show password",
     formLabel: "Sign-in form",
     introLabel: "About signing in",
-    hidePassword: "Hide password",
     action: "Sign in",
     signingIn: "Signing in…",
     status: "Enter your email or student code and password to continue.",
@@ -186,7 +185,7 @@ export const testDay = {
       end: string,
       room: string,
       seat: string,
-    ) => `${[subject, exam].filter(Boolean).join(" ")}, ${start} to ${end}, room ${room}, seat ${seat}`,
+    ) => `${[exam, subject].filter(Boolean).join(", ")}, ${start} to ${end}, room ${room}, seat ${seat}`,
   },
 
   noExam: {
@@ -666,6 +665,8 @@ export const deviceCheck = {
 // ── Exam player ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const examPlayer = {
+  /** The gesture switch: one name, visible and spoken, with a pressed state while gestures are on. */
+  gestureToggle: "Gesture input",
   /** The recorded-audio controls above a question. */
   audioGroup: "Question audio",
   playQuestionAudio: "Play question audio (Ctrl+5)",

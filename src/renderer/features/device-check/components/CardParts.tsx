@@ -56,10 +56,13 @@ export function ResultList({
   label: string;
   children: ReactNode;
 }) {
+  // A <dl> has no role a name can attach to, so screen readers drop its aria-label; the named group carries it.
   return (
-    <dl aria-label={label} className="m-0 flex flex-col border-t border-border">
-      {children}
-    </dl>
+    <div role="group" aria-label={label}>
+      <dl className="m-0 flex flex-col border-t border-border">
+        {children}
+      </dl>
+    </div>
   );
 }
 

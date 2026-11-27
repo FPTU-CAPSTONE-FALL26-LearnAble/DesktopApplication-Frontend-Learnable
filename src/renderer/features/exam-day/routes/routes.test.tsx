@@ -116,6 +116,8 @@ describe("TD-01 Sign in", () => {
 
       await user.click(screen.getByRole("button", { name: s.showPassword }));
       expect(speak.mock.lastCall?.[0].text).toBe(`${s.showPassword}. Button. Pressed`);
+      // Its visible text is its name in both states (WCAG 2.5.3).
+      expect(screen.getByRole("button", { name: s.showPassword })).toHaveTextContent(s.showPassword);
     } finally {
       stop();
       a11ySettingsStore.setState({ readAloud: false });
