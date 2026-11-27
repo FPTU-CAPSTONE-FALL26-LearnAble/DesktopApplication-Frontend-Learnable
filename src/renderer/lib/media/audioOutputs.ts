@@ -5,8 +5,8 @@ const log = createDebugLogger("audio");
 
 /**
  * FR-37 §5 — audio output port THẬT. Liệt kê `audiooutput` và phát âm thử qua loa
- * chỉ định bằng `HTMLMediaElement.setSinkId`. Âm thử là một sine ngắn sinh tại chỗ
- * (data URI WAV) nên không cần asset kèm theo.
+ * chỉ định bằng `HTMLMediaElement.setSinkId`. The beep and the test melody are generated here (WAV blobs), so no
+ * asset ships with the app. Each play resolves when the sound has finished, so speech can follow it, not overlap.
  */
 
 /** setSinkId thuộc Audio Output Devices API — khai báo tối thiểu cho type. */
@@ -18,16 +18,46 @@ const TONE_FREQ = 440;
 const TONE_SECONDS = 0.6;
 const SAMPLE_RATE = 44_100;
 
+/** A short plain beep: marks the start and the end of the microphone recording. */
+export function beepSamples(sampleRate = SAMPLE_RATE): Float32Array {
+  const frames = Math.floor(TONE_SECONDS * sampleRate);
+  const samples = new Float32Array(frames);
+  for (let i = 0; i < frames; i += 1) {
+    // Bao biên độ (fade in/out) để không có tiếng "cạch" đầu/cuối.
+    const envelope = Math.min(1, i / 500, (frames - i) / 500);
+    samples[i] = Math.sin((2 * Math.PI * TONE_FREQ * i) / sampleRate) * envelope * 0.5;
+  }
+  return samples;
+}
+
+/** The speaker test sound: C, E, G, high C, rising like a chime (about 2.6 s), so it is easy to notice and name. */
+const MELODY_HZ = [523.25, 659.25, 783.99, 1046.5];
+const NOTE_GAP_S = 0.35;
+const NOTE_RING_S = 1.5;
+
+export function melodySamples(sampleRate = SAMPLE_RATE): Float32Array {
+  const frames = Math.floor((NOTE_GAP_S * (MELODY_HZ.length - 1) + NOTE_RING_S) * sampleRate);
+  const samples = new Float32Array(frames);
+  MELODY_HZ.forEach((hz, note) => {
+    const onset = Math.floor(note * NOTE_GAP_S * sampleRate);
+    const length = Math.floor(NOTE_RING_S * sampleRate);
+    for (let i = 0; i < length && onset + i < frames; i += 1) {
+      const t = i / sampleRate;
+      // Quick attack, bell-like decay, and a quiet octave for warmth.
+      const envelope = Math.min(1, i / 200) * Math.exp(-3 * t) * Math.min(1, (length - i) / 500);
+      const tone = Math.sin(2 * Math.PI * hz * t) + 0.25 * Math.sin(4 * Math.PI * hz * t);
+      samples[onset + i] += tone * envelope * 0.3;
+    }
+  });
+  return samples;
+}
+
 /**
- * Sinh WAV PCM 16-bit mono (sine) và trả về `blob:` URL để phát bằng <audio>.
+ * Sinh WAV PCM 16-bit mono và trả về `blob:` URL để phát bằng <audio>.
  * Dùng blob: (CSP media-src đã cho phép) thay vì data: — tránh phải nới CSP.
  */
-function sineWavBlobUrl(
-  freq = TONE_FREQ,
-  seconds = TONE_SECONDS,
-  sampleRate = SAMPLE_RATE,
-): string {
-  const frames = Math.floor(seconds * sampleRate);
+function wavBlobUrl(samples: Float32Array, sampleRate = SAMPLE_RATE): string {
+  const frames = samples.length;
   const buffer = new ArrayBuffer(44 + frames * 2);
   const view = new DataView(buffer);
   const writeText = (offset: number, text: string): void => {
@@ -47,12 +77,8 @@ function sineWavBlobUrl(
   view.setUint16(34, 16, true); // bits per sample
   writeText(36, "data");
   view.setUint32(40, frames * 2, true);
-  // Bao biên độ (fade in/out) để không có tiếng "cạch" đầu/cuối.
   for (let i = 0; i < frames; i += 1) {
-    const t = i / sampleRate;
-    const envelope = Math.min(1, i / 500, (frames - i) / 500);
-    const value = Math.sin(2 * Math.PI * freq * t) * envelope * 0.5;
-    view.setInt16(44 + i * 2, value * 0x7fff, true);
+    view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, samples[i])) * 0x7fff, true);
   }
   return URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
 }
@@ -76,8 +102,9 @@ export function distinctOutputs(devices: Pick<MediaDeviceInfo, "deviceId" | "lab
   });
 }
 
-export function createAudioPort(): Ports["audio"] & { playClip: NonNullable<Ports["audio"]["playClip"]> } {
-  const toneUri = sineWavBlobUrl();
+export function createAudioPort(): Ports["audio"] & Required<Pick<Ports["audio"], "playClip" | "playTestSound">> {
+  const toneUri = wavBlobUrl(beepSamples());
+  const melodyUri = wavBlobUrl(melodySamples());
   let current: HTMLAudioElement | null = null;
 
   return {
@@ -89,6 +116,8 @@ export function createAudioPort(): Ports["audio"] & { playClip: NonNullable<Port
     },
 
     playTone: (deviceId) => play(toneUri, deviceId),
+
+    playTestSound: (deviceId) => play(melodyUri, deviceId),
 
     playClip: (clipUrl, deviceId) => play(clipUrl, deviceId),
 
@@ -114,11 +143,19 @@ export function createAudioPort(): Ports["audio"] & { playClip: NonNullable<Port
       log("playTone: loa mặc định (deviceId =", deviceId, ")");
     }
     current = audio;
+    // Settles when the sound ends, is stopped (pause) or fails, so the caller can speak afterwards.
+    const finished = new Promise<void>((resolve) => {
+      audio.addEventListener("ended", () => resolve(), { once: true });
+      audio.addEventListener("pause", () => resolve(), { once: true });
+      audio.addEventListener("error", () => resolve(), { once: true });
+    });
     try {
       await audio.play();
       log("playTone: đang phát âm thử");
     } catch (error) {
       log("playTone: play() lỗi →", error);
+      return;
     }
+    await finished;
   }
 }

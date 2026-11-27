@@ -23,13 +23,13 @@ export interface ControllerCopy {
   /** "‹tên thiết bị›, N / M." (spec §8 "Device switch"). */
   deviceSwitch(label: string, index: number, total: number): string;
   /**
-   * Said each time the test sound starts on an output: the question itself, naming the output. Without it the
-   * device-switch line is said, which drowns the question out.
+   * Said each time the test sound has played on an output: the question itself, naming the output. Without it the
+   * device-switch line is said.
    */
   outputPlaying?(label: string, index: number, total: number): string;
-  /** Said when the recording plays back: the speakers are playing it, and which keys answer. */
+  /** Said once the recording has played back: the speakers played it, and which keys answer. */
   playbackPlaying?(label: string): string;
-  /** Said before the tone when the microphone did not work: why the tone is played instead. */
+  /** Said with the question when the microphone did not work: why the test sound was played instead. */
   toneFallback?: string;
 }
 
@@ -37,6 +37,11 @@ export interface ControllerCopy {
 export const RECORD_MS = 5000;
 /** Gap after the start beep, so the beep is not in the recording. */
 const AFTER_BEEP_MS = 700;
+/**
+ * Before the first sound of a speaker step: focus has just moved to the step heading, so the screen reader is
+ * reading it. Starting the sound at once would play it over that heading.
+ */
+export const SOUND_LEAD_IN_MS = 2000;
 
 export interface Controller {
   /** Vào `camera`: quét nguồn, dò lần lượt tới khi 1 nguồn đạt (spec §4.3). */
@@ -45,8 +50,11 @@ export interface Controller {
   switchCamera(): Promise<void>;
   /** Vào `audio`: liệt kê loa; không có → audioError; có → đọc + phát loa hiện tại. */
   startAudio(): Promise<void>;
-  /** Phát lại loa đang chọn (sau NOT_HEARD / đổi loa / REPEAT). */
-  playCurrentOutput(prefix?: string): Promise<void>;
+  /**
+   * Plays the test sound on the current output, then asks the question (after NOT_HEARD, a device change or
+   * Ctrl+3). `leadIn`: the step has just opened, so wait for its heading to be read first.
+   */
+  playCurrentOutput(prefix?: string, leadIn?: boolean): Promise<void>;
   /** Into `micPrepare`: list microphones and outputs; no microphone → the tone. */
   startMic(): Promise<void>;
   /** Into `recording`: beep, record, beep, then play the recording back (or report silence). */
@@ -128,18 +136,29 @@ export function createController(opts: {
       dispatch({ type: "AUDIO_NO_DEVICE" });
       return;
     }
-    await playCurrentOutput(prefix);
+    await playCurrentOutput(prefix, true);
   }
 
-  async function playCurrentOutput(prefix?: string): Promise<void> {
-    const { context } = getState();
-    const output = context.outputs[context.outputIndex];
+  /** Each sound played on a speaker step; a newer one (Ctrl+3, a device change) makes an older one stay silent. */
+  let soundRun = 0;
+
+  async function playCurrentOutput(prefix?: string, leadIn = false): Promise<void> {
+    const { phase, context } = getState();
+    const index = context.outputIndex;
+    const output = context.outputs[index];
     if (!output) return;
-    log("playCurrentOutput:", output.label, context.outputIndex + 1, "/", context.outputs.length);
+    const run = ++soundRun;
+    // Answered, moved on or played again meanwhile: the question would no longer fit.
+    const current = () => run === soundRun && getState().phase === phase && getState().context.outputIndex === index;
+    log("playCurrentOutput:", output.label, index + 1, "/", context.outputs.length);
+    if (leadIn) await pause(SOUND_LEAD_IN_MS);
+    if (!current()) return;
+    await (ports.audio.playTestSound ?? ports.audio.playTone)(output.deviceId);
+    if (!current()) return;
+    // Asked after the sound, never over it.
     const say = copy.outputPlaying ?? copy.deviceSwitch;
-    const question = say(output.label, context.outputIndex + 1, context.outputs.length);
+    const question = say(output.label, index + 1, context.outputs.length);
     ports.announce(prefix ? `${prefix} ${question}` : question);
-    await ports.audio.playTone(output.deviceId);
   }
 
   /** The last recording, kept here rather than in state: a blob: URL released when the next one replaces it. */
@@ -202,7 +221,8 @@ export function createController(opts: {
     dispatch({ type: "RECORDED", voiced: recording.voiced && Boolean(clip) });
     const next = getState().phase;
     if (next === "playback") {
-      await pause(AFTER_BEEP_MS);
+      // Focus moves to the playback step's heading: let it be read before the recording plays.
+      await pause(SOUND_LEAD_IN_MS);
       await replayRecording();
     } else if (next === "audio") {
       await startTone();
@@ -213,14 +233,17 @@ export function createController(opts: {
     const { phase, context } = getState();
     const output = context.outputs[context.outputIndex];
     if (phase !== "playback" || !output || !clip) return;
-    if (copy.playbackPlaying) ports.announce(copy.playbackPlaying(output.label));
+    const run = ++soundRun;
     if (ports.audio.playClip) await ports.audio.playClip(clip, output.deviceId);
     else await ports.audio.playTone(output.deviceId);
+    // Asked once the recording has played, so it is not spoken over the student's own voice.
+    if (run !== soundRun || getState().phase !== "playback") return;
+    if (copy.playbackPlaying) ports.announce(copy.playbackPlaying(output.label));
   }
 
   async function startTone(): Promise<void> {
     forgetClip();
-    await playCurrentOutput(copy.toneFallback);
+    await playCurrentOutput(copy.toneFallback, true);
   }
 
   function stopRecording(): void {

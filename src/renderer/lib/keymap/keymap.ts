@@ -9,6 +9,7 @@ export type KeymapAction =
   | { kind: "primary" } // Ctrl+Enter — bắt đầu / tiếp tục / thử lại / hành động chính
   | { kind: "submitExam" } // Ctrl+Shift+Enter — nộp bài
   | { kind: "repeat" } // Ctrl+5 — đọc lại / phát lại
+  | { kind: "settings" } // Ctrl+6 — open the Accessibility settings
   | { kind: "choice"; n: 1 | 2 | 3 | 4 } // Ctrl+1..4
   | { kind: "prev" } // Ctrl+← — câu / thiết bị trước
   | { kind: "next" }; // Ctrl+→ — câu / thiết bị sau
@@ -32,6 +33,8 @@ export function matchKeymap(event: KeyCombo): KeymapAction | null {
       return { kind: "choice", n: Number(event.key) as 1 | 2 | 3 | 4 };
     case "5":
       return { kind: "repeat" };
+    case "6":
+      return { kind: "settings" };
     case "ArrowLeft":
       return { kind: "prev" };
     case "ArrowRight":

@@ -8,7 +8,6 @@ import type {
 } from "@/features/device-check";
 import {
   DeviceCheckPage,
-  DoneTimer,
   EmbeddedContext,
   PhaseContent,
   deviceCheckStrings,
@@ -107,7 +106,6 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
         <TestDayFooter
           shortcut={false}
           loading={WAITING_PHASES.has(dc.phase) || pending}
-          leading={dc.phase === "done" ? <DoneTimer dc={dc} /> : undefined}
           action={{
             label: t.actions[dc.phase],
             onPress: QUESTION_PHASES.has(dc.phase) ? dc.heard : dc.primary,

@@ -24,6 +24,7 @@ describe("shared keymap matcher (BR-19)", () => {
 
   it("Ctrl+5 → repeat; Ctrl+←/→ → prev/next", () => {
     expect(matchKeymap({ ctrlKey: true, key: "5" })).toEqual({ kind: "repeat" });
+    expect(matchKeymap({ ctrlKey: true, key: "6" })).toEqual({ kind: "settings" });
     expect(matchKeymap({ ctrlKey: true, key: "ArrowLeft" })).toEqual({
       kind: "prev",
     });

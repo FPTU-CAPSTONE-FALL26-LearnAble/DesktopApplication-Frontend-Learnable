@@ -150,7 +150,6 @@ export function hintsFor(
     case "done":
       return [
         { keys: "Ctrl + Enter", label: t.ui.done.goNow },
-        { keys: "Ctrl + 3", label: h.stopTimer },
         { keys: "Ctrl + 5", label: h.repeatMessage },
       ];
     default:

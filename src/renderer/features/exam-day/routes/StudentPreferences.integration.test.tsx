@@ -62,7 +62,7 @@ function replay(preferences: Response | Error) {
 }
 async function signIn() {
   render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><SignInRoute /></MemoryRouter></QueryClientProvider>);
-  fireEvent.change(screen.getByLabelText(testDay.signIn.email), { target: { value: sample.login.body.identifier } });
+  fireEvent.change(screen.getByLabelText(testDay.signIn.studentCode), { target: { value: sample.login.body.identifier } });
   fireEvent.change(screen.getByLabelText(testDay.signIn.password), { target: { value: sample.login.body.password } });
   fireEvent.submit(document.getElementById("signin")!);
   await waitFor(() => expect(controller.signedIn).toHaveBeenCalledOnce());

@@ -20,6 +20,11 @@ import type { SubmissionError } from "@shared/domain/attempt";
 
 const pageTitle = (screen: string) => `${screen} — LearnAble`;
 
+/** The consent notices in one line each, for the consent screen's lead (the full lists follow it on screen). */
+const consentActivitySummary =
+  "keeps a record of what happens on this computer: when you change answers (not what you type), when you leave the exam window, shortcuts and copy or paste, and network or camera loss";
+const consentWhoSummary = "Only the lecturers invigilating this exam and examiners can see it.";
+
 export const testDay = {
   retryEntryStatus: "Retry entry status",
   refreshSchedules: "Refresh schedules",
@@ -78,24 +83,24 @@ export const testDay = {
   signIn: {
     pageTitle: pageTitle("Sign in"),
     title: "Sign in",
-    lead: "To start your exam, enter your university email or student code and password, then press Sign in.",
+    lead: "To start your exam, enter your student code and password, then press Sign in.",
     next: "Next you will confirm your exam, get checked in by the lecturer, check your camera and speakers, and start.",
-    email: "Email or student code",
+    studentCode: "Student code",
     password: "Password",
     showPassword: "Show password",
     formLabel: "Sign-in form",
     introLabel: "About signing in",
     action: "Sign in",
     signingIn: "Signing in…",
-    status: "Enter your email or student code and password to continue.",
+    status: "Enter your student code and password to continue.",
     statusAfterError: "Type your password again to continue.",
-    passwordAgain: "Type your password again. Your email or student code was kept.",
+    passwordAgain: "Type your password again. Your student code was kept.",
     errRequired: (field: string) => `The ${field} field is required.`, // MSG01
-    errInvalid: "Incorrect email, student code or password. Please try again.", // MSG03
+    errInvalid: "Incorrect student code or password. Please try again.", // MSG03
     errStudent: "This desktop exam flow requires a student account.",
     errStorage: "Your sign-in could not be saved securely. Please try again.",
     errResponse: "The server returned an invalid sign-in response. Please try again or contact support.",
-    errValidation: "Check your email or student code and password, then try again.",
+    errValidation: "Check your student code and password, then try again.",
     errServer: "Sign-in is temporarily unavailable. Please try again.",
     errPasswordChange:
       "Your account needs a new password before you can sit an exam. Sign in again with your current password and you will be asked to choose a new one.",
@@ -237,7 +242,9 @@ export const testDay = {
 
   start: {
     pageTitle: pageTitle("Waiting for your exam"),
-    titleWaiting: "Waiting for your lecturer to open the exam",
+    // Names no one: the examiner opens a shared or sealed exam's whole shift, a room's chief invigilator opens any
+    // other, and the entry status does not say which.
+    titleWaiting: "Waiting for your exam to open",
     titleOpening: "Opening your exam…",
     titleError: "Unable to confirm your exam session",
     titleReview: "Review the exam rules",
@@ -255,10 +262,10 @@ export const testDay = {
     scheduledStart: "Scheduled start",
     scheduledEnd: "Scheduled end",
     lead: (exam: string) =>
-      `${exam}. You will enter automatically when your lecturer opens the exam.`,
+      `${exam}. You will enter automatically when the exam opens.`,
     /** Once entry stopped (an error, a refusal or the rules review), nothing happens automatically. */
     leadStopped: (exam: string) => `${exam}.`,
-    msg29: "Your devices are ready. Please wait for your lecturer to open the exam.",
+    msg29: "Your devices are ready. Please wait for your exam to be opened.",
     msg30: "The exam is open. Opening your exam automatically…",
     msg13: (minutes: number) =>
       `The exam has started. You have ${minutes} minutes.`, // MSG13 (đổi)
@@ -286,7 +293,7 @@ export const testDay = {
     /** One plain-language message per start refusal the exam service gives. */
     refused: {
       EXAM_NOT_OPEN:
-        "The exam has not been opened yet. Please wait here. You will enter automatically when your lecturer opens it.",
+        "The exam has not been opened yet. Please wait here. You will enter automatically when it opens.",
       ACTIVITY_CONSENT_REQUIRED:
         "The exam service needs you to accept the exam activity record before the exam can start.",
       RECORDING_CONSENT_REQUIRED:
@@ -326,10 +333,14 @@ export const testDay = {
   consent: {
     pageTitle: pageTitle("What this exam records"),
     title: "What this exam records",
+    /**
+     * The heading reads this on arrival, so it sums up the sections below for a student who hears the screen rather
+     * than looks over it: what is recorded, who sees it, and where the details are.
+     */
     lead: {
-      both: "During this exam the app keeps a record of what happens on this computer, and records your camera. Please read what is recorded, then press I agree.",
-      activity: "During this exam the app keeps a record of what happens on this computer. Please read what is recorded, then press I agree.",
-      recording: "This exam records your camera. Please read what is recorded, then press I agree.",
+      both: `During this exam the app records your camera and ${consentActivitySummary}. ${consentWhoSummary} The sections below give the details and how long each is kept. Read them, then press I agree.`,
+      activity: `During this exam the app ${consentActivitySummary}. ${consentWhoSummary} The sections below give the details and how long it is kept. Read them, then press I agree.`,
+      recording: `This exam records your camera for the whole time the exam is open. ${consentWhoSummary} The sections below say how long it is kept and what happens if the camera stops. Read them, then press I agree.`,
     },
     activityTitle: "Activity on this computer",
     activity: [
@@ -437,20 +448,18 @@ export const deviceCheck = {
   cameraOk: "You are in the frame. Press Ctrl+Enter to continue.",
   /** Spoken when the speaker step opens and every 15 s without an answer; names the output being tested. */
   audioQuestion: (output?: string): string =>
-    `Did you hear the test sound?${output ? ` It is playing on ${output}.` : ""} Press Ctrl+1 for yes, Ctrl+2 for no. Press Ctrl+3 to play it again.`,
-  done: (seconds: number): string =>
-    `Your devices are ready. Continuing in ${seconds} seconds. Press Ctrl+Enter to continue now, or Ctrl+3 to stop the timer.`,
-  timerStopped: "Timer stopped. Press Ctrl+Enter when you are ready.",
+    `Did you hear the test sound?${output ? ` It played on ${output}.` : ""} Press Ctrl+1 for yes, Ctrl+2 for no. Press Ctrl+3 to play it again.`,
+  done: "Your devices are ready. Press Ctrl+Enter to continue.",
   /** Get ready for the speaker test: said when the step opens and with Ctrl+5. */
   micPrepare:
     "Next is the speaker test. After the tone, say your full name into the microphone. Your speakers will then play it back. Press Ctrl+Enter when you are ready. Press Ctrl+5 to hear this again.",
   /** Said as the recording plays back. */
   playbackQuestion: (output?: string): string =>
-    `Your speakers are playing your recording${output ? ` on ${output}` : ""}. If you hear it, press Ctrl+1. If not, press Ctrl+2. Press Ctrl+3 to play it again.`,
+    `Your speakers played your recording${output ? ` on ${output}` : ""}. If you heard it, press Ctrl+1. If not, press Ctrl+2. Press Ctrl+3 to play it again.`,
   noVoice:
     "We didn't pick up your voice. Check that the microphone is not muted, or press Ctrl+4 to change microphone. Press Ctrl+Enter to record again, or Ctrl+3 to test your speakers with a tone only.",
-  /** Said before the tone when the microphone did not work. */
-  toneFallback: "We could not hear you through the microphone, so your speakers are now tested with a tone.",
+  /** Said with the speaker question when the microphone did not work. */
+  toneFallback: "We could not hear you through the microphone, so your speakers were tested with a sound instead.",
   handNotDetected: "Hand not detected. Keyboard input is now active.", // MSG15
   cameraSkipped:
     "Continuing without a camera. Keyboard input is now active. Your session will be flagged for review.",
@@ -500,7 +509,6 @@ export const deviceCheck = {
       repeatMessage: "Repeat message",
       switchCamera: "Change camera",
       switchOutput: "Change output",
-      stopTimer: "Stop timer",
       heard: "I hear it",
       notHeard: "I don’t hear it",
       playAgain: "Play sound again",
@@ -634,10 +642,6 @@ export const deviceCheck = {
       inputGesture: "Hand gestures or keyboard.",
       inputKeyboard: "Keyboard. Hand gestures are not available.",
       inputGesturesOff: "Keyboard. Your university has turned hand gestures off.",
-      band: (seconds: number) =>
-        `Continuing in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`,
-      stopped: "Timer stopped.",
-      stopTimer: "Stop timer",
       goNow: "Continue",
     },
     tried: (count: number, total: number, labels: string[]) =>
@@ -665,7 +669,7 @@ export const deviceCheck = {
     seatLabel: "Seat",
     seatValue: "[Seat number]",
     // MSG12
-    status: "You are checked in. The exam will start when the lecturer opens it.",
+    status: "You are checked in. The exam will start when it is opened.",
     repeat: "Repeat status",
   },
 } as const;
@@ -822,6 +826,7 @@ export const examPlayer = {
 
 export const accessibilityPanel = {
   open: "Accessibility",
+  openKeys: "Ctrl + 6",
   title: "Accessibility",
   description: "Changes apply right away and are kept on this computer.",
   textSize: "Text size",
@@ -983,7 +988,7 @@ export const suspension = {
 export const signInAgain = {
   title: "Sign in again to continue",
   explain: "The exam service ended your sign-in, so answering is paused. Your answers are kept on this computer and will be sent once you sign in again. The exam clock keeps running to the original deadline. Sign in with the same account you used to start this exam; you stay in this exam.",
-  identifier: "Email or student code",
+  identifier: "Student code",
   password: "Password",
   submit: "Sign in and continue",
   busy: "Signing in…",
@@ -991,7 +996,7 @@ export const signInAgain = {
   error: (message: string) => `Error: ${message}`,
   otherAccount: "That is a different account. Sign in with the same account you used to start this exam.",
   passwordChange: "This account needs a new password before it can continue the exam. Ask your lecturer for help.",
-  invalid: "Incorrect email, student code or password. Please try again.",
+  invalid: "Incorrect student code or password. Please try again.",
   notStudent: "This exam needs a student account. Sign in with the same account you used to start this exam.",
   notAccepted: "The exam service did not accept that sign-in. Please try again.",
   unavailable: "Your sign-in could not be checked. Check the connection and try again.",

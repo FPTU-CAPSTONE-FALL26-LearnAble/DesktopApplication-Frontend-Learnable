@@ -20,8 +20,10 @@ export interface Ports {
   };
   audio: {
     list(): Promise<DeviceInfo[]>;
-    /** Phát âm thử qua loa chỉ định (setSinkId). */
+    /** Plays the short beep on the given output (setSinkId); resolves when it has finished. */
     playTone(deviceId: string): Promise<void>;
+    /** Plays the speaker test melody; resolves when it has finished. Without it the beep is played. */
+    playTestSound?(deviceId: string): Promise<void>;
     /** Plays a recording (a `blob:` URL from the microphone) on the given output. */
     playClip?(clipUrl: string, deviceId: string): Promise<void>;
     stop(): void;

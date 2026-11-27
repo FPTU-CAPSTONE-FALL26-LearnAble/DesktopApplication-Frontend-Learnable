@@ -1,7 +1,9 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { PersonStanding } from "lucide-react";
 import { accessibilityPanel as t } from "@/strings";
 import { Button } from "@/shared/ui/primitives/button";
+import { Kbd } from "@/shared/ui/primitives/kbd";
+import { useKeymap } from "@/lib/keymap/useKeymap";
 import {
   Dialog,
   DialogContent,
@@ -70,7 +72,7 @@ function Toggle({ id, label, hint, checked, onChange }: {
 }
 
 /**
- * Nút Accessibility ở footer, ngay trước nút chính: cỡ chữ, đọc to (TTS), giao diện tối.
+ * Nút Accessibility ở footer, ngay trước nút chính: cỡ chữ, đọc to (TTS), giao diện tối. Ctrl+6 opens it too.
  * Cài đặt áp cho cả app (lib/a11y) và giữ qua lần mở sau.
  */
 export function A11ySettingsButton() {
@@ -81,13 +83,17 @@ export function A11ySettingsButton() {
   const speechRate = useA11ySettings((s) => s.speechRate);
   const rates = SPEECH_RATES.includes(speechRate) ? SPEECH_RATES : [...SPEECH_RATES, speechRate].sort((a, b) => a - b);
   const set = a11ySettingsStore.getState().set;
+  const [open, setOpen] = useState(false);
+  useKeymap((action) => { if (action.kind === "settings") setOpen(true); });
 
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="xl">
+        {/* Kbd (2em) is taller than the text: keep the button 3.5em high, like the footer's main button. */}
+        <Button variant="outline" size="xl" className="max-h-[3.5em]" aria-keyshortcuts="Control+6">
           <PersonStanding aria-hidden />
           {t.open}
+          <Kbd size="exam" aria-hidden>{t.openKeys}</Kbd>
         </Button>
       </DialogTrigger>
       {/* Header stays put; only the settings scroll when text is very large. */}

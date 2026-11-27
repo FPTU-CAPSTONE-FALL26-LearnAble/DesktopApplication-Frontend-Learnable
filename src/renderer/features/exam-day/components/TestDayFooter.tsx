@@ -5,6 +5,9 @@ import { useKeymap } from "@/lib/keymap/useKeymap";
 import { A11ySettingsButton } from "@/features/a11y-profile";
 import { testDay as t } from "@/strings";
 
+/** The spoken Ctrl+5 hint; every screen's heading ends with it on arrival. */
+export const REPEAT_HINT_ID = "test-day-repeat-hint";
+
 export interface TestDayAction {
   label: string;
   onPress: () => void;
@@ -68,7 +71,7 @@ export function TestDayFooter({
         <Kbd size="exam" aria-hidden>{t.footer.repeatKeys}</Kbd>
         <span aria-hidden>{t.footer.repeat}</span>
         {/* Spoken as a sentence, not "Ctrl + 5 Repeat". */}
-        <span className="sr-only">{t.footer.repeatSpoken}</span>
+        <span id={REPEAT_HINT_ID} className="sr-only">{t.footer.repeatSpoken}</span>
       </span>
       {leading}
       <A11ySettingsButton />

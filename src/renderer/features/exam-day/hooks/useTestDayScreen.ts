@@ -6,6 +6,7 @@ import { useAuthStore } from "@/features/auth";
 import { testDay as t } from "@/strings";
 import type { TestDayCamera, TestDayIdentity } from "../components/TestDayShell";
 import { useTestDayState } from "../store/testDayStore";
+import { REPEAT_HINT_ID } from "../components/TestDayFooter";
 
 /**
  * Lời đọc của một màn test-day (spec S-1, S-2, S-3).
@@ -38,7 +39,8 @@ export function useTestDayScreen(opts: {
   useEffect(() => {
     document.title = pageTitle;
   }, [pageTitle]);
-  useHeadingContext(entry, pageTitle);
+  // Every screen ends its entry with the footer's "Press Ctrl + 5 to hear this screen again."
+  useHeadingContext(entry && [...entry, { id: REPEAT_HINT_ID }], pageTitle);
 
   useEffect(() => {
     if (lastStatus.current === null) {

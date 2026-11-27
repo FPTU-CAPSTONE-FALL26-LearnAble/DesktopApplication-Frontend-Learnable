@@ -1,10 +1,28 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useKeymap } from "@/lib/keymap/useKeymap";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { accessibilityPanel as t } from "@/strings";
 import { A11ySettingsButton } from "./A11ySettingsButton";
 import { a11ySettingsStore } from "./store/a11ySettings";
 
 const reset = () => a11ySettingsStore.getState().set({ textScale: 100, readAloud: false, dark: false, speechRate: 1, zoom: 100 });
+
+describe("A11ySettingsButton shortcut", () => {
+  afterEach(reset);
+
+  it("opens with Ctrl+6, and shortcuts for the screen behind stay off while it is open", () => {
+    reset();
+    const behind = vi.fn();
+    const Screen = () => { useKeymap(behind); return <A11ySettingsButton />; };
+    render(<Screen />);
+    expect(screen.getByRole("button", { name: t.open })).toHaveAttribute("aria-keyshortcuts", "Control+6");
+    fireEvent.keyDown(window, { key: "6", ctrlKey: true });
+    expect(screen.getByRole("dialog", { name: t.title })).toBeInTheDocument();
+    behind.mockClear();
+    fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
+    expect(behind).not.toHaveBeenCalled();
+  });
+});
 
 describe("A11ySettingsButton", () => {
   beforeEach(() => {

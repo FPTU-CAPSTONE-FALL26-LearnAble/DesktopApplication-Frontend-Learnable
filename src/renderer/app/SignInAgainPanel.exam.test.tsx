@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { signInAgain } from "@/strings";
 import { afterEach, expect, it, vi } from "vitest";
 import { useEffect, useState } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
@@ -26,7 +27,7 @@ const lockdownId = "00000000-0000-4000-8000-000000000001";
 const active: LockdownState = { phase: "Active", sequence: 1, lockdownId, deviceChallenge: null, policyChallenge: null, examId: null, candidateId: "student", policyId: null, policyVersion: null, demoDeadline: null, admission: null, canAnswer: true, reason: null, suspensions: [], detectedApplications: [], connectivity: "connected", graceEndsAt: null };
 
 async function signInAs(identifier: string, password: string) {
-  const field = screen.getByLabelText("Email or student code");
+  const field = screen.getByLabelText(signInAgain.identifier);
   await userEvent.clear(field);
   await userEvent.type(field, identifier);
   await userEvent.type(screen.getByLabelText("Password"), password);

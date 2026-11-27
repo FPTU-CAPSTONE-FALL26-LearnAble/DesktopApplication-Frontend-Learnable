@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { DeviceCheckRoute } from "./DeviceCheckRoute";
 import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
@@ -152,16 +152,21 @@ describe("DeviceCheckRoute", () => {
     expect(within(progress).getByText(`, ${t.ui.stepDone}`)).toBeInTheDocument();
   });
 
-  it("asks whether the sound was heard, naming the output, each time the test sound starts", async () => {
-    const said = vi.fn();
-    const ports = { ...fakePorts({ outputs: [{ deviceId: "o1", label: "Headphones" }, { deviceId: "o2", label: "Speakers" }] }), announce: said };
-    renderRoute(ports);
+  it("asks whether the sound was heard, naming the output, after the test sound has played", async () => {
+    const events: string[] = [];
+    const said = vi.fn((message: string) => { events.push(`said: ${message}`); });
+    const base = fakePorts({ outputs: [{ deviceId: "o1", label: "Headphones" }, { deviceId: "o2", label: "Speakers" }] });
+    const playTestSound = vi.fn(async (deviceId: string) => { events.push(`sound: ${deviceId}`); });
+    renderRoute({ ...base, audio: { ...base.audio, playTestSound }, announce: said });
     ctrl("Enter");
     await screen.findByText(t.ui.camera.inFrame);
     ctrl("Enter"); // → audio
-    await waitFor(() => expect(said).toHaveBeenLastCalledWith(t.audioQuestion("Headphones")));
+    await waitFor(() => expect(said).toHaveBeenLastCalledWith(t.audioQuestion("Headphones")), { timeout: 3000 });
+    // The step heading is read first, then the sound, then the question: never spoken over the sound.
+    expect(events.slice(-2)).toEqual(["sound: o1", `said: ${t.audioQuestion("Headphones")}`]);
     ctrl("2"); // not heard → next output
-    await waitFor(() => expect(said).toHaveBeenLastCalledWith(t.audioQuestion("Speakers")));
+    await waitFor(() => expect(said).toHaveBeenLastCalledWith(t.audioQuestion("Speakers")), { timeout: 3000 });
+    expect(events.slice(-2)).toEqual(["sound: o2", `said: ${t.audioQuestion("Speakers")}`]);
     expect(said.mock.calls.flat().join(" ")).not.toMatch(/\d of \d/);
   });
 
@@ -171,8 +176,8 @@ describe("DeviceCheckRoute", () => {
     renderRoute({ ...base, audio: { ...base.audio, playTone } });
     ctrl("Enter");
     await screen.findByText(t.ui.camera.inFrame);
-    ctrl("Enter"); // → audio, plays once
-    await waitFor(() => expect(playTone).toHaveBeenCalledTimes(1));
+    ctrl("Enter"); // → audio, plays once after the heading is read
+    await waitFor(() => expect(playTone).toHaveBeenCalledTimes(1), { timeout: 3000 });
     announcements.mockClear();
     ctrl("5");
     expect(announcements).toHaveBeenCalledWith(t.audioQuestion("Out 1"));
@@ -202,19 +207,26 @@ describe("DeviceCheckRoute", () => {
     await screen.findByText("Cam 2");
   });
 
-  it("stops the countdown on the ready step with Ctrl+3", async () => {
+  it("waits on the ready step until the student continues: no countdown and nothing to stop", async () => {
     renderRoute(fakePorts());
     ctrl("Enter");
     await screen.findByText(t.ui.camera.inFrame);
     ctrl("Enter");
     await screen.findByRole("heading", { name: t.ui.audio.title });
-    ctrl("1");
-    await screen.findByRole("button", { name: /Stop timer/ });
     announcements.mockClear();
-    ctrl("3");
-    expect(await screen.findByText(t.ui.done.stopped)).toBeInTheDocument();
-    expect(announcements).toHaveBeenCalledWith(t.timerStopped);
+    ctrl("1");
+    await screen.findByRole("heading", { name: t.ui.done.title });
+    expect(announcements).toHaveBeenCalledWith(t.done);
     expect(screen.queryByRole("button", { name: /Stop timer/ })).toBeNull();
+    vi.useFakeTimers();
+    try {
+      act(() => { vi.advanceTimersByTime(30_000); });
+      expect(screen.queryByText("WAITING SCREEN")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+    ctrl("Enter");
+    expect(await screen.findByText("WAITING SCREEN")).toBeInTheDocument();
   });
 
   it("camera lỗi → hiện lý do, vẫn ở device check", async () => {

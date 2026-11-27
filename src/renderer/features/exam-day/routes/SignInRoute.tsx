@@ -28,7 +28,7 @@ import { testDay } from "@/strings";
 const t = testDay.signIn;
 
 const schema = z.object({
-  email: z.string().trim().min(1, t.errRequired(t.email)),
+  email: z.string().trim().min(1, t.errRequired(t.studentCode)),
   password: z.string().min(1, t.errRequired(t.password)),
 });
 type SignInForm = z.infer<typeof schema>;
@@ -49,7 +49,7 @@ function messageFor(error: unknown): string {
 /**
  * TD-01 Sign in (SCR-02, UC-01). Chỉ đăng nhập — KHÔNG bắt đầu phiên thi (BR-01:
  * đề chỉ về máy ở TD-05). Xong → controller tải ca thi hôm nay, guard đưa sang
- * TD-02. Errors keep email, clear password and focus the error summary once.
+ * TD-02. Errors keep the student code, clear password and focus the error summary once.
  */
 export function SignInRoute() {
   // The change-password screen exists only while the sign-in issued for it is held (sign-in or restore reported it).
@@ -186,7 +186,7 @@ function SignInScreen() {
       >
         {/* Đo bằng em: phóng theo cỡ chữ (nút Accessibility). Hết chỗ thì nhãn
             xuống dòng trên ô nhập thay vì ép ô nhập hẹp lại. */}
-        <Field label={t.email} htmlFor="email">
+        <Field label={t.studentCode} htmlFor="email">
           <Input
             id="email"
             type="text"

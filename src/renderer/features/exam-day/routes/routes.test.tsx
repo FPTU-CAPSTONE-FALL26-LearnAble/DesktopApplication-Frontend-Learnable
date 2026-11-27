@@ -102,10 +102,10 @@ describe("TD-01 Sign in", () => {
       const s = testDay.signIn;
       expect(spoken).toEqual(expect.arrayContaining([
         `${testDay.stepsLabel}. ${testDay.stepOf(1, 5)} ${s.title}. Current step`,
-        `${s.title}. Heading level 1. ${s.lead}`,
+        `${s.title}. Heading level 1. ${s.lead}. ${testDay.footer.repeatSpoken}`,
         `${s.introLabel}. ${s.lead}`,
         s.next,
-        `${s.formLabel}. ${s.email}. Edit text. Required`,
+        `${s.formLabel}. ${s.studentCode}. Edit text. Required`,
         `${s.password}. Password field. Required`,
         `${s.showPassword}. Button. Not pressed`,
         `${testDay.footer.label}. ${testDay.footer.repeatSpoken}`,
@@ -129,9 +129,9 @@ describe("TD-01 Sign in", () => {
     renderScreen(<SignInRoute />);
     const heading = screen.getByRole("heading", { name: testDay.signIn.title });
     expect(heading).toHaveFocus();
-    expect(heading).toHaveAccessibleDescription(testDay.signIn.lead);
+    expect(heading).toHaveAccessibleDescription(`${testDay.signIn.lead} ${testDay.footer.repeatSpoken}`);
     // Described by the visible intro paragraph itself, not by a hidden copy of it.
-    expect(heading.getAttribute("aria-describedby")).toBe("signin-lead");
+    expect(heading.getAttribute("aria-describedby")).toBe("signin-lead test-day-repeat-hint");
     expect(screen.getAllByText(testDay.signIn.lead)).toHaveLength(1);
     expect(announcements).not.toHaveBeenCalled();
     ctrl("5");
@@ -148,21 +148,21 @@ describe("TD-01 Sign in", () => {
   it("shows MSG01 for empty fields and does not call the API", async () => {
     renderScreen(<SignInRoute />);
     ctrl("Enter");
-    expect(await screen.findByText(testDay.signIn.errRequired(testDay.signIn.email))).toBeInTheDocument();
+    expect(await screen.findByText(testDay.signIn.errRequired(testDay.signIn.studentCode))).toBeInTheDocument();
     expect(login).not.toHaveBeenCalled();
-    expect(screen.getByLabelText(testDay.signIn.email)).toHaveFocus();
+    expect(screen.getByLabelText(testDay.signIn.studentCode)).toHaveFocus();
     expect(announcements).not.toHaveBeenCalled();
   });
 
   it("wrong password: shows MSG03, keeps the email, clears the password", async () => {
     login.mockRejectedValueOnce(new ApiFailure({ kind: "unauthorized" }));
     renderScreen(<SignInRoute />);
-    fireEvent.change(screen.getByLabelText(testDay.signIn.email), { target: { value: "s@fpt.edu.vn" } });
+    fireEvent.change(screen.getByLabelText(testDay.signIn.studentCode), { target: { value: "s@fpt.edu.vn" } });
     fireEvent.change(screen.getByLabelText(testDay.signIn.password), { target: { value: "wrong" } });
     screen.getByLabelText(testDay.signIn.password).focus();
     fireEvent.submit(document.getElementById("signin")!);
     expect(await screen.findByText(new RegExp(testDay.signIn.errInvalid))).toBeInTheDocument();
-    expect(screen.getByLabelText(testDay.signIn.email)).toHaveValue("s@fpt.edu.vn");
+    expect(screen.getByLabelText(testDay.signIn.studentCode)).toHaveValue("s@fpt.edu.vn");
     expect(screen.getByLabelText(testDay.signIn.password)).toHaveValue("");
     expect(controller.signedIn).not.toHaveBeenCalled();
     expect(document.getElementById("signin-server-error")).toHaveFocus();
@@ -177,7 +177,7 @@ describe("TD-01 Sign in", () => {
     });
     currentUser.mockResolvedValueOnce({ id: "SE180291", fullName: "Student Name", email: "s@fpt.edu.vn", role: "student" });
     renderScreen(<SignInRoute />);
-    fireEvent.change(screen.getByLabelText(testDay.signIn.email), { target: { value: "s@fpt.edu.vn" } });
+    fireEvent.change(screen.getByLabelText(testDay.signIn.studentCode), { target: { value: "s@fpt.edu.vn" } });
     fireEvent.change(screen.getByLabelText(testDay.signIn.password), { target: { value: "ok" } });
     ctrl("Enter");
     await waitFor(() => expect(controller.signedIn).toHaveBeenCalledTimes(1));
@@ -541,7 +541,7 @@ describe("TD-05 Automatic exam entry", () => {
     announcements.mockClear();
     act(() => seed("startError", { enrollment: one, error: "start" }));
     const heading = screen.getByRole("heading", { name: testDay.start.titleError });
-    expect(heading).toHaveAccessibleDescription(testDay.start.errStart);
+    expect(heading).toHaveAccessibleDescription(`${testDay.start.errStart} ${testDay.footer.repeatSpoken}`);
     expect(announcements).toHaveBeenCalledExactlyOnceWith(testDay.start.errStart, { assertive: true });
   });
 
@@ -593,7 +593,7 @@ describe("TD-05 Exam rules review before entry", () => {
     const onReview = vi.fn();
     seed("startError", { enrollment: one, deviceResult: devicesOk, error: "review" });
     const { container } = renderScreen(<StartExamRoute review={<section aria-label="Rules review"><h2>Exam policy and readiness</h2></section>} onReview={onReview} />);
-    expect(screen.getByRole("heading", { level: 1, name: testDay.start.titleReview })).toHaveAccessibleDescription(testDay.start.review);
+    expect(screen.getByRole("heading", { level: 1, name: testDay.start.titleReview })).toHaveAccessibleDescription(`${testDay.start.review} ${testDay.footer.repeatSpoken}`);
     expect(screen.queryByText(testDay.start.errStart)).not.toBeInTheDocument();
     expect(screen.queryByText(/You will enter automatically/)).not.toBeInTheDocument();
     // The review sits in the screen's content, before the footer.
@@ -745,7 +745,7 @@ describe("Update hand gesture settings", () => {
     const { container } = renderScreen(<GestureUpdateRoute />);
     const heading = screen.getByRole("heading", { level: 1, name: testDay.gestureUpdate.title });
     expect(heading).toHaveFocus();
-    expect(heading).toHaveAccessibleDescription(testDay.gestureUpdate.leadFirst);
+    expect(heading).toHaveAccessibleDescription(`${testDay.gestureUpdate.leadFirst} ${testDay.footer.repeatSpoken}`);
     expect(screen.getByText("Version 5")).toBeInTheDocument();
     expect(screen.getByText(testDay.gestureUpdate.on)).toBeInTheDocument();
     // Switched-off bindings are not listed.
@@ -760,7 +760,7 @@ describe("Update hand gesture settings", () => {
     localStorage.setItem("learnable.gestureConfiguration", JSON.stringify({ ...configuration, version: 4 }));
     seed("gestureUpdate", { gestureUpdate: { ...configuration, isEnabled: false } });
     renderScreen(<GestureUpdateRoute />);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleDescription(testDay.gestureUpdate.leadChanged);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleDescription(`${testDay.gestureUpdate.leadChanged} ${testDay.footer.repeatSpoken}`);
     expect(screen.getByText(testDay.gestureUpdate.off)).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: testDay.gestureUpdate.summaryTitle })).queryByRole("list")).toBeNull();
   });

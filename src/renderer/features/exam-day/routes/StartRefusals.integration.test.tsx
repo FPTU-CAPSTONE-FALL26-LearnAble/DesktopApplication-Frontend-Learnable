@@ -114,6 +114,6 @@ it("still reports an unconfirmed admission as the exam service being unreachable
   testDayStore.setState({ state: { step: "starting", context: { ...initialState.context, enrollment: null } } });
   render(<MemoryRouter><StartExamRoute /></MemoryRouter>);
   act(() => testDayStore.setState({ state: reduce(testDayStore.getState().state, { type: "START_FAILED" }) }));
-  expect(screen.getByRole("heading", { level: 1, name: testDay.start.titleError })).toHaveAccessibleDescription(testDay.start.errStart);
+  expect(screen.getByRole("heading", { level: 1, name: testDay.start.titleError })).toHaveAccessibleDescription(`${testDay.start.errStart} ${testDay.footer.repeatSpoken}`);
   expect(testDay.start.errStart).toMatch(/may be unreachable/);
 });
