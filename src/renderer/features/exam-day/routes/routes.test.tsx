@@ -130,6 +130,9 @@ describe("TD-01 Sign in", () => {
     const heading = screen.getByRole("heading", { name: testDay.signIn.title });
     expect(heading).toHaveFocus();
     expect(heading).toHaveAccessibleDescription(testDay.signIn.lead);
+    // Described by the visible intro paragraph itself, not by a hidden copy of it.
+    expect(heading.getAttribute("aria-describedby")).toBe("signin-lead");
+    expect(screen.getAllByText(testDay.signIn.lead)).toHaveLength(1);
     expect(announcements).not.toHaveBeenCalled();
     ctrl("5");
     expect(announcements).toHaveBeenCalledOnce();

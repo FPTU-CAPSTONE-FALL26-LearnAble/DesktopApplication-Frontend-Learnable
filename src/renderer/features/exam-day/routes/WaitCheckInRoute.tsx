@@ -36,7 +36,7 @@ export function WaitCheckInRoute() {
 
   useTestDayScreen({
     pageTitle: t.pageTitle,
-    entry: `${title}. ${spoken}`,
+    entry: [{ id: "check-in-message" }, blocked && { id: "check-in-lead" }],
     status: spoken,
     // Once per state change: a reworded announcement for the same state on a later poll is not spoken again.
     announceWhenChanged: entryStatus ? `${entryStatus.state}:${entryStatus.messageCode}` : undefined,
@@ -78,9 +78,10 @@ export function WaitCheckInRoute() {
         {title}
       </h1>
       <section aria-label={testDay.common.introLabel}>
-        <p className="m-0 max-w-225 text-base">{lead}</p>
+        <p id="check-in-lead" className="m-0 max-w-225 text-base">{lead}</p>
       </section>
       <StatusBanner
+        id="check-in-message"
         tone={blocked ? "warning" : "info"}
         icon={blocked ? <CircleAlert /> : <LoaderCircle className="motion-safe:animate-spin" />}
       >

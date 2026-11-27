@@ -9,16 +9,10 @@ import { useKeymap } from "@/lib/keymap/useKeymap";
 import type { KeymapAction } from "@/lib/keymap/keymap";
 import { createController, RECORD_MS } from "../machine/controller";
 import { reduce } from "../machine/deviceCheckMachine";
-import {
-  startState,
-  type AudioErrorReason,
-  type CameraErrorReason,
-  type DeviceCheckResult,
-  type Event,
-  type MachineState,
-  type Ports,
-} from "../machine/types";
+import { startState, type AudioErrorReason, type CameraErrorReason, type DeviceCheckResult, type Event, type MachineState,
+  type Ports } from "../machine/types";
 import { deviceCheck } from "@/strings";
+import { introHeadingParts } from "../components/DeviceCheckPage";
 import type { GestureSetup } from "@shared/domain/gestures";
 
 const DONE_COUNTDOWN_S = 5; // spec §3: done → đếm ngược 5s rồi sang SCR-22
@@ -66,7 +60,7 @@ export function useDeviceCheck(opts: {
 
   const onDoneRef = useRef(opts.onDone);
   onDoneRef.current = opts.onDone;
-  useHeadingContext([opts.introPrefix, deviceCheck.intro].filter(Boolean).join(" "));
+  useHeadingContext(introHeadingParts(opts.introPrefix));
 
   const gesturesPromise = opts.gestures;
   const [gestures, setGestures] = useState<GestureSetup | undefined>();

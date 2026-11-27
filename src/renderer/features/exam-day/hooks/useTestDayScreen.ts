@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useHeadingContext } from "@/lib/accessibility/useHeadingContext";
+import { useHeadingContext, type HeadingParts } from "@/lib/accessibility/useHeadingContext";
 import { announce } from "@/shared/a11y/announcer";
 import { useKeymap } from "@/lib/keymap/useKeymap";
 import { useAuthStore } from "@/features/auth";
@@ -14,11 +14,12 @@ import { useTestDayState } from "../store/testDayStore";
  * Only urgent changed statuses interrupt; Ctrl+5 explicitly repeats context. A screen whose heading and message
  * change in place (Start exam) opts into `announceChanges` so ordinary changes are said politely.
  *
- * `entry = null`: màn tự lo lời vào (TD-04 để device check đọc).
+ * `entry`: what the heading says after its title, in order, preferably the ids of text already on the screen (see
+ * `HeadingPart`). `entry = null`: màn tự lo lời vào (TD-04 để device check đọc).
  */
 export function useTestDayScreen(opts: {
   pageTitle: string;
-  entry: string | null;
+  entry: HeadingParts | null;
   status: string;
   /** What counts as a change worth announcing; defaults to the spoken status itself. */
   announceWhenChanged?: string;

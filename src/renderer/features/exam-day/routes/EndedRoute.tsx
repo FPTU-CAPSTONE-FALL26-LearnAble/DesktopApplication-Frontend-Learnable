@@ -24,7 +24,7 @@ export function EndedRoute() {
 
   useTestDayScreen({
     pageTitle: t.pageTitle,
-    entry: `${title}. ${message}`,
+    entry: [{ id: "ended-message" }],
     status: t.status,
     repeat: `${title}. ${message}`,
   });
@@ -40,7 +40,7 @@ export function EndedRoute() {
       }
     >
       <h1 className="m-0 text-3xl/snug font-semibold outline-none">{title}</h1>
-      <StatusBanner tone="warning" icon={<CircleAlert />}>
+      <StatusBanner id="ended-message" tone="warning" icon={<CircleAlert />}>
         {message}
       </StatusBanner>
     </TestDayShell>

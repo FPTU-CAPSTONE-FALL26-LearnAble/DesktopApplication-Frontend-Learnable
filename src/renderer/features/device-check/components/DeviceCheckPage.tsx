@@ -1,10 +1,24 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import type { HeadingParts } from "@/lib/accessibility/useHeadingContext";
 import type { Phase } from "../machine/types";
 import { deviceCheck as t } from "@/strings";
 import { DeviceProgress } from "./DeviceProgress";
 
 /** The step heading each phase renders; focus moves here when a new step opens. */
 export const STEP_HEADING_ID = "device-step-heading";
+/** The one-line instruction under the page heading. */
+export const STEP_LEAD_ID = "device-step-lead";
+
+/**
+ * What the page heading says when the check opens: `deviceCheck.intro`, with its shown parts (the lead and the intro
+ * step heading) read from the screen and only the keyboard hint as hidden text. `prefix`: said first ("You are checked in…").
+ */
+export const introHeadingParts = (prefix?: string): HeadingParts => [
+  prefix && { text: prefix },
+  { id: STEP_LEAD_ID },
+  { id: STEP_HEADING_ID },
+  { text: t.introKeys },
+];
 
 /** Phases that share one heading: moving between them must not re-read it. */
 const stepOf: Record<Phase, string> = {
@@ -62,7 +76,7 @@ export function DeviceCheckPage({
     <>
       <div className="flex flex-col items-center gap-2.5 text-center">
         <h1 className="m-0 text-3xl/snug font-semibold outline-none">{title}</h1>
-        <p className="m-0 max-w-prose text-base text-muted-foreground">{leadOf[phase]}</p>
+        <p id={STEP_LEAD_ID} className="m-0 max-w-prose text-base text-muted-foreground">{leadOf[phase]}</p>
       </div>
       <div className="mt-4 grid grid-cols-[minmax(12em,16em)_minmax(0,1fr)] gap-x-16 gap-y-8 max-md:grid-cols-1">
         <DeviceProgress phase={phase} />

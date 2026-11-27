@@ -418,13 +418,21 @@ const cameraReasonText: Record<CameraErrorReason, string> = {
   "multiple-persons": "More than one person",
 };
 
+/** Device-check intro pieces: shown on the intro step and spoken together as `deviceCheck.intro`. */
+const deviceIntro = {
+  lead: "Camera first, then sound. It takes about a minute.",
+  heading: "Put on your headphones now.",
+  keys: "Press Ctrl+Enter to start. Press Ctrl+5 to hear this again.",
+};
+
 export const deviceCheck = {
   pageTitle: "Device check — LearnAble",
   waitingPageTitle: "Exam waiting — LearnAble",
 
   // ── Lời đọc theo từng màn (spec §8) ──────────────────────────────────────
-  intro:
-    "Camera first, then sound. It takes about a minute. Put on your headphones now. Press Ctrl+Enter to start. Press Ctrl+5 to hear this again.",
+  intro: `${deviceIntro.lead} ${deviceIntro.heading} ${deviceIntro.keys}`,
+  /** The part of `intro` not shown on screen. */
+  introKeys: deviceIntro.keys,
   checkingCamera: "Checking camera, please wait.",
   cameraOk: "You are in the frame. Press Ctrl+Enter to continue.",
   /** Spoken when the speaker step opens and every 15 s without an answer; names the output being tested. */
@@ -503,8 +511,8 @@ export const deviceCheck = {
     },
     intro: {
       title: "Check your camera and speakers",
-      lead: "Camera first, then sound. It takes about a minute.",
-      heading: "Put on your headphones now.",
+      lead: deviceIntro.lead,
+      heading: deviceIntro.heading,
       start: "Start check",
     },
     camera: {

@@ -22,11 +22,14 @@ export function StatusBanner({
   icon,
   children,
   className,
+  id,
 }: {
   tone: StatusBannerTone;
   icon?: ReactNode;
   children: ReactNode;
   className?: string;
+  /** On the message text alone (not the icon or the banner's name), for a heading to be described by it. */
+  id?: string;
 }) {
   return (
     // Named by the kind of message, so Read aloud says "Status. …" or "Problem. …" when the banner is reached.
@@ -44,7 +47,7 @@ export function StatusBanner({
           {icon}
         </span>
       ) : null}
-      <span data-readable>{children}</span>
+      <span id={id} data-readable>{children}</span>
     </div>
   );
 }

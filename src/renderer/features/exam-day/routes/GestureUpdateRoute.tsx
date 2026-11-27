@@ -30,7 +30,7 @@ export function GestureUpdateRoute() {
 
   useTestDayScreen({
     pageTitle: t.pageTitle,
-    entry: `${t.title}. ${lead}`,
+    entry: [{ id: "gesture-update-lead" }],
     status: t.status,
     repeat: `${t.title}. ${lead} ${t.status}`,
   });
@@ -42,7 +42,7 @@ export function GestureUpdateRoute() {
     >
       <h1 className="m-0 text-3xl/snug font-semibold outline-none">{t.title}</h1>
       <section aria-label={testDay.common.introLabel}>
-        <p className="m-0 max-w-225 text-base">{lead}</p>
+        <p id="gesture-update-lead" className="m-0 max-w-225 text-base">{lead}</p>
       </section>
       <StatusBanner tone="info" icon={<Hand />}>{t.status}</StatusBanner>
       {configuration ? (

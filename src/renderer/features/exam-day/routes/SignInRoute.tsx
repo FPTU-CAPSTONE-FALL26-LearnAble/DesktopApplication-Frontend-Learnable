@@ -107,12 +107,16 @@ function SignInScreen() {
         ? t.statusAfterError
         : t.status;
 
-  const entry = entryNotice ? `${t.title}. ${entryNotice} ${t.lead}` : `${t.title}. ${t.lead}`;
+  const spoken = entryNotice ? `${t.title}. ${entryNotice} ${t.lead}` : `${t.title}. ${t.lead}`;
   useTestDayScreen({
     pageTitle: t.pageTitle,
-    entry,
+    // The notice and the lead are both on screen: the heading is described by them, not by a copy.
+    entry: [
+      !mutation.isError && endedBecause ? { id: "signin-server-error" } : confirmation ? { id: "signin-confirmation" } : null,
+      { id: "signin-lead" },
+    ],
     status,
-    repeat: serverError ? `${serverError} ${t.passwordAgain}` : entry,
+    repeat: serverError ? `${serverError} ${t.passwordAgain}` : spoken,
     urgent: loadFailed,
   });
 
@@ -144,7 +148,7 @@ function SignInScreen() {
         {t.title}
       </h1>
       <section aria-label={t.introLabel} className="flex flex-col gap-5.5">
-        <p className="m-0 max-w-225 text-base">{t.lead}</p>
+        <p id="signin-lead" className="m-0 max-w-225 text-base">{t.lead}</p>
         <p className="m-0 max-w-225 text-base">{t.next}</p>
       </section>
 

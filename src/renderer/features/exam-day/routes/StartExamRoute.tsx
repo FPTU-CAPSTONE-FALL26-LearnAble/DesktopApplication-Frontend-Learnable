@@ -43,7 +43,7 @@ export function StartExamRoute({ review, onReview }: { review?: ReactNode; onRev
 
   useTestDayScreen({
     pageTitle: t.pageTitle,
-    entry: title + ". " + message,
+    entry: [{ id: "start-message" }],
     status: message,
     repeat: title + ". " + message,
     urgent: alarming,
@@ -68,7 +68,7 @@ export function StartExamRoute({ review, onReview }: { review?: ReactNode; onRev
     >
       <h1 className="m-0 text-3xl/snug font-semibold outline-none">{title}</h1>
       {exam ? <section aria-label={testDay.common.introLabel}><p className="m-0 max-w-225 text-base">{lead}</p></section> : null}
-      <StatusBanner tone={alarming ? "danger" : "info"}
+      <StatusBanner id="start-message" tone={alarming ? "danger" : "info"}
         icon={alarming ? <TriangleAlert /> : reviewing ? <ShieldCheck />
           : opening ? <LoaderCircle aria-hidden className="motion-safe:animate-spin" /> : <Clock />}>
         {message}

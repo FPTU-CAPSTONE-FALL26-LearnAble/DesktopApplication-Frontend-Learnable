@@ -40,7 +40,7 @@ export function ConsentRoute() {
 
   useTestDayScreen({
     pageTitle: t.pageTitle,
-    entry: `${t.title}. ${shown ? lead : message}`,
+    entry: [{ id: shown ? "consent-lead" : "consent-status" }],
     status: message,
     repeat: shown ? `${t.title}. ${lead} ${message}` : `${t.title}. ${message}`,
     urgent: Boolean(failure),
@@ -60,8 +60,8 @@ export function ConsentRoute() {
       footer={<TestDayFooter loading={busy || accepting} secondary={<LogOutButton />} action={action} />}
     >
       <h1 className="m-0 text-3xl/snug font-semibold outline-none">{t.title}</h1>
-      {shown ? <section aria-label={testDay.common.introLabel}><p className="m-0 max-w-225 text-base">{lead}</p></section> : null}
-      <StatusBanner tone={failure ? "danger" : "info"}
+      {shown ? <section aria-label={testDay.common.introLabel}><p id="consent-lead" className="m-0 max-w-225 text-base">{lead}</p></section> : null}
+      <StatusBanner id="consent-status" tone={failure ? "danger" : "info"}
         icon={failure ? <TriangleAlert /> : busy || accepting ? <LoaderCircle className="motion-safe:animate-spin" /> : <ShieldCheck />}>
         {message}
       </StatusBanner>

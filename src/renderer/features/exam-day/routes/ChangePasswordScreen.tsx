@@ -70,7 +70,7 @@ export function ChangePasswordScreen() {
   const busy = mutation.isPending;
   useTestDayScreen({
     pageTitle: t.pageTitle,
-    entry: `${t.title}. ${t.lead}`,
+    entry: [{ id: "change-password-lead" }],
     status: busy ? t.changing : serverError ? t.statusAfterError : t.status,
     repeat: serverError ? `${serverError} ${t.statusAfterError}` : `${t.title}. ${t.lead}`,
   });
@@ -113,7 +113,7 @@ export function ChangePasswordScreen() {
     >
       <h1 className="m-0 text-3xl/snug font-semibold outline-none">{t.title}</h1>
       <section aria-label={testDay.common.introLabel}>
-        <p className="m-0 max-w-225 text-base">{t.lead}</p>
+        <p id="change-password-lead" className="m-0 max-w-225 text-base">{t.lead}</p>
       </section>
 
       {serverError ? (

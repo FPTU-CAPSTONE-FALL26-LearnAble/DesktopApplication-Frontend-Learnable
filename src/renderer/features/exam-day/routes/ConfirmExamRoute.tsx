@@ -5,12 +5,13 @@ import { CalendarDays, CircleAlert, Info } from "lucide-react";
 import { examChoiceId, type ExamChoice } from "@shared/domain/enrollment";
 import { isBlockedEntry, permitsWaiting, type EntryStatus } from "@shared/domain/entry-status";
 import { serverClock } from "@/lib/time/serverClock";
-import { usePreferencesNotice } from "@/features/a11y-profile";
 import { cn } from "@/shared/ui/cn";
+import type { HeadingPart } from "@/lib/accessibility/useHeadingContext";
 import { TestDayShell, useEntryStatusFailed } from "../components/TestDayShell";
 import { TestDayFooter } from "../components/TestDayFooter";
 import { StatusBanner } from "../components/StatusBanner";
 import { ExamDetails } from "../components/ExamDetails";
+import { usePreferencesDefaultsNotice } from "../components/PreferencesDefaultsNotice";
 import {
   useTestDayIdentity,
   useTestDayScreen,
@@ -41,18 +42,6 @@ function detailsOf(e: ExamChoice) {
       { label: c.room, value: known(e.room) ? e.room : c.notAssigned, mono: known(e.room) },
       { label: c.seat, value: known(e.seat) ? e.seat : c.notAssigned, mono: known(e.seat) },
     ],
-  };
-}
-
-/**
- * The first screen after sign-in says when the player starts from its defaults instead of the student's preferences:
- * `speak` adds it to the entry speech and `banner` shows it.
- */
-function usePreferencesDefaultsNotice() {
-  const shown = usePreferencesNotice((s) => s.usingDefaults);
-  return {
-    speak: (entry: string) => (shown ? `${entry} ${c.preferencesDefaults}` : entry),
-    banner: shown ? <StatusBanner tone="info" icon={<Info />}>{c.preferencesDefaults}</StatusBanner> : null,
   };
 }
 
@@ -175,10 +164,18 @@ function ChooseView({
   // A failed entry-status check is spoken by the shell's alert alone; this screen does not announce it again.
   const shellSpeaksFailure = useEntryStatusFailed();
   const entrySpeech = preferencesNotice.speak(loadFailed ? status : `${choiceSpeech} ${incomplete ? status : selected ? selectedNotice?.text ?? "" : status}`.trim());
+  // entrySpeech read from the screen; only the spoken exam summary and plain statuses are hidden text.
+  const statusPart: HeadingPart = entryUnavailable ? { id: "confirm-entry-unavailable" } : confirming ? { id: "confirm-loading" }
+    : incomplete ? { id: "confirm-incomplete" } : { text: status };
+  const noticePart: HeadingPart | null = selectedNotice ? (several ? { text: selectedNotice.text } : { id: "confirm-availability" }) : null;
+  const entryParts = loadFailed
+    // The heading already says the schedules could not be loaded.
+    ? [entryUnavailable && { id: "confirm-entry-unavailable" }, preferencesNotice.part]
+    : [choiceSpeech && { text: choiceSpeech }, incomplete ? statusPart : selected ? noticePart : statusPart, preferencesNotice.part];
 
   useTestDayScreen({
     pageTitle: t.pageTitle,
-    entry: entrySpeech,
+    entry: entryParts,
     status,
     repeat: entrySpeech,
     urgent: !(loadFailed && shellSpeaksFailure) && (loadFailed || incomplete || confirming),
@@ -246,10 +243,10 @@ function ChooseView({
       </section>
 
       {preferencesNotice.banner}
-      {confirming && !loadFailed ? <StatusBanner tone="info">{c.loading}</StatusBanner> : null}
-      {entryUnavailable ? <StatusBanner tone="danger" icon={<CircleAlert />}>{c.entryUnavailable}</StatusBanner> : null}
+      {confirming && !loadFailed ? <StatusBanner id="confirm-loading" tone="info">{c.loading}</StatusBanner> : null}
+      {entryUnavailable ? <StatusBanner id="confirm-entry-unavailable" tone="danger" icon={<CircleAlert />}>{c.entryUnavailable}</StatusBanner> : null}
 
-      {incomplete && !loadFailed ? <StatusBanner tone="danger">{t.availabilityIncomplete}</StatusBanner> : null}
+      {incomplete && !loadFailed ? <StatusBanner id="confirm-incomplete" tone="danger">{t.availabilityIncomplete}</StatusBanner> : null}
       {loadFailed ? (
         <StatusBanner
           tone="danger"
@@ -260,7 +257,7 @@ function ChooseView({
       ) : null}
 
       {!several && selectedNotice ? (
-        <StatusBanner tone={selectedNotice.warn ? "warning" : "info"} icon={selectedNotice.warn ? <CircleAlert /> : <Info />}>
+        <StatusBanner id="confirm-availability" tone={selectedNotice.warn ? "warning" : "info"} icon={selectedNotice.warn ? <CircleAlert /> : <Info />}>
           {selectedNotice.text}
         </StatusBanner>
       ) : null}
@@ -362,7 +359,7 @@ function NoExamView({
   const preferencesNotice = usePreferencesDefaultsNotice();
   useTestDayScreen({
     pageTitle: t.pageTitle,
-    entry: preferencesNotice.speak(`${testDay.noExam.title}. ${line} ${testDay.noExam.lead}`),
+    entry: [{ id: "no-exam-line" }, { id: "no-exam-lead" }, preferencesNotice.part],
     status: testDay.noExam.status,
     repeat: `${testDay.noExam.title}. ${line}`,
   });
@@ -379,9 +376,9 @@ function NoExamView({
         {testDay.noExam.title}
       </h1>
       <section aria-label={c.introLabel}>
-        <p className="m-0 max-w-225 text-base">{testDay.noExam.lead}</p>
+        <p id="no-exam-lead" className="m-0 max-w-225 text-base">{testDay.noExam.lead}</p>
       </section>
-      <StatusBanner tone="info" icon={<CalendarDays />}>
+      <StatusBanner id="no-exam-line" tone="info" icon={<CalendarDays />}>
         {line}
       </StatusBanner>
       {preferencesNotice.banner}
