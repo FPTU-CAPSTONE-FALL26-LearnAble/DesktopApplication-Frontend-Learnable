@@ -60,7 +60,7 @@ export function DeviceCheckPage({
 
   return (
     <>
-      <div className="flex flex-col gap-2.5">
+      <div className="flex flex-col items-center gap-2.5 text-center">
         <h1 className="m-0 text-3xl/snug font-semibold outline-none">{title}</h1>
         <p className="m-0 max-w-prose text-base text-muted-foreground">{leadOf[phase]}</p>
       </div>

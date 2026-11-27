@@ -17,28 +17,29 @@ import {
 } from "../hooks/useTestDayScreen";
 import { useTestDayState } from "../store/testDayStore";
 import { signOutAll, testDayController } from "../runtime";
-import { formatDate, formatTime } from "../format";
+import { formatDate, formatTime, known, orEmpty } from "../format";
 import { testDay } from "../strings";
 
 const t = testDay.confirm;
 const c = testDay.common;
 
+/**
+ * `/me/exam-schedules` sends exam name, times, room and seat only: no subject code, subject name or duration.
+ * The card shows what the backend gave; the subject code sits above the title when there is one.
+ */
 function detailsOf(e: ExamChoice) {
   return {
-    code: e.subjectCode,
-    title: t.examTitle(e.examName, e.subjectName),
+    code: orEmpty(e.subjectCode),
+    title: t.examTitle(e.examName, orEmpty(e.subjectName)),
     meta: t.when(
       c.today(formatDate(e.shiftStart)),
       formatTime(e.shiftStart),
       formatTime(e.shiftEnd),
-      e.durationMinutes ?? "Unknown",
+      e.durationMinutes,
     ),
     items: [
-      { label: "Subject code", value: e.subjectCode },
-      { label: "Subject name", value: e.subjectName },
-      { label: c.duration, value: e.durationMinutes === null ? "Unknown" : c.minutes(e.durationMinutes) },
-      { label: c.room, value: e.room, mono: true },
-      { label: c.seat, value: e.seat, mono: true },
+      { label: c.room, value: known(e.room) ? e.room : c.notAssigned, mono: known(e.room) },
+      { label: c.seat, value: known(e.seat) ? e.seat : c.notAssigned, mono: known(e.seat) },
     ],
   };
 }
@@ -80,7 +81,7 @@ function availabilityNotice(status?: EntryStatus): { text: string; warn: boolean
 
 function speakOne(e: ExamChoice) {
   return t.speakOne(
-    e.subjectCode,
+    orEmpty(e.subjectCode),
     e.examName,
     formatTime(e.shiftStart),
     formatTime(e.shiftEnd),
@@ -298,7 +299,7 @@ function ChooseView({
                       disabled={confirming}
                       onChange={() => setSelectedId(examChoiceId(e))}
                       aria-label={t.option(
-                        e.subjectCode,
+                        orEmpty(e.subjectCode),
                         e.examName,
                         formatTime(e.shiftStart),
                         formatTime(e.shiftEnd),
@@ -312,7 +313,7 @@ function ChooseView({
                         {e.examName}
                       </span>
                       <span id={`availability-${examChoiceId(e)}`} className="text-base">
-                        <span className="font-mono">{e.subjectCode}</span> ·{" "}
+                        {known(e.subjectCode) ? <><span className="font-mono">{e.subjectCode}</span> ·{" "}</> : null}
                         {availabilityLabel(availabilityStatuses?.[examChoiceId(e)])}
                       </span>
                     </span>
@@ -352,7 +353,7 @@ function NoExamView({
     .sort((a, b) => Date.parse(a.shiftStart) - Date.parse(b.shiftStart))[0];
   const line = next
     ? testDay.noExam.next(
-        `${next.subjectCode} ${next.examName}`,
+        [orEmpty(next.subjectCode), next.examName].filter(Boolean).join(" "),
         formatDate(next.shiftStart),
         formatTime(next.shiftStart),
       )

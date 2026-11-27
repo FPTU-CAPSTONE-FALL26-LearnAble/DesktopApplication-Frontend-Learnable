@@ -10,7 +10,7 @@ import {
 } from "../hooks/useTestDayScreen";
 import { useTestDayState } from "../store/testDayStore";
 import { testDayController } from "../runtime";
-import { formatTime } from "../format";
+import { formatTime, orEmpty } from "../format";
 import { testDay } from "../strings";
 import { isBlockedEntry } from "@shared/domain/entry-status";
 import { LogOutButton } from "./ConfirmExamRoute";
@@ -88,8 +88,8 @@ export function WaitCheckInRoute() {
       </StatusBanner>
       {e ? (
         <ExamDetails
-          code={e.subjectCode}
-          title={testDay.confirm.examTitle(e.examName, e.subjectName)}
+          code={orEmpty(e.subjectCode)}
+          title={testDay.confirm.examTitle(e.examName, orEmpty(e.subjectName))}
           columns={3}
           items={[
             {
