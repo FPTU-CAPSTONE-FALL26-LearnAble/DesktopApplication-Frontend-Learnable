@@ -826,6 +826,10 @@ export const accessibilityPanel = {
   zoomLevel: (n: number) => (n === 100 ? "100% (default)" : `${n}%`),
   speechRate: "Reading speed",
   speechRateValue: (rate: number) => (rate === 1 ? "Normal speed (default)" : `${rate} times normal speed`),
+  /** Short form shown on the speed chip; `speechRateValue` is what a screen reader hears. */
+  speechRateShort: (rate: number) => (rate === 1 ? "1× (default)" : `${rate}×`),
+  /** Heading of the size, zoom and theme group. */
+  display: "Display",
 };
 
 // ── Read aloud ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -837,6 +841,7 @@ export const readAloud = {
     link: "Link",
     tab: "Tab",
     checkbox: "Checkbox",
+    switch: "Switch",
     editText: "Edit text",
     password: "Password field",
     comboBox: "Combo box",
@@ -851,6 +856,9 @@ export const readAloud = {
   shortcut: (keys: string) => `Shortcut ${keys}`,
   selected: "Selected",
   notSelected: "Not selected",
+  /** A switch's state, as NVDA says it. */
+  on: "On",
+  off: "Off",
   currentStep: "Current step",
 };
 

@@ -20,6 +20,13 @@ describe("describeElement", () => {
     expect(describeElement(byId("r"))).toBe("B. Paris. Saved. Selected");
   });
 
+  it("reads a switch as a switch that is on or off", () => {
+    mount(`<label for="s">Dark theme</label><button id="s" role="switch" aria-checked="false"></button>`);
+    expect(describeElement(byId("s"))).toBe("Dark theme. Switch. Off");
+    byId("s").setAttribute("aria-checked", "true");
+    expect(describeElement(byId("s"))).toBe("Dark theme. Switch. On");
+  });
+
   it("reads a grouped readable block as separate phrases", () => {
     mount(`<div id="tile" data-readable><dt>Room</dt><dd>BE-301</dd></div>
       <div id="banner" data-readable><span aria-hidden="true">!</span><span>Checking</span></div>`);

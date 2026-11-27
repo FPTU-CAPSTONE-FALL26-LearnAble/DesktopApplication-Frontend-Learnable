@@ -56,6 +56,7 @@ function roleWord(target: HTMLElement): string {
   if (role === "button" || (!role && target instanceof HTMLButtonElement)) return t.roles.button;
   if (role === "link" || (!role && target instanceof HTMLAnchorElement && target.hasAttribute("href"))) return t.roles.link;
   if (role === "tab") return t.roles.tab;
+  if (role === "switch") return t.roles.switch;
   if (role === "checkbox" || (target instanceof HTMLInputElement && target.type === "checkbox")) return t.roles.checkbox;
   if (target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && TEXT_INPUTS.has(target.type))) return t.roles.editText;
   if (target instanceof HTMLInputElement && target.type === "password") return t.roles.password;
@@ -141,7 +142,9 @@ export function describeElement(target: HTMLElement): string {
   const description = referencedText(target, "aria-describedby");
   const role = target.getAttribute("role");
   const checked = target.getAttribute("aria-checked") ?? (target instanceof HTMLInputElement && target.type === "radio" ? String(target.checked) : null);
-  const state = role === "radio" || checked !== null ? (checked === "true" ? t.selected : t.notSelected) : "";
+  const state = role === "switch"
+    ? (checked === "true" ? t.on : t.off)
+    : role === "radio" || checked !== null ? (checked === "true" ? t.selected : t.notSelected) : "";
   const current = target.getAttribute("aria-current") === "step" ? t.currentStep : "";
   if (!name && !description && !state) return "";
   return [name, roleWord(target), ...stateWords(target), description, state, current].filter(Boolean).join(". ");
