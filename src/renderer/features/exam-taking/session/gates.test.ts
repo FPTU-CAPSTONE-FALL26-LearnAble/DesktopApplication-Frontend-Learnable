@@ -60,6 +60,15 @@ describe("attemptProblem", () => {
     expect(problem?.actions.map(a => a.label)).toEqual(["Recover answers", "Submit attempt"]);
   });
 
+  it("says the attempt is not found, offering only to check again, when the exam service has no such attempt", () => {
+    const problem = attemptProblem({ ...editing, answers: "recovery-required", attemptMissing: true }, handlers);
+    expect(problem?.title).toBe("Exam attempt not found");
+    expect(problem?.message).toBe("The exam service has no record of this attempt. Your answers are kept on this device. Contact your examiner.");
+    expect(problem?.actions.map(a => a.label)).toEqual(["Check again"]);
+    problem?.actions[0].onPress();
+    expect(handlers.recoverAnswers).toHaveBeenCalled();
+  });
+
   it("reports a submission error before the deadline", () => {
     expect(titleOf({ submission: { phase: "editing", error: "unconfirmed" }, timeUp: true })).toBe("Submission problem");
   });

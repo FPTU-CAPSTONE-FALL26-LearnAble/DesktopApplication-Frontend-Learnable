@@ -71,7 +71,7 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
   }, [timeUp, submission]);
 
   const conditions = {
-    opened: Boolean(attempt), openFailed: session.openFailed, answers: answers.status,
+    opened: Boolean(attempt), openFailed: session.openFailed, answers: answers.status, attemptMissing: answers.attemptMissing,
     submissionOpened: Boolean(submission), submissionCanEdit: Boolean(submission?.canEdit), submission: submissionState,
     answeringAllowed, timeUp, confirmOpen,
   };
@@ -86,10 +86,12 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
   /** Applies an edit only while the student may answer. */
   const edit = (apply: (attempt: AttemptAnswers) => void) => { if (canEdit && attempt) apply(attempt); };
 
-  // A run tests the program the exam service has saved, so it waits for this edit's save and runs that revision.
+  // A run tests the program the exam service has saved, so it saves the editor's program (the untouched starter code
+  // too, which no edit has saved yet; an unchanged program is not sent again), waits for that save and runs its revision.
   const runCode = async (questionId: string, code: string) => {
     const coding = snapshot.questions.find(q => q.attemptQuestionId === questionId)?.coding;
     if (!attempt || !coding || !canEdit) throw new CodeNotSaved();
+    if (code !== "") attempt.setCode(questionId, code);
     const revision = await attempt.savedRevision(questionId, code);
     return runSavedCode({ attemptId: snapshot.attemptId, questionId }, revision, coding.examples);
   };

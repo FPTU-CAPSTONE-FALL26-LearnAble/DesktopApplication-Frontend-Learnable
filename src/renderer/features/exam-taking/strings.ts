@@ -1,6 +1,13 @@
 import type { SubmissionError } from "./submission/openBackendSubmission";
 
 export const examPlayerStrings = {
+  /** The recorded-audio controls above a question. */
+  audioGroup: "Question audio",
+  playQuestionAudio: "Play question audio (Ctrl+5)",
+  playOptionAudio: (letter: string) => `Play option ${letter}`,
+  stopAudio: "Stop audio",
+  audioLoading: "Loading audio…",
+  audioUnavailable: "Audio for this item is not available. The text on screen is the same.",
   singleChoice: "Multiple choice",
   multipleResponse: "Multiple response",
   coding: "Coding (C)",

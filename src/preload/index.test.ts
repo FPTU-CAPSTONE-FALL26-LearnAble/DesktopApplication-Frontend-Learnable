@@ -4,6 +4,7 @@ import { IPC, type LearnableApi } from "@shared/contracts/desktop-api";
 import { DEMO_IPC } from "@shared/contracts/demo-recovery";
 import { PREFLIGHT_IPC } from "@shared/contracts/preflight";
 import { RESOURCE_IPC } from "@shared/contracts/resources";
+import { EXAM_AUDIO_IPC } from "@shared/contracts/exam-audio";
 import { LOCKDOWN_IPC, type LockdownState } from "@shared/contracts/lockdown";
 
 const bridge = vi.hoisted(() => ({ exposeInMainWorld: vi.fn(), send: vi.fn(), invoke: vi.fn(), on: vi.fn(), removeListener: vi.fn() }));
@@ -15,7 +16,7 @@ describe("preload bridge", () => {
     expect(bridge.exposeInMainWorld).toHaveBeenCalledOnce();
     const [name, api] = bridge.exposeInMainWorld.mock.calls[0] as [string, LearnableApi];
     expect(name).toBe("learnable");
-    expect(Object.keys(api).sort()).toEqual(["clearToken", "demo", "examStarted", "lockdown", "preflight", "readToken", "renewToken", "reportCameraState", "resources", "writeToken"]);
+    expect(Object.keys(api).sort()).toEqual(["clearToken", "demo", "examAudio", "examStarted", "lockdown", "preflight", "readToken", "renewToken", "reportCameraState", "resources", "writeToken"]);
     api.examStarted(); api.reportCameraState("off");
     expect(bridge.send.mock.calls).toEqual([[IPC.examStarted], [IPC.cameraState, "off"]]);
     expect(api).not.toHaveProperty("ipcRenderer");
@@ -32,6 +33,9 @@ describe("preload bridge", () => {
     await api.preflight.prepareSchedule(scope);
     await api.preflight.requestEntry("preflight-1");
     expect(bridge.invoke.mock.calls.slice(-2)).toEqual([[PREFLIGHT_IPC.prepareSchedule, scope], [PREFLIGHT_IPC.entry, "preflight-1"]]);
+    const clip = { attemptId: "11111111-1111-4111-8111-111111111111", questionId: "22222222-2222-4222-8222-222222222222" };
+    await api.examAudio.get(clip); await api.examAudio.screenReaderActive();
+    expect(bridge.invoke.mock.calls.slice(-2)).toEqual([[EXAM_AUDIO_IPC.get, clip], [EXAM_AUDIO_IPC.screenReader]]);
     const confirm = { requestId: "request", lockdownId: "lockdown" };
     await api.lockdown.confirmSubmission(confirm);
     expect(bridge.invoke).toHaveBeenLastCalledWith(LOCKDOWN_IPC.confirmSubmission, confirm);

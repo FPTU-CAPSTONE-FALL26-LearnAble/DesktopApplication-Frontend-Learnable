@@ -200,6 +200,13 @@ function setFlowStage(stage) {
 
 // Server state (in-memory, reset on server restart or POST /dev/reset)
 let emptySchedules = false;
+/**
+ * Simulated outage, kept across resets so state survives it. "unreachable": every API request (preflight included) has
+ * its connection dropped before anything is handled. "lose-responses": the request is handled and its state change kept,
+ * then the connection is dropped instead of answering, like a response lost on the way back. /dev stays reachable.
+ */
+const NETWORK_MODES = ["online", "unreachable", "lose-responses"];
+let networkMode = "online";
 let attemptId = randomUUID(); // New each start, so answers kept on this computer from an earlier run never meet a reset server under the same attempt.
 let attemptStatus = "Active"; // "Active" | "Submitted"
 let attemptDeadline = Date.now() + 60 * 60 * 1000; // 60 minutes
@@ -395,7 +402,7 @@ function entryStatusView() {
 function flowView() {
   const seconds = (at) => (at === null ? null : Math.max(0, Math.ceil((at - Date.now()) / 1000)));
   return { mode: FLOW_MODE, stage: flowStage, checkInInSeconds: seconds(checkInAt), openInSeconds: seconds(openAt),
-    consent: consent.view(), attemptStarted, attemptStatus };
+    consent: consent.view(), attemptStarted, attemptStatus, attemptId, networkMode };
 }
 
 const scenarioOptions = (kind) => Object.entries(CONSENT_SCENARIOS).filter(([, s]) => s.kinds.includes(kind))
@@ -410,6 +417,9 @@ button{font:inherit;padding:.5rem 1rem;margin:.25rem .25rem .25rem 0;cursor:poin
 <p>Sign in with any email and password (password <code>sai-mat-khau</code> is refused; email <code>doi-mat-khau</code> must change the password). Each sign-in starts the exam day again.</p>
 <h2>Lecturer</h2>
 <p><button data-stage="checkIn">Not checked in</button><button data-stage="waiting">Check the student in</button><button data-stage="open">Open the exam</button><button data-stage="reset">Reset everything</button></p>
+<h2>Network</h2>
+<p>Simulates an outage without restarting the server, so the attempt and its answers survive it.</p>
+<p><button data-network="online">Online</button><button data-network="unreachable">Unreachable</button><button data-network="lose-responses">Lose responses</button></p>
 <h2>Other cases</h2>
 <p><button data-hook="empty">Toggle no exams</button><button data-hook="gestures">New gesture settings</button></p>
 <h2>Consent screens</h2>
@@ -427,6 +437,8 @@ const show = (d) => { document.getElementById("state").textContent = JSON.string
 const refresh = () => fetch("/dev/flow").then(r => r.json()).then(r => show(r.data));
 document.querySelectorAll("[data-stage]").forEach(b => b.onclick = () =>
   fetch("/dev/flow", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stage: b.dataset.stage }) }).then(refresh));
+document.querySelectorAll("[data-network]").forEach(b => b.onclick = () =>
+  fetch("/dev/network", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: b.dataset.network }) }).then(refresh));
 document.querySelectorAll("[data-hook]").forEach(b => b.onclick = () => fetch("/dev/" + b.dataset.hook, { method: "POST" }).then(refresh));
 const form = document.getElementById("consent");
 fetch("/dev/flow").then(r => r.json()).then(r => {
@@ -445,6 +457,17 @@ refresh(); setInterval(refresh, 1000);
 }
 
 const server = createServer(async (req, res) => {
+  const devRoute = /^\/dev(\/|$)/.test(new URL(req.url, "http://127.0.0.1").pathname);
+  if (networkMode === "unreachable" && !devRoute) {
+    req.socket.destroy();
+    return;
+  }
+  if (networkMode === "lose-responses" && !devRoute && req.method !== "OPTIONS") {
+    // Handled as usual, but nothing reaches the client.
+    res.writeHead = () => res;
+    res.end = () => { req.socket.destroy(); return res; };
+  }
+
   // CORS Preflight
   if (req.method === "OPTIONS") {
     res.writeHead(204, {
@@ -499,6 +522,18 @@ const server = createServer(async (req, res) => {
         setFlowStage(body.stage);
       }
       ok(res, flowView(), `Exam-day stage: ${flowStage}`);
+      return;
+    }
+    if (pathname === "/dev/network" && method === "POST") {
+      const body = await parseJson(req);
+      const mode = body.mode ?? (networkMode === "online" ? "unreachable" : "online");
+      if (!NETWORK_MODES.includes(mode)) {
+        fail(res, 400, `mode must be ${NETWORK_MODES.join(", ")}`);
+        return;
+      }
+      networkMode = mode;
+      console.log(`[MockBackend] Network: ${networkMode}`);
+      ok(res, { networkMode }, `Network: ${networkMode}`);
       return;
     }
     if (pathname === "/dev/empty" && method === "POST") {
@@ -963,7 +998,7 @@ server.listen(PORT, "127.0.0.1", () => {
   console.log(`[MockBackend] Isolated Backend API mock server listening at http://127.0.0.1:${PORT}`);
   console.log(`[MockBackend] Base URL: http://127.0.0.1:${PORT}${BASE}`);
   console.log(`[MockBackend] Health:   http://127.0.0.1:${PORT}/health`);
-  console.log(`[MockBackend] Controls: POST /dev/reset | POST /dev/empty | POST /dev/extend | POST /dev/consent`);
+  console.log(`[MockBackend] Controls: POST /dev/reset | POST /dev/network | POST /dev/empty | POST /dev/extend | POST /dev/consent`);
   const c = consent.view();
   console.log(`[MockBackend] Consent:  activity "${c.scenario.activity}", recording "${c.scenario.recording}"; change them on /dev`);
   console.log(`[MockBackend] Exam day: ${FLOW_MODE} flow; open http://127.0.0.1:${PORT}/dev to check in and open the exam by hand`);

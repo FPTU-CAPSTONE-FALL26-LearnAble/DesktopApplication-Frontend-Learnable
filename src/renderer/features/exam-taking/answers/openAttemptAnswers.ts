@@ -16,6 +16,11 @@ export interface AttemptAnswersState {
   status: AnswersStatus;
   finalized?: boolean;
   /**
+   * With `recovery-required`: the exam service says it has no such attempt, so checking again will not help on its own.
+   * The answers stay on this device.
+   */
+  attemptMissing?: boolean;
+  /**
    * Answered questions only: a single-choice question maps to its option, a multiple-response question to its selection,
    * a Coding question to its program, an Essay question to its text (whitespace-only text included).
    */
@@ -60,9 +65,12 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
   let submissionLocked = false;
   let recoveringForSubmission = false;
   let hydrated = false;
+  /** The last failed save or check was refused because the exam service has no such attempt. */
+  let attemptMissing = false;
   let state: AttemptAnswersState;
   const publish = () => {
-    state = { status, ...(terminal ? { finalized: true } : {}), answers: publishedAnswers(record, snapshot) };
+    state = { status, ...(terminal ? { finalized: true } : {}),
+      ...(attemptMissing && status === "recovery-required" ? { attemptMissing: true } : {}), answers: publishedAnswers(record, snapshot) };
     for (const listener of listeners) listener();
   };
   const close = () => {
@@ -106,6 +114,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
   const recoveryFailure = (error: unknown) => {
     uncertain = true;
     outage = isOutage(error);
+    attemptMissing = isFailureKind(error, "not_found");
     status = failureStatus(error, status, outage, hydrated);
     publish();
     if (outage) scheduleRecovery(true);
@@ -142,6 +151,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
             hydrated = true;
             uncertain = false;
             outage = false;
+            attemptMissing = false;
             conflicts = merged.conflicts;
             status = conflicts.size ? "conflict" : "saving";
             publish();
@@ -179,6 +189,7 @@ export async function openAttemptAnswers(snapshot: AttemptSnapshot, candidateId:
       if (ack.status === "Submitted") terminal = true;
       const acknowledge = () => {
         sending = false;
+        attemptMissing = false;
         const next = acknowledgeOperation(record, question.questionId, operation, ack.acceptedRevision);
         if (!next) { status = "recovery-required"; publish(); return; }
         retryCount = 0;

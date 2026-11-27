@@ -110,6 +110,12 @@ The exam player is `features/exam-taking/ExamRoute.tsx`, built on the shared `As
   - It can lose the latest edit on a hard crash.
   - It shares the roughly 5 MB `localStorage` quota.
 
+## Question audio
+
+- **Held by main.** Once main admits the student, it reads the attempt and downloads every question and option clip into memory (`main/exam-audio`). This uses a private in-memory session: no disk cache, no cookies. The signed links expire 10 minutes after each read, and the restricted exam window cannot reach the storage host. An expired or refused link makes main read the attempt again for fresh links. Clips are dropped when the session is idle or released.
+- **Renderer access.** The player asks for a clip by attempt, question and option over `exam-audio:get` and plays it as a `blob:` URL. Main serves only the attempt it admitted. Without the bridge, or for an attempt main did not admit, the player fetches the snapshot's own link while it is still valid.
+- **Playing.** When Chromium reports a screen reader (`app.isAccessibilitySupportEnabled()`), the question's audio starts by itself each time a question opens. Anyone can replay it with the button or Ctrl+5 (BR-19), or play an option. Moving to another question stops it.
+
 ## Local audit
 
 Main keeps a private, bounded security log on the computer (`main/audit/store.ts`): at most 10 MB, kept for 7 days. Gaps in it are counted and disclosed. Nothing is uploaded, because the backend has no ingestion endpoint ([ADR 0011](adr/0011-keep-lockdown-audit-local-without-backend-ingestion.md)). The student is told so. It never records keystrokes, clipboard contents, credentials or answer text.

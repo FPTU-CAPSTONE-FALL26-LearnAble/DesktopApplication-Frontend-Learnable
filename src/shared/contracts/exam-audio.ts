@@ -1,0 +1,25 @@
+import { z } from "zod";
+
+/**
+ * A question's recorded audio, or one option's. Main downloads every clip of the admitted attempt into memory as soon
+ * as it is admitted, because the exam service's links expire 10 minutes after each read and the exam window may not
+ * reach the storage host while restricted. The renderer names a clip; it never supplies a URL.
+ */
+export const examAudioRequestSchema = z.object({
+  attemptId: z.string().uuid(),
+  questionId: z.string().uuid(),
+  /** Absent for the question's own audio. */
+  optionId: z.string().uuid().optional(),
+}).strict();
+export type ExamAudioRequest = z.infer<typeof examAudioRequestSchema>;
+
+/** `NONE`: the clip does not exist or could not be downloaded. `DENIED`: not the admitted attempt, or a bad request. */
+export type ExamAudioResult = { ok: true; type: string; bytes: Uint8Array } | { ok: false; error: "NONE" | "DENIED" };
+
+export interface ExamAudioApi {
+  get(request: ExamAudioRequest): Promise<ExamAudioResult>;
+  /** Whether Chromium reports assistive technology (NVDA, Narrator) using the app right now. */
+  screenReaderActive(): Promise<boolean>;
+}
+
+export const EXAM_AUDIO_IPC = { get: "exam-audio:get", screenReader: "exam-audio:screen-reader" } as const;

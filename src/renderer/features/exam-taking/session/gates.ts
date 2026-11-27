@@ -9,6 +9,8 @@ export interface AttemptConditions {
   /** Opening the answer store failed. */
   openFailed: boolean;
   answers: AttemptAnswersState["status"];
+  /** The exam service says it has no such attempt (only with `recovery-required`). */
+  attemptMissing?: boolean;
   /** The submission has been created. */
   submissionOpened: boolean;
   /** The submission still accepts edits. */
@@ -72,6 +74,12 @@ export function attemptProblem(c: AttemptConditions, handlers: ProblemHandlers):
     title: "Your answer changed on the server",
     message: "The server has a newer answer revision. Your local selection is retained. Confirm before saving it over the recovered server answer, or contact your examiner.",
     actions: [{ label: "Save my retained selection", onPress: handlers.confirmConflict }],
+  };
+  // Recovering or submitting cannot succeed against an attempt the service does not have; only staff can sort it out.
+  if (c.answers === "recovery-required" && c.attemptMissing) return {
+    title: "Exam attempt not found",
+    message: "The exam service has no record of this attempt. Your answers are kept on this device. Contact your examiner.",
+    actions: [{ label: "Check again", onPress: handlers.recoverAnswers }],
   };
   if (c.answers === "recovery-required") return {
     title: "Answers need recovering",

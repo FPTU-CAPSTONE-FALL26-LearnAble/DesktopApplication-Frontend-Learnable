@@ -18,15 +18,23 @@ const data = (name: string) => JSON.parse(wire(name).response).data;
 const coding = (snapshot: AttemptSnapshot) => snapshot.questions.find(q => q.questionType === "Coding")!;
 afterEach(() => { cleanup(); localStorage.clear(); vi.clearAllMocks(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-/** The attempt read answers with `attempt`; a run starts as the provider's queued run and polls as `job`. */
-function serve(attempt: string, job = "coding-job-wrong-answer") {
+/**
+ * The attempt read answers with `attempt`; a run starts as the provider's queued run and polls as `job`. A save is
+ * accepted as the provider's `coding-save` only when `saves` is set.
+ */
+function serve(attempt: string, job = "coding-job-wrong-answer", saves = false) {
   const queued = wire("code-run-accepted");
   const polled = JSON.parse(wire(job).response);
   polled.data.submissionId = data("code-run-accepted").submissionId;
   const fetcher = vi.fn<typeof fetch>(async (url, init) => {
     if (String(url).endsWith("/code-runs")) return new Response(queued.response, { status: queued.status });
     if (String(url).includes("/me/coding-jobs/")) return new Response(JSON.stringify(polled));
-    if (init?.method === "PUT") throw new Error("unexpected save");
+    if (init?.method === "PUT") {
+      if (!saves) throw new Error("unexpected save");
+      const saved = JSON.parse(wire("coding-save").response);
+      saved.data.operationId = JSON.parse(String(init.body)).operationId;
+      return new Response(JSON.stringify(saved));
+    }
     return new Response(attempt);
   });
   vi.stubGlobal("fetch", fetcher);
@@ -68,17 +76,25 @@ it("opens a resumed C Coding question with its statement, examples and saved pro
   } finally { client.clear(); }
 });
 
-it("does not run the starter code of an unanswered question: there is no saved program to test", async () => {
+it("runs the untouched starter code of an unanswered question by saving it first", async () => {
   const snapshot = data("coding-created") as AttemptSnapshot;
-  const fetcher = serve(wire("coding-created").response);
+  const question = coding(snapshot);
+  const fetcher = serve(wire("coding-created").response, "coding-job-wrong-answer", true);
   const user = userEvent.setup();
   const { client } = show(snapshot, "coding-starter");
   try {
     await screen.findByText("Answers saved");
     await openCoding(user, snapshot);
     await user.click(screen.getByRole("button", { name: /^Run/ }));
-    expect(await screen.findByText("Couldn't run your code. Your answer is still saved.")).toBeInTheDocument();
-    expect(fetcher.mock.calls.some(([url]) => String(url).endsWith("/code-runs"))).toBe(false);
+    expect(await screen.findByText("1 of 2 sample tests passed", undefined, { timeout: 4_000 })).toBeInTheDocument();
+    const calls = fetcher.mock.calls.map(([url, init]) => ({ url: String(url), method: init?.method, body: init?.body ? JSON.parse(String(init.body)) : null }));
+    const save = calls.findIndex(c => c.method === "PUT");
+    const run = calls.findIndex(c => c.url.endsWith("/code-runs"));
+    expect(save).toBeGreaterThanOrEqual(0);
+    expect(calls[save].body.answer).toMatchObject({ kind: "Coding", sourceCode: question.coding!.starterCodes![question.coding!.languageCode] });
+    // The run waits for the save and tests the revision it was accepted at.
+    expect(run).toBeGreaterThan(save);
+    expect(calls[run].body.expectedRevision).toBe(data("coding-save").acceptedRevision);
   } finally { client.clear(); }
 });
 
