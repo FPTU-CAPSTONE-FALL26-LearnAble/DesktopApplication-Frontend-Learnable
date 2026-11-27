@@ -19,7 +19,8 @@ export function useHeadingContext(entry: string | null, screenKey?: string) {
         ? entry.slice(title.length).replace(/^[.\s]+/, "") : entry ?? "";
     };
     update(entryRef.current);
-    heading.after(description);
+    // Before the heading, not after: aria-describedby finds it anywhere, and `h1 + section` layout rules still match.
+    heading.before(description);
     const references = (heading.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
     heading.setAttribute("aria-describedby", [...references, id].join(" "));
     if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
