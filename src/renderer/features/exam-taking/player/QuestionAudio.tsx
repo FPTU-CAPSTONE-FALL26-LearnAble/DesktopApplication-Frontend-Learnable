@@ -3,7 +3,7 @@ import type { AttemptSnapshot } from "@shared/domain/attempt";
 import { Button } from "@/shared/ui/primitives/button";
 import { announce } from "@/shared/a11y/announcer";
 import { createClipLoader, screenReaderActive, type ClipLoader } from "@/api/examAudio";
-import { examPlayerStrings } from "../strings";
+import { examPlayer } from "@/strings";
 
 type Playing = { key: string; state: "loading" | "playing" } | null;
 
@@ -39,7 +39,7 @@ export function useQuestionAudio(snapshot: AttemptSnapshot, questionId: string |
     if (ticket !== request.current) return;
     if (!url) {
       setPlaying(null);
-      if (!quiet) announce(examPlayerStrings.audioUnavailable);
+      if (!quiet) announce(examPlayer.audioUnavailable);
       return;
     }
     const element = new Audio(url);
@@ -88,15 +88,15 @@ export function QuestionAudioControls({ player }: { player: ReturnType<typeof us
   const options = [...question.options].sort((a, b) => a.position - b.position).filter(o => o.audio);
   if (!question.audio && !options.length) return null;
   const label = (key: string, idle: string) => playing?.key !== key ? idle
-    : playing.state === "loading" ? examPlayerStrings.audioLoading : examPlayerStrings.stopAudio;
+    : playing.state === "loading" ? examPlayer.audioLoading : examPlayer.stopAudio;
   const toggle = (key: string, optionId?: string) => () => { if (playing?.key === key) stop(); else void play(optionId); };
-  return <div role="group" aria-label={examPlayerStrings.audioGroup} className="flex flex-wrap gap-2">
+  return <div role="group" aria-label={examPlayer.audioGroup} className="flex flex-wrap gap-2">
     {question.audio ? <Button type="button" variant="outline" onClick={toggle("question")}>
-      {label("question", examPlayerStrings.playQuestionAudio)}
+      {label("question", examPlayer.playQuestionAudio)}
     </Button> : null}
     {options.map(option => <Button key={option.optionId} type="button" variant="outline"
       onClick={toggle(option.optionId, option.optionId)}>
-      {label(option.optionId, examPlayerStrings.playOptionAudio(option.label))}
+      {label(option.optionId, examPlayer.playOptionAudio(option.label))}
     </Button>)}
   </div>;
 }

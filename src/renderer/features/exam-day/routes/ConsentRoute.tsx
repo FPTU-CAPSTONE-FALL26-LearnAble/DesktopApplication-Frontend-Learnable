@@ -5,7 +5,7 @@ import { StatusBanner } from "../components/StatusBanner";
 import { useTestDayIdentity, useTestDayScreen } from "../hooks/useTestDayScreen";
 import { useTestDayState } from "../store/testDayStore";
 import { testDayController } from "../runtime";
-import { testDay } from "../strings";
+import { testDay } from "@/strings";
 import { LogOutButton } from "./ConfirmExamRoute";
 import type { ConsentState } from "../machine/types";
 

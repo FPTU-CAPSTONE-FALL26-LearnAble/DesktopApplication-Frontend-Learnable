@@ -1,26 +1,6 @@
 import { useEffect, useId, useState, type MutableRefObject } from "react";
-import type { Capability, PreflightApi, PreflightResult, ScheduleRefusal, ScheduleScope } from "@shared/contracts/preflight";
-
-/**
- * Copy for screen-reader users: short sentences, one fact per list item, the action named the way its button is
- * named, and nothing internal (identifiers, versions, profiles, navigation rules).
- */
-const refusals: Record<ScheduleRefusal, string> = {
-  ineligible: "You cannot enter this exam now. Ask the invigilator.",
-  "not-found": "You are not enrolled in this exam. Ask the invigilator.",
-  unauthorized: "Your sign-in has ended. Sign in again.",
-  unavailable: "The exam service could not be reached. Try again.",
-};
-
-/** What each check protects, in the student's words. */
-const checkNames: Record<Capability, string> = {
-  "input-restrictions": "Blocking shortcuts that switch apps",
-  "vm-detection": "Virtual machine check",
-  "forbidden-applications": "Blocked apps",
-  "capture-exclusion": "Screenshot protection",
-  "clipboard-clear": "Clearing the clipboard",
-};
-
+import type { PreflightApi, PreflightResult, ScheduleScope } from "@shared/contracts/preflight";
+import { preflight as t } from "@/strings";
 
 /** Focus target inside an embedded panel, for a screen whose primary action leads the student to the review. */
 export const PREFLIGHT_HEADING_ID = "exam-rules-review";
@@ -56,9 +36,9 @@ export function PreflightPanel({ scope, api = window.learnable?.preflight, onEnt
       if (!api) throw new Error("Desktop bridge unavailable");
       const outcome = await api.prepareSchedule(scope);
       if (outcome.ok) { setResult(outcome.preflight); setMessage(summary(outcome.preflight, Boolean(onEntry))); }
-      else setMessage(refusals[outcome.reason]);
+      else setMessage(t.refusals[outcome.reason]);
     } catch {
-      setMessage("This computer could not be checked. Try again.");
+      setMessage(t.checkFailed);
     }
     finally { setBusy(false); }
   }
@@ -81,8 +61,8 @@ export function PreflightPanel({ scope, api = window.learnable?.preflight, onEnt
       if (onEntry) { await onEntry(result); return; }
       const entry = await api.requestEntry(result.preflightId);
       setResult(entry.preflight);
-      setMessage(entry.eligible ? "Checked again. This preview does not start an exam." : "Some checks no longer pass. Check this computer again.");
-    } catch { setMessage("This check has expired. Check this computer again."); }
+      setMessage(entry.eligible ? t.previewChecked : t.noLongerPass);
+    } catch { setMessage(t.expired); }
     finally { setBusy(false); }
   }
 
@@ -100,39 +80,39 @@ export function PreflightPanel({ scope, api = window.learnable?.preflight, onEnt
   return <section aria-labelledby={headingId}
     className={embedded ? "max-w-225 space-y-4 border-t border-border pt-6 text-base" : "mx-auto max-w-3xl space-y-4 p-6 text-lg"}>
     <Title id={headingId} tabIndex={embedded ? -1 : undefined}
-      className={embedded ? "m-0 text-2xl/snug font-semibold outline-none" : "m-0 text-3xl/snug font-semibold"}>Exam rules</Title>
+      className={embedded ? "m-0 text-2xl/snug font-semibold outline-none" : "m-0 text-3xl/snug font-semibold"}>{t.title}</Title>
 
     <ul className="m-0 max-w-prose list-disc space-y-1 pl-6">
-      <li>{policy && !policy.clipboard.clearOnEntry ? "Your clipboard is kept." : "Your clipboard is cleared when you enter. Copy anything you need first."}</li>
-      <li>{policy?.clipboard.allowCopy || policy?.clipboard.allowPaste ? "Copy and paste follow your approved arrangement." : "Copy and paste are off during the exam."}</li>
-      <li>Windows screenshots and screen recording cannot capture the exam. Phone photos are not blocked.</li>
-      <li>Turn on Windows Do Not Disturb to stop pop-ups from other apps.</li>
-      {policy?.forbiddenApplications.length ? <li>Close these apps first: {policy.forbiddenApplications.join(", ")}.</li> : null}
-      {policy?.approvedAssistiveTools.length ? <li>You may use: {policy.approvedAssistiveTools.join(", ")}.</li> : null}
-      <li>To leave the exam early, ask the invigilator.</li>
-      {policy?.exit.emergencyDemoExit ? <li>Demo only: press Ctrl+Alt+Shift+F12 to leave at once. Unsaved answers may be lost. Leaving does not hand in the exam.</li> : null}
+      <li>{policy && !policy.clipboard.clearOnEntry ? t.rules.clipboardKept : t.rules.clipboardCleared}</li>
+      <li>{policy?.clipboard.allowCopy || policy?.clipboard.allowPaste ? t.rules.copyPasteArranged : t.rules.copyPasteOff}</li>
+      <li>{t.rules.capture}</li>
+      <li>{t.rules.doNotDisturb}</li>
+      {policy?.forbiddenApplications.length ? <li>{t.rules.closeApps(policy.forbiddenApplications)}</li> : null}
+      {policy?.approvedAssistiveTools.length ? <li>{t.rules.assistiveTools(policy.approvedAssistiveTools)}</li> : null}
+      <li>{t.rules.leaveEarly}</li>
+      {policy?.exit.emergencyDemoExit ? <li>{t.rules.demoExit}</li> : null}
     </ul>
 
-    <Section className="m-0 text-xl font-semibold">Computer check</Section>
-    <p role="status" aria-live="polite" className="m-0 font-medium">{busy && !consumed ? "Checking this computer…" : message}</p>
-    {result ? <p className="m-0">{passed} of {result.checks.length} checks passed.</p> : null}
+    <Section className="m-0 text-xl font-semibold">{t.computerCheck}</Section>
+    <p role="status" aria-live="polite" className="m-0 font-medium">{busy && !consumed ? t.checking : message}</p>
+    {result ? <p className="m-0">{t.passed(passed, result.checks.length)}</p> : null}
     {blocking.length ? <>
-      <p className="m-0">Fix these, then check again:</p>
+      <p className="m-0">{t.fixThese}</p>
       <ul className="m-0 list-disc space-y-1 pl-6">{blocking.map(c => <li key={c.id}>{line(c)}</li>)}</ul>
     </> : null}
     {reduced.length ? <>
-      <p className="m-0">Not available on this computer. You can still enter:</p>
+      <p className="m-0">{t.reducedIntro}</p>
       <ul className="m-0 list-disc space-y-1 pl-6">{reduced.map(c => <li key={c.id}>{line(c)}</li>)}</ul>
     </> : null}
     {!busy && !result?.ready && (result || message) ? (
-      <button type="button" className="min-h-10 rounded border px-4 font-medium" disabled={!api} onClick={() => void prepare()}>Check again</button>
+      <button type="button" className="min-h-10 rounded border px-4 font-medium" disabled={!api} onClick={() => void prepare()}>{t.checkAgain}</button>
     ) : null}
 
     {result?.ready ? <>
-      <p className="m-0">By entering, you agree to these rules.</p>
+      <p className="m-0">{t.agree}</p>
       {entry ? null : <button type="button"
         className="min-h-10 rounded border px-4 font-medium disabled:opacity-60" disabled={!canEnter} onClick={() => void enter()}>
-        {onEntry ? "Enter exam" : "Check again (preview)"}
+        {onEntry ? t.enter : t.previewCheckAgain}
       </button>}
     </> : null}
   </section>;
@@ -141,13 +121,13 @@ export function PreflightPanel({ scope, api = window.learnable?.preflight, onEnt
 /** The one-sentence outcome announced after a check. */
 function summary(result: PreflightResult, entering: boolean) {
   const blocking = result.checks.filter(c => c.forbidden || (c.required && c.status !== "pass")).length;
-  if (blocking) return `You cannot enter yet. ${blocking === 1 ? "1 check needs" : `${blocking} checks need`} attention.`;
-  return entering ? "This computer is ready. Press Enter exam to start." : "This computer is ready.";
+  if (blocking) return t.cannotEnterYet(blocking);
+  return entering ? t.readyToEnter : t.ready;
 }
 
 /** A check that did not pass, by name, with what to do. The service's own wording is kept only for found apps. */
 function line(check: PreflightResult["checks"][number]) {
-  const name = checkNames[check.id];
-  if (check.forbidden) return check.id === "forbidden-applications" ? `${name}: ${check.detail}` : `${name}: found. Ask the invigilator.`;
-  return `${name}: ${check.status === "unknown" ? "could not be checked" : "not working"}.`;
+  const name = t.checkNames[check.id];
+  if (check.forbidden) return check.id === "forbidden-applications" ? t.foundApps(name, check.detail) : t.found(name);
+  return check.status === "unknown" ? t.notChecked(name) : t.notWorking(name);
 }

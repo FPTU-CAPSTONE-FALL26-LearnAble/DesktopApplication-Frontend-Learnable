@@ -1,7 +1,7 @@
 import { useContext } from "react";
 import { Play } from "lucide-react";
 import { Button, Kbd } from "@/shared/ui/primitives";
-import { deviceCheck as t } from "../../strings";
+import { deviceCheck as t } from "@/strings";
 import { EmbeddedContext } from "../CardParts";
 import { DeviceChange } from "../DeviceChange";
 import { StepHeading } from "../DeviceCheckPage";

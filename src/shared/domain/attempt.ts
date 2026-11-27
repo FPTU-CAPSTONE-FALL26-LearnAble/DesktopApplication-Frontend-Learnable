@@ -104,3 +104,8 @@ export interface AttemptSnapshot {
   answers: AttemptAnswer[];
   receipt: AttemptReceipt | null;
 }
+
+/** Why a submission stopped. Screens word it from the string catalog (`examPlayer.submissionErrors`). */
+export type SubmissionError =
+  | "pending" | "storage-unrecoverable" | "accepted-receipt-not-saved" | "finalized-receipt-not-saved"
+  | "recovery-not-recorded" | "answers-need-recovery" | "submission-not-recorded" | "sign-in-required" | "unconfirmed";

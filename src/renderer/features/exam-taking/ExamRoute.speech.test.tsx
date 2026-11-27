@@ -9,7 +9,7 @@ import type { SubmissionRequest } from "@shared/domain/attempt";
 import { announce } from "@/shared/a11y/announcer";
 import { openScheduleAttempt } from "@/api/attempt";
 import { serverClock } from "@/lib/time/serverClock";
-import { examPlayerStrings } from "./strings";
+import { examPlayer } from "@/strings";
 import { ExamRoute } from "./ExamRoute";
 
 vi.mock("@/shared/a11y/announcer", async original => ({ ...await original<typeof import("@/shared/a11y/announcer")>(), announce: vi.fn() }));
@@ -79,10 +79,10 @@ it("says the outage itself when no lockdown reports it, and says once that answe
     await userEvent.click(screen.getByRole("radio", { name: server.data.questions[0].options[0].content }));
     await screen.findByText("Offline. Answers are kept on this device.");
     expect(outageRegions()).toHaveLength(1);
-    expect(vi.mocked(announce)).not.toHaveBeenCalledWith(examPlayerStrings.backOnline);
+    expect(vi.mocked(announce)).not.toHaveBeenCalledWith(examPlayer.backOnline);
     server.online = true;
     await screen.findByText("Answers saved", undefined, { timeout: 12_000 });
-    expect(vi.mocked(announce).mock.calls.filter(([message]) => message === examPlayerStrings.backOnline)).toHaveLength(1);
+    expect(vi.mocked(announce).mock.calls.filter(([message]) => message === examPlayer.backOnline)).toHaveLength(1);
   } finally { client.clear(); }
 }, 30_000);
 
@@ -104,6 +104,6 @@ it("stays quiet about the return when the lockdown banner reported the outage", 
     server.online = true;
     view.rerender(tree("connected"));
     await screen.findByText("Answers saved", undefined, { timeout: 12_000 });
-    expect(vi.mocked(announce)).not.toHaveBeenCalledWith(examPlayerStrings.backOnline);
+    expect(vi.mocked(announce)).not.toHaveBeenCalledWith(examPlayer.backOnline);
   } finally { client.clear(); }
 }, 30_000);

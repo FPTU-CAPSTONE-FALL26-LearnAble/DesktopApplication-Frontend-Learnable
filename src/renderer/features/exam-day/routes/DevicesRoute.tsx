@@ -20,7 +20,7 @@ import { useTestDayState } from "../store/testDayStore";
 import { testDayController } from "../runtime";
 import type { DeviceResult } from "../machine/types";
 import { formatTime } from "../format";
-import { testDay } from "../strings";
+import { testDay } from "@/strings";
 import { installedGestureSetup } from "../gestureSetup";
 import { DEFAULT_GESTURE_SETUP } from "@/lib/gesture/configuration";
 import type { GestureSetup } from "@shared/domain/gestures";

@@ -1,6 +1,7 @@
 import type { CodeRunResult, CodeTestResult } from "@/shared/ui/patterns/exam/assessment-player-types";
 import { ApiFailure } from "@/api/client";
 import { runCode, type CodeRunTarget, type CodingPublicResult, type CodingRunJob, type RunCodeOptions } from "@/api/coding";
+import { examPlayer } from "@/strings";
 
 /** A Coding question's public example, as the attempt snapshot sends it. */
 export interface CodeExample { input: string; expectedOutput: string }
@@ -18,7 +19,7 @@ export function parseCompilerErrors(output: string | null): { line: number; colu
   if (errors.length) return errors;
   const lines = text.split("\n").map(line => line.trim()).filter(Boolean);
   const message = lines.find(line => /undefined reference/i.test(line)) ?? lines.find(line => /error/i.test(line)) ?? lines[0]
-    ?? "The program did not compile.";
+    ?? examPlayer.compileFailed;
   return [{ line: 1, message }];
 }
 

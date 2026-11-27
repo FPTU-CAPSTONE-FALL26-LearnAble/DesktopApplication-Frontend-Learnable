@@ -1,7 +1,7 @@
 import { useContext } from "react";
 import { TriangleAlert } from "lucide-react";
 import { Button, Kbd } from "@/shared/ui/primitives";
-import { deviceCheck as t } from "../../strings";
+import { deviceCheck as t } from "@/strings";
 import { ActionBar, EmbeddedContext, ResultList, ResultRow } from "../CardParts";
 import { StepHeading } from "../DeviceCheckPage";
 import type { DeviceCheckApi } from "./types";

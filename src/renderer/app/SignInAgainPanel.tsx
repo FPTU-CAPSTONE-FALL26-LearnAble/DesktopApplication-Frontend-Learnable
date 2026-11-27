@@ -4,22 +4,7 @@ import { PASSWORD_CHANGE_REQUIRED } from "@shared/contracts/auth";
 import { ApiFailure } from "@/api/client";
 import { login } from "@/api/auth";
 import { CircleAlert } from "lucide-react";
-
-const text = {
-  title: "Sign in again to continue",
-  explain: "The exam service ended your sign-in, so answering is paused. Your answers are kept on this computer and will be sent once you sign in again. The exam clock keeps running to the original deadline. Sign in with the same account you used to start this exam; you stay in this exam.",
-  identifier: "Email or student code",
-  password: "Password",
-  submit: "Sign in and continue",
-  busy: "Signing in…",
-  restored: "You are signed in again. Answering resumes and your kept answers are being sent.",
-  otherAccount: "That is a different account. Sign in with the same account you used to start this exam.",
-  passwordChange: "This account needs a new password before it can continue the exam. Ask your lecturer for help.",
-  invalid: "Incorrect email, student code or password. Please try again.",
-  notStudent: "This exam needs a student account. Sign in with the same account you used to start this exam.",
-  notAccepted: "The exam service did not accept that sign-in. Please try again.",
-  unavailable: "Your sign-in could not be checked. Check the connection and try again.",
-};
+import { signInAgain as text } from "@/strings";
 
 function loginMessage(error: unknown): string {
   if (error instanceof ApiFailure) {
@@ -92,7 +77,7 @@ export function SignInAgainPanel({ state, api = window.learnable?.lockdown }: { 
     <h2 id={`${id}-title`} className="text-2xl font-medium">{text.title}</h2>
     <p id={`${id}-explain`} className="max-w-prose">{text.explain}</p>
     {error && <p ref={alert} role="alert" tabIndex={-1} className="flex max-w-prose items-start gap-2 text-lg text-red-800">
-      <CircleAlert aria-hidden="true" className="mt-1 size-5 shrink-0" /><span>Error: {error}</span></p>}
+      <CircleAlert aria-hidden="true" className="mt-1 size-5 shrink-0" /><span>{text.error(error)}</span></p>}
     <form onSubmit={event => void submit(event)} className="mt-2 grid max-w-prose gap-2" noValidate>
       <label htmlFor={`${id}-identifier`} className="text-lg font-medium">{text.identifier}</label>
       <input id={`${id}-identifier`} value={identifier} onChange={event => setIdentifier(event.target.value)} autoComplete="username" required disabled={busy}

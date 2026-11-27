@@ -1,6 +1,6 @@
 import type { ExamQuestion } from "@shared/domain/exam";
 import type { PlayerQuestion } from "@/shared/ui/patterns/exam/assessment-player-types";
-import { examPlayerStrings } from "../strings";
+import { examPlayer } from "@/strings";
 
 /** The player's question kinds. A legacy question with no kind is single choice. */
 export type PlayerKind = NonNullable<ExamQuestion["kind"]>;
@@ -33,7 +33,7 @@ function choice(multiple: boolean): PlayerKindRules {
     toPlayerQuestion: question => ({
       id: question.id,
       kind: multiple ? "multi" : "single",
-      title: multiple ? examPlayerStrings.multipleResponse : examPlayerStrings.singleChoice,
+      title: multiple ? examPlayer.multipleResponse : examPlayer.singleChoice,
       prompt: question.stem,
       stemLang: question.stemLang,
       options: question.options.map(option => ({ id: option.id, text: option.text })),
@@ -51,7 +51,7 @@ const coding: PlayerKindRules = {
   toPlayerQuestion: question => ({
     id: question.id,
     kind: "coding",
-    title: examPlayerStrings.coding,
+    title: examPlayer.coding,
     prompt: question.stem,
     stemLang: question.stemLang,
     coding: { language: "c", samples: question.coding!.samples, starterCode: question.coding!.starterCode },
@@ -68,11 +68,11 @@ const essay: PlayerKindRules = {
     return {
       id: question.id,
       kind: "essay",
-      title: format === "PlantUml" ? examPlayerStrings.plantUml : examPlayerStrings.essay,
+      title: format === "PlantUml" ? examPlayer.plantUml : examPlayer.essay,
       // The limit and the PlantUML hint are read with the question, since the shared field takes no description yet.
       prompt: [question.stem,
-        ...(format === "PlantUml" ? [examPlayerStrings.plantUmlHint] : []),
-        ...(maxWords !== null ? [examPlayerStrings.essayWordLimit(maxWords)] : [])].join(" "),
+        ...(format === "PlantUml" ? [examPlayer.plantUmlHint] : []),
+        ...(maxWords !== null ? [examPlayer.essayWordLimit(maxWords)] : [])].join(" "),
       stemLang: question.stemLang,
     };
   },

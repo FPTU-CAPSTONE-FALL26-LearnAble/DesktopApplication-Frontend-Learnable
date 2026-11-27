@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { Providers } from "@/app/providers";
 import { signOutAll } from "@/features/exam-day";
 import { ExamRoute } from "@/features/exam-taking";
-import { vi as copy } from "@/shared/strings/vi";
+import { strings as copy } from "@/strings";
 
 const announce = vi.hoisted(() => vi.fn());
 vi.mock("@/shared/a11y/announcer", async (importOriginal) => ({

@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor, within } from "@testing-library/rea
 import { MemoryRouter, Route, Routes } from "react-router";
 import { DeviceCheckRoute } from "./DeviceCheckRoute";
 import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
-import { deviceCheck as t } from "../strings";
+import { deviceCheck as t } from "@/strings";
 import type { CameraProbeResult, Ports } from "../machine/types";
 
 function fakePorts(over?: {

@@ -1,6 +1,6 @@
 import type { AttemptAnswersState } from "../answers/openAttemptAnswers";
 import type { BackendSubmissionState } from "../submission/openBackendSubmission";
-import { examPlayerStrings } from "../strings";
+import { examPlayer } from "@/strings";
 
 /** Everything that decides whether the student may answer or submit, and what stops them. */
 export interface AttemptConditions {
@@ -56,24 +56,24 @@ export interface ProblemHandlers {
  */
 export function attemptProblem(c: AttemptConditions, handlers: ProblemHandlers): Problem | null {
   const { storageError, canSubmit } = attemptGates(c);
-  const submitAction: ProblemAction = { label: "Submit attempt", onPress: handlers.openSubmit };
+  const submitAction: ProblemAction = { label: examPlayer.problems.submit, onPress: handlers.openSubmit };
 
   if (storageError) return {
-    title: "Answers could not be stored",
-    message: "Local answer storage failed. Existing answers are retained. Retry storage before continuing.",
-    actions: [{ label: "Retry storage", onPress: handlers.retryStorage }],
+    title: examPlayer.problems.storage.title,
+    message: examPlayer.problems.storage.message,
+    actions: [{ label: examPlayer.problems.storage.action, onPress: handlers.retryStorage }],
   };
   if (c.answers === "finalized") return {
-    title: "This attempt is closed",
-    message: "The server has finalized this attempt. Editing is closed. Pending answers are retained; receipt recovery is required.",
+    title: examPlayer.problems.finalized.title,
+    message: examPlayer.problems.finalized.message,
     actions: canSubmit ? [submitAction] : [],
   };
   // A refused sign-in is handled by the app's own "Sign in again" panel, which must stay reachable.
   if (c.answers === "auth-required") return null;
   if (c.answers === "conflict") return {
-    title: "Your answer changed on the server",
-    message: "The server has a newer answer revision. Your local selection is retained. Confirm before saving it over the recovered server answer, or contact your examiner.",
-    actions: [{ label: "Save my retained selection", onPress: handlers.confirmConflict }],
+    title: examPlayer.problems.conflict.title,
+    message: examPlayer.problems.conflict.message,
+    actions: [{ label: examPlayer.problems.conflict.action, onPress: handlers.confirmConflict }],
   };
   // Recovering or submitting cannot succeed against an attempt the service does not have; only staff can sort it out.
   if (c.answers === "recovery-required" && c.attemptMissing) return {
@@ -82,23 +82,23 @@ export function attemptProblem(c: AttemptConditions, handlers: ProblemHandlers):
     actions: [{ label: "Check again", onPress: handlers.recoverAnswers }],
   };
   if (c.answers === "recovery-required") return {
-    title: "Answers need recovering",
-    message: "Answer recovery required. Pending answers are retained. Recover answers to check the server before retrying, or contact your examiner.",
-    actions: [{ label: "Recover answers", onPress: handlers.recoverAnswers }, ...(canSubmit ? [submitAction] : [])],
+    title: examPlayer.problems.recovery.title,
+    message: examPlayer.problems.recovery.message,
+    actions: [{ label: examPlayer.problems.recovery.action, onPress: handlers.recoverAnswers }, ...(canSubmit ? [submitAction] : [])],
   };
   if (c.submission.error || c.submission.phase === "recovery-required" || c.submission.phase === "storage-error") return {
-    title: "Submission problem",
-    message: c.submission.error ? examPlayerStrings.submissionErrors[c.submission.error] : "Your submission could not be confirmed. Your answers are retained.",
-    actions: [{ label: "Recover submission", onPress: handlers.recoverSubmission }],
+    title: examPlayer.problems.submission.title,
+    message: c.submission.error ? examPlayer.submissionErrors[c.submission.error] : examPlayer.problems.submission.message,
+    actions: [{ label: examPlayer.problems.submission.action, onPress: handlers.recoverSubmission }],
   };
   if (c.opened && c.timeUp) return {
-    title: "Time is up",
-    message: "The exam deadline has passed. Editing is closed. Pending answers are retained.",
+    title: examPlayer.problems.timeUp.title,
+    message: examPlayer.problems.timeUp.message,
     actions: [],
   };
   if (c.submissionOpened && c.submission.phase !== "editing") return {
-    title: "Submitting your exam",
-    message: "Checking submission. Editing remains closed.",
+    title: examPlayer.problems.submitting.title,
+    message: examPlayer.problems.submitting.message,
     actions: [],
   };
   return null;
@@ -106,9 +106,9 @@ export function attemptProblem(c: AttemptConditions, handlers: ProblemHandlers):
 
 /** The ordinary save state, shown quietly in the top bar. */
 export function saveStatusText(opened: boolean, answers: AttemptAnswersState["status"]): string {
-  if (answers === "reconciling" || answers === "hydrating") return "Checking saved answers…";
-  if (!opened) return "Loading saved answers…";
-  if (answers === "offline") return "Offline. Answers are kept on this device.";
-  if (answers === "saving") return "Saving answers…";
-  return "Answers saved";
+  if (answers === "reconciling" || answers === "hydrating") return examPlayer.saveStatus.checking;
+  if (!opened) return examPlayer.saveStatus.loading;
+  if (answers === "offline") return examPlayer.saveStatus.offline;
+  if (answers === "saving") return examPlayer.saveStatus.saving;
+  return examPlayer.saveStatus.saved;
 }

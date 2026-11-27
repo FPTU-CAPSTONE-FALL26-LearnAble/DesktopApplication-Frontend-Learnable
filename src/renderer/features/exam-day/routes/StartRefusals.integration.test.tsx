@@ -10,7 +10,7 @@ import { createTestDayController } from "../machine/controller";
 import { initialState } from "../machine/types";
 import { reduce } from "../machine/testDayMachine";
 import { StartExamRoute } from "./StartExamRoute";
-import { testDay } from "../strings";
+import { testDay } from "@/strings";
 
 const calls = vi.hoisted(() => ({ announce: vi.fn(), retryStart: vi.fn() }));
 // The brief "opening" step before a refusal is said politely; only the assertive refusal is counted here.

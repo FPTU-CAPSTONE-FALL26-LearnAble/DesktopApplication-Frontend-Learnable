@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { announce } from "@/shared/a11y/announcer";
-import { vi } from "@/shared/strings/vi";
+import { strings } from "@/strings";
 import { startGestureRecognition, type GestureAction, type GestureController, type GestureFrame } from "@/lib/gesture/recognizer";
 import type { GestureSettings } from "@shared/domain/gestures";
 import type { GestureDebug, InputMode } from "./model";
@@ -45,7 +45,7 @@ export function useGestureInput(opts: {
     // Main records camera on/off in its private local audit only; nothing leaves this computer (ADR 0011). Only a
     // camera that was reported on is reported off.
     if (wasOn) window.learnable?.reportCameraState("off");
-    if (wasOn && announceOff) announce(`${vi.exam.gesture.cameraOff}. ${vi.exam.gesture.modeLabel}: ${vi.exam.gesture.keyboard}`);
+    if (wasOn && announceOff) announce(`${strings.exam.gesture.cameraOff}. ${strings.exam.gesture.modeLabel}: ${strings.exam.gesture.keyboard}`);
   }, []);
 
   const start = useCallback(async (): Promise<void> => {
@@ -70,11 +70,11 @@ export function useGestureInput(opts: {
       controllerRef.current = controller;
       setMode("gesture");
       window.learnable?.reportCameraState("on");
-      announce(vi.exam.gesture.cameraOn);
+      announce(strings.exam.gesture.cameraOn);
     } catch {
       if (!mountedRef.current || generation !== generationRef.current) return;
       // Không camera / tải model thất bại — nói thẳng, ở lại bàn phím (RULE-02).
-      announce(vi.exam.gesture.notAvailable, { assertive: true });
+      announce(strings.exam.gesture.notAvailable, { assertive: true });
       setMode("keyboard");
     } finally {
       if (generation === generationRef.current) {

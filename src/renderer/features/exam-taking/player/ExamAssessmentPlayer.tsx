@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { ExamQuestion } from "@shared/domain/exam";
 import { announce } from "@/shared/a11y/announcer";
-import { examPlayerStrings } from "../strings";
+import { examPlayer } from "@/strings";
 import { playerRulesFor } from "../question-types/player";
 import { AssessmentPlayer, type AssessmentPlayerProps } from "@/shared/ui/patterns/exam/AssessmentPlayer";
 import {
@@ -85,7 +85,7 @@ export function ExamAssessmentPlayer({ questions, answers, onAnswerChange, onSel
       if ("optionIds" in answer) {
         onSelectionChange?.(answer.questionId, answer.optionIds);
         // The synced pattern's legend says several options may be chosen; this says how many now are.
-        announce(examPlayerStrings.selectedCount(answer.optionIds.length));
+        announce(examPlayer.selectedCount(answer.optionIds.length));
       } else if ("optionId" in answer) onAnswerChange(answer.questionId, answer.optionId);
     }}
   />;

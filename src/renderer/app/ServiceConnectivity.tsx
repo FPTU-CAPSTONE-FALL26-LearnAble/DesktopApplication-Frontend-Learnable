@@ -1,11 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { LockdownState } from "@shared/contracts/lockdown";
-
-const messages = {
-  interrupted: "The connection to the exam service was interrupted. You can keep answering for a short time. Your answers are saved on this device and will be sent when the service is reachable.",
-  disconnected: "Answering is paused because the exam service cannot be reached. Your answers are saved on this device and the exam clock keeps running. Answering resumes automatically once the service is verified. You do not need staff to resume.",
-  restored: "The exam service connection was restored.",
-} as const;
+import { serviceConnectivity as messages } from "@/strings";
 
 /**
  * True while the suspension panel explains a 30-second outage itself. Its alert then carries the speech, so this

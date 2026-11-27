@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Headphones } from "lucide-react";
-import { deviceCheck as t } from "../../strings";
+import { deviceCheck as t } from "@/strings";
 import { ActionBar } from "../CardParts";
 import { StepHeading } from "../DeviceCheckPage";
 import type { DeviceCheckApi } from "./types";

@@ -1,4 +1,4 @@
-import type { AttemptReceipt, AttemptSnapshot, SubmissionResult } from "@shared/domain/attempt";
+import type { AttemptReceipt, AttemptSnapshot, SubmissionError, SubmissionResult } from "@shared/domain/attempt";
 import { ApiFailure, isFailureKind, isOutcomeUnknown } from "@/api/client";
 import { examService, type AttemptService } from "../attemptService";
 import { createBackendSubmissionStorage, validateSubmissionJournal, type BackendSubmissionStorage, type SubmissionJournal } from "./storage";
@@ -13,10 +13,8 @@ export interface BackendSubmissionState {
   error: SubmissionError | null;
 }
 
-/** Why the submission stopped. The screen words it (`examPlayerStrings.submissionErrors`); this module never does. */
-export type SubmissionError =
-  | "pending" | "storage-unrecoverable" | "accepted-receipt-not-saved" | "finalized-receipt-not-saved"
-  | "recovery-not-recorded" | "answers-need-recovery" | "submission-not-recorded" | "sign-in-required" | "unconfirmed";
+/** Why the submission stopped. The screen words it (`examPlayer.submissionErrors`); this module never does. */
+export type { SubmissionError };
 
 /** Ordinary receipts establish attempt outcome only. No native restriction release is requested. */
 export function openBackendSubmission(snapshot: AttemptSnapshot, candidateId: string, answers: AttemptAnswers,

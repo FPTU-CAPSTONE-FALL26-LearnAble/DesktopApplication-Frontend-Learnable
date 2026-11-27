@@ -18,7 +18,7 @@ import {
   type MachineState,
   type Ports,
 } from "../machine/types";
-import { deviceCheck } from "../strings";
+import { deviceCheck } from "@/strings";
 import type { GestureSetup } from "@shared/domain/gestures";
 
 const DONE_COUNTDOWN_S = 5; // spec §3: done → đếm ngược 5s rồi sang SCR-22

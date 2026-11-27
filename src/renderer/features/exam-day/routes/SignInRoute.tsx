@@ -23,13 +23,13 @@ import { ChangePasswordScreen } from "./ChangePasswordScreen";
 import { useTestDayScreen } from "../hooks/useTestDayScreen";
 import { useTestDayState } from "../store/testDayStore";
 import { testDayController } from "../runtime";
-import { testDay } from "../strings";
+import { testDay } from "@/strings";
 
 const t = testDay.signIn;
 
 const schema = z.object({
   email: z.string().trim().min(1, t.errRequired(t.email)),
-  password: z.string().min(1, t.errRequired("Password")),
+  password: z.string().min(1, t.errRequired(t.password)),
 });
 type SignInForm = z.infer<typeof schema>;
 

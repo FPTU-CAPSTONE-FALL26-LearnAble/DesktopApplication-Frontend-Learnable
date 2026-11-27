@@ -14,7 +14,7 @@ import { TestDayFooter } from "../components/TestDayFooter";
 import { StatusBanner } from "../components/StatusBanner";
 import { Field, FieldError } from "../components/FormField";
 import { useTestDayScreen } from "../hooks/useTestDayScreen";
-import { testDay } from "../strings";
+import { testDay } from "@/strings";
 
 const t = testDay.changePassword;
 

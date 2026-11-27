@@ -2,7 +2,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { serverClock } from "@/lib/time/serverClock";
 import { announce } from "@/shared/a11y/announcer";
-import { vi as copy } from "@/shared/strings/vi";
+import { strings as copy } from "@/strings";
 import { useExamTimer } from "./useExamTimer";
 
 vi.mock("@/shared/a11y/announcer", () => ({ announce: vi.fn() }));

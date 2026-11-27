@@ -7,7 +7,7 @@ import { initialContext, initialState, type MachineState, type Step } from "./ma
 import { attempt, schedule, entry, devicesOk } from "./machine/fixtures";
 import { createTestDayController } from "./machine/controller";
 import { StartExamRoute } from "./routes/StartExamRoute";
-import { testDay } from "./strings";
+import { testDay } from "@/strings";
 
 const at = (step: Step, context = initialContext): MachineState => ({ step, context });
 

@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { passwordProvider, passwordResponse, passwordWire } from "@/api/passwordProviderFixtures";
 import { initializeAuth, useAuthStore } from "@/features/auth";
 import { SignInRoute } from "./SignInRoute";
-import { testDay } from "../strings";
+import { testDay } from "@/strings";
 import { initialState } from "../machine/types";
 import { testDayStore } from "../store/testDayStore";
 import type { RenewalOutcome, SignInPair } from "@shared/contracts/auth";

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { announce } from "@/shared/a11y/announcer";
-import { vi } from "@/shared/strings/vi";
+import { strings } from "@/strings";
 import { serverClock } from "@/lib/time/serverClock";
 
 /** Mốc phút còn lại được đọc to — sinh viên khiếm thị không nhìn thấy đồng hồ. */
@@ -26,7 +26,7 @@ export function useExamTimer(endsAt: string, onExpire: () => void) {
       const minutes = Math.ceil(ms / 60_000);
       if (ANNOUNCE_AT_MINUTES.includes(minutes) && !announcedRef.current.has(minutes)) {
         announcedRef.current.add(minutes);
-        announce(vi.announce.timeRemaining(minutes), { assertive: minutes <= 5 });
+        announce(strings.announce.timeRemaining(minutes), { assertive: minutes <= 5 });
       }
 
       if (ms <= 0 && !expiredRef.current) {

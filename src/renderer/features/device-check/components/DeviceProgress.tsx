@@ -1,7 +1,7 @@
 import { Check, Lock, TriangleAlert } from "lucide-react";
 import { cn } from "@/shared/ui/cn";
 import type { Phase } from "../machine/types";
-import { deviceCheck as t } from "../strings";
+import { deviceCheck as t } from "@/strings";
 
 type Mark = "number" | "done" | "warn" | "locked";
 interface Item { label: string; n: number; mark: Mark; current: boolean }

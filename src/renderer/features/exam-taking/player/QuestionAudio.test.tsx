@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
 import type { ClipLoader } from "@/api/examAudio";
 import { QuestionAudioControls, useQuestionAudio } from "./QuestionAudio";
-import { examPlayerStrings } from "../strings";
+import { examPlayer } from "@/strings";
 
 const Q = "80110a50-ff6f-4a53-8d1c-4d422f2f1fda", OPT = "9fc59a4d-dcf6-46e4-b9fe-6e79e63ce4eb";
 const link = { url: "https://bucket.example/q.wav", expiresAt: "2099-01-01T00:00:00Z" };
@@ -40,7 +40,7 @@ it("waits to be asked without a screen reader, then plays a question or an optio
   render(<Harness questionId={Q} loader={loader()} />);
   await act(async () => {});
   expect(played).toEqual([]);
-  await userEvent.click(screen.getByRole("button", { name: examPlayerStrings.playOptionAudio("A") }));
+  await userEvent.click(screen.getByRole("button", { name: examPlayer.playOptionAudio("A") }));
   await waitFor(() => expect(played).toEqual(["blob:" + OPT]));
   await userEvent.keyboard("{Control>}5{/Control}");
   await waitFor(() => expect(played).toEqual(["blob:" + OPT, "blob:question"]));

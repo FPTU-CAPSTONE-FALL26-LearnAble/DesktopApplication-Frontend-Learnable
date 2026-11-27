@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { ESSAY_TEXT_MAX } from "@shared/contracts/attempt";
 import type { ExamQuestion } from "@shared/domain/exam";
 import { announce } from "@/shared/a11y/announcer";
-import { examPlayerStrings } from "../strings";
+import { examPlayer } from "@/strings";
 import { playerRulesFor } from "../question-types/player";
 
 /** The same wait as the Coding editor's save: long enough not to journal every keystroke. */
@@ -75,12 +75,12 @@ export function useEssayDraft({ questions, answers, save, currentQuestionId, del
     const question = essay(questionId);
     if (!question) return;
     const text = capped(typed);
-    if (text !== typed) announce(examPlayerStrings.essayTooLong(ESSAY_TEXT_MAX), { assertive: true });
+    if (text !== typed) announce(examPlayer.essayTooLong(ESSAY_TEXT_MAX), { assertive: true });
     const maxWords = question.essay?.maxWords ?? null;
     if (maxWords !== null) {
       const wasOver = countWords(textOf(questionId)) > maxWords;
       const isOver = countWords(text) > maxWords;
-      if (isOver !== wasOver) announce(isOver ? examPlayerStrings.essayOverLimit(maxWords) : examPlayerStrings.essayWithinLimit(maxWords));
+      if (isOver !== wasOver) announce(isOver ? examPlayer.essayOverLimit(maxWords) : examPlayer.essayWithinLimit(maxWords));
     }
     liveRef.current = { ...liveRef.current, [questionId]: text };
     setLive(liveRef.current);
@@ -101,7 +101,7 @@ export function useEssayDraft({ questions, answers, save, currentQuestionId, del
       if (!question) return;
       event.preventDefault();
       const text = textOf(question.id);
-      announce(`${examPlayerStrings.essayWords(countWords(text), question.essay?.maxWords ?? null)}, ${examPlayerStrings.essayLines(countLines(text))}`);
+      announce(`${examPlayer.essayWords(countWords(text), question.essay?.maxWords ?? null)}, ${examPlayer.essayLines(countLines(text))}`);
     };
     document.addEventListener("focusout", onFocusOut, true);
     document.addEventListener("keydown", onKeyDown, true);
@@ -122,8 +122,8 @@ export function useEssayDraft({ questions, answers, save, currentQuestionId, del
   const currentText = current ? textOf(current.id) : "";
   /** The count line for the question on screen: the word limit, or a PlantUML answer's lines. */
   const countLine = !current ? null
-    : current.essay?.format === "PlantUml" ? examPlayerStrings.essayLines(countLines(currentText))
-    : current.essay?.maxWords != null ? examPlayerStrings.essayWords(countWords(currentText), current.essay.maxWords) : null;
+    : current.essay?.format === "PlantUml" ? examPlayer.essayLines(countLines(currentText))
+    : current.essay?.maxWords != null ? examPlayer.essayWords(countWords(currentText), current.essay.maxWords) : null;
 
   return { answers: merged, change, flush, countLine };
 }

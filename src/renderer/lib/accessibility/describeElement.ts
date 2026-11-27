@@ -1,3 +1,5 @@
+import { readAloud as t } from "@/strings";
+
 /** The text a screen reader would hear inside `root`, skipping anything hidden with aria-hidden. */
 export function accessibleText(root: Element): string {
   const parts: string[] = [];
@@ -51,15 +53,15 @@ const TEXT_INPUTS = new Set(["text", "email", "search", "tel", "url", "number"])
 function roleWord(target: HTMLElement): string {
   const role = target.getAttribute("role");
   if (role === "radio" || (target instanceof HTMLInputElement && target.type === "radio")) return "";
-  if (role === "button" || (!role && target instanceof HTMLButtonElement)) return "Button";
-  if (role === "link" || (!role && target instanceof HTMLAnchorElement && target.hasAttribute("href"))) return "Link";
-  if (role === "tab") return "Tab";
-  if (role === "checkbox" || (target instanceof HTMLInputElement && target.type === "checkbox")) return "Checkbox";
-  if (target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && TEXT_INPUTS.has(target.type))) return "Edit text";
-  if (target instanceof HTMLInputElement && target.type === "password") return "Password field";
-  if (target instanceof HTMLSelectElement) return "Combo box";
+  if (role === "button" || (!role && target instanceof HTMLButtonElement)) return t.roles.button;
+  if (role === "link" || (!role && target instanceof HTMLAnchorElement && target.hasAttribute("href"))) return t.roles.link;
+  if (role === "tab") return t.roles.tab;
+  if (role === "checkbox" || (target instanceof HTMLInputElement && target.type === "checkbox")) return t.roles.checkbox;
+  if (target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && TEXT_INPUTS.has(target.type))) return t.roles.editText;
+  if (target instanceof HTMLInputElement && target.type === "password") return t.roles.password;
+  if (target instanceof HTMLSelectElement) return t.roles.comboBox;
   const heading = /^H([1-6])$/.exec(target.tagName);
-  return heading ? `Heading level ${heading[1]}` : "";
+  return heading ? t.heading(heading[1]) : "";
 }
 
 /** States a screen reader would also say: pressed, required, invalid, unavailable, and a keyboard shortcut. */
@@ -69,11 +71,11 @@ function stateWords(target: HTMLElement): string[] {
   const disabled = target.getAttribute("aria-disabled") === "true" || ("disabled" in target && target.disabled === true);
   const shortcut = target.getAttribute("aria-keyshortcuts");
   return [
-    pressed === "true" ? "Pressed" : pressed === "false" ? "Not pressed" : "",
-    required ? "Required" : "",
-    target.getAttribute("aria-invalid") === "true" ? "Invalid entry" : "",
-    disabled ? "Unavailable" : "",
-    shortcut ? `Shortcut ${shortcut.split(" ")[0].replaceAll("+", " + ")}` : "",
+    pressed === "true" ? t.pressed : pressed === "false" ? t.notPressed : "",
+    required ? t.required : "",
+    target.getAttribute("aria-invalid") === "true" ? t.invalid : "",
+    disabled ? t.unavailable : "",
+    shortcut ? t.shortcut(shortcut.split(" ")[0].replaceAll("+", " + ")) : "",
   ].filter(Boolean);
 }
 
@@ -139,8 +141,8 @@ export function describeElement(target: HTMLElement): string {
   const description = referencedText(target, "aria-describedby");
   const role = target.getAttribute("role");
   const checked = target.getAttribute("aria-checked") ?? (target instanceof HTMLInputElement && target.type === "radio" ? String(target.checked) : null);
-  const state = role === "radio" || checked !== null ? (checked === "true" ? "Selected" : "Not selected") : "";
-  const current = target.getAttribute("aria-current") === "step" ? "Current step" : "";
+  const state = role === "radio" || checked !== null ? (checked === "true" ? t.selected : t.notSelected) : "";
+  const current = target.getAttribute("aria-current") === "step" ? t.currentStep : "";
   if (!name && !description && !state) return "";
   return [name, roleWord(target), ...stateWords(target), description, state, current].filter(Boolean).join(". ");
 }

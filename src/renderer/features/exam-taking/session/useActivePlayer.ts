@@ -4,8 +4,8 @@ import type { LockdownState } from "@shared/contracts/lockdown";
 import type { DeviceResult } from "@shared/domain/devices";
 import type { PlayerSetting } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
 import type { PlayerNavigation } from "@/shared/ui/patterns/exam/assessment-player-types";
-import { vi } from "@/shared/strings/vi";
-import { examPlayerStrings } from "../strings";
+import { strings } from "@/strings";
+import { examPlayer } from "@/strings";
 import { toExamQuestions } from "./attemptSnapshot";
 import { CodeNotSaved, type AttemptAnswers } from "../answers/openAttemptAnswers";
 import { attemptGates, attemptProblem } from "./gates";
@@ -32,7 +32,7 @@ export interface ActivePlayerInput {
  * essay drafts, gestures, the player's navigation and overlays, and which edits are allowed. The route only renders it.
  */
 export function useActivePlayer({ snapshot, candidateId, title, authoritativeDeadline, answeringAllowed, deviceResult, connectivity }: ActivePlayerInput) {
-  useEffect(() => { document.title = vi.exam.pageTitle(title); }, [title]);
+  useEffect(() => { document.title = strings.exam.pageTitle(title); }, [title]);
 
   // Controlled so gestures can move through Contents, the questions and Review like the keyboard does.
   const [navigation, setNavigation] = useState<PlayerNavigation>({ questionId: null, view: "contents", filter: "all" });
@@ -48,7 +48,7 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
   const timeUp = remainingMs <= 0;
   // The snapshot has no duration, so the exam opens by saying how much time is left. Fixed at entry: the clock itself
   // is never read out every minute.
-  const [entryDescription] = useState(() => examPlayerStrings.entryTimeRemaining(Math.max(1, Math.ceil(remainingMs / 60_000))));
+  const [entryDescription] = useState(() => examPlayer.entryTimeRemaining(Math.max(1, Math.ceil(remainingMs / 60_000))));
 
   const lockdownReportsOutage = connectivity !== undefined && connectivity !== "connected";
   useOutageAnnouncement(answers.status, lockdownReportsOutage);

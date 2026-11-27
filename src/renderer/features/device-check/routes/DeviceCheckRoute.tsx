@@ -3,7 +3,7 @@ import { useEffect, type ReactNode } from "react";
 import { AssessmentPlayerShell } from "@/shared/ui/patterns/exam/AssessmentPlayerShell";
 import type { Phase, Ports } from "../machine/types";
 import { useDeviceCheck } from "../hooks/useDeviceCheck";
-import { deviceCheck as t } from "../strings";
+import { deviceCheck as t } from "@/strings";
 import { KeyHints } from "../components/KeyHints";
 import { ScreenName } from "../components/ScreenName";
 import { DeviceCheckPage } from "../components/DeviceCheckPage";

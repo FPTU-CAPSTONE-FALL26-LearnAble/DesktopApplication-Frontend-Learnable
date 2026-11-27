@@ -1,6 +1,6 @@
 import { Clock } from "lucide-react";
 import { cn } from "@/shared/ui/cn";
-import { vi } from "@/shared/strings/vi";
+import { strings } from "@/strings";
 
 /**
  * Đồng hồ đếm ngược SCR-03. KHÔNG aria-live — đọc mỗi giây là tra tấn NVDA;
@@ -24,9 +24,9 @@ export function ExamTimer({ remainingMs, deadlineAt }: { remainingMs: number; de
       )}
     >
       <Clock aria-hidden className="size-5" />
-      <span className="sr-only">{`${vi.exam.timerLabel}: about ${spokenMinutes} ${spokenMinutes === 1 ? "minute" : "minutes"}`}</span>
+      <span className="sr-only">{`${strings.exam.timerLabel}: about ${spokenMinutes} ${spokenMinutes === 1 ? "minute" : "minutes"}`}</span>
       {/* Visible label: the clock alone does not say what it counts. */}
-      <span aria-hidden className="font-medium">{vi.exam.timerLabel}</span>
+      <span aria-hidden className="font-medium">{strings.exam.timerLabel}</span>
       <time aria-hidden dateTime={deadlineAt}>{String(minutes).padStart(2, "0")}:{String(seconds).padStart(2, "0")}</time>
     </p>
   );

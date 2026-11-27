@@ -7,7 +7,7 @@ import { useTestDayCamera, useTestDayIdentity, useTestDayScreen } from "../hooks
 import { useTestDayState } from "../store/testDayStore";
 import { testDayController } from "../runtime";
 import { examLabel as labelOf, formatTime } from "../format";
-import { testDay } from "../strings";
+import { testDay } from "@/strings";
 import { startRefusalOutcome } from "@shared/domain/start-refusal";
 
 const t = testDay.start;

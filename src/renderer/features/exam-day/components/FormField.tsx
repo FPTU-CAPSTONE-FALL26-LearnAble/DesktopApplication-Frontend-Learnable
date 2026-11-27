@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import { Label } from "@/shared/ui/primitives/label";
-import { testDay } from "../strings";
+import { testDay } from "@/strings";
 
 /** Một hàng nhãn + ô nhập; nhãn rộng 8.75em, ô nhập tối thiểu 16em rồi mới xuống dòng. */
 export function Field({

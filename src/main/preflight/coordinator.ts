@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { capabilities, scheduleScopeSchema, type Capability, type Observation, type Policy, type PreflightResult, type SchedulePolicy, type ScheduleReviewOutcome } from "@shared/contracts/preflight";
 import { ScheduleRefused, type ScheduleIdentity, type ScheduleSource } from "./schedule-source";
+import { deviceProtection as t } from "@shared/strings/desktop";
 
 const LOCAL_POLICY_LIFETIME_MS = 300_000;
 const REQUIRED_LOCALLY: readonly Capability[] = ["input-restrictions", "forbidden-applications", "clipboard-clear"];
@@ -39,7 +40,7 @@ export function createPreflight(ports: {
   async function evaluate(policy: Policy, preflightId: string): Promise<PreflightResult> {
     const observations = await ports.observe(policy);
     const checks = policy.capabilities.map(c => {
-      const observation = observations[c.id] ?? { status: "unknown" as const, detail: "Unavailable: not implemented. Coverage has not been verified." };
+      const observation = observations[c.id] ?? { status: "unknown" as const, detail: t.notImplemented };
       const forbidden = observation.forbidden === true;
       return { ...c, ...observation, forbidden };
     });

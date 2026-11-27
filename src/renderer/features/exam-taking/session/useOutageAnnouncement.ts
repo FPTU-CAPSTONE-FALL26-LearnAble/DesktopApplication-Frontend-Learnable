@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { announce } from "@/shared/a11y/announcer";
 import type { AttemptAnswersState } from "../answers/openAttemptAnswers";
-import { examPlayerStrings } from "../strings";
+import { examPlayer } from "@/strings";
 
 /**
  * One spoken message per outage. When the lockdown reports the outage, the app's connectivity banner speaks for it,
@@ -15,7 +15,7 @@ export function useOutageAnnouncement(answers: AttemptAnswersState["status"], lo
     if (offline && !wasOffline.current) outageSpokenElsewhere.current = lockdownReportsOutage;
     else if (offline && lockdownReportsOutage) outageSpokenElsewhere.current = true;
     const resumed = !offline && wasOffline.current && (answers === "saving" || answers === "saved");
-    if (resumed && !outageSpokenElsewhere.current && !lockdownReportsOutage) announce(examPlayerStrings.backOnline);
+    if (resumed && !outageSpokenElsewhere.current && !lockdownReportsOutage) announce(examPlayer.backOnline);
     wasOffline.current = offline;
   }, [offline, lockdownReportsOutage, answers]);
 }
