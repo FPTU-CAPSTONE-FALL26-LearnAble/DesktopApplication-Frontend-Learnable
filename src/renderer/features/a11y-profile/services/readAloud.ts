@@ -1,6 +1,9 @@
 import { describeElement, enteredAreas } from "@/lib/accessibility/describeElement";
 import { a11ySettingsStore } from "../store/a11ySettings";
 
+/** Content hidden from assistive technology, which Read aloud keeps silent about too. */
+const HIDDEN = '[aria-hidden="true"]';
+
 /**
  * Explicit alternative for students without an external screen reader.
  * Speaks focused context and changed live messages only after opt-in.
@@ -15,6 +18,8 @@ export function startReadAloud(): () => void {
   const speakFocus = (event: { target: EventTarget | null }) => {
     if (!a11ySettingsStore.getState().readAloud || !(event.target instanceof HTMLElement)) return;
     const target = event.target;
+    // Hidden from assistive technology (development controls, say): a screen reader says nothing here, so neither do we.
+    if (target.closest(HIDDEN)) return;
     const own = describeElement(target);
     if (!own) return;
     if (lastFocus?.target === target && lastFocus.text === own) return;

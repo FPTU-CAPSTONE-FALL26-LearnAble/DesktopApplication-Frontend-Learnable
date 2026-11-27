@@ -1019,7 +1019,6 @@ export const blockedResource = {
 
 /** The floating safe-demo recovery control. */
 export const demoRecovery = {
-  label: "Demo recovery",
   title: "Safe demo recovery",
   show: "Show demo recovery",
   hide: "Hide demo recovery",

@@ -50,7 +50,7 @@ describe("DevNavBar", () => {
     const user = userEvent.setup();
     const { nav } = fakeRouter();
     render(<DevNavBar nav={nav} />);
-    const omnibox = screen.getByRole("combobox", { name: "Route" });
+    const omnibox = screen.getByRole("combobox", { name: /^Route/, hidden: true });
     expect(omnibox).toHaveValue("/desktop-demos/home");
 
     await user.clear(omnibox);
@@ -62,7 +62,7 @@ describe("DevNavBar", () => {
     const { nav, emit } = fakeRouter();
     render(<DevNavBar nav={nav} />);
     emit(at("/thi-thu", "PUSH"), 1);
-    expect(screen.getByRole("combobox", { name: "Route" })).toHaveValue(
+    expect(screen.getByRole("combobox", { name: /^Route/, hidden: true })).toHaveValue(
       "/thi-thu",
     );
   });
@@ -71,8 +71,8 @@ describe("DevNavBar", () => {
     const user = userEvent.setup();
     const { nav, emit } = fakeRouter();
     render(<DevNavBar nav={nav} />);
-    const back = screen.getByRole("button", { name: "Back" });
-    const forward = screen.getByRole("button", { name: "Forward" });
+    const back = screen.getByRole("button", { name: /^Back/, hidden: true });
+    const forward = screen.getByRole("button", { name: /^Forward/, hidden: true });
     expect(back).toBeDisabled();
     expect(forward).toBeDisabled();
 
@@ -114,7 +114,7 @@ describe("DevNavBar", () => {
     const { nav } = fakeRouter();
     render(<DevNavBar nav={nav} />);
 
-    await user.click(screen.getByRole("combobox", { name: "Route" }));
+    await user.click(screen.getByRole("combobox", { name: /^Route/, hidden: true }));
     await user.keyboard("{Control>}{Enter}{/Control}");
     expect(onWindowKey).not.toHaveBeenCalled();
     window.removeEventListener("keydown", onWindowKey);
@@ -124,12 +124,21 @@ describe("DevNavBar", () => {
     const user = userEvent.setup();
     const { nav } = fakeRouter();
     const { unmount } = render(<DevNavBar nav={nav} />);
-    await user.click(screen.getByRole("button", { name: "Hide dev navigation" }));
+    await user.click(screen.getByRole("button", { name: "Hide dev navigation", hidden: true }));
     unmount();
 
     render(<DevNavBar nav={nav} />);
     expect(
-      screen.getByRole("button", { name: "Show dev navigation" }),
+      screen.getByTitle(/^Show dev navigation/),
     ).toBeInTheDocument();
+  });
+
+  it("is hidden from screen readers and Read aloud, with no Tab stops", () => {
+    const { nav } = fakeRouter();
+    const { container } = render(<DevNavBar nav={nav} />);
+    const bar = container.querySelector("aside")!;
+    expect(bar).toHaveAttribute("aria-hidden", "true");
+    expect(bar.querySelector("[aria-label]")).toBeNull();
+    for (const control of bar.querySelectorAll("button, input")) expect(control).toHaveAttribute("tabindex", "-1");
   });
 });

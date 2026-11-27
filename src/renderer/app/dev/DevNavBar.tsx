@@ -118,45 +118,49 @@ export function DevNavBar({ nav = router }: { nav?: DevNavRouter }) {
     return (
       <button
         type="button"
-        aria-label="Show dev navigation"
+        tabIndex={-1}
+        aria-hidden="true"
         title="Show dev navigation (Alt+D)"
         onClick={() => setCollapsed(false)}
         className={`fixed top-1 left-1/2 z-[2147483000] -translate-x-1/2 border border-dashed border-border bg-background/90 shadow ${buttonClass}`}
       >
-        <ChevronDown aria-hidden className="size-4" />
+        <ChevronDown className="size-4" />
       </button>
     );
   }
 
   return (
+    // Development only and not part of the exam: hidden from screen readers and Read aloud, and out of the Tab
+    // order. Alt+D focuses the route field; the titles are mouse tooltips.
     <aside
-      aria-label="Dev navigation"
+      aria-hidden="true"
       className="fixed top-2 left-1/2 z-[2147483000] flex -translate-x-1/2 items-center gap-1 rounded-full border border-dashed border-border bg-background/95 p-1 text-sm text-foreground shadow-lg backdrop-blur"
     >
       <button
         type="button"
-        aria-label="Back"
+        tabIndex={-1}
         title="Back (Alt+←)"
         disabled={index <= 0}
         onClick={() => void nav.navigate(-1)}
         className={buttonClass}
       >
-        <ArrowLeft aria-hidden className="size-4" />
+        <ArrowLeft className="size-4" />
       </button>
       <button
         type="button"
-        aria-label="Forward"
+        tabIndex={-1}
         title="Forward (Alt+→)"
         disabled={index >= maxIndex}
         onClick={() => void nav.navigate(1)}
         className={buttonClass}
       >
-        <ArrowRight aria-hidden className="size-4" />
+        <ArrowRight className="size-4" />
       </button>
       <form onSubmit={submit} className="flex">
         <input
           ref={inputRef}
-          aria-label="Route"
+          tabIndex={-1}
+          title="Route (Alt+D)"
           list="dev-nav-routes"
           spellCheck={false}
           value={draft}
@@ -184,12 +188,12 @@ export function DevNavBar({ nav = router }: { nav?: DevNavRouter }) {
       </form>
       <button
         type="button"
-        aria-label="Hide dev navigation"
-        title="Hide"
+        tabIndex={-1}
+        title="Hide dev navigation"
         onClick={() => setCollapsed(true)}
         className={buttonClass}
       >
-        <ChevronUp aria-hidden className="size-4" />
+        <ChevronUp className="size-4" />
       </button>
       </aside>
   );
