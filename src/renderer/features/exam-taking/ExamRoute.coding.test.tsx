@@ -69,7 +69,8 @@ it("opens a resumed C Coding question with its statement, examples and saved pro
     await user.click(screen.getByRole("button", { name: /^Run/ }));
     expect(await screen.findByText("1 of 2 sample tests passed", undefined, { timeout: 4_000 })).toBeInTheDocument();
     const failed = within(screen.getByRole("region", { name: "Test results" })).getAllByRole("listitem")[0];
-    expect(within(failed).getByLabelText("Your output")).toHaveTextContent("-14");
+    // The output block follows its visible label; it has no accessible name of its own.
+    expect(within(failed).getByText("Your output").nextElementSibling).toHaveTextContent("-14");
     const runs = fetcher.mock.calls.filter(([url]) => String(url).endsWith("/code-runs"));
     expect(runs.map(([url, init]) => [String(url), JSON.parse(String(init?.body)).expectedRevision]))
       .toEqual([[`/api/v1/exam-attempts/${snapshot.attemptId}/questions/${question.attemptQuestionId}/code-runs`, 1]]);
