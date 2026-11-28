@@ -1,7 +1,0 @@
-/* SYNCED FROM learnable-web — do not edit in this repo.
-   Edit src/shared/... in learnable-web and run pnpm sync:ui. */
-import { Input } from "@/shared/ui/primitives/input";
-import { Label } from "@/shared/ui/primitives/label";
-import { QuestionFrame, type QuestionFrameProps } from "./QuestionFrame";
-export interface TextEntryQuestionProps extends Omit<QuestionFrameProps, "children" | "hasAnswer"> { value: string; onValueChange: (value: string) => void; numeric?: boolean; suffix?: string; }
-export function TextEntryQuestion({ questionNumber, questionCount, stemLang, stem, value, onValueChange, onReset, flagged, onToggleFlag, numeric = false, suffix, className }: TextEntryQuestionProps) { const inputId = `entry-answer-${questionNumber}`; return <QuestionFrame questionNumber={questionNumber} questionCount={questionCount} stemLang={stemLang} stem={stem} hasAnswer={value.trim().length > 0} onReset={onReset} flagged={flagged} onToggleFlag={onToggleFlag} className={className}><div className="max-w-md space-y-2"><Label htmlFor={inputId} className="text-base">{numeric ? "Enter a number" : "Enter your answer"}</Label><div className="flex items-center gap-2"><Input id={inputId} value={value} inputMode={numeric ? "decimal" : "text"} aria-describedby={suffix ? `${inputId}-suffix` : undefined} onChange={(event) => onValueChange(event.target.value)} className="h-12 bg-card text-base" />{suffix ? <span id={`${inputId}-suffix`} className="text-base text-muted-foreground">{suffix}</span> : null}</div></div></QuestionFrame>; }

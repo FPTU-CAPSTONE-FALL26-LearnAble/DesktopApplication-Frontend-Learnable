@@ -8,7 +8,7 @@ import type { PlayerQuestion } from "../assessment-player-types";
 
 const questions: PlayerQuestion[] = [
   { id: "one", kind: "single", title: "Multiple choice", prompt: "First stem", options: ["A", "B"] },
-  { id: "two", kind: "text", title: "Text entry", prompt: "Second stem" },
+  { id: "two", kind: "essay", title: "Essay", prompt: "Second stem" },
 ];
 
 function renderPlayer(props: Partial<AssessmentPlayerProps> = {}) {
@@ -53,7 +53,7 @@ describe("AssessmentPlayer", () => {
     const { user } = renderPlayer({ answers: { one: "A" } });
     await user.click(screen.getByRole("tab", { name: /Not attempted \(1\)/ }));
     expect(screen.queryByRole("button", { name: /^1 Answered/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "2 Unattempted Text entry" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "2 Unattempted Essay" })).toBeInTheDocument();
   });
 
   it("submits from review and shows answered, flagged, and unattempted status badges", async () => {

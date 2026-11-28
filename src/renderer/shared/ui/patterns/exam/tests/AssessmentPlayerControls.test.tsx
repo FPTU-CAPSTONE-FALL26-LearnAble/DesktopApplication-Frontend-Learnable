@@ -8,6 +8,7 @@ import { AssessmentPlayerContrastOptions, type ContrastOption } from "../Assessm
 import { AssessmentPlayerTextSizeOptions, type TextScaleOption } from "../AssessmentPlayerTextSizeOptions";
 import { AssessmentPlayerOptions } from "../AssessmentPlayerOptions";
 import { QuestionPager } from "../QuestionPager";
+import { QuestionContentsTable } from "../QuestionContentsTable";
 
 function Contrast() {
   const [value, setValue] = useState<ContrastOption>("default");
@@ -66,6 +67,15 @@ describe("remaining-time toggle", () => {
   });
 });
 
+describe("options sub-view", () => {
+  it("gives Back to options the exam size, so it meets 44px and grows with text", async () => {
+    const user = userEvent.setup();
+    render(<AssessmentPlayerOptions open onOpenChange={() => {}} onSelectSetting={vi.fn()} onContrastChange={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: /^Contrast/ }));
+    expect(screen.getByRole("button", { name: "Back to options" })).toHaveAttribute("data-size", "exam");
+  });
+});
+
 describe("question pager", () => {
   it("adds no empty Tab stop before Previous and Next, and renders no footer", async () => {
     const user = userEvent.setup();
@@ -76,5 +86,32 @@ describe("question pager", () => {
     expect(screen.getByRole("button", { name: "Previous" })).toHaveFocus();
     expect(screen.queryByRole("group", { name: "Question navigation" })).not.toBeInTheDocument();
     expect(screen.queryByRole("contentinfo")).not.toBeInTheDocument();
+  });
+
+  it("keeps the button's focus ring on Previous and Next", () => {
+    render(<QuestionPager currentIndex={1} questionCount={3} view="question" onGoTo={() => {}} onViewChange={() => {}} />);
+    for (const name of ["Previous", "Next"]) {
+      const button = screen.getByRole("button", { name });
+      // Buttons draw focus with a ring (they set outline-none), so removing it hides keyboard focus.
+      expect(button.className).toContain("focus-visible:ring-3");
+      expect(button.className).not.toContain("focus-visible:ring-0");
+    }
+  });
+});
+
+describe("question contents table", () => {
+  it("sizes its column headers from the text scale, not fixed pixels", () => {
+    render(
+      <QuestionContentsTable
+        questions={[]}
+        visibleQuestions={[]}
+        answers={{}}
+        flagged={[]}
+        onOpenQuestion={() => {}}
+      />,
+    );
+    for (const header of screen.getAllByRole("columnheader")) {
+      expect(header.className).not.toMatch(/text-\[\d+px\]/);
+    }
   });
 });

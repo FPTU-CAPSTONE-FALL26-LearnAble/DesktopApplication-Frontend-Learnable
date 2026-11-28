@@ -28,6 +28,42 @@ describe("Button primitive", () => {
     expect(btn).toBeInTheDocument();
   });
 
+  it("styles settings rows from their state attributes, not from caller classes", () => {
+    render(
+      <div>
+        <Button variant="option" size="row" role="radio" aria-checked="true">
+          Radio row
+        </Button>
+        <Button variant="option-outline" size="row" aria-pressed="true">
+          Toggle row
+        </Button>
+      </div>,
+    );
+    const radio = screen.getByRole("radio", { name: "Radio row" });
+    const toggle = screen.getByRole("button", { name: "Toggle row" });
+
+    // The selected look is keyed to the ARIA state, so it is never applied
+    // unconditionally and cannot disagree with what a screen reader announces.
+    expect(radio).toHaveClass("aria-checked:bg-player-accent-soft");
+    expect(radio).not.toHaveClass("bg-player-accent-soft");
+    expect(toggle).toHaveClass("aria-pressed:bg-player-accent-soft");
+    expect(toggle).not.toHaveClass("bg-player-accent-soft");
+    // Row size keeps the old 54px row with em padding that follows --text-scale.
+    expect(radio).toHaveClass("min-h-[54px]", "py-[0.75em]", "px-5", "text-base");
+  });
+
+  it("styles a flagged question action from aria-pressed, not from caller classes", () => {
+    render(
+      <Button variant="question-action" size="exam" aria-pressed="true">
+        Flagged
+      </Button>,
+    );
+    const flag = screen.getByRole("button", { name: "Flagged" });
+    expect(flag).toHaveClass("aria-pressed:bg-player-flag", "aria-pressed:border-player-flag-border");
+    expect(flag).not.toHaveClass("bg-player-flag");
+    expect(flag).toHaveAttribute("data-variant", "question-action");
+  });
+
   it("has no axe violations", async () => {
     const { container } = render(
       <div>
