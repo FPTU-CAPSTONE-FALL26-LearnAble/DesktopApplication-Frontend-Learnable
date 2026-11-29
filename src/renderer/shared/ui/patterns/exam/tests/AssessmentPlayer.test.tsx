@@ -2,6 +2,10 @@
    Edit src/shared/... in learnable-web and run pnpm sync:ui. */
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
+
+// jsdom has no layout; CodeMirror measures text ranges after updates.
+Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 import userEvent from "@testing-library/user-event";
 import { AssessmentPlayer, type AssessmentPlayerProps } from "../AssessmentPlayer";
 import type { PlayerQuestion } from "../assessment-player-types";
@@ -134,5 +138,18 @@ describe("AssessmentPlayer", () => {
       />,
     );
     expect(screen.getByRole("radio", { name: "B" })).toBeDisabled();
+  });
+
+  it("gives a PlantUML essay the full width and the question strip, like a coding question", () => {
+    renderPlayer({
+      questions: [
+        ...questions,
+        { id: "uml", kind: "essay", title: "PlantUML", prompt: "Model it", essay: { format: "PlantUml" } },
+      ],
+      navigation: { questionId: "uml", view: "question", filter: "all" },
+    });
+    expect(screen.getByRole("textbox", { name: "PlantUML code editor" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Question navigation" })).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "All questions" })).not.toBeInTheDocument();
   });
 });

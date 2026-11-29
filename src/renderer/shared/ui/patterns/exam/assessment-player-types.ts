@@ -67,6 +67,19 @@ export interface PlayerQuestion {
   image?: { src: string; alt: string };
   /** Kind "coding" only; its `prompt` is limited Markdown. */
   coding?: CodingConfig;
+  /**
+   * Kind "essay" only. "PlantUml" answers are PlantUML source, written in the
+   * PlantUML workspace (its `prompt` is limited Markdown); default "Text".
+   */
+  essay?: { format: "Text" | "PlantUml" };
+}
+
+/** A question answered in a full-width workspace instead of the reading column. */
+export function usesWorkspace(question: PlayerQuestion | undefined) {
+  return (
+    question?.kind === "coding" ||
+    (question?.kind === "essay" && question.essay?.format === "PlantUml")
+  );
 }
 
 export type Answer = string | string[] | undefined;

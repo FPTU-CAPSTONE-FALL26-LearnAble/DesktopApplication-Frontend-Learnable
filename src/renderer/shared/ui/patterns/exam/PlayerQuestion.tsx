@@ -7,6 +7,8 @@ import {
   type PlayerQuestion as PlayerQuestionData,
 } from "./assessment-player-types";
 import { CodingWorkspace } from "./CodingWorkspace";
+import { PlantUmlWorkspace } from "./PlantUmlWorkspace";
+import type { PlantUmlRenderer } from "./plantUmlRender";
 import { MultipleChoiceQuestion } from "./MultipleChoiceQuestion";
 import { MultipleResponseQuestion } from "./MultipleResponseQuestion";
 import { TextAreaQuestion } from "./TextAreaQuestion";
@@ -29,6 +31,8 @@ export interface PlayerQuestionProps {
   lastCodeRun?: CodeRunResult;
   /** Coding questions: a run started on an earlier visit is still going. */
   codeRunPending?: boolean;
+  /** PlantUML essays: draws the diagram preview. */
+  onRenderPlantUml?: PlantUmlRenderer;
 }
 
 /** Renders the question pattern that matches `question.kind`. */
@@ -46,6 +50,7 @@ export function PlayerQuestion({
   onRunCode,
   lastCodeRun,
   codeRunPending,
+  onRenderPlantUml,
 }: PlayerQuestionProps) {
   const strings = vi.exam.player;
   const value = typeof answer === "string" ? answer : "";
@@ -96,6 +101,22 @@ export function PlayerQuestion({
     }
     case "essay":
     case "textarea":
+      if (question.kind === "essay" && question.essay?.format === "PlantUml") {
+        return (
+          <PlantUmlWorkspace
+            questionNumber={questionNumber}
+            questionCount={questionCount}
+            prompt={question.prompt}
+            stemLang={question.stemLang}
+            image={question.image}
+            code={typeof answer === "string" ? answer : undefined}
+            onCodeChange={(code) => onAnswerChange(code === "" ? undefined : code)}
+            onRender={onRenderPlantUml}
+            disabled={disabled}
+            className={className}
+          />
+        );
+      }
       return (
         <TextAreaQuestion
           {...shared}

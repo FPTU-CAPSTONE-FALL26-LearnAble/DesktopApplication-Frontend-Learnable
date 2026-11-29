@@ -2,6 +2,10 @@
    Edit src/shared/... in learnable-web and run pnpm sync:ui. */
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+
+// jsdom has no layout; CodeMirror measures text ranges after updates.
+Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 import userEvent from "@testing-library/user-event";
 import { PlayerQuestion } from "../PlayerQuestion";
 import type {
@@ -89,5 +93,24 @@ describe("PlayerQuestion", () => {
     );
     await user.click(screen.getByRole("checkbox", { name: "B" }));
     expect(onAnswerChange).toHaveBeenCalledWith(["A", "B"]);
+  });
+
+  it("opens a PlantUML essay in the PlantUML workspace and keeps a Text essay as a plain box", () => {
+    const { unmount } = render(
+      <PlayerQuestion
+        question={{ ...base, kind: "essay", essay: { format: "PlantUml" } }}
+        questionNumber={1}
+        questionCount={1}
+        answer={undefined}
+        flagged={false}
+        onAnswerChange={vi.fn()}
+        onToggleFlag={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("textbox", { name: "PlantUML code editor" })).toBeInTheDocument();
+    unmount();
+    renderQuestion({ ...base, kind: "essay", essay: { format: "Text" } });
+    expect(screen.queryByRole("textbox", { name: "PlantUML code editor" })).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox")).toBeInTheDocument();
   });
 });
