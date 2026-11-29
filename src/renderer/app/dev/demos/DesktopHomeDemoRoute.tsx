@@ -94,6 +94,17 @@ export function DesktopHomeDemoRoute() {
       actionText: "Làm bài lập trình",
       targetUrl: "/desktop-demos/coding-workspace",
     },
+    {
+      id: "demo-plantuml-01",
+      title: "Bài thi mẫu: Vẽ sơ đồ PlantUML (SWR302)",
+      statusText: "Bài thi thử nghiệm không giới hạn số lần làm",
+      statusType: "not-taken",
+      startDate: "Bất kỳ thời gian nào",
+      endDate: "Hạn chót: 31/12/2026",
+      timeLimit: "Thời lượng: 60 phút",
+      actionText: "Làm bài vẽ sơ đồ",
+      targetUrl: "/desktop-demos/plantuml-workspace",
+    },
   ];
 
   return (
