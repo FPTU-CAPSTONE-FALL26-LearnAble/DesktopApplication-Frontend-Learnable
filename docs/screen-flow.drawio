@@ -1,0 +1,49 @@
+<mxfile host="app.diagrams.net"><diagram id="desktop-screen-flow" name="Desktop screen flow"><mxGraphModel adaptiveColors="auto" grid="1" gridSize="10" page="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+<mxCell id="title" value="LearnAble Desktop App – Screen Flow" style="text;html=1;fontSize=20;fontStyle=1;align=left;verticalAlign=middle;" vertex="1" parent="1"><mxGeometry x="40" y="20" width="600" height="40" as="geometry"/></mxCell>
+<mxCell id="m0" value="Sign in" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1"><mxGeometry x="40" y="120" width="160" height="60" as="geometry"/></mxCell>
+<mxCell id="m1" value="Confirm exam session" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1"><mxGeometry x="260" y="120" width="160" height="60" as="geometry"/></mxCell>
+<mxCell id="m2" value="Wait for check-in" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1"><mxGeometry x="480" y="120" width="160" height="60" as="geometry"/></mxCell>
+<mxCell id="m3" value="Device check" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1"><mxGeometry x="700" y="120" width="160" height="60" as="geometry"/></mxCell>
+<mxCell id="m4" value="Recording consent" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1"><mxGeometry x="920" y="120" width="160" height="60" as="geometry"/></mxCell>
+<mxCell id="m5" value="Start exam" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1"><mxGeometry x="1140" y="120" width="160" height="60" as="geometry"/></mxCell>
+<mxCell id="m6" value="Exam (assessment player)" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1"><mxGeometry x="1360" y="120" width="160" height="60" as="geometry"/></mxCell>
+<mxCell id="m7" value="Submission receipt" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1"><mxGeometry x="1580" y="120" width="160" height="60" as="geometry"/></mxCell>
+<mxCell id="m8" value="Check-out status" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1"><mxGeometry x="1800" y="120" width="160" height="60" as="geometry"/></mxCell>
+<mxCell id="m9" value="Exam session ended" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1"><mxGeometry x="2020" y="120" width="160" height="60" as="geometry"/></mxCell>
+<mxCell id="g1" value="Gesture update" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1"><mxGeometry x="40" y="280" width="160" height="60" as="geometry"/></mxCell>
+<mxCell id="n1" value="No exam today" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1"><mxGeometry x="260" y="280" width="160" height="60" as="geometry"/></mxCell>
+<mxCell id="p1" value="Exam rules review" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1"><mxGeometry x="40" y="440" width="160" height="60" as="geometry"/></mxCell>
+<mxCell id="s1" value="Waiting for exam to open" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1"><mxGeometry x="1180" y="240" width="160" height="60" as="geometry"/></mxCell>
+<mxCell id="s2" value="Exam rules check" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1"><mxGeometry x="1180" y="320" width="160" height="60" as="geometry"/></mxCell>
+<mxCell id="s3" value="Start error" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1"><mxGeometry x="1180" y="400" width="160" height="60" as="geometry"/></mxCell>
+<mxCell id="x1" value="Multiple choice question" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1"><mxGeometry x="1400" y="240" width="160" height="60" as="geometry"/></mxCell>
+<mxCell id="x2" value="Essay question" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1"><mxGeometry x="1400" y="320" width="160" height="60" as="geometry"/></mxCell>
+<mxCell id="x3" value="Coding workspace" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1"><mxGeometry x="1400" y="400" width="160" height="60" as="geometry"/></mxCell>
+<mxCell id="x4" value="Submit confirmation" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1"><mxGeometry x="1400" y="480" width="160" height="60" as="geometry"/></mxCell>
+<mxCell id="x5" value="Connection status" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1"><mxGeometry x="1400" y="560" width="160" height="60" as="geometry"/></mxCell>
+<mxCell id="x6" value="Suspension notice" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1"><mxGeometry x="1400" y="640" width="160" height="60" as="geometry"/></mxCell>
+<mxCell id="x7" value="Sign in again" style="rounded=0;whiteSpace=wrap;html=1;fontSize=14;" vertex="1" parent="1"><mxGeometry x="1400" y="720" width="160" height="60" as="geometry"/></mxCell>
+<mxCell id="e01" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="m0" target="m1"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="e12" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="m1" target="m2"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="e23" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="m2" target="m3"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="e34" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="m3" target="m4"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="e45" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="m4" target="m5"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="e56" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="m5" target="m6"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="e67" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="m6" target="m7"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="e78" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="m7" target="m8"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="e89" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;" edge="1" parent="1" source="m8" target="m9"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="eg1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=default;" edge="1" parent="1" source="m0" target="g1"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="eg2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=1;exitY=0.5;entryX=0;entryY=0.75;labelBackgroundColor=default;" edge="1" parent="1" source="g1" target="m1"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="en1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;labelBackgroundColor=default;" edge="1" parent="1" source="m1" target="n1"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="ep1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=1;exitY=0.5;entryX=1;entryY=0.75;labelBackgroundColor=default;" edge="1" parent="1" source="p1" target="m0"><mxGeometry relative="1" as="geometry"><Array as="points"><mxPoint x="230" y="470"/><mxPoint x="230" y="165"/></Array></mxGeometry></mxCell>
+<mxCell id="es1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.1;exitY=1;entryX=0;entryY=0.5;" edge="1" parent="1" source="m5" target="s1"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="es2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.1;exitY=1;entryX=0;entryY=0.5;" edge="1" parent="1" source="m5" target="s2"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="es3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.1;exitY=1;entryX=0;entryY=0.5;" edge="1" parent="1" source="m5" target="s3"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="ex1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.1;exitY=1;entryX=0;entryY=0.5;" edge="1" parent="1" source="m6" target="x1"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="ex2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.1;exitY=1;entryX=0;entryY=0.5;" edge="1" parent="1" source="m6" target="x2"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="ex3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.1;exitY=1;entryX=0;entryY=0.5;" edge="1" parent="1" source="m6" target="x3"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="ex4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.1;exitY=1;entryX=0;entryY=0.5;" edge="1" parent="1" source="m6" target="x4"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="ex5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.1;exitY=1;entryX=0;entryY=0.5;" edge="1" parent="1" source="m6" target="x5"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="ex6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.1;exitY=1;entryX=0;entryY=0.5;" edge="1" parent="1" source="m6" target="x6"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="ex7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;exitX=0.1;exitY=1;entryX=0;entryY=0.5;" edge="1" parent="1" source="m6" target="x7"><mxGeometry relative="1" as="geometry"/></mxCell>
+</root></mxGraphModel></diagram></mxfile>
