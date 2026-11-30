@@ -164,24 +164,31 @@ function scriptRun(sourceCode) {
 //   checkIn → waiting for the lecturer to check them in        (NotCheckedIn, schedule Published)
 //   waiting → checked in: devices, consent, waiting room        (WaitingForOpen, Present, Published)
 //   open    → the lecturer opened the exam; the app starts it   (ReadyToStart, Present, Open)
+//   then, once the attempt is submitted                          (Submitted, Present)
+//   checked out by the lecturer (only after submitting, as the exam service requires)   (CheckedOut, CheckedOut)
 // MOCK_FLOW=auto (default) moves on by itself: check-in MOCK_CHECKIN_SECONDS after the check-in screen first asks,
 // opening MOCK_OPEN_SECONDS after the last consent is accepted (or MOCK_WAITING_OPEN_SECONDS after the first
-// waiting read when there is nothing to accept). MOCK_FLOW=manual waits for the control page at /dev.
+// waiting read when there is nothing to accept), check-out MOCK_CHECKOUT_SECONDS after the first read once submitted. MOCK_FLOW=manual waits for the control page at /dev.
 // MOCK_FLOW=open starts open, as this mock did before, to go straight to the exam.
 const FLOW_MODE = ["auto", "manual", "open"].includes(process.env.MOCK_FLOW) ? process.env.MOCK_FLOW : "auto";
 const CHECKIN_SECONDS = Number(process.env.MOCK_CHECKIN_SECONDS || 10);
 const OPEN_SECONDS = Number(process.env.MOCK_OPEN_SECONDS || 20);
 const WAITING_OPEN_SECONDS = Number(process.env.MOCK_WAITING_OPEN_SECONDS || 60);
+const CHECKOUT_SECONDS = Number(process.env.MOCK_CHECKOUT_SECONDS || 15);
 let flowStage = FLOW_MODE === "open" ? "open" : "checkIn"; // "checkIn" | "waiting" | "open"
 let flowBase = Date.now(); // Shift times are fixed from here, so they do not move between polls.
 let checkInAt = null; // When auto mode checks the student in.
 let openAt = null; // When auto mode opens the exam.
+let checkedOut = false; // The lecturer checked the student out (after submission only).
+let checkOutAt = null; // When auto mode checks the student out.
 
 function resetFlow() {
   flowStage = FLOW_MODE === "open" ? "open" : "checkIn";
   flowBase = Date.now();
   checkInAt = null;
   openAt = null;
+  checkedOut = false;
+  checkOutAt = null;
 }
 
 /** Moves the auto flow on when its time has come; called before every flow read. */
@@ -190,6 +197,7 @@ function advanceFlow() {
   const now = Date.now();
   if (flowStage === "checkIn" && checkInAt !== null && now >= checkInAt) flowStage = "waiting";
   if (flowStage === "waiting" && openAt !== null && now >= openAt) flowStage = "open";
+  if (attemptStatus === "Submitted" && !checkedOut && checkOutAt !== null && now >= checkOutAt) checkedOut = true;
 }
 
 function setFlowStage(stage) {
@@ -373,10 +381,16 @@ function buildAttemptSnapshot() {
 function entryStatusView() {
   advanceFlow();
   const base = { examScheduleId: SCHEDULE_ID, enrollmentId: ENROLLMENT_ID, serverTime: iso() };
+  if (attemptStatus === "Submitted" && checkedOut) {
+    return { ...base, state: "CheckedOut", canEnterWaitingRoom: false, canStartExam: false, scheduleStatus: "Open",
+      attendanceStatus: "CheckedOut", openedAt: iso(flowBase), attemptId: null,
+      messageCode: "EXAM_CHECKED_OUT", announcementText: "You have completed check-out from the exam room." };
+  }
   if (attemptStatus === "Submitted") {
+    if (FLOW_MODE === "auto" && checkOutAt === null) checkOutAt = Date.now() + CHECKOUT_SECONDS * 1000;
     return { ...base, state: "Submitted", canEnterWaitingRoom: false, canStartExam: false, scheduleStatus: "Open",
       attendanceStatus: "Present", openedAt: iso(flowBase), attemptId: null,
-      messageCode: "EXAM_SUBMITTED", announcementText: "Your attempt has been submitted." };
+      messageCode: "EXAM_SUBMITTED", announcementText: "You have submitted. Please wait for your lecturer to check you out." };
   }
   if (flowStage === "checkIn") {
     if (FLOW_MODE === "auto" && checkInAt === null) checkInAt = Date.now() + CHECKIN_SECONDS * 1000;
@@ -402,7 +416,7 @@ function entryStatusView() {
 function flowView() {
   const seconds = (at) => (at === null ? null : Math.max(0, Math.ceil((at - Date.now()) / 1000)));
   return { mode: FLOW_MODE, stage: flowStage, checkInInSeconds: seconds(checkInAt), openInSeconds: seconds(openAt),
-    consent: consent.view(), attemptStarted, attemptStatus, attemptId, networkMode };
+    checkedOut, checkOutInSeconds: checkedOut ? null : seconds(checkOutAt), consent: consent.view(), attemptStarted, attemptStatus, attemptId, networkMode };
 }
 
 const scenarioOptions = (kind) => Object.entries(CONSENT_SCENARIOS).filter(([, s]) => s.kinds.includes(kind))
@@ -416,7 +430,8 @@ button{font:inherit;padding:.5rem 1rem;margin:.25rem .25rem .25rem 0;cursor:poin
 </head><body><h1>Mock exam day</h1>
 <p>Sign in with any email and password (password <code>sai-mat-khau</code> is refused; email <code>doi-mat-khau</code> must change the password). Each sign-in starts the exam day again.</p>
 <h2>Lecturer</h2>
-<p><button data-stage="checkIn">Not checked in</button><button data-stage="waiting">Check the student in</button><button data-stage="open">Open the exam</button><button data-stage="reset">Reset everything</button></p>
+<p><button data-stage="checkIn">Not checked in</button><button data-stage="waiting">Check the student in</button><button data-stage="open">Open the exam</button><button data-stage="checkOut">Check the student out</button><button data-stage="reset">Reset everything</button></p>
+<p>Check-out works only once the attempt is submitted, as on the exam service. <span id="flow-error" role="alert"></span></p>
 <h2>Network</h2>
 <p>Simulates an outage without restarting the server, so the attempt and its answers survive it.</p>
 <p><button data-network="online">Online</button><button data-network="unreachable">Unreachable</button><button data-network="lose-responses">Lose responses</button></p>
@@ -436,7 +451,8 @@ button{font:inherit;padding:.5rem 1rem;margin:.25rem .25rem .25rem 0;cursor:poin
 const show = (d) => { document.getElementById("state").textContent = JSON.stringify(d, null, 2); };
 const refresh = () => fetch("/dev/flow").then(r => r.json()).then(r => show(r.data));
 document.querySelectorAll("[data-stage]").forEach(b => b.onclick = () =>
-  fetch("/dev/flow", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stage: b.dataset.stage }) }).then(refresh));
+  fetch("/dev/flow", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stage: b.dataset.stage }) })
+    .then(r => r.json()).then(r => { document.getElementById("flow-error").textContent = r.success === false ? r.message : ""; refresh(); }));
 document.querySelectorAll("[data-network]").forEach(b => b.onclick = () =>
   fetch("/dev/network", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: b.dataset.network }) }).then(refresh));
 document.querySelectorAll("[data-hook]").forEach(b => b.onclick = () => fetch("/dev/" + b.dataset.hook, { method: "POST" }).then(refresh));
@@ -515,8 +531,16 @@ const server = createServer(async (req, res) => {
       const body = await parseJson(req);
       if (body.stage === "reset") {
         resetState();
+      } else if (body.stage === "checkOut") {
+        // As CheckOutAsync on the exam service: the attempt must be submitted first.
+        if (attemptStatus !== "Submitted") {
+          fail(res, 409, "The attempt must be submitted before check-out.");
+          return;
+        }
+        checkedOut = true;
+        checkOutAt = null;
       } else if (!["checkIn", "waiting", "open"].includes(body.stage)) {
-        fail(res, 400, "stage must be checkIn, waiting, open or reset");
+        fail(res, 400, "stage must be checkIn, waiting, open, checkOut or reset");
         return;
       } else {
         setFlowStage(body.stage);
