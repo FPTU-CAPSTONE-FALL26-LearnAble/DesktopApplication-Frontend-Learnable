@@ -141,9 +141,14 @@ startDesktopShell(() => {
   // 10 minutes after each read, and the restricted exam window cannot reach the storage host itself.
   const audioClient = createBackendClient(signedInBackend);
   // A private in-memory session: no disk cache, no cookies, outside the exam window's request rules (main's own reads).
+  // Development only: why a clip was not downloaded or handed over.
+  const examAudioLog = app.isPackaged ? undefined : (...parts: unknown[]) => console.log("[exam-audio]", ...parts);
   const audioSession = session.fromPartition("learnable-exam-audio", { cache: false });
   const examAudio = createExamAudioCache({
     now: () => Date.now(),
+    // The local mock backend serves its clips over HTTP; `httpHosts` is always empty in a packaged build.
+    httpHosts,
+    log: examAudioLog,
     download: (url, signal) => audioSession.fetch(url, { signal, redirect: "error", credentials: "omit" }),
     read: async (attemptId, signal) => {
       const token = await audioClient.token();
@@ -160,7 +165,7 @@ startDesktopShell(() => {
     if (attemptId) void examAudio.prepare(attemptId);
     else if (["Idle", "Released"].includes(lockdown.state().phase)) examAudio.clear();
   });
-  registerExamAudioHandlers(examAudio, admittedAttempt, () => app.isAccessibilitySupportEnabled(), getMainWindow, getRendererUrl());
+  registerExamAudioHandlers(examAudio, admittedAttempt, () => app.isAccessibilitySupportEnabled(), getMainWindow, getRendererUrl(), examAudioLog);
   // PlantUML previews: main sends the answer's source to the configured PlantUML server (the restricted exam window
   // cannot reach it). Without a server configured nothing is sent and the workspace shows no preview.
   const plantUmlServer = checkPlantUmlServer(__PLANTUML_URL__, httpHosts);

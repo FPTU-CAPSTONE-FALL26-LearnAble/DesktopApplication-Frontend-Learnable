@@ -13,6 +13,13 @@ export interface ExamAudioPorts {
   maxClipBytes?: number;
   maxTotalBytes?: number;
   concurrency?: number;
+  /**
+   * Development only: hosts (`host` or `host:port`) whose clips may come over plain HTTP, such as the local mock
+   * backend. Always empty in a packaged build, where every clip must be HTTPS.
+   */
+  httpHosts?: readonly string[];
+  /** Development diagnostics. */
+  log?: (...parts: unknown[]) => void;
 }
 
 /** A link this close to expiry is refreshed before use. */
@@ -51,6 +58,12 @@ export function createExamAudioCache(ports: ExamAudioPorts) {
   const maxClip = ports.maxClipBytes ?? 32 * 1024 * 1024;
   const maxTotal = ports.maxTotalBytes ?? 512 * 1024 * 1024;
   const concurrency = ports.concurrency ?? 4;
+  const httpHosts = ports.httpHosts ?? [];
+  const allowedLink = (value: string) => {
+    const url = new URL(value);
+    if (url.protocol === "https:") return true;
+    return url.protocol === "http:" && (httpHosts.includes(url.hostname) || httpHosts.includes(`${url.hostname}:${url.port || "80"}`));
+  };
   let current: {
     attemptId: string; controller: AbortController; links: Map<string, Link>; clips: Map<string, Promise<AudioClip | null>>;
     refreshing: Promise<boolean> | null; total: number; ready: Promise<void>;
@@ -60,15 +73,16 @@ export function createExamAudioCache(ports: ExamAudioPorts) {
     for (let attempt = 0; attempt < 2; attempt++) {
       if (session.controller.signal.aborted) return null;
       let link = session.links.get(key);
-      if (!link) return null;
+      if (!link) { ports.log?.("no link for", key); return null; }
       if (link.expiresAt - ports.now() < EXPIRY_MARGIN_MS) {
         if (!await refresh(session)) return null;
         link = session.links.get(key);
         if (!link) return null;
       }
       try {
-        if (new URL(link.url).protocol !== "https:") return null;
+        if (!allowedLink(link.url)) { ports.log?.("link not allowed", link.url); return null; }
         const response = await ports.download(link.url, session.controller.signal);
+        ports.log?.("download", key, response.status);
         if (!response.ok) {
           await response.body?.cancel().catch(() => {});
           // A refused or expired signature: read fresh links once, then try again.
@@ -82,7 +96,8 @@ export function createExamAudioCache(ports: ExamAudioPorts) {
         if (session.controller.signal.aborted) return null;
         session.total += bytes.byteLength;
         return { type: contentType(response, link.url), bytes };
-      } catch {
+      } catch (error) {
+        ports.log?.("download failed", key, error);
         if (session.controller.signal.aborted) return null;
         if (attempt === 0 && await refresh(session)) continue;
         return null;
@@ -97,7 +112,7 @@ export function createExamAudioCache(ports: ExamAudioPorts) {
       if (snapshot.attemptId.toLowerCase() !== session.attemptId) return false;
       session.links = attemptLinks(snapshot);
       return true;
-    }, () => false).finally(() => { session.refreshing = null; });
+    }, (error) => { ports.log?.("read failed", error); return false; }).finally(() => { session.refreshing = null; });
     return session.refreshing;
   }
 
@@ -115,6 +130,7 @@ export function createExamAudioCache(ports: ExamAudioPorts) {
     prepare(attemptId: string): Promise<void> {
       const id = attemptId.toLowerCase();
       if (current?.attemptId === id) return current.ready;
+      ports.log?.("prepare", id);
       this.clear();
       const session: NonNullable<typeof current> = {
         attemptId: id, controller: new AbortController(), links: new Map(), clips: new Map(), refreshing: null, total: 0,
@@ -135,7 +151,7 @@ export function createExamAudioCache(ports: ExamAudioPorts) {
     /** A clip of the prepared attempt. A clip that failed earlier is tried again with fresh links. */
     async get(attemptId: string, questionId: string, optionId?: string): Promise<AudioClip | null> {
       const session = current;
-      if (!session || session.attemptId !== attemptId.toLowerCase()) return null;
+      if (!session || session.attemptId !== attemptId.toLowerCase()) { ports.log?.("get: not the prepared attempt", attemptId, session?.attemptId); return null; }
       const key = clipKey(questionId, optionId);
       const clip = await load(session, key);
       if (clip || session !== current || session.controller.signal.aborted) return clip;
