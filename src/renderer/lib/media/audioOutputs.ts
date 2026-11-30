@@ -106,17 +106,17 @@ export function createAudioPort(): Ports["audio"] {
         log("playTone: setSinkId ok →", deviceId);
       } catch (error) {
         // Không đặt được sink (quyền / id lạ) — phát trên loa mặc định.
-        log("playTone: setSinkId lỗi →", error);
+        log("playTone: setSinkId error →", error);
       }
     } else {
-      log("playTone: loa mặc định (deviceId =", deviceId, ")");
+      log("playTone: default speaker (deviceId =", deviceId, ")");
     }
     current = audio;
     try {
       await audio.play();
-      log("playTone: đang phát âm thử");
+      log("playTone: playing test tone");
     } catch (error) {
-      log("playTone: play() lỗi →", error);
+      log("playTone: play() error →", error);
     }
   }
 }

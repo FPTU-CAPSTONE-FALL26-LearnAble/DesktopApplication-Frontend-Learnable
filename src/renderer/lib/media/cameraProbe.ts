@@ -124,7 +124,7 @@ export function createCameraPort(deps?: {
 
   return {
     openPreview(deviceId) {
-      log("preview: mở stream", deviceId);
+      log("preview: opening stream", deviceId);
       return openStream(deviceId);
     },
 
@@ -149,7 +149,7 @@ export function createCameraPort(deps?: {
         cameras.length,
         "videoinput →",
         kept.length,
-        "sau khi loại ảo:",
+        "after removing virtual cameras:",
         kept.map((c) => c.label),
       );
       return kept;
@@ -159,22 +159,22 @@ export function createCameraPort(deps?: {
       let stream: MediaStream | null = null;
       let video: HTMLVideoElement | null = null;
       try {
-        log("probe: mở stream", deviceId);
+        log("probe: opening stream", deviceId);
         stream = await openStream(deviceId);
         video = await attach(stream);
         const imaged = await hasImage(video);
-        log("probe: có ảnh?", imaged);
+        log("probe: has frame?", imaged);
         if (!imaged) return { ok: false, reason: "no-image" };
         const persons = await countPersons(factory, video);
-        log("probe: số người =", persons);
+        log("probe: people count =", persons);
         if (persons === 0) return { ok: false, reason: "no-person" };
         if (persons >= 2) return { ok: false, reason: "multiple-persons" };
         const gestureAvailable = options?.gesture === false ? false : await checkGesture().catch(() => false);
-        log("probe: model bàn tay chạy được?", gestureAvailable);
+        log("probe: hand model runs?", gestureAvailable);
         return { ok: true, gestureAvailable };
       } catch (error) {
         // Mở stream thất bại (thiết bị bận / rút ra) — coi như không có ảnh.
-        log("probe: lỗi mở stream →", error);
+        log("probe: stream open error →", error);
         return { ok: false, reason: "no-image" };
       } finally {
         stream?.getTracks().forEach((track) => track.stop());

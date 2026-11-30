@@ -165,7 +165,7 @@ export function useDeviceCheck(opts: {
       else release = stop;
     }, (error) => {
       // The microphone could not be opened (permission, unplugged): treat it as not hearing anything.
-      log("listen: lỗi →", error);
+      log("listen: error →", error);
       dispatch({ type: "MIC_QUIET" });
     });
     return () => {
