@@ -1,40 +1,54 @@
-import { describe, expect, it, vi } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { DeviceCheckRoute } from "./DeviceCheckRoute";
+import { MIC_WAIT_MS } from "../hooks/useDeviceCheck";
 import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
 import { deviceCheck as t } from "@/strings";
 import type { CameraProbeResult, Ports } from "../machine/types";
 
+type Device = { deviceId: string; label: string };
+
+/** Fake devices. With `mic`, `speak()` makes the microphone hear a voice. */
 function fakePorts(over?: {
-  cameras?: { deviceId: string; label: string }[];
+  cameras?: Device[];
   probe?: () => CameraProbeResult;
-  outputs?: { deviceId: string; label: string }[];
+  outputs?: Device[];
   openPreview?: Ports["camera"]["openPreview"];
-}): Ports {
-  return {
+  mic?: boolean;
+}) {
+  let hear: ((level: number, voiced: boolean) => void) | undefined;
+  const playTone = vi.fn(async (_deviceId: string) => {});
+  const probe = vi.fn(async () => over?.probe?.() ?? { ok: true as const, gestureAvailable: true });
+  const ports: Ports = {
     camera: {
       list: async () => over?.cameras ?? [{ deviceId: "c1", label: "Cam 1" }],
-      probe: async () => over?.probe?.() ?? { ok: true, gestureAvailable: true },
+      probe,
       openPreview: over?.openPreview,
     },
     audio: {
       list: async () => over?.outputs ?? [{ deviceId: "o1", label: "Out 1" }],
-      playTone: async () => {},
+      playTone,
       stop: () => {},
     },
+    microphone: over?.mic
+      ? {
+          list: async () => [{ deviceId: "m1", label: "Mic 1" }],
+          listen: async (_deviceId, onLevel) => { hear = onLevel; return () => { hear = undefined; }; },
+          stop: () => {},
+        }
+      : undefined,
     announce: () => {},
   };
+  const speak = () => act(() => { for (let i = 0; i < 3; i++) hear?.(0.8, true); });
+  return { ports, playTone, probe, speak, listening: () => hear !== undefined };
 }
 
 function renderRoute(ports: Ports) {
   return render(
     <MemoryRouter initialEntries={["/kiem-tra-thiet-bi"]}>
       <Routes>
-        <Route
-          path="/kiem-tra-thiet-bi"
-          element={<DeviceCheckRoute ports={ports} doneTo="/cho-thi" />}
-        />
+        <Route path="/kiem-tra-thiet-bi" element={<DeviceCheckRoute ports={ports} doneTo="/cho-thi" />} />
         <Route path="/cho-thi" element={<div>WAITING SCREEN</div>} />
       </Routes>
     </MemoryRouter>,
@@ -44,220 +58,127 @@ function renderRoute(ports: Ports) {
 const ctrl = (key: string) => fireEvent.keyDown(window, { key, ctrlKey: true });
 const announcements = vi.hoisted(() => vi.fn());
 vi.mock("@/shared/a11y/announcer", () => ({ announce: announcements }));
+const row = (name: string) => within(screen.getByRole("region", { name }));
 
-describe("DeviceCheckRoute", () => {
-  it("focuses device entry instructions without a competing live announcement", () => {
-    announcements.mockClear();
-    renderRoute(fakePorts());
-    expect(screen.getByRole("heading", { name: t.ui.intro.title })).toHaveFocus();
-    expect(screen.getByRole("heading", { name: t.ui.intro.title })).toHaveAccessibleDescription(t.intro);
-    expect(announcements).not.toHaveBeenCalled();
-  });
+afterEach(() => {
+  announcements.mockClear();
+  vi.useRealTimers();
+});
 
-  it("combines camera success and unavailable hand input into one message", async () => {
-    renderRoute(fakePorts({ probe: () => ({ ok: true, gestureAvailable: false }) }));
-    announcements.mockClear();
-    ctrl("Enter");
-    await screen.findByText(t.ui.camera.inFrame);
-    expect(announcements).toHaveBeenCalledExactlyOnceWith(`${t.cameraOk} ${t.handNotDetected}`);
-  });
-
-  it("không có vi phạm axe ở màn intro", async () => {
-    const { container } = renderRoute(fakePorts());
-    expect(
-      screen.getByRole("heading", { name: t.ui.intro.title }),
-    ).toBeInTheDocument();
-    await expectNoAxeViolations(container);
-  });
-
-  it("đi hết luồng camera-ok → audio → heard → done → SCR-22", async () => {
-    renderRoute(fakePorts());
-    expect(screen.queryByText("WAITING SCREEN")).toBeNull();
-
-    ctrl("Enter"); // intro → camera (quét) → cameraOk
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: t.ui.camera.continue }),
-      ).toBeInTheDocument(),
-    );
-    expect(screen.queryByText("WAITING SCREEN")).toBeNull();
-
-    ctrl("Enter"); // cameraOk → audio
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: t.ui.audio.yes }),
-      ).toBeInTheDocument(),
-    );
-    expect(screen.queryByText("WAITING SCREEN")).toBeNull();
-
-    ctrl("1"); // heard → done
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: t.ui.done.goNow }),
-      ).toBeInTheDocument(),
-    );
-    expect(screen.queryByText("WAITING SCREEN")).toBeNull(); // chưa điều hướng
-
-    ctrl("Enter"); // done → SCR-22
-    await waitFor(() =>
-      expect(screen.getByText("WAITING SCREEN")).toBeInTheDocument(),
-    );
-  });
-
-  it("KHÔNG thể sang SCR-22 khi chưa đạt (Ctrl+1 ở intro không làm gì)", async () => {
-    renderRoute(fakePorts());
-    ctrl("1"); // heard ở intro → bị bỏ qua
-    await Promise.resolve();
-    expect(screen.queryByText("WAITING SCREEN")).toBeNull();
-    expect(
-      screen.getByRole("button", { name: t.ui.intro.start }),
-    ).toBeInTheDocument();
-  });
-
-  it("không có vi phạm axe ở màn loa và màn hoàn tất", async () => {
-    const { container } = renderRoute(fakePorts());
-    ctrl("Enter"); // → cameraOk
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: t.ui.camera.continue }),
-      ).toBeEnabled(),
-    );
-    ctrl("Enter"); // → audio
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: t.ui.audio.yes }),
-      ).toBeInTheDocument(),
-    );
-    await expectNoAxeViolations(container);
-
-    ctrl("1"); // → done
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: t.ui.done.goNow }),
-      ).toBeInTheDocument(),
-    );
-    await expectNoAxeViolations(container);
-  });
-
-  it("marks the current step in the progress list and says which steps are done", async () => {
-    renderRoute(fakePorts());
-    const progress = screen.getByRole("list", { name: t.ui.progressLabel });
-    expect(progress.querySelector('[aria-current="step"]')).toHaveTextContent(t.ui.steps.camera);
-
-    ctrl("Enter"); // → cameraOk
-    await screen.findByText(t.ui.camera.inFrame);
-    ctrl("Enter"); // → audio
-    await screen.findByRole("heading", { name: t.ui.audio.title });
-    expect(progress.querySelector('[aria-current="step"]')).toHaveTextContent(t.ui.steps.speakers);
-    expect(within(progress).getByText(`, ${t.ui.stepDone}`)).toBeInTheDocument();
-  });
-
-  it("asks whether the sound was heard, naming the output, each time the test sound starts", async () => {
-    const said = vi.fn();
-    const ports = { ...fakePorts({ outputs: [{ deviceId: "o1", label: "Headphones" }, { deviceId: "o2", label: "Speakers" }] }), announce: said };
+describe("DeviceCheckRoute (one screen)", () => {
+  it("focuses the instructions and starts the camera check on its own", async () => {
+    const { ports, probe } = fakePorts();
     renderRoute(ports);
+    const heading = screen.getByRole("heading", { level: 1, name: t.ui.title });
+    expect(heading).toHaveFocus();
+    expect(heading).toHaveAccessibleDescription(t.intro);
+    expect(announcements).not.toHaveBeenCalled();
+    await waitFor(() => expect(probe).toHaveBeenCalledWith("c1", { gesture: true }));
+  });
+
+  it("shows camera and speakers together, asks once, and finishes on one answer", async () => {
+    const { ports, playTone } = fakePorts();
+    const { container } = renderRoute(ports);
+    await waitFor(() => expect(playTone).toHaveBeenCalledWith("o1"));
+    // The camera result and the question are one message, so neither cuts the other off.
+    expect(announcements).toHaveBeenCalledExactlyOnceWith(`${t.cameraResult(true, undefined)} ${t.soundQuestion("Out 1")}`, { assertive: false });
+    expect(row(t.ui.camera.label).getByText(t.ui.status.working)).toBeInTheDocument();
+    expect(row(t.ui.speaker.label).getByText(t.ui.speaker.question("Out 1"))).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(t.ui.actions.heard) }));
+    expect(await screen.findByText("WAITING SCREEN")).toBeInTheDocument();
+  });
+
+  it("says once that hand input is unavailable along with the camera result", async () => {
+    renderRoute(fakePorts({ probe: () => ({ ok: true, gestureAvailable: false }) }).ports);
+    await waitFor(() => expect(announcements).toHaveBeenCalled());
+    expect(announcements.mock.calls[0]![0]).toContain(`${t.cameraOk} ${t.handNotDetected}`);
+    expect(row(t.ui.camera.label).getByText(t.ui.camera.inputKeyboard)).toBeInTheDocument();
+  });
+
+  it("keeps a camera problem on the same screen: retry with Ctrl+Enter, or continue without a camera", async () => {
+    const { ports, probe } = fakePorts({ probe: () => ({ ok: false, reason: "no-person" }) });
+    const { container } = renderRoute(ports);
+    expect(await row(t.ui.camera.label).findByText(t.ui.camera.problem("no-person", 1))).toBeInTheDocument();
+    expect(announcements).toHaveBeenCalledWith(expect.stringContaining(t.cameraError("no-person")), { assertive: true });
+    await expectNoAxeViolations(container);
+    // The sound question still comes, but answering cannot finish the check while the camera has a problem.
+    expect(screen.getByRole("button", { name: new RegExp(t.ui.actions.retryCamera) })).toBeInTheDocument();
     ctrl("Enter");
-    await screen.findByText(t.ui.camera.inFrame);
-    ctrl("Enter"); // → audio
-    await waitFor(() => expect(said).toHaveBeenLastCalledWith(t.audioQuestion("Headphones")));
-    ctrl("2"); // not heard → next output
-    await waitFor(() => expect(said).toHaveBeenLastCalledWith(t.audioQuestion("Speakers")));
-    expect(said.mock.calls.flat().join(" ")).not.toMatch(/\d of \d/);
-  });
-
-  it("on the speaker step Ctrl+5 only repeats the question and Ctrl+3 plays the sound again", async () => {
-    const playTone = vi.fn(async () => {});
-    const base = fakePorts();
-    renderRoute({ ...base, audio: { ...base.audio, playTone } });
+    await waitFor(() => expect(probe).toHaveBeenCalledTimes(2));
+    expect(await row(t.ui.camera.label).findByText(t.ui.camera.problem("no-person", 2))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: t.ui.camera.continueWithout }));
+    expect(row(t.ui.camera.label).getByText(t.ui.camera.skipped)).toBeInTheDocument();
     ctrl("Enter");
-    await screen.findByText(t.ui.camera.inFrame);
-    ctrl("Enter"); // → audio, plays once
-    await waitFor(() => expect(playTone).toHaveBeenCalledTimes(1));
-    announcements.mockClear();
-    ctrl("5");
-    expect(announcements).toHaveBeenCalledWith(t.audioQuestion("Out 1"));
-    await Promise.resolve();
-    expect(playTone).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("button", { name: /Play again/ })).toHaveAttribute("aria-keyshortcuts", "Control+3");
-    ctrl("3");
-    await waitFor(() => expect(playTone).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("WAITING SCREEN")).toBeInTheDocument();
   });
 
-  it("moves focus to each new step's heading", async () => {
-    renderRoute(fakePorts());
-    ctrl("Enter"); // → camera
-    await waitFor(() => expect(screen.getByRole("heading", { name: t.ui.camera.title })).toHaveFocus());
-    await screen.findByText(t.ui.camera.inFrame);
-    ctrl("Enter"); // → audio
-    await waitFor(() => expect(screen.getByRole("heading", { name: t.ui.audio.title })).toHaveFocus());
-  });
-
-  it("changes the camera with Ctrl+4 and offers the button only when there is another camera", async () => {
-    const cameras = [{ deviceId: "c1", label: "Cam 1" }, { deviceId: "c2", label: "Cam 2" }];
-    renderRoute(fakePorts({ cameras }));
-    ctrl("Enter");
-    await screen.findByText(t.ui.camera.inFrame);
-    expect(screen.getByRole("button", { name: /Change camera/ })).toHaveAttribute("aria-keyshortcuts", "Control+4");
-    ctrl("4");
-    await screen.findByText("Cam 2");
-  });
-
-  it("stops the countdown on the ready step with Ctrl+3", async () => {
-    renderRoute(fakePorts());
-    ctrl("Enter");
-    await screen.findByText(t.ui.camera.inFrame);
-    ctrl("Enter");
-    await screen.findByRole("heading", { name: t.ui.audio.title });
-    ctrl("1");
-    await screen.findByRole("button", { name: /Stop timer/ });
-    announcements.mockClear();
-    ctrl("3");
-    expect(await screen.findByText(t.ui.done.stopped)).toBeInTheDocument();
-    expect(announcements).toHaveBeenCalledWith(t.timerStopped);
-    expect(screen.queryByRole("button", { name: /Stop timer/ })).toBeNull();
-  });
-
-  it("camera lỗi → hiện lý do, vẫn ở device check", async () => {
-    renderRoute(
-      fakePorts({ probe: () => ({ ok: false, reason: "no-person" }) }),
-    );
-    ctrl("Enter"); // intro → camera → cameraError
-    await waitFor(() =>
-      expect(
-        screen.getByText(t.cameraReason("no-person")),
-      ).toBeInTheDocument(),
-    );
-    expect(screen.queryByText("WAITING SCREEN")).toBeNull();
-    expect(
-      screen.getByRole("button", { name: t.ui.cameraError.tryAgain }),
-    ).toBeInTheDocument();
-  });
-
-  it("cameraOk mở hình trực tiếp của camera đạt và dừng track khi rời màn", async () => {
+  it("shows the live picture of the camera that passed and stops it on leaving", async () => {
     const stop = vi.fn();
-    const openPreview = vi.fn(
-      async () => ({ getTracks: () => [{ stop }] }) as unknown as MediaStream,
-    );
-    renderRoute(fakePorts({ openPreview }));
-
-    ctrl("Enter"); // → cameraOk
+    const openPreview = vi.fn(async () => ({ getTracks: () => [{ stop }] }) as unknown as MediaStream);
+    const { unmount } = renderRoute(fakePorts({ openPreview }).ports);
     await waitFor(() => expect(openPreview).toHaveBeenCalledWith("c1"));
     expect(stop).not.toHaveBeenCalled();
-
-    ctrl("Enter"); // → audio: camera không được giữ sang màn sau
-    await waitFor(() => expect(stop).toHaveBeenCalledTimes(1));
+    unmount();
+    expect(stop).toHaveBeenCalledOnce();
   });
 
-  it("không có vi phạm axe ở màn lỗi camera", async () => {
-    const { container } = renderRoute(
-      fakePorts({ probe: () => ({ ok: false, reason: "no-image" }) }),
-    );
+  it("listens for the student's name after the camera, then plays the sound", async () => {
+    const { ports, playTone, speak, listening } = fakePorts({ mic: true });
+    renderRoute(ports);
+    await waitFor(() => expect(listening()).toBe(true));
+    expect(announcements).toHaveBeenLastCalledWith(`${t.cameraResult(true, undefined)} ${t.sayName}`, { assertive: false });
+    expect(row(t.ui.mic.label).getByText(t.ui.mic.listening)).toBeInTheDocument();
+    expect(playTone).not.toHaveBeenCalled();
+    speak();
+    await waitFor(() => expect(playTone).toHaveBeenCalledOnce());
+    expect(announcements).toHaveBeenLastCalledWith(`${t.micOk} ${t.soundQuestion("Out 1")}`, { assertive: false });
+    expect(row(t.ui.mic.label).getByText(t.ui.mic.ok)).toBeInTheDocument();
+  });
+
+  it("plays the sound anyway when no voice is heard, and keeps listening", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { ports, playTone, listening } = fakePorts({ mic: true });
+    renderRoute(ports);
+    await waitFor(() => expect(listening()).toBe(true));
+    await act(async () => { await vi.advanceTimersByTimeAsync(MIC_WAIT_MS); });
+    expect(playTone).toHaveBeenCalledOnce();
+    expect(announcements).toHaveBeenLastCalledWith(`${t.micQuiet} ${t.soundQuestion("Out 1")}`, { assertive: false });
+    expect(row(t.ui.mic.label).getByText(t.ui.mic.quiet)).toBeInTheDocument();
+    expect(listening()).toBe(true);
+  });
+
+  it("plays on the next output when the sound is not heard, and says when every output was tried", async () => {
+    const { ports, playTone } = fakePorts({ outputs: [{ deviceId: "o1", label: "Out 1" }, { deviceId: "o2", label: "Out 2" }] });
+    renderRoute(ports);
+    await waitFor(() => expect(playTone).toHaveBeenCalledWith("o1"));
+    ctrl("2");
+    await waitFor(() => expect(playTone).toHaveBeenLastCalledWith("o2"));
+    expect(announcements).toHaveBeenLastCalledWith(t.soundQuestion("Out 2"), { assertive: false });
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(t.ui.speaker.notHeard) }));
+    await waitFor(() => expect(playTone).toHaveBeenLastCalledWith("o1"));
+    expect(announcements).toHaveBeenLastCalledWith(`${t.allOutputsTried(2)} ${t.soundQuestion("Out 1")}`, { assertive: false });
+    expect(row(t.ui.speaker.label).getByText(t.ui.speaker.allTried)).toBeInTheDocument();
+    ctrl("3");
+    expect(playTone).toHaveBeenCalledTimes(4);
+  });
+
+  it("cannot finish without an audio output, and looks again on Ctrl+Enter", async () => {
+    const outputs: Device[] = [];
+    const { ports, playTone } = fakePorts({ outputs });
+    renderRoute(ports);
+    expect(await row(t.ui.speaker.label).findByText(t.ui.speaker.none)).toBeInTheDocument();
+    outputs.push({ deviceId: "o9", label: "Headset" });
     ctrl("Enter");
-    await waitFor(() =>
-      expect(
-        screen.getByText(t.ui.cameraError.noImageCaption["no-image"]),
-      ).toBeInTheDocument(),
-    );
-    await expectNoAxeViolations(container);
+    await waitFor(() => expect(playTone).toHaveBeenCalledWith("o9"));
+    expect(screen.queryByText("WAITING SCREEN")).toBeNull();
+  });
+
+  it("repeats where the check stands with Ctrl+5", async () => {
+    const { ports, playTone } = fakePorts();
+    renderRoute(ports);
+    await waitFor(() => expect(playTone).toHaveBeenCalled());
+    ctrl("5");
+    expect(announcements).toHaveBeenLastCalledWith(`${t.cameraResult(true, undefined)} ${t.soundQuestion("Out 1")}`);
   });
 });

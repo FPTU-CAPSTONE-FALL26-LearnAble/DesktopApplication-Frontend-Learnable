@@ -28,7 +28,7 @@ const loginNetwork = (response: () => Response = () => new Response(JSON.stringi
   return fetch;
 };
 async function signIn(identifier = "student@example.edu", password = "correct horse") {
-  await userEvent.type(screen.getByLabelText("Email or student code"), identifier);
+  await userEvent.type(screen.getByLabelText("Student code"), identifier);
   await userEvent.type(screen.getByLabelText("Password"), password);
   await userEvent.click(screen.getByRole("button", { name: "Sign in and continue" }));
 }
@@ -62,8 +62,8 @@ it("rejects another account with a clear message, keeps the prompt and lets the 
   expect(await screen.findByRole("alert")).toHaveTextContent(/different account.*same account you used to start this exam/i);
   expect(screen.getByRole("alert")).toHaveFocus();
   expect(screen.getByLabelText("Password")).toHaveValue("");
-  expect(screen.getByLabelText("Email or student code")).toHaveValue("someone-else@example.edu");
-  await userEvent.clear(screen.getByLabelText("Email or student code"));
+  expect(screen.getByLabelText("Student code")).toHaveValue("someone-else@example.edu");
+  await userEvent.clear(screen.getByLabelText("Student code"));
   await signIn();
   expect(resumeSignIn).toHaveBeenCalledTimes(2);
 });

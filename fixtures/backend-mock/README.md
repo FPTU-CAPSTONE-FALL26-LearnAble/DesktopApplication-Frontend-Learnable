@@ -64,23 +64,25 @@ There is no compiler. A run's result depends on what the saved program contains,
 
 ## Exam-day flow
 
-Every sign-in walks the whole exam day, so each screen can be seen: sign in → confirm exam → wait for check-in → check devices → consent (activity record and camera recording on one screen) → wait for the exam to open → start.
+Every sign-in walks the whole exam day, so each screen can be seen: sign in → confirm exam → wait for check-in → check devices → consent (activity record and camera recording on one screen) → wait for the exam to open → start → submit → wait for the lecturer to check the student out.
 
 | Stage | Entry status | Screen |
 | --- | --- | --- |
 | `checkIn` | `NotCheckedIn`, schedule `Published` | Wait for check-in |
 | `waiting` | `WaitingForOpen`, `Present`, `canEnterWaitingRoom` | Devices, consent, then the waiting room |
 | `open` | `ReadyToStart`, `Present`, schedule `Open` | The app starts the exam |
+| (submitted) | `Submitted`, `Present` | Receipt: wait for the lecturer to check you out |
+| (checked out) | `CheckedOut`, `CheckedOut` | Receipt: checked out, Log out |
 
 `MOCK_FLOW` picks how the stages move on:
 
-* `auto` (default): checked in `MOCK_CHECKIN_SECONDS` (10) after the check-in screen first asks; opened `MOCK_OPEN_SECONDS` (20) after the last needed consent is accepted. With nothing to accept, opened `MOCK_WAITING_OPEN_SECONDS` (60) after the first waiting read.
+* `auto` (default): checked in `MOCK_CHECKIN_SECONDS` (10) after the check-in screen first asks; opened `MOCK_OPEN_SECONDS` (20) after the last needed consent is accepted. With nothing to accept, opened `MOCK_WAITING_OPEN_SECONDS` (60) after the first waiting read. Checked out `MOCK_CHECKOUT_SECONDS` (15) after the first entry-status read once the attempt is submitted.
 * `manual`: nothing moves until you press the lecturer buttons on the control page.
 * `open`: starts open, as before, to go straight to the exam.
 
-Starting an attempt before the exam is open is refused with `409 EXAM_NOT_OPEN`. A sign-in while an attempt is under way keeps the stage, so resuming still works.
+Starting an attempt before the exam is open is refused with `409 EXAM_NOT_OPEN`. Checking the student out before the attempt is submitted is refused with `409`, as on the exam service, where only the lecturer can check a student out and only after submission. A sign-in while an attempt is under way keeps the stage, so resuming still works.
 
-Control page: **http://127.0.0.1:4000/dev**, with buttons to check the student in, open the exam, reset, simulate a network outage, and toggle no exams and gesture settings, plus the consent scenarios below. It shows the stage, the auto countdowns and the consent state.
+Control page: **http://127.0.0.1:4000/dev**, with buttons to check the student in, open the exam, check the student out, reset, simulate a network outage, and toggle no exams and gesture settings, plus the consent scenarios below. It shows the stage, the auto countdowns and the consent state.
 
 ## Consent screens
 
@@ -110,7 +112,7 @@ Start-up equivalents: `MOCK_ACTIVITY_SCENARIO`, `MOCK_RECORDING_SCENARIO`, `MOCK
 
 * `GET /dev`: The control page above
 * `GET /dev/flow`: Current stage, mode and countdowns
-* `POST /dev/flow`: Sets the stage (`{ "stage": "checkIn" | "waiting" | "open" | "reset" }`)
+* `POST /dev/flow`: Sets the stage (`{ "stage": "checkIn" | "waiting" | "open" | "checkOut" | "reset" }`); `checkOut` is the lecturer checking the student out and needs a submitted attempt
 
 * `POST /dev/reset`: Resets the exam-day stage, attempt, answers and consent records to initial state (no attempt started); the consent scenarios are kept
 * `POST /dev/network`: Simulates an outage without restarting the server (`{ "mode": "online" | "unreachable" | "lose-responses" }`, or no body to toggle online/unreachable). `unreachable` drops every API connection, as when the service cannot be reached; `lose-responses` applies each request and then drops the connection, as when a save lands but its answer is lost. `/dev` stays reachable. Use this instead of stopping the server: a restart creates a new attempt, so the app's saved answers can no longer be recovered (404 "Attempt not found")

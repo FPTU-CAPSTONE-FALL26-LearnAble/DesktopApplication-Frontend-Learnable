@@ -9,7 +9,7 @@
  */
 import type { Capability, ScheduleRefusal } from "@shared/contracts/preflight";
 import type { BlockedKind } from "@shared/contracts/resources";
-import type { AudioErrorReason, CameraErrorReason } from "@shared/domain/devices";
+import type { CameraErrorReason } from "@shared/domain/devices";
 import type { GestureSetup } from "@shared/domain/gestures";
 import type { CameraUnavailablePolicy } from "@shared/domain/recording";
 import type { StartRefusal } from "@shared/domain/start-refusal";
@@ -78,9 +78,9 @@ export const testDay = {
   signIn: {
     pageTitle: pageTitle("Sign in"),
     title: "Sign in",
-    lead: "To start your exam, enter your university email or student code and password, then press Sign in.",
+    lead: "To start your exam, enter your student code and password, then press Sign in.",
     next: "Next you will confirm your exam, get checked in by the lecturer, check your camera and speakers, and start.",
-    email: "Email or student code",
+    email: "Student code",
     password: "Password",
     showPassword: "Show password",
     formLabel: "Sign-in form",
@@ -88,15 +88,15 @@ export const testDay = {
     hidePassword: "Hide password",
     action: "Sign in",
     signingIn: "Signing in…",
-    status: "Enter your email or student code and password to continue.",
+    status: "Enter your student code and password to continue.",
     statusAfterError: "Type your password again to continue.",
-    passwordAgain: "Type your password again. Your email or student code was kept.",
+    passwordAgain: "Type your password again. Your student code was kept.",
     errRequired: (field: string) => `The ${field} field is required.`, // MSG01
-    errInvalid: "Incorrect email, student code or password. Please try again.", // MSG03
+    errInvalid: "Incorrect student code or password. Please try again.", // MSG03
     errStudent: "This desktop exam flow requires a student account.",
     errStorage: "Your sign-in could not be saved securely. Please try again.",
     errResponse: "The server returned an invalid sign-in response. Please try again or contact support.",
-    errValidation: "Check your email or student code and password, then try again.",
+    errValidation: "Check your student code and password, then try again.",
     errServer: "Sign-in is temporarily unavailable. Please try again.",
     errPasswordChange:
       "Your account needs a new password before you can sit an exam. Sign in again with your current password and you will be asked to choose a new one.",
@@ -215,25 +215,12 @@ export const testDay = {
 
   devices: {
     pageTitle: pageTitle("Check devices"),
-    title: "Check your camera and speakers",
-    /** Said once, on the first step only. */
+    title: "Check your camera, microphone and speakers",
+    /** The exam timing, shown under the lead. */
     lead: (time: string) =>
       `The exam starts at ${time}. Finish these checks before then.`,
     leadLate: (end: string) =>
       `The exam is open. Time spent here is not counted, but the shift still ends at ${end}.`,
-    actions: {
-      intro: "Start check",
-      camera: "Checking camera…",
-      cameraOk: "Continue",
-      cameraError: "Try again",
-      micPrepare: "Start speaker test",
-      recording: "Recording…",
-      playback: "Yes, I heard it",
-      noVoice: "Record again",
-      audio: "Yes, I hear it",
-      audioError: "Test again",
-      done: "Continue",
-    },
   },
 
   start: {
@@ -387,6 +374,14 @@ export const testDay = {
     lead: "Please contact the lecturer in your room.",
     status: "Nothing more to do here.",
   },
+
+  /** After submitting, only the lecturer can check the student out of the room (the exam service requires it). */
+  checkOut: {
+    label: "Leaving the exam room",
+    waiting: "Stay at your seat. Your lecturer will check you out of the exam room.",
+    checkedOut: "Your lecturer has checked you out. You can log out now.",
+    checkAgain: "Check again",
+  },
 } as const;
 
 // ── Device check (FR-37) ───────────────────────────────────────────────────────────────────────────────────────────
@@ -423,31 +418,14 @@ export const deviceCheck = {
   pageTitle: "Device check — LearnAble",
   waitingPageTitle: "Exam waiting — LearnAble",
 
-  // ── Lời đọc theo từng màn (spec §8) ──────────────────────────────────────
+  // ── Spoken guidance (spec §8). One screen: camera, then microphone, then the test sound. ───────────────────────
   intro:
-    "Camera first, then sound. It takes about a minute. Put on your headphones now. Press Ctrl+Enter to start. Press Ctrl+5 to hear this again.",
+    "Your camera, microphone and speakers are checked on this screen. Sit facing the screen. Checking your camera now. Press Ctrl+5 at any time to hear where the check stands.",
   checkingCamera: "Checking camera, please wait.",
-  cameraOk: "You are in the frame. Press Ctrl+Enter to continue.",
-  /** Spoken when the speaker step opens and every 15 s without an answer; names the output being tested. */
-  audioQuestion: (output?: string): string =>
-    `Did you hear the test sound?${output ? ` It is playing on ${output}.` : ""} Press Ctrl+1 for yes, Ctrl+2 for no. Press Ctrl+3 to play it again.`,
-  done: (seconds: number): string =>
-    `Your devices are ready. Continuing in ${seconds} seconds. Press Ctrl+Enter to continue now, or Ctrl+3 to stop the timer.`,
-  timerStopped: "Timer stopped. Press Ctrl+Enter when you are ready.",
-  /** Get ready for the speaker test: said when the step opens and with Ctrl+5. */
-  micPrepare:
-    "Next is the speaker test. After the tone, say your full name into the microphone. Your speakers will then play it back. Press Ctrl+Enter when you are ready. Press Ctrl+5 to hear this again.",
-  /** Said as the recording plays back. */
-  playbackQuestion: (output?: string): string =>
-    `Your speakers are playing your recording${output ? ` on ${output}` : ""}. If you hear it, press Ctrl+1. If not, press Ctrl+2. Press Ctrl+3 to play it again.`,
-  noVoice:
-    "We didn't pick up your voice. Check that the microphone is not muted, or press Ctrl+4 to change microphone. Press Ctrl+Enter to record again, or Ctrl+3 to test your speakers with a tone only.",
-  /** Said before the tone when the microphone did not work. */
-  toneFallback: "We could not hear you through the microphone, so your speakers are now tested with a tone.",
+  cameraOk: "Camera working. You are in the frame.",
   handNotDetected: "Hand not detected. Keyboard input is now active.", // MSG15
   cameraSkipped:
     "Continuing without a camera. Keyboard input is now active. Your session will be flagged for review.",
-
   gestureNotices,
   /** Spoken on the camera result: hand detection is mentioned only when gesture input is offered. */
   cameraResult: (gestureAvailable: boolean, setup: GestureSetup | undefined): string => [
@@ -455,23 +433,26 @@ export const deviceCheck = {
     ...(gestureAvailable || setup?.settings.enabled === false ? [] : [deviceCheck.handNotDetected]),
     ...gestureNotices(setup),
   ].join(" "),
-
+  cameraError: (reason: CameraErrorReason): string =>
+    `Camera problem. ${cameraReasonText[reason]}. Check your webcam and sit facing the screen, then press Ctrl+Enter to try again. You can also choose Continue without camera: your session will be flagged for review.`,
+  /** Said once the camera has settled: the microphone is listening. */
+  sayName: "Now say your full name, so we can check your microphone.",
+  micOk: "Microphone working.",
+  micQuiet:
+    "We can't hear you through the microphone. Check that it is not muted, or choose another one. It keeps listening while the speakers are tested.",
+  micNone: "No microphone found. You can still take the exam; your lecturer will be told.",
+  /** Said as the test sound plays and every 15 s without an answer; names the output. */
+  soundQuestion: (output?: string): string =>
+    `Test sound playing${output ? ` on ${output}` : ""}. If you hear it, press Ctrl+Enter to continue. If not, press Ctrl+2. Press Ctrl+3 to play it again.`,
+  noOutput:
+    "No audio output device was found. Plug in your headphones and press Ctrl+Enter to check again. If that does not help, raise your hand to call the lecturer.",
+  allOutputsTried: (total: number): string =>
+    `The sound was not heard on any of the ${total} ${total === 1 ? "output" : "outputs"}. Check that your headphones are plugged in and the volume is up, then press Ctrl+3 to play it again. If you still hear nothing, raise your hand to call the lecturer.`,
   deviceSwitch: (label: string, index: number, total: number): string =>
     `${label}, ${index} of ${total}.`,
-
   cameraReason: (reason: CameraErrorReason): string => cameraReasonText[reason],
-  cameraError: (reason: CameraErrorReason): string =>
-    `Camera problem. ${cameraReasonText[reason]}. Check your webcam and sit facing the screen, then press Ctrl+Enter to try again. You can also continue without a camera: your session will be flagged for review.`,
-  audioError: (reason: AudioErrorReason, tried: number, total: number): string =>
-    reason === "no-output"
-      ? "No audio output device was found. Raise your hand to call the lecturer."
-      : `Sound not confirmed. Outputs tried ${tried} of ${total}. Check that your headphones are plugged in and the volume is up, then press Ctrl+Enter to test again. If you still hear nothing, raise your hand to call the lecturer.`,
 
-  reasonText: (reason: CameraErrorReason): string => cameraReasonText[reason],
-
-  // ── Chữ hiển thị trên màn (canvas "FR-37 Device Check – Desktop") ─────────
-  // Không dùng ký tự ✓ / ✕ / ⚠ trong chữ: trạng thái do icon + tông màu thể hiện,
-  // còn chữ phải đọc được nguyên vẹn bằng screen reader.
+  // ── On-screen text. No ✓ / ✕ / ⚠ characters: icons and tone carry the state, the words read on their own. ──────
   ui: {
     // Thanh trên cùng — placeholder cho tới khi nối dữ liệu phiên thi (TODO).
     topbar: {
@@ -481,167 +462,63 @@ export const deviceCheck = {
       deviceCheck: "Device check",
       waiting: "Waiting screen",
     },
-    steps: { camera: "Camera", speakers: "Speakers", ready: "Ready" },
-    stepsLabel: "Device check steps",
-    progressLabel: "Device check progress",
-    locked: "locked",
-    stepProblem: "problem",
-    stepDone: "done",
-    hints: {
-      label: "Keyboard shortcuts",
-      repeatGuide: "Repeat guide",
-      repeatMessage: "Repeat message",
-      switchCamera: "Change camera",
-      switchOutput: "Change output",
-      stopTimer: "Stop timer",
-      heard: "I hear it",
-      notHeard: "I don’t hear it",
-      playAgain: "Play sound again",
-      repeatQuestion: "Repeat question",
-      switchMic: "Change microphone",
-      recordAgain: "Record again",
-      toneOnly: "Tone only",
-    },
-    intro: {
-      title: "Check your camera and speakers",
-      lead: "Camera first, then sound. It takes about a minute.",
-      heading: "Put on your headphones now.",
-      start: "Start check",
+    title: "Check your camera, microphone and speakers",
+    lead: "Sit facing the screen and say your name. When you hear the test sound, choose Yes, I hear it.",
+    devicesLabel: "Device check results",
+    status: {
+      checking: "Checking…",
+      working: "Working",
+      problem: "Problem",
+      waiting: "Waiting",
+      listening: "Listening",
+      notHeard: "Not heard yet",
+      notFound: "Not found",
+      skipped: "Skipped",
+      question: "Your answer",
     },
     camera: {
-      title: "Is your face in the frame?",
-      lead: "Sit facing the screen, alone in the frame. The camera checks this for you.",
-      checking: "Checking camera, please wait.",
-      inFrame: "You are in the frame.",
-      current: "Camera:",
-      change: "Change camera",
-      selectLabel: "Camera",
-      previewLabel: "Live camera preview showing one person",
-      resultsLabel: "Camera check results",
-      imageReceived: "Image received",
-      personInFrame: "Person in frame",
-      handGesture: "Hand gesture input",
-      passed: "Passed",
-      personDetected: "1 person detected",
-      gestureReady: "Ready — the keyboard works too",
-      gestureKeyboard: "Keyboard only — hand not detected",
-      gestureSettings: "Gesture settings",
-      band: "Camera is working. One person detected.",
-      continue: "Continue",
-    },
-    cameraError: {
-      title: "Camera problem",
-      lead: "Try again, or continue with the keyboard. Without a camera your session is flagged for review.",
-      noImageCaption: {
-        "no-camera": "No camera found",
-        "no-image": "No image from the camera",
-        "no-person": "No person in the camera image",
-        "multiple-persons": "More than one person in the image",
-      } satisfies Record<CameraErrorReason, string>,
-      problemLabel: "Problem",
-      camerasTriedLabel: "Cameras tried",
-      howToFixLabel: "How to fix",
-      fix: [
-        "Check the webcam cable and remove any cover.",
-        "Sit in front of the screen, alone in the frame.",
-        "Try again. Still failing? Raise your hand to call the lecturer.",
-      ],
-      band: (attempt: number) =>
-        `Camera check not passed · Attempt ${attempt}`,
-      tryAgain: "Try again",
+      label: "Camera",
+      previewLabel: "Live camera preview",
+      checking: "Checking that you are in the frame.",
+      ok: "You are in the frame.",
+      problem: (reason: CameraErrorReason, attempt: number) => `${cameraReasonText[reason]}. Attempt ${attempt}.`,
+      fix: "Check the webcam cable and remove any cover, sit in front of the screen alone, then try again.",
+      skipped: "No camera. You answer with the keyboard, and the session is flagged for review.",
       continueWithout: "Continue without camera",
-    },
-    audio: {
-      title: "Did you hear the test sound?",
-      lead: "Listen through your headphones.",
-      outputLabel: "Output",
-      playing: (output: string) => `Playing on ${output}`,
-      play: "Play again",
-      notYours: "Not your headphones?",
-      change: "Change output",
-      yes: "Yes, I hear it",
-      no: "No",
-      band: "Pressing No tries the next output.",
-    },
-    mic: {
-      title: "Microphone and speaker check",
-      lead: "You speak, we record it, then your speakers play it back.",
-      stagesLabel: "Speaker test stages",
-      stages: ["Get ready", "Speak", "Listen"],
-      stepsLabel: "What happens next",
-      steps: [
-        { title: "You hear a short tone.", detail: "Recording starts after it. Spoken instructions pause until it ends." },
-        { title: "After the tone, say your full name.", detail: "You have 5 seconds. A second tone marks the end." },
-        { title: "Your speakers play it back.", detail: "If you hear your voice, press Ctrl+1. If not, press Ctrl+2." },
-      ],
-      current: "Microphone:",
-      change: "Change microphone",
-      start: "Start speaker test",
-      recording: "Recording. Say your full name now.",
-      secondsLeft: (seconds: number) => `${seconds} ${seconds === 1 ? "second" : "seconds"} left`,
-      levelHeard: "We can hear you.",
-      levelQuiet: "Speak a little louder.",
-      recordingNote: "A short tone marks the start and the end.",
-      recordingAction: "Recording…",
-      playbackTitle: "Did you hear your voice?",
-      playing: (output: string) => `Your speakers are playing your recording on ${output}`,
-      playAgain: "Play again",
-      yes: "Yes, I heard it",
-      no: "No, I didn't",
-      playbackBand: "If you choose No, a test tone checks your speakers on their own.",
-      noVoiceTitle: "We didn't pick up your voice",
-      noVoiceBody: "Check that the microphone is not muted, or pick another one. Then record again.",
-      recordAgain: "Record again",
-      toneOnly: "Test speakers with a tone only",
-      noVoiceBand: "After two tries without your voice, the tone-only test starts by itself.",
-      toneFallback: "Your microphone did not pick up your voice, so we are checking your speakers on their own with a test tone.",
-    },
-    audioError: {
-      title: "No sound heard",
-      lead: "You can’t continue until you can hear the test sound.",
-      outputsTriedLabel: "Outputs tried",
-      noneFound: "None found",
-      howToFixLabel: "How to fix",
-      fix: [
-        "Plug the headphones in all the way.",
-        "Turn the volume up with the keyboard volume keys.",
-        "Test again. Still nothing? Raise your hand to call the lecturer.",
-      ],
-      band: (attempt: number) =>
-        `Speaker check not passed · Attempt ${attempt}`,
-      tryAgain: "Test again",
-    },
-    done: {
-      title: "Your devices are ready",
-      lead: "Next, the exam rules.",
-      resultsLabel: "Device check results",
-      camera: "Camera",
-      cameraResult: "Working",
-      cameraSkippedResult: "No camera. You answer with the keyboard, and the session is flagged for review.",
-      speakers: "Speakers",
-      speakersResult: "Working",
-      microphone: "Microphone",
-      microphoneResult: "Working",
-      microphoneFlagged: "Not working. You can still take the exam with the keyboard and gestures. Tell your lecturer.",
-      input: "Answer with",
+      gestureSettings: "Gesture settings",
+      input: "Answer with:",
       inputGesture: "Hand gestures or keyboard.",
       inputKeyboard: "Keyboard. Hand gestures are not available.",
       inputGesturesOff: "Keyboard. Your university has turned hand gestures off.",
-      band: (seconds: number) =>
-        `Continuing in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`,
-      stopped: "Timer stopped.",
-      stopTimer: "Stop timer",
-      goNow: "Continue",
     },
-    tried: (count: number, total: number, labels: string[]) =>
-      `${count} of ${total} — ${labels.join(", ")}`,
-    device: {
-      prev: (label: string) => `Previous ${label.toLowerCase()}`,
-      next: (label: string) => `Next ${label.toLowerCase()}`,
-      option: (label: string, index: number, total: number, suffix?: string) =>
-        `${label} · ${index} of ${total}${suffix ? ` · ${suffix}` : ""}`,
-      autoSelected: "auto-selected",
-      systemDefault: "system default",
+    mic: {
+      label: "Microphone",
+      waiting: "Starts after the camera check.",
+      listening: "Say your full name.",
+      ok: "We can hear you.",
+      quiet: "We can't hear you. Check that the microphone is not muted, or choose another one.",
+      none: "No microphone found. You can still take the exam; tell your lecturer.",
+    },
+    speaker: {
+      label: "Speakers",
+      waiting: "The test sound plays after the microphone check.",
+      question: (output: string) => `Did you hear the test sound on ${output}?`,
+      allTried:
+        "Not heard on any output. Plug your headphones in all the way and turn the volume up, then play the sound again. Still nothing? Raise your hand to call the lecturer.",
+      none: "No audio output found. Plug in your headphones, then check again.",
+      playAgain: "Play sound again",
+      notHeard: "No, I don't hear it",
+    },
+    actions: {
+      checking: "Checking camera…",
+      retryCamera: "Try camera again",
+      rescanOutputs: "Check speakers again",
+      playSound: "Play test sound",
+      heard: "Yes, I hear it",
+    },
+    hints: {
+      label: "Keyboard shortcuts",
+      repeat: "Repeat status",
     },
   },
 
@@ -785,7 +662,10 @@ export const examPlayer = {
   },
   receipt: {
     label: "Submission receipt",
+    title: "Exam submitted",
     confirmed: "Submission confirmed. Editing is closed.",
+    detailsLabel: "Receipt details",
+    outcomesHeading: "Answers still saving when you submitted",
     storageFailed: "Local answer storage failed. Retry storage to retain your unapplied selections.",
     retryStorage: "Retry storage",
     pendingRetained: "Pending local selections are retained separately and are not confirmed as accepted.",
@@ -957,14 +837,14 @@ export const suspension = {
   loggingTrimmed: (dropped: number) =>
     `Security logging is on.${securityLogLocalOnly} Older local events (${dropped}) were removed to respect the local size and age limits, so this computer's log is not a complete history.`,
   loggingOn: `Security logging is on.${securityLogLocalOnly} The local log is private to this computer, limited in size and age, and can be changed by an administrator.`,
-  emergencyNote: "Emergency recovery ends restrictions but does not submit the exam. In a demo, Ctrl+Alt+Shift+F12 or the emergency button ends them at once.",
+  emergencyNote: "Emergency recovery ends restrictions but does not submit the exam. In a demo, Ctrl+Alt+Shift+F12 ends them at once.",
 };
 
 /** The re-sign-in prompt shown when the exam service refused to renew the sign-in during an attempt. */
 export const signInAgain = {
   title: "Sign in again to continue",
   explain: "The exam service ended your sign-in, so answering is paused. Your answers are kept on this computer and will be sent once you sign in again. The exam clock keeps running to the original deadline. Sign in with the same account you used to start this exam; you stay in this exam.",
-  identifier: "Email or student code",
+  identifier: "Student code",
   password: "Password",
   submit: "Sign in and continue",
   busy: "Signing in…",
@@ -972,7 +852,7 @@ export const signInAgain = {
   error: (message: string) => `Error: ${message}`,
   otherAccount: "That is a different account. Sign in with the same account you used to start this exam.",
   passwordChange: "This account needs a new password before it can continue the exam. Ask your lecturer for help.",
-  invalid: "Incorrect email, student code or password. Please try again.",
+  invalid: "Incorrect student code or password. Please try again.",
   notStudent: "This exam needs a student account. Sign in with the same account you used to start this exam.",
   notAccepted: "The exam service did not accept that sign-in. Please try again.",
   unavailable: "Your sign-in could not be checked. Check the connection and try again.",

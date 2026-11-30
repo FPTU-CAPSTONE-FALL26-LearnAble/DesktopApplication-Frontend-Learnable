@@ -15,7 +15,8 @@ import { expectedPath } from "../guard";
 
 const calls = vi.hoisted(() => ({ announce: vi.fn(), retryLoad: vi.fn(), chooseAnother: vi.fn() }));
 vi.mock("@/shared/a11y/announcer", () => ({ announce: calls.announce }));
-vi.mock("../runtime", () => ({ testDayController: calls, signOutAll: vi.fn() }));
+const checkOut = vi.hoisted(() => ({ watch: vi.fn(() => () => {}), checkNow: vi.fn(async () => {}) }));
+vi.mock("../runtime", () => ({ testDayController: calls, signOutAll: vi.fn(), checkOutWatcher: checkOut }));
 declare const __ENTRY_PROVIDER_CASES__: { cases: { name: string; status: number; response: string }[] };
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.clearAllMocks(); testDayStore.setState({ state: initialState }); });
 
@@ -39,6 +40,16 @@ it.each([
   render(<MemoryRouter>{state.step === "ended" ? <EndedRoute /> : state.step === "waitCheckIn" ? <WaitCheckInRoute /> : <StartExamRoute />}</MemoryRouter>);
   expect(screen.getAllByText(status.announcementText).some(element => !element.hidden)).toBe(true);
   expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleDescription(expect.stringContaining(status.announcementText));
+  // Submitted: only the lecturer can check the student out, so the screen waits for it instead of offering to log out.
+  if (name === "submitted") {
+    expect(screen.getByRole("button", { name: "Check again" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Log out" })).not.toBeInTheDocument();
+    expect(checkOut.watch).toHaveBeenCalled();
+  }
+  if (name === "checked-out") {
+    expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
+    expect(checkOut.watch).not.toHaveBeenCalled();
+  }
   if (name === "absent") {
     expect(screen.getByRole("heading", { level: 1, name: "You are recorded as absent" })).toHaveAccessibleDescription(expect.stringContaining("contact the invigilator"));
     expect(screen.getByText(/contact the invigilator/i, { selector: ":not([hidden])" })).toBeInTheDocument();

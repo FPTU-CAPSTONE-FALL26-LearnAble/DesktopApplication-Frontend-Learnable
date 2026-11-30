@@ -1,5 +1,5 @@
 import { useParams } from "react-router";
-import { useExamHandoff } from "@/features/exam-day";
+import { CheckOutStatus, useExamHandoff } from "@/features/exam-day";
 import { ExamRoute } from "@/features/exam-taking";
 import { useAuthStore } from "@/features/auth";
 import { useLockdown } from "../useLockdown";
@@ -23,5 +23,6 @@ export function ExamEntryRoute() {
   }
   const matches = attempt?.attemptId === attemptId;
   return <><ServiceConnectivity state={restriction} /><SuspensionPanel state={restriction} /><SignInAgainPanel state={restriction} /><ExamRoute admission={restriction.admission} candidateId={user?.id} candidateName={user?.fullName} knownAttempt={matches ? attempt ?? undefined : undefined} deviceResult={matches ? deviceResult : null} answeringAllowed={restriction.canAnswer} authoritativeDeadline={restriction.admission.deadline} connectivity={restriction.connectivity}
-    exam={enrollment ? { name: enrollment.examName, id: enrollment.subjectCode } : undefined} /></>;
+    exam={enrollment ? { name: enrollment.examName, id: enrollment.subjectCode } : undefined}
+    afterSubmission={enrollment ? <CheckOutStatus /> : undefined} /></>;
 }

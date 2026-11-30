@@ -4,9 +4,10 @@ import { distinctOutputs } from "./audioOutputs";
 
 const log = createDebugLogger("microphone");
 
-/** RMS level (0–1) above which the recording counts as someone speaking; room noise stays well below it. */
+/** RMS level (0–1) above which the microphone counts as hearing someone speak; room noise stays well below it. */
 export const VOICE_LEVEL = 0.04;
-const LEVEL_EVERY_MS = 100;
+/** How often the level is reported while listening. */
+export const LEVEL_EVERY_MS = 100;
 
 /** Root-mean-square of one block of time-domain samples (each −1…1). */
 export function rms(samples: Float32Array): number {
@@ -16,11 +17,11 @@ export function rms(samples: Float32Array): number {
 }
 
 /**
- * Microphone port for the speaker test: lists `audioinput` devices and records a few seconds with MediaRecorder,
- * watching the level through an AnalyserNode so a silent recording is caught before it is played back.
+ * Microphone port for the device check: lists `audioinput` devices and listens to one live, reporting its level
+ * through an AnalyserNode. Nothing is recorded or kept.
  */
 export function createMicrophonePort(): NonNullable<Ports["microphone"]> {
-  let active: { stop: () => void } | null = null;
+  let active: (() => void) | null = null;
 
   return {
     async list() {
@@ -31,10 +32,8 @@ export function createMicrophonePort(): NonNullable<Ports["microphone"]> {
       return inputs;
     },
 
-    async record(deviceId, { ms, onLevel }) {
-      active?.stop();
-      // The app's own read-aloud must not end up in the recording.
-      window.speechSynthesis?.cancel();
+    async listen(deviceId, onLevel) {
+      active?.();
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: deviceId && deviceId !== "default" ? { deviceId: { exact: deviceId } } : true,
       });
@@ -43,42 +42,27 @@ export function createMicrophonePort(): NonNullable<Ports["microphone"]> {
       analyser.fftSize = 2048;
       context.createMediaStreamSource(stream).connect(analyser);
       const samples = new Float32Array(analyser.fftSize);
-      const recorder = new MediaRecorder(stream);
-      const chunks: Blob[] = [];
-      recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
-
-      let peak = 0;
       const meter = setInterval(() => {
         analyser.getFloatTimeDomainData(samples);
         const level = rms(samples);
-        peak = Math.max(peak, level);
-        onLevel?.(Math.min(1, level / (VOICE_LEVEL * 4)));
+        onLevel(Math.min(1, level / (VOICE_LEVEL * 4)), level >= VOICE_LEVEL);
       }, LEVEL_EVERY_MS);
-
-      return new Promise((resolve, reject) => {
-        let timer: ReturnType<typeof setTimeout>;
-        const release = () => {
-          clearInterval(meter);
-          clearTimeout(timer);
-          stream.getTracks().forEach((track) => track.stop());
-          void context.close().catch(() => {});
-          active = null;
-        };
-        recorder.onstop = () => {
-          release();
-          const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
-          log("record: peak", peak.toFixed(3), "→", blob.size, "byte");
-          resolve({ clipUrl: blob.size ? URL.createObjectURL(blob) : "", voiced: peak >= VOICE_LEVEL });
-        };
-        recorder.onerror = (event) => { release(); reject(event); };
-        active = { stop: () => { if (recorder.state !== "inactive") recorder.stop(); } };
-        recorder.start();
-        timer = setTimeout(() => active?.stop(), ms);
-      });
+      let released = false;
+      const release = () => {
+        if (released) return;
+        released = true;
+        clearInterval(meter);
+        stream.getTracks().forEach((track) => track.stop());
+        void context.close().catch(() => {});
+        if (active === release) active = null;
+      };
+      active = release;
+      log("listen:", deviceId);
+      return release;
     },
 
     stop() {
-      active?.stop();
+      active?.();
     },
   };
 }

@@ -161,7 +161,6 @@ const SIZE_WARN = 300;
 const SIZE_FAIL = 400;
 const OVERSIZED = new Map([
   ["src/renderer/features/exam-day/machine/controller.ts", 412],
-  ["src/renderer/features/device-check/hooks/useDeviceCheck.ts", 460],
 ]);
 /** Size warnings and errors for feature source files (not tests). */
 export function checkSizes(sources) {

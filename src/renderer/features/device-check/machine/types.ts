@@ -1,126 +1,81 @@
-import type { DeviceInfo, CameraErrorReason, AudioErrorReason, DeviceCheckResult } from "@shared/domain/devices";
-export type { DeviceInfo, CameraErrorReason, AudioErrorReason, DeviceCheckResult, CameraProbeResult } from "@shared/domain/devices";
+import type { DeviceInfo, CameraErrorReason } from "@shared/domain/devices";
+export type { DeviceInfo, CameraErrorReason, DeviceCheckResult, CameraProbeResult } from "@shared/domain/devices";
 export type { Ports } from "@/types/device-ports";
+
 /**
- * FR-37 · SCR-21 Device Check — kiểu dữ liệu cho máy trạng thái thuần.
+ * FR-37 · SCR-21 Device check on one screen. The camera, microphone and speakers each keep their own status, all
+ * shown at once. The checks run in one order so the spoken guidance never talks over itself: the camera, then the
+ * student says their name into the microphone, then the test sound plays and the student answers once.
  *
- * Máy trạng thái tách khỏi UI (CLAUDE.md "Engineering conventions"): một reducer
- * ĐỒNG BỘ + một controller BẤT ĐỒNG BỘ gọi các "port" thiết bị rồi dispatch sự
- * kiện kết quả. Nhờ tách như vậy, test mô phỏng thiết bị là tất định — không cần
- * camera / loa / model thật.
+ * The reducer is pure and synchronous; the hook calls the device ports and dispatches what they report, so tests
+ * with fake devices are deterministic.
  */
 
-export type Phase =
-  | "intro"
-  | "camera"
-  | "cameraOk"
-  | "cameraError"
-  /** Get ready: what the speaker test does, and the microphone it uses. */
-  | "micPrepare"
-  /** Recording the student's voice for a few seconds. */
-  | "recording"
-  /** Playing the recording back: did the student hear their own voice? */
-  | "playback"
-  /** The recording was silent: record again, change microphone, or test the speakers with a tone only. */
-  | "noVoice"
-  /** The test tone on one output. Also the fallback when the microphone does not work. */
-  | "audio"
-  | "audioError"
-  | "done";
+/** checking → ok, or failed (try another camera, try again, or continue without one: flagged for review). */
+export type CameraStatus = "checking" | "ok" | "failed" | "skipped";
 
-/** Silent recordings in a row before the tone-only test starts by itself. */
-export const MAX_SILENT_RECORDINGS = 2;
+/**
+ * waiting: the camera check comes first. listening: say your name. ok: a voice was picked up. quiet: no voice yet;
+ * the speaker test goes ahead and the microphone keeps listening. none: no microphone found (flagged).
+ * unchecked: this build has no microphone check.
+ */
+export type MicStatus = "waiting" | "listening" | "ok" | "quiet" | "none" | "unchecked";
 
-export interface Context {
-  /** Số lần camera thất bại (mỗi CAMERA_FAILED +1) — hiện trên màn lỗi. */
-  cameraAttempts: number;
-  /** Số lần kiểm loa lại (mỗi lần audioError rồi CONFIRM +1). */
-  audioAttempts: number;
-  cameras: DeviceInfo[];
-  outputs: DeviceInfo[];
-  /** Camera đang chọn trong `cameras`. */
-  cameraIndex: number;
-  /** Loa đang chọn trong `outputs`. */
-  outputIndex: number;
-  /** deviceId các loa đã phát mà SV báo "không nghe thấy". */
-  outputsTried: string[];
-  errorReason: CameraErrorReason | AudioErrorReason | null;
-  /** The speaker test records the student's voice first (a microphone port exists). */
-  micCheck: boolean;
-  mics: DeviceInfo[];
-  /** Microphone đang chọn trong `mics`. */
-  micIndex: number;
-  /** Silent recordings so far; at MAX_SILENT_RECORDINGS the tone-only test starts. */
-  micAttempts: number;
-  /** The microphone did not work (or the student did not hear the recording): the tone checks the speakers alone. */
-  micFailed: boolean;
-  /**
-   * SV chọn "Continue without camera" (Test-Day spec v2, TD-04): nhập bằng bàn
-   * phím, phiên bị gắn cờ cho giám khảo xem lại (NFR 4.1, BR-07).
-   */
-  cameraSkipped: boolean;
-  result: DeviceCheckResult;
+/** waiting: before the test sound. asking: the sound played, waiting for the answer. none: no output found. */
+export type SpeakerStatus = "waiting" | "asking" | "none";
+
+export interface DeviceList {
+  devices: DeviceInfo[];
+  /** The device in use, in `devices`. */
+  index: number;
 }
 
 export interface MachineState {
-  phase: Phase;
-  context: Context;
+  camera: DeviceList & {
+    status: CameraStatus;
+    reason: CameraErrorReason | null;
+    /** Failed checks so far, shown with the problem. */
+    attempts: number;
+    gestureAvailable: boolean;
+  };
+  mic: DeviceList & { status: MicStatus };
+  speaker: DeviceList & {
+    status: SpeakerStatus;
+    /** Outputs the student said they could not hear, by deviceId. */
+    tried: string[];
+  };
+  /** The student heard the sound and every device is settled: the result is handed on. */
+  finished: boolean;
 }
 
 export type Event =
-  // Bàn phím (BR-19) — ánh xạ từ keymap dùng chung.
-  | { type: "CONFIRM" } // Ctrl+Enter
-  | { type: "REPEAT" } // Ctrl+5
-  | { type: "HEARD" } // Ctrl+1
-  | { type: "NOT_HEARD" } // Ctrl+2
-  | { type: "SWITCH_PREV" } // Ctrl+←
-  | { type: "SWITCH_NEXT" } // Ctrl+→
-  | { type: "SELECT_CAMERA"; index: number } // chọn trực tiếp qua <select>
-  | { type: "SELECT_OUTPUT"; index: number } // chọn trực tiếp qua <select>
-  // Kết quả từ controller (sau khi đã gọi port thiết bị).
   | { type: "CAMERA_SCANNED"; cameras: DeviceInfo[] }
   | { type: "CAMERA_PASSED"; deviceId: string; gestureAvailable: boolean }
   | { type: "CAMERA_FAILED"; reason: CameraErrorReason }
-  | { type: "AUDIO_SCANNED"; outputs: DeviceInfo[] }
-  | { type: "AUDIO_NO_DEVICE" }
-  | { type: "COUNTDOWN_DONE" }
-  | { type: "SKIP_CAMERA" } // cameraError → audio, không camera
-  | { type: "SELECT_MIC"; index: number } // chọn trực tiếp qua <select>
-  | { type: "MIC_SCANNED"; mics: DeviceInfo[]; outputs: DeviceInfo[] }
-  | { type: "MIC_NONE" } // no microphone: test the speakers with the tone only
-  | { type: "RECORDED"; voiced: boolean }
-  | { type: "TONE_ONLY" }; // Ctrl+3 on noVoice: skip the microphone, test the speakers with the tone
+  | { type: "SELECT_CAMERA"; index: number }
+  | { type: "RETRY_CAMERA" }
+  | { type: "SKIP_CAMERA" }
+  | { type: "MIC_SCANNED"; mics: DeviceInfo[] }
+  | { type: "MIC_VOICE" }
+  | { type: "MIC_QUIET" }
+  | { type: "SELECT_MIC"; index: number }
+  | { type: "SPEAKER_SCANNED"; outputs: DeviceInfo[] }
+  | { type: "SPEAKER_PLAYED" }
+  | { type: "SELECT_OUTPUT"; index: number }
+  | { type: "NOT_HEARD" }
+  | { type: "HEARD" };
 
-export const initialContext: Context = {
-  cameraAttempts: 0,
-  audioAttempts: 0,
-  cameras: [],
-  outputs: [],
-  cameraIndex: 0,
-  outputIndex: 0,
-  outputsTried: [],
-  errorReason: null,
-  cameraSkipped: false,
-  micCheck: false,
-  mics: [],
-  micIndex: 0,
-  micAttempts: 0,
-  micFailed: false,
-  result: {
-    cameraDeviceId: null,
-    audioOutputDeviceId: null,
-    gestureAvailable: false,
-    microphoneDeviceId: null,
-    microphoneOk: null,
-  },
-};
+/** What stops Continue right now; null when the student can go on. */
+export type Blocker = "camera-checking" | "camera-failed" | "no-output" | "sound-not-played" | null;
 
-export const initialState: MachineState = {
-  phase: "intro",
-  context: initialContext,
-};
+const emptyList: DeviceList = { devices: [], index: 0 };
 
-/** The starting state; `micCheck` when a microphone port exists, so the speaker test records the voice first. */
+/** The starting state; `micCheck` when a microphone port exists. */
 export function startState(micCheck: boolean): MachineState {
-  return micCheck ? { phase: "intro", context: { ...initialContext, micCheck: true } } : initialState;
+  return {
+    camera: { ...emptyList, status: "checking", reason: null, attempts: 0, gestureAvailable: false },
+    mic: { ...emptyList, status: micCheck ? "waiting" : "unchecked" },
+    speaker: { ...emptyList, status: "waiting", tried: [] },
+    finished: false,
+  };
 }

@@ -7,6 +7,7 @@ import { AssessmentPlayerDemoRoute } from "@/app/dev/demos/AssessmentPlayerDemoR
 import { TestDayShellDemoRoute } from "@/app/dev/demos/TestDayShellDemoRoute";
 import { CodingWorkspaceDemoRoute } from "@/app/dev/demos/CodingWorkspaceDemoRoute";
 import { PlantUmlWorkspaceDemoRoute } from "@/app/dev/demos/PlantUmlWorkspaceDemoRoute";
+import { SubmissionReceiptDemoRoute } from "@/app/dev/demos/SubmissionReceiptDemoRoute";
 import { TEST_DAY_PATHS, TestDayGuard } from "@/features/exam-day";
 import { SignInRoute, GestureUpdateRoute } from "@/features/exam-day";
 import { ConfirmExamRoute } from "@/features/exam-day";
@@ -47,4 +48,5 @@ export const router = createHashRouter([
   { path: "/desktop-demos/test-day-shell", element: <TestDayShellDemoRoute /> },
   { path: "/desktop-demos/coding-workspace", element: <CodingWorkspaceDemoRoute /> },
   { path: "/desktop-demos/plantuml-workspace", element: <PlantUmlWorkspaceDemoRoute /> },
+  { path: "/desktop-demos/submission-receipt", element: <SubmissionReceiptDemoRoute /> },
 ]);

@@ -103,6 +103,8 @@ export type Event =
   | { type: "ENTRY_UNAVAILABLE" }
   | { type: "ENTRY_STATUS_LOADED"; status: EntryStatus }
   | { type: "ENTRY_STATUS_FAILED" }
+  /** A read while the student waits for the lecturer to check them out after submitting. Never leaves the exam view. */
+  | { type: "CHECK_OUT_STATUS_LOADED"; status: EntryStatus }
   | { type: "LOCAL_DEVICES_DONE"; result: DeviceResult }
   | { type: "SCHEDULES_REQUESTED" }
   | { type: "CHOOSE_ANOTHER" }
