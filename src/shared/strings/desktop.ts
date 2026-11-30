@@ -680,8 +680,6 @@ export const examPlayer = {
   plantUml: "PlantUML",
   /** Added to an Essay question's text, so the limit is read with the question. */
   essayWordLimit: (maxWords: number) => `Word limit: ${maxWords.toLocaleString("en-US")} words.`,
-  /** Added to a PlantUML question's text: what to type, since the field's own label is the essay one. */
-  plantUmlHint: "Write your PlantUML code in the field below. It is not drawn.",
   /** The essay count line; the limit is advisory and going over it never blocks typing. */
   essayWords: (words: number, maxWords: number | null) => {
     const count = `${words.toLocaleString("en-US")} ${words === 1 ? "word" : "words"}`;

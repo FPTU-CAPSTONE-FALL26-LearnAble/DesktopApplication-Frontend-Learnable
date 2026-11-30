@@ -10,6 +10,10 @@ import { announce } from "@/shared/a11y/announcer";
 import { serverClock } from "@/lib/time/serverClock";
 import { ExamRoute } from "./ExamRoute";
 
+// jsdom has no layout; CodeMirror (the PlantUML editor) measures text ranges after updates.
+Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();
+
 vi.mock("@/shared/a11y/announcer", async original => ({ ...await original<typeof import("@/shared/a11y/announcer")>(), announce: vi.fn() }));
 
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string }[] };
@@ -107,8 +111,8 @@ it("refuses text beyond the exam service's limit at the field, and says so", asy
   } finally { client.clear(); }
 });
 
-it("titles a PlantUML question and shows its line count instead of a word limit", async () => {
-  const { client } = serve(snapshot => {
+it("opens a PlantUML question in the PlantUML workspace, shows its line count and saves the code as text", async () => {
+  const { essay, saves, client } = serve(snapshot => {
     const essay = snapshot.questions.find(q => q.questionType === "Essay")!;
     essay.answerFormat = "PlantUml";
     essay.maxWords = null;
@@ -117,9 +121,16 @@ it("titles a PlantUML question and shows its line count instead of a word limit"
   try {
     await screen.findByText("Answers saved");
     expect(screen.getByText("PlantUML")).toBeInTheDocument();
-    const field = await openEssay(user);
-    expect(screen.getByRole("heading", { name: /It is not drawn\./ })).toBeInTheDocument();
-    await user.type(field, "@startuml{Enter}A -> B{Enter}@enduml");
-    expect(screen.getByText("3 lines")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Question 3,/ }));
+    expect(screen.queryByRole("textbox", { name: "Write your essay" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "PlantUML code" })).toBeInTheDocument();
+    // No renderer in the exam window: the code is still the answer.
+    expect(screen.getByText("Diagrams can't be drawn here. Your code is your answer and is still saved.")).toBeInTheDocument();
+    const editor = screen.getByRole("textbox", { name: "PlantUML code editor" });
+    await user.click(editor);
+    await user.keyboard("@startuml{Enter}A -> B{Enter}@enduml");
+    expect(await screen.findByText("3 lines")).toBeInTheDocument();
+    await waitFor(() => expect(saves()).toContainEqual([expect.stringContaining(essay.attemptQuestionId),
+      expect.objectContaining({ text: expect.stringMatching(/^@startuml\nA -> B\n@enduml/) })]), { timeout: 5000 });
   } finally { client.clear(); }
 });
