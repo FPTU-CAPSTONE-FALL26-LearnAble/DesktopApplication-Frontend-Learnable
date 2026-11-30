@@ -74,21 +74,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Opens the device check; the camera is checked on its own, then the test sound asks for the one answer. */
 async function checkCamera() {
   render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><DevicesRoute ports={ports()} /></MemoryRouter></QueryClientProvider>);
-  ctrl("Enter");
-  return screen.findByRole("button", { name: /^Continue/ });
+  return screen.findByRole("button", { name: /Yes, I hear it/ });
 }
 async function finishCheck() {
-  ctrl("Enter");
-  await screen.findByRole("button", { name: /Yes, I hear it/ });
-  ctrl("1");
-  await screen.findByRole("button", { name: /^Continue/ });
   ctrl("Enter");
   await waitFor(() => expect(controller.devicesDone).toHaveBeenCalledOnce());
   return (controller.devicesDone.mock.calls[0] as unknown[])[0];
 }
-const cameraResults = () => within(screen.getByRole("region", { name: "Is your face in the frame?" }));
+const cameraResults = () => within(screen.getByRole("region", { name: "Camera" }));
+/** The camera result is said with the test-sound question that follows it, as one message: nothing in between. */
+const question = "Test sound playing on Speaker.";
 
 describe("Gesture configuration in the device check", () => {
   it("does not ask for gesture input when the university has disabled it", async () => {
@@ -96,7 +94,7 @@ describe("Gesture configuration in the device check", () => {
     await checkCamera();
     expect(probe).toHaveBeenCalledWith("cam-1", { gesture: false });
     expect(cameraResults().queryByText("Hand gesture input")).not.toBeInTheDocument();
-    expect(announcements).toHaveBeenCalledWith("You are in the frame. Press Ctrl+Enter to continue.");
+    expect(announcements).toHaveBeenCalledWith(expect.stringContaining(`Camera working. You are in the frame. ${question}`), { assertive: false });
     expect(announcements.mock.calls.flat().join(" ")).not.toMatch(/hand|gesture/i);
     const result = await finishCheck();
     expect(result).toMatchObject({ cameraOk: true, gestureAvailable: false, gestures: { enabled: false } });
@@ -109,7 +107,7 @@ describe("Gesture configuration in the device check", () => {
     expect(probe).toHaveBeenCalledWith("cam-1", { gesture: true });
     // Two fingers is recognised and the player reads focused content, so neither is reported.
     expect(cameraResults().queryByText(/Two fingers|Thumb up/)).not.toBeInTheDocument();
-    expect(announcements).toHaveBeenCalledWith("You are in the frame. Press Ctrl+Enter to continue.");
+    expect(announcements).toHaveBeenCalledWith(expect.stringContaining(`Camera working. You are in the frame. ${question}`), { assertive: false });
     // The open palm is remapped, two fingers go back and thumb up reads; the switched-off closed fist does nothing.
     const bindings = { OPEN_PALM: "optionB", TWO_FINGERS: "prev", THUMB_UP: "read" };
     expect(await finishCheck()).toMatchObject({
@@ -125,7 +123,7 @@ describe("Gesture configuration in the device check", () => {
     await checkCamera();
     const notice = "Your university's gesture settings could not be loaded, so the built-in gesture settings are in use. The keyboard works as usual.";
     expect(cameraResults().getByText(notice)).toBeInTheDocument();
-    expect(announcements).toHaveBeenCalledWith(`You are in the frame. Press Ctrl+Enter to continue. ${notice}`);
+    expect(announcements).toHaveBeenCalledWith(expect.stringMatching(/^Camera working\. You are in the frame\. Your university's gesture settings could not be loaded/), { assertive: false });
     expect(await finishCheck()).toMatchObject({ gestureAvailable: true, gestures: DEFAULT_GESTURE_SETTINGS });
   });
 

@@ -1,4 +1,4 @@
-import type { DeviceInfo, CameraProbeResult, VoiceRecording } from "@shared/domain/devices";
+import type { DeviceInfo, CameraProbeResult } from "@shared/domain/devices";
 /**
  * Cổng thiết bị mà controller phụ thuộc. Bản thật dùng `navigator.mediaDevices`
  * + PersonDetector; bản test là fake đồng bộ, nên mọi kịch bản là tất định.
@@ -22,20 +22,18 @@ export interface Ports {
     list(): Promise<DeviceInfo[]>;
     /** Phát âm thử qua loa chỉ định (setSinkId). */
     playTone(deviceId: string): Promise<void>;
-    /** Plays a recording (a `blob:` URL from the microphone) on the given output. */
-    playClip?(clipUrl: string, deviceId: string): Promise<void>;
     stop(): void;
   };
-  /**
-   * Microphone step: record the student's voice, then play it back. Optional: without it the check goes from the
-   * camera straight to the test tone, as before.
-   */
+  /** Microphone check: listen live and watch the level. Optional: without it the microphone is not checked. */
   microphone?: {
     /** Inputs, the system default first. */
     list(): Promise<DeviceInfo[]>;
-    /** Records `ms` milliseconds from the microphone, reporting the level (0–1) as it goes. */
-    record(deviceId: string, options: { ms: number; onLevel?: (level: number) => void }): Promise<VoiceRecording>;
-    /** Stops a recording in progress and releases the microphone. */
+    /**
+     * Listens to one input until the returned function is called. `onLevel` gets the level (0–1, for a meter) and
+     * whether it is loud enough to be a voice, about ten times a second. Nothing is recorded.
+     */
+    listen(deviceId: string, onLevel: (level: number, voiced: boolean) => void): Promise<() => void>;
+    /** Stops listening and releases the microphone. */
     stop(): void;
   };
   announce(message: string, opts?: { assertive?: boolean }): void;

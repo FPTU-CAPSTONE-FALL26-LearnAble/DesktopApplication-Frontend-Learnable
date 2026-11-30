@@ -1,18 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Kbd } from "@/shared/ui/primitives";
 import { useDeviceCheck } from "@/features/device-check";
-import type {
-  DeviceCheckResult,
-  Phase,
-  Ports,
-} from "@/features/device-check";
-import {
-  DeviceCheckPage,
-  DoneTimer,
-  EmbeddedContext,
-  PhaseContent,
-  deviceCheckStrings,
-} from "@/features/device-check";
+import type { DeviceCheckResult, Ports } from "@/features/device-check";
+import { DeviceCheckScreen, EmbeddedContext, NotHeardButton, primaryLabel } from "@/features/device-check";
 import { TestDayShell } from "../components/TestDayShell";
 import { TestDayFooter } from "../components/TestDayFooter";
 import { useTestDayIdentity } from "../hooks/useTestDayScreen";
@@ -27,18 +16,13 @@ import type { GestureSetup } from "@shared/domain/gestures";
 
 const t = testDay.devices;
 
-/** Pha chờ máy làm (đang dò camera, đang ghi âm): nút chính tắt. */
-const WAITING_PHASES = new Set<Phase>(["camera", "recording"]);
-/** Yes / No questions: the main button answers Yes (Ctrl+1), No (Ctrl+2) sits beside it. */
-const QUESTION_PHASES = new Set<Phase>(["audio", "playback"]);
-
 function toDeviceResult(result: DeviceCheckResult, gestures: GestureSetup): DeviceResult {
   return {
     cameraOk: result.cameraDeviceId !== null,
     gestureAvailable: result.gestureAvailable && gestures.settings.enabled,
     gestures: gestures.settings,
     gestureVersion: gestures.version,
-    // `done` chỉ tới được khi SV đã nghe thấy âm thử (bất biến của device check).
+    // The check only finishes once the student heard the test sound (the device check's invariant).
     audioOk: true,
     cameraDeviceId: result.cameraDeviceId,
     audioOutputDeviceId: result.audioOutputDeviceId,
@@ -47,12 +31,10 @@ function toDeviceResult(result: DeviceCheckResult, gestures: GestureSetup): Devi
 }
 
 /**
- * TD-04 Check devices (SCR-21, FR-37) trong khung test-day: dùng lại nguyên các
- * pha của device check (máy trạng thái + port thiết bị đã test) và bố cục chung
- * (tiêu đề, thanh tiến độ, nội dung bước); các nút hành động nằm ở footer (S-4):
- * ở bước loa nút chính là "Yes, I hear it" (Ctrl+1) kèm "No" (Ctrl+2), ở bước
- * cuối là đếm ngược + "Stop timer" (Ctrl+3). Phím do hook device check giữ
- * (Ctrl+Enter, Ctrl+1..4, Ctrl+5), nên footer tắt shortcut riêng.
+ * TD-04 Check devices (SCR-21, FR-37) in the test-day frame: the one-screen device check, with its main action in the
+ * footer (S-4): the label says what the check needs next, ending with "Yes, I hear it", which finishes the check.
+ * "No, I don't hear it" (Ctrl+2) sits beside it while the test sound is asked about. The device check hook owns the
+ * keys (Ctrl+Enter, Ctrl+2, Ctrl+3, Ctrl+5), so the footer's own shortcut is off.
  * Completion records readiness locally; authoritative entry status controls TD-05.
  */
 export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
@@ -97,7 +79,7 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
   const timing = !e ? undefined : context.entryStatus?.canStartExam
     ? t.leadLate(formatTime(e.shiftEnd))
     : t.lead(formatTime(e.shiftStart));
-  const audio = deviceCheckStrings.ui.audio;
+  const asking = dc.state.speaker.status === "asking" && dc.blocker === null;
 
   return (
     <TestDayShell
@@ -106,27 +88,18 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
       footer={
         <TestDayFooter
           shortcut={false}
-          loading={WAITING_PHASES.has(dc.phase) || pending}
-          leading={dc.phase === "done" ? <DoneTimer dc={dc} /> : undefined}
+          loading={dc.blocker === "camera-checking" || pending}
           action={{
-            label: t.actions[dc.phase],
-            onPress: QUESTION_PHASES.has(dc.phase) ? dc.heard : dc.primary,
-            disabled: WAITING_PHASES.has(dc.phase),
-            shortcut: QUESTION_PHASES.has(dc.phase) ? { keys: "Ctrl + 1", aria: "Control+1" } : undefined,
+            label: primaryLabel(dc),
+            onPress: dc.primary,
+            disabled: dc.blocker === "camera-checking",
           }}
-          secondary={QUESTION_PHASES.has(dc.phase) ? (
-            <Button size="xl" variant="outline" className="max-h-[3.5em]" onClick={dc.notHeard} aria-keyshortcuts="Control+2">
-              {dc.phase === "playback" ? deviceCheckStrings.ui.mic.no : audio.no}
-              <Kbd size="exam" aria-hidden>Ctrl + 2</Kbd>
-            </Button>
-          ) : undefined}
+          secondary={asking ? <NotHeardButton dc={dc} className="max-h-[3.5em]" /> : undefined}
         />
       }
     >
       <EmbeddedContext.Provider value>
-        <DeviceCheckPage phase={dc.phase} title={t.title}>
-          <PhaseContent dc={dc} introNote={timing} />
-        </DeviceCheckPage>
+        <DeviceCheckScreen dc={dc} title={t.title} note={timing} />
       </EmbeddedContext.Provider>
     </TestDayShell>
   );
