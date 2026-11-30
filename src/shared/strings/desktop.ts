@@ -78,9 +78,9 @@ export const testDay = {
   signIn: {
     pageTitle: pageTitle("Sign in"),
     title: "Sign in",
-    lead: "To start your exam, enter your university email or student code and password, then press Sign in.",
+    lead: "To start your exam, enter your student code and password, then press Sign in.",
     next: "Next you will confirm your exam, get checked in by the lecturer, check your camera and speakers, and start.",
-    email: "Email or student code",
+    email: "Student code",
     password: "Password",
     showPassword: "Show password",
     formLabel: "Sign-in form",
@@ -88,15 +88,15 @@ export const testDay = {
     hidePassword: "Hide password",
     action: "Sign in",
     signingIn: "Signing in…",
-    status: "Enter your email or student code and password to continue.",
+    status: "Enter your student code and password to continue.",
     statusAfterError: "Type your password again to continue.",
-    passwordAgain: "Type your password again. Your email or student code was kept.",
+    passwordAgain: "Type your password again. Your student code was kept.",
     errRequired: (field: string) => `The ${field} field is required.`, // MSG01
-    errInvalid: "Incorrect email, student code or password. Please try again.", // MSG03
+    errInvalid: "Incorrect student code or password. Please try again.", // MSG03
     errStudent: "This desktop exam flow requires a student account.",
     errStorage: "Your sign-in could not be saved securely. Please try again.",
     errResponse: "The server returned an invalid sign-in response. Please try again or contact support.",
-    errValidation: "Check your email or student code and password, then try again.",
+    errValidation: "Check your student code and password, then try again.",
     errServer: "Sign-in is temporarily unavailable. Please try again.",
     errPasswordChange:
       "Your account needs a new password before you can sit an exam. Sign in again with your current password and you will be asked to choose a new one.",
@@ -959,14 +959,14 @@ export const suspension = {
   loggingTrimmed: (dropped: number) =>
     `Security logging is on.${securityLogLocalOnly} Older local events (${dropped}) were removed to respect the local size and age limits, so this computer's log is not a complete history.`,
   loggingOn: `Security logging is on.${securityLogLocalOnly} The local log is private to this computer, limited in size and age, and can be changed by an administrator.`,
-  emergencyNote: "Emergency recovery ends restrictions but does not submit the exam. In a demo, Ctrl+Alt+Shift+F12 or the emergency button ends them at once.",
+  emergencyNote: "Emergency recovery ends restrictions but does not submit the exam. In a demo, Ctrl+Alt+Shift+F12 ends them at once.",
 };
 
 /** The re-sign-in prompt shown when the exam service refused to renew the sign-in during an attempt. */
 export const signInAgain = {
   title: "Sign in again to continue",
   explain: "The exam service ended your sign-in, so answering is paused. Your answers are kept on this computer and will be sent once you sign in again. The exam clock keeps running to the original deadline. Sign in with the same account you used to start this exam; you stay in this exam.",
-  identifier: "Email or student code",
+  identifier: "Student code",
   password: "Password",
   submit: "Sign in and continue",
   busy: "Signing in…",
@@ -974,7 +974,7 @@ export const signInAgain = {
   error: (message: string) => `Error: ${message}`,
   otherAccount: "That is a different account. Sign in with the same account you used to start this exam.",
   passwordChange: "This account needs a new password before it can continue the exam. Ask your lecturer for help.",
-  invalid: "Incorrect email, student code or password. Please try again.",
+  invalid: "Incorrect student code or password. Please try again.",
   notStudent: "This exam needs a student account. Sign in with the same account you used to start this exam.",
   notAccepted: "The exam service did not accept that sign-in. Please try again.",
   unavailable: "Your sign-in could not be checked. Check the connection and try again.",

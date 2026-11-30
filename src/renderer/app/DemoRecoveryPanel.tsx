@@ -10,20 +10,18 @@ function readCollapsed() {
 }
 
 /**
- * Outside the router so navigation never hides the emergency control. It floats over the bottom-left corner instead
- * of pushing every screen down, and collapses to a status pill. While a demo is arming or active the emergency exit
- * stays on screen in both states.
+ * Outside the router so navigation never hides it. Stays off screen until a recovery session has been released, then
+ * floats over the bottom-left corner to say what happened. The emergency exit itself is the global shortcut main
+ * registers while a session is arming or active, so it never depends on this panel being visible.
  */
 export function DemoRecoveryPanel() {
   const api = window.learnable?.demo;
   const [state, setState] = useState<DemoState>();
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
   const [collapsed, setCollapsed] = useState(readCollapsed);
   useEffect(() => {
     if (!api) return;
     let live = true;
-    const update = () => { void api.getState().then(value => { if (live) setState(value); }).catch(() => { if (live) setError(t.statusUnavailable); }); };
+    const update = () => { void api.getState().then(value => { if (live) setState(value); }).catch(() => { /* Next poll retries. */ }); };
     update();
     const timer = setInterval(update, 1000);
     return () => { live = false; clearInterval(timer); };
@@ -31,23 +29,8 @@ export function DemoRecoveryPanel() {
   useEffect(() => {
     try { window.localStorage.setItem(COLLAPSED_KEY, String(collapsed)); } catch { /* Only the collapsed state is not remembered. */ }
   }, [collapsed]);
-  if (!api) return null;
-  async function start() {
-    setBusy(true); setError("");
-    try { setState(await api!.start()); }
-    catch { setError(t.startFailed); }
-    finally { setBusy(false); }
-  }
-  async function exit() {
-    try {
-      const latest = await api!.getState();
-      if (latest.sessionId) setState(await api!.emergencyExit(latest.sessionId));
-    }
-    catch { setError(t.exitFallback); }
-  }
-  const running = busy || state?.phase === "active" || state?.phase === "arming";
-  const status = t.status(state?.phase, state?.reason);
-  const exitButton = <button type="button" disabled={!running} className="min-h-10 rounded bg-red-700 px-4 font-semibold text-white disabled:opacity-60" onClick={() => void exit()}>{t.emergencyExit}</button>;
+  if (!api || state?.phase !== "released") return null;
+  const status = t.status(state.phase, state.reason);
   const toggle = <button type="button" aria-expanded={!collapsed} aria-controls="demo-recovery-details"
     aria-label={collapsed ? t.show : t.hide} title={collapsed ? t.show : t.hide}
     onClick={() => setCollapsed(value => !value)}
@@ -60,17 +43,11 @@ export function DemoRecoveryPanel() {
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <strong className={collapsed ? "sr-only" : undefined}>{t.title}</strong>
       <p role="status" className={collapsed ? "m-0 text-sm" : "sr-only"}>{status}</p>
-      {collapsed && running ? exitButton : null}
       <span className={collapsed ? undefined : "ml-auto"}>{toggle}</span>
     </div>
-    {error && <p role="alert" className="mt-2">{error}</p>}
     {collapsed ? null : <div id="demo-recovery-details" className="mt-2 space-y-2">
-      <p className="m-0">{t.details(leaseLimit(state?.leaseMs))}</p>
+      <p className="m-0">{t.details(leaseLimit(state.leaseMs))}</p>
       <p aria-hidden className="m-0 font-medium">{status}</p>
-      <div className="flex flex-wrap gap-2">
-        {state?.phase === "idle" && <button type="button" className="min-h-10 rounded border border-current px-4" disabled={busy} onClick={() => void start()}>{t.start}</button>}
-        {exitButton}
-      </div>
     </div>}
   </aside>;
 }
