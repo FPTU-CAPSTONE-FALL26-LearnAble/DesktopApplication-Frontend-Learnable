@@ -91,10 +91,10 @@ describe("essay questions", () => {
   const essay: ExamQuestion = { id: "essay-1", kind: "essay", stem: "Explain caching.", options: [], essay: { format: "Text", maxWords: 300 } };
   const uml: ExamQuestion = { id: "uml-1", kind: "essay", stem: "Draw the classes.", options: [], essay: { format: "PlantUml", maxWords: null } };
 
-  it("maps Text and PlantUML essays with their titles, and reads the limit or hint with the question (T8)", () => {
+  it("maps Text and PlantUML essays with their titles and formats, and reads the limit with the question (T8)", () => {
     expect(adaptExamQuestions([essay, uml])).toEqual([
-      { id: "essay-1", kind: "essay", title: "Essay", prompt: "Explain caching. Word limit: 300 words.", stemLang: undefined },
-      { id: "uml-1", kind: "essay", title: "PlantUML", prompt: "Draw the classes. Write your PlantUML code in the field below. It is not drawn.", stemLang: undefined },
+      { id: "essay-1", kind: "essay", title: "Essay", prompt: "Explain caching. Word limit: 300 words.", stemLang: undefined, essay: { format: "Text" } },
+      { id: "uml-1", kind: "essay", title: "PlantUML", prompt: "Draw the classes.", stemLang: undefined, essay: { format: "PlantUml" } },
     ]);
   });
 

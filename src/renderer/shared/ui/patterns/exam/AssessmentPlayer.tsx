@@ -14,7 +14,9 @@ import {
   type PlayerNavigation,
   type PlayerQuestion as PlayerQuestionData,
   type PlayerView,
+  usesWorkspace,
 } from "./assessment-player-types";
+import type { PlantUmlRenderer } from "./plantUmlRender";
 import { AssessmentPlayerOverview } from "./AssessmentPlayerOverview";
 import {
   AssessmentPlayerOptions,
@@ -80,6 +82,8 @@ export interface AssessmentPlayerProps {
   entryDescription?: string;
   /** Runs a coding question's code against its sample tests (never scored). */
   onRunCode?: (questionId: string, code: string) => Promise<CodeRunResult>;
+  /** Draws PlantUML essay diagrams; without it those questions show no preview. */
+  onRenderPlantUml?: PlantUmlRenderer;
 }
 
 const filters: PlayerFilter[] = ["all", "unanswered", "flagged"];
@@ -122,6 +126,7 @@ export function AssessmentPlayer({
   focusOnMount = false,
   entryDescription,
   onRunCode,
+  onRenderPlantUml,
 }: AssessmentPlayerProps) {
   const [localNavigation, setLocalNavigation] = useState<PlayerNavigation>({
     questionId: null,
@@ -152,8 +157,8 @@ export function AssessmentPlayer({
   };
 
   const current = questions[index];
-  // Coding questions take the whole width.
-  const coding = view === "question" && current?.kind === "coding";
+  // Coding and PlantUML questions take the whole width.
+  const coding = view === "question" && usesWorkspace(current);
   // A coding assessment (every question is coding) navigates with the bottom
   // question strip on every screen, review included, never the side panel.
   const codingExam =
@@ -278,6 +283,7 @@ export function AssessmentPlayer({
       disabled={interactionLocked}
       lastCodeRun={current ? runResults[current.id] : undefined}
       codeRunPending={current ? Boolean(pendingRuns[current.id]) : false}
+      onRenderPlantUml={onRenderPlantUml}
       className={coding ? undefined : "mx-auto max-w-player"}
       onRunCode={
         onRunCode && current

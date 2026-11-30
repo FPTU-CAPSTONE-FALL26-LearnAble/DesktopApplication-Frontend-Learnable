@@ -69,11 +69,11 @@ const essay: PlayerKindRules = {
       id: question.id,
       kind: "essay",
       title: format === "PlantUml" ? examPlayer.plantUml : examPlayer.essay,
-      // The limit and the PlantUML hint are read with the question, since the shared field takes no description yet.
-      prompt: [question.stem,
-        ...(format === "PlantUml" ? [examPlayer.plantUmlHint] : []),
-        ...(maxWords !== null ? [examPlayer.essayWordLimit(maxWords)] : [])].join(" "),
+      // The word limit is read with the question, since the shared field takes no description yet.
+      prompt: [question.stem, ...(maxWords !== null ? [examPlayer.essayWordLimit(maxWords)] : [])].join(" "),
       stemLang: question.stemLang,
+      // PlantUML opens the shared PlantUML workspace (code editor and diagram pane) instead of the text field.
+      essay: { format },
     };
   },
   validAnswer: (_question, value): value is string => typeof value === "string",

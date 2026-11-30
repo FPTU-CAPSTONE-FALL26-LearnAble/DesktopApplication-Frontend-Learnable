@@ -28,8 +28,8 @@ it("reads question position and stem from focused heading without a named region
 
 
 it.each([
-  { id: "q", kind: "text" as const, title: "Text", prompt: "Enter the number" },
-  { id: "q", kind: "boolean" as const, title: "True or false", prompt: "The claim holds" },
+  { id: "q", kind: "essay" as const, title: "Essay", prompt: "Explain the trade-off" },
+  { id: "q", kind: "textarea" as const, title: "Text area", prompt: "Describe the result" },
 ])("focuses position and actual stem for $kind questions", ({ id, kind, title, prompt }) => {
   render(<AssessmentPlayer title="Exam" candidate={{ id: "1", name: "Student" }}
     questions={[{ id, kind, title, prompt }]} answers={{}} flagged={[]}

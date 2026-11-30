@@ -2,6 +2,10 @@
    Edit src/shared/... in learnable-web and run pnpm sync:ui. */
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+
+// jsdom has no layout; CodeMirror measures text ranges after updates.
+Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 import userEvent from "@testing-library/user-event";
 import { PlayerQuestion } from "../PlayerQuestion";
 import type {
@@ -52,37 +56,34 @@ describe("PlayerQuestion", () => {
   it.each<[PlayerQuestionData, () => HTMLElement]>([
     [{ ...base, kind: "single", options: ["A", "B"] }, () => screen.getByRole("radio", { name: "A" })],
     [{ ...base, kind: "multi", options: ["A", "B"] }, () => screen.getByRole("checkbox", { name: "A" })],
-    [{ ...base, kind: "boolean" }, () => screen.getByRole("radio", { name: "True" })],
-    [{ ...base, kind: "text" }, () => screen.getByLabelText("Enter your answer")],
-    [{ ...base, kind: "numeric", suffix: "bits" }, () => screen.getByText("bits")],
     [{ ...base, kind: "essay" }, () => screen.getByLabelText("Write your essay")],
     [{ ...base, kind: "textarea" }, () => screen.getByLabelText("Write your response")],
-    [{ ...base, kind: "upload" }, () => screen.getByText("Choose a file to upload")],
-    [
-      { ...base, kind: "hotspot", hotspots: [{ id: "A", label: "Boundary", x: 1, y: 1 }] },
-      () => screen.getByRole("radio", { name: /Boundary/ }),
-    ],
-    [
-      { ...base, kind: "graphic-text", fields: [{ id: "f", label: "Service" }] },
-      () => screen.getByLabelText("Service"),
-    ],
-    [
-      {
-        ...base,
-        kind: "composite",
-        composite: {
-          variant: "numeric-multiple-choice",
-          partOneLabel: "Part one",
-          partTwoLabel: "Part two",
-          choices: ["Valid"],
-        },
-      },
-      () => screen.getByLabelText("Part one"),
-    ],
   ])("renders the %#th kind with its response control", (question, control) => {
     renderQuestion(question);
     expect(screen.getByText("Stem text")).toBeInTheDocument();
     expect(control()).toBeInTheDocument();
+  });
+
+  // Flag and Reset must meet the 44px target and grow with --text-scale, which
+  // the exam sizes guarantee; jsdom has no layout, so check the size contract.
+  it.each<[string, PlayerQuestionData]>([
+    ["single", { ...base, kind: "single", options: ["A"] }],
+    ["multi", { ...base, kind: "multi", options: ["A"] }],
+    ["essay", { ...base, kind: "essay" }],
+    ["textarea", { ...base, kind: "textarea" }],
+  ])("sizes the %s question's Flag and Reset buttons for exams", (_kind, question) => {
+    renderQuestion(question);
+    expect(screen.getByRole("button", { name: "Flag" })).toHaveAttribute("data-size", "exam");
+    expect(screen.getByRole("button", { name: "Reset answer" })).toHaveAttribute("data-size", "exam");
+  });
+
+  it("puts an essay's position on its own line above the stem, like multiple choice", () => {
+    renderQuestion({ ...base, kind: "essay" });
+    const position = screen.getByText("Question 1 of 1.");
+    const stem = screen.getByRole("heading", { name: /Stem text/ });
+    // Siblings in a vertical stack, not columns of a grid that can squeeze each other.
+    expect(position.parentElement).toHaveClass("flex-col");
+    expect(stem.closest("section")).toBe(position.parentElement);
   });
 
   it("adds a multiple-response option to the existing selection", async () => {
@@ -94,34 +95,22 @@ describe("PlayerQuestion", () => {
     expect(onAnswerChange).toHaveBeenCalledWith(["A", "B"]);
   });
 
-  it("encodes the two parts of a composite answer", async () => {
-    const { onAnswerChange, user } = renderQuestion({
-      ...base,
-      kind: "composite",
-      composite: {
-        variant: "true-false-multiple-response",
-        partOneLabel: "Part one",
-        partTwoLabel: "Part two",
-        choices: ["Least privilege"],
-      },
-    }, "|Least privilege");
-    await user.click(screen.getByRole("radio", { name: "True" }));
-    expect(onAnswerChange).toHaveBeenCalledWith("true|Least privilege");
-  });
-
-  it("renders nothing for a composite question without configuration", () => {
-    const { container } = render(
+  it("opens a PlantUML essay in the PlantUML workspace and keeps a Text essay as a plain box", () => {
+    const { unmount } = render(
       <PlayerQuestion
-        question={{ ...base, kind: "composite" }}
+        question={{ ...base, kind: "essay", essay: { format: "PlantUml" } }}
         questionNumber={1}
         questionCount={1}
         answer={undefined}
         flagged={false}
         onAnswerChange={vi.fn()}
-        onReset={vi.fn()}
         onToggleFlag={vi.fn()}
       />,
     );
-    expect(container).toBeEmptyDOMElement();
+    expect(screen.getByRole("textbox", { name: "PlantUML code editor" })).toBeInTheDocument();
+    unmount();
+    renderQuestion({ ...base, kind: "essay", essay: { format: "Text" } });
+    expect(screen.queryByRole("textbox", { name: "PlantUML code editor" })).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox")).toBeInTheDocument();
   });
 });

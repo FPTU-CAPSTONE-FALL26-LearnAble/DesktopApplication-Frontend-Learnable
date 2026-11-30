@@ -46,16 +46,16 @@ export function QuestionContentsTable({
       <Table>
         <TableHeader>
           <TableRow className="h-10 border-b border-border bg-player-table-header hover:bg-player-table-header">
-            <TableHead className="w-16 pl-5 text-[13px] font-semibold text-muted-foreground">
+            <TableHead className="w-16 pl-5 font-semibold text-muted-foreground">
               {strings.columnNumber}
             </TableHead>
-            <TableHead className="w-44 text-[13px] font-semibold text-muted-foreground">
+            <TableHead className="w-44 font-semibold text-muted-foreground">
               {strings.columnStatus}
             </TableHead>
-            <TableHead className="text-[13px] font-semibold text-muted-foreground">
+            <TableHead className="font-semibold text-muted-foreground">
               {strings.columnType}
             </TableHead>
-            <TableHead className="w-24 pr-5 text-right text-[13px] font-semibold text-muted-foreground">
+            <TableHead className="w-24 pr-5 text-right font-semibold text-muted-foreground">
               {strings.columnAction}
             </TableHead>
           </TableRow>

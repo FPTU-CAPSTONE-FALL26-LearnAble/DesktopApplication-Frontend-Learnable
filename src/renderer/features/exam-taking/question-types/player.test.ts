@@ -23,10 +23,11 @@ describe("the shared player's question", () => {
     expect(playerRulesFor(coding).toPlayerQuestion(coding)).toMatchObject({ kind: "coding", title: "Coding (C)",
       coding: { language: "c", samples: [{ input: "1", output: "2" }], starterCode: "int main(){}" } });
   });
-  it("reads an Essay question's word limit, and a PlantUML question's hint, with its prompt", () => {
-    expect(playerRulesFor(essay).toPlayerQuestion(essay)).toMatchObject({ kind: "essay", title: "Essay", prompt: "Discuss. Word limit: 200 words." });
-    expect(playerRulesFor(plantUml).toPlayerQuestion(plantUml)).toMatchObject({ kind: "essay", title: "PlantUML",
-      prompt: "Draw it. Write your PlantUML code in the field below. It is not drawn." });
+  it("reads an Essay question's word limit with its prompt, and opens a PlantUML question in the PlantUML workspace", () => {
+    expect(playerRulesFor(essay).toPlayerQuestion(essay)).toMatchObject({ kind: "essay", title: "Essay", prompt: "Discuss. Word limit: 200 words.",
+      essay: { format: "Text" } });
+    expect(playerRulesFor(plantUml).toPlayerQuestion(plantUml)).toMatchObject({ kind: "essay", title: "PlantUML", prompt: "Draw it.",
+      essay: { format: "PlantUml" } });
   });
 });
 

@@ -2,13 +2,17 @@
    Edit src/shared/... in learnable-web and run pnpm sync:ui. */
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
+
+// jsdom has no layout; CodeMirror measures text ranges after updates.
+Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect ??= () => new DOMRect();
 import userEvent from "@testing-library/user-event";
 import { AssessmentPlayer, type AssessmentPlayerProps } from "../AssessmentPlayer";
 import type { PlayerQuestion } from "../assessment-player-types";
 
 const questions: PlayerQuestion[] = [
   { id: "one", kind: "single", title: "Multiple choice", prompt: "First stem", options: ["A", "B"] },
-  { id: "two", kind: "text", title: "Text entry", prompt: "Second stem" },
+  { id: "two", kind: "essay", title: "Essay", prompt: "Second stem" },
 ];
 
 function renderPlayer(props: Partial<AssessmentPlayerProps> = {}) {
@@ -53,7 +57,7 @@ describe("AssessmentPlayer", () => {
     const { user } = renderPlayer({ answers: { one: "A" } });
     await user.click(screen.getByRole("tab", { name: /Not attempted \(1\)/ }));
     expect(screen.queryByRole("button", { name: /^1 Answered/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "2 Unattempted Text entry" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "2 Unattempted Essay" })).toBeInTheDocument();
   });
 
   it("submits from review and shows answered, flagged, and unattempted status badges", async () => {
@@ -134,5 +138,18 @@ describe("AssessmentPlayer", () => {
       />,
     );
     expect(screen.getByRole("radio", { name: "B" })).toBeDisabled();
+  });
+
+  it("gives a PlantUML essay the full width and the question strip, like a coding question", () => {
+    renderPlayer({
+      questions: [
+        ...questions,
+        { id: "uml", kind: "essay", title: "PlantUML", prompt: "Model it", essay: { format: "PlantUml" } },
+      ],
+      navigation: { questionId: "uml", view: "question", filter: "all" },
+    });
+    expect(screen.getByRole("textbox", { name: "PlantUML code editor" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Question navigation" })).toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "All questions" })).not.toBeInTheDocument();
   });
 });

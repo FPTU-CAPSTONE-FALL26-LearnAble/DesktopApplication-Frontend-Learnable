@@ -166,15 +166,10 @@ export function MultipleResponseQuestion({
         {onToggleFlag ? (
           <Button
             type="button"
-            variant="outline"
-            size="lg"
+            variant="question-action"
+            size="exam"
             aria-label={flagged ? vi.exam.unflagQuestion : vi.exam.flagQuestion}
             aria-pressed={flagged}
-            className={cn(
-              "h-auto min-h-10 max-h-none rounded px-[0.75em] py-[0.5em] text-base font-normal",
-              flagged &&
-                "border-player-flag-border bg-player-flag font-medium text-player-flag-foreground hover:bg-player-flag/80",
-            )}
             onClick={onToggleFlag}
           >
             <Bookmark
@@ -191,10 +186,9 @@ export function MultipleResponseQuestion({
         ) : null}
         <Button
           type="button"
-          variant="outline"
-          size="lg"
+          variant="question-action"
+          size="exam"
           disabled={disabled || !onReset || !hasSelection}
-          className="h-auto min-h-10 max-h-none rounded px-[0.75em] py-[0.5em] text-base font-normal"
           onClick={() => {
             onReset?.();
             announce(vi.announce.answerCleared);

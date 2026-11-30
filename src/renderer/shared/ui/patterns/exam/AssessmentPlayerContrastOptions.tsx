@@ -89,13 +89,9 @@ export function AssessmentPlayerContrastOptions({
                   onChange,
                 )
               }
-              variant="ghost"
-              size="xl"
-              className={cn(
-                "min-h-[54px] w-full justify-between rounded-none px-5 text-base font-normal hover:bg-muted/60",
-                selected &&
-                  "bg-player-accent-soft font-semibold text-player-accent-soft-foreground hover:bg-player-accent-soft",
-              )}
+              variant="option"
+              size="row"
+              className="w-full"
               onClick={() => onChange?.(option.id)}
             >
               <span className="flex items-center gap-4">
