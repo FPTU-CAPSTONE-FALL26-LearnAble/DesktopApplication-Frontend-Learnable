@@ -2,6 +2,7 @@ import { toast } from "@/shared/ui/primitives/sonner";
 import { getScheduleStatus, listTodaySchedules } from "@/api/testDay";
 import { useAuthStore } from "@/features/auth";
 import { createTestDayController } from "./machine/controller";
+import { createCheckOutWatcher } from "./machine/checkOut";
 import { EntryReviewRequired } from "./machine/errors";
 import type { TestDayPorts } from "./machine/types";
 import { testDayStore } from "./store/testDayStore";
@@ -41,6 +42,12 @@ export const realTestDayPorts: TestDayPorts = {
 
 /** Controller dùng chung của app, gắn với `testDayStore`. */
 export const testDayController = createTestDayController({
+  ports: realTestDayPorts,
+  dispatch: (event) => testDayStore.getState().dispatch(event),
+  getState: () => testDayStore.getState().state,
+});
+/** After submission: waits for the lecturer's check-out, on the receipt and on the ended screen. */
+export const checkOutWatcher = createCheckOutWatcher({
   ports: realTestDayPorts,
   dispatch: (event) => testDayStore.getState().dispatch(event),
   getState: () => testDayStore.getState().state,

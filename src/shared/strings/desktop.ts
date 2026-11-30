@@ -374,6 +374,14 @@ export const testDay = {
     lead: "Please contact the lecturer in your room.",
     status: "Nothing more to do here.",
   },
+
+  /** After submitting, only the lecturer can check the student out of the room (the exam service requires it). */
+  checkOut: {
+    label: "Leaving the exam room",
+    waiting: "Stay at your seat. Your lecturer will check you out of the exam room.",
+    checkedOut: "Your lecturer has checked you out. You can log out now.",
+    checkAgain: "Check again",
+  },
 } as const;
 
 // ── Device check (FR-37) ───────────────────────────────────────────────────────────────────────────────────────────
@@ -656,7 +664,10 @@ export const examPlayer = {
   },
   receipt: {
     label: "Submission receipt",
+    title: "Exam submitted",
     confirmed: "Submission confirmed. Editing is closed.",
+    detailsLabel: "Receipt details",
+    outcomesHeading: "Answers still saving when you submitted",
     storageFailed: "Local answer storage failed. Retry storage to retain your unapplied selections.",
     retryStorage: "Retry storage",
     pendingRetained: "Pending local selections are retained separately and are not confirmed as accepted.",
