@@ -6,7 +6,7 @@
  * - admission only after the authoritative entry status permits it and devices were checked IN THIS RUN;
  * - vào lại sau crash: kiểm thiết bị luôn chạy lại (spec §5).
  */
-import { permitsAdmission, permitsWaiting, type EntryStatus } from "@shared/domain/entry-status";
+import { isHeldEntry, permitsAdmission, permitsWaiting, type EntryStatus } from "@shared/domain/entry-status";
 import { examChoiceId } from "@shared/domain/enrollment";
 import { startRefusalOutcome } from "@shared/domain/start-refusal";
 import { activityConsentSatisfied } from "@shared/domain/activity";
@@ -113,7 +113,10 @@ function reduceConsent(state: MachineState, event: Event): MachineState {
 function fromEntryStatus(context: Context, status: EntryStatus): MachineState {
   const base = { ...context, entryStatus: status, error: null };
   switch (status.state) {
-    case "Unavailable": return at("ended", { ...base, endedReason: status.scheduleStatus === "Cancelled" ? "cancelled" : "unavailable" });
+    case "Unavailable":
+      // Held, not ended: wait on the blocked check-in screen and keep polling until the exam service lets them in.
+      if (isHeldEntry(status)) return at("waitCheckIn", base);
+      return at("ended", { ...base, endedReason: status.scheduleStatus === "Cancelled" ? "cancelled" : "unavailable" });
     case "Submitted": return at("ended", { ...base, endedReason: "submitted" });
     case "CheckedOut": return at("ended", { ...base, endedReason: "checkedOut" });
     case "WaitingForOpen": return at(permitsWaiting(status) ? afterDevices(context, "waitOpen") : "waitCheckIn", base);

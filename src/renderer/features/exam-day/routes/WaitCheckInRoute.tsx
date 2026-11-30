@@ -1,4 +1,5 @@
 import { Button } from "@/shared/ui/primitives/button";
+import { entryMessage } from "../entryMessage";
 import { CircleAlert, Clock, LoaderCircle } from "lucide-react";
 import { TestDayShell } from "../components/TestDayShell";
 import { TestDayFooter } from "../components/TestDayFooter";
@@ -31,7 +32,7 @@ export function WaitCheckInRoute() {
   const blocked = entryStatus ? isBlockedEntry(entryStatus) : false;
   const title = entryStatus?.state === "Absent" ? t.absentTitle : blocked ? t.blockedTitle : t.title;
   const lead = blocked ? t.blockedLead : t.lead;
-  const message = entryStatus?.announcementText ?? t.msg11;
+  const message = entryMessage(entryStatus, e?.shiftStart) ?? (blocked ? testDay.entryMessages.blockedUnknown : t.msg11);
   const spoken = blocked ? `${message} ${lead}` : message;
 
   useTestDayScreen({

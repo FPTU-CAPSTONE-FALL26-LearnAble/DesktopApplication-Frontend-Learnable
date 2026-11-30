@@ -24,7 +24,7 @@ export function useCameraPreview(ports: Ports, deviceId: string | undefined): Me
         opened = s;
         setStream(s);
       })
-      .catch((error) => log("preview: không mở được →", error));
+      .catch((error) => log("preview: could not open →", error));
     return () => {
       cancelled = true;
       opened?.getTracks().forEach((track) => track.stop());

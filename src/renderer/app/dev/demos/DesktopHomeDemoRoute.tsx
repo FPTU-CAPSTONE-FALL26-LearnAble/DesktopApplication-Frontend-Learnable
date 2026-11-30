@@ -23,13 +23,13 @@ export function DesktopHomeDemoRoute() {
   const navigate = useNavigate();
 
   useRouteAnnouncer(
-    "Trang chủ sinh viên - LearnAble Assessment",
-    "Trang chủ sinh viên"
+    "Student home - LearnAble Assessment",
+    "Student home"
   );
 
   const handleTabChange = (tab: HomeTab, tabName: string) => {
     setActiveTab(tab);
-    announce(`Đã chuyển sang mục ${tabName}`);
+    announce(`Switched to ${tabName}`);
   };
 
   const todayExams: ExamCardData[] = [
@@ -49,24 +49,24 @@ export function DesktopHomeDemoRoute() {
   const archiveExams: ExamCardData[] = [
     {
       id: "exam-archive-01",
-      title: "Kỳ thi Đánh giá Năng lực - CSD201: Cấu trúc Dữ liệu & Giải thuật",
-      statusText: "Đã hoàn thành • Điểm: 9.0/10",
+      title: "Proficiency Exam - CSD201: Data Structures & Algorithms",
+      statusText: "Completed • Score: 9.0/10",
       statusType: "completed",
       startDate: "September 10, 2026 08:00 AM",
       endDate: "September 10, 2026 09:30 AM",
-      timeLimit: "Thời lượng: 90 phút",
-      actionText: "Xem kết quả bài thi",
+      timeLimit: "Time limit: 90 minutes",
+      actionText: "View exam result",
       targetUrl: "/ket-qua",
     },
     {
       id: "exam-archive-02",
-      title: "Kiểm tra Tiến độ Lập trình Hướng đối tượng (PRO192)",
-      statusText: "Đã hoàn thành • Điểm: 8.5/10",
+      title: "Object-Oriented Programming Progress Test (PRO192)",
+      statusText: "Completed • Score: 8.5/10",
       statusType: "completed",
       startDate: "August 24, 2026 02:00 PM",
       endDate: "August 24, 2026 03:00 PM",
-      timeLimit: "Thời lượng: 60 phút",
-      actionText: "Xem kết quả bài thi",
+      timeLimit: "Time limit: 60 minutes",
+      actionText: "View exam result",
       targetUrl: "/ket-qua",
     },
   ];
@@ -74,24 +74,24 @@ export function DesktopHomeDemoRoute() {
   const demoTests: ExamCardData[] = [
     {
       id: "demo-practice-01",
-      title: "Bài thi mẫu: Cấu trúc Cây & Giải thuật Đồ thị",
-      statusText: "Bài thi thử nghiệm không giới hạn số lần làm",
+      title: "Sample exam: Trees & Graph Algorithms",
+      statusText: "Practice exam with unlimited attempts",
       statusType: "not-taken",
-      startDate: "Bất kỳ thời gian nào",
-      endDate: "Hạn chót: 31/12/2026",
-      timeLimit: "Thời lượng: 30 phút",
-      actionText: "Làm bài thi thử",
+      startDate: "Any time",
+      endDate: "Deadline: 31/12/2026",
+      timeLimit: "Time limit: 30 minutes",
+      actionText: "Take practice exam",
       targetUrl: "/thi-thu",
     },
     {
       id: "demo-coding-01",
-      title: "Bài thi mẫu: Lập trình C (PRO192)",
-      statusText: "Bài thi thử nghiệm không giới hạn số lần làm",
+      title: "Sample exam: C Programming (PRO192)",
+      statusText: "Practice exam with unlimited attempts",
       statusType: "not-taken",
-      startDate: "Bất kỳ thời gian nào",
-      endDate: "Hạn chót: 31/12/2026",
-      timeLimit: "Thời lượng: 60 phút",
-      actionText: "Làm bài lập trình",
+      startDate: "Any time",
+      endDate: "Deadline: 31/12/2026",
+      timeLimit: "Time limit: 60 minutes",
+      actionText: "Start coding exam",
       targetUrl: "/desktop-demos/coding-workspace",
     },
     {
@@ -128,14 +128,14 @@ export function DesktopHomeDemoRoute() {
         </div>
 
         {/* Center: Navigation Tabs */}
-        <nav aria-label="Phân mục kỳ thi" className="flex h-full items-center">
+        <nav aria-label="Exam sections" className="flex h-full items-center">
           <div className="flex h-full items-center">
             {/* Tab: My exams */}
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === "my-exams"}
-              onClick={() => handleTabChange("my-exams", "Kỳ thi của tôi (My exams)")}
+              onClick={() => handleTabChange("my-exams", "My exams")}
               className={`relative flex h-full min-w-[130px] items-center justify-center px-4 text-base font-medium transition-colors ${
                 activeTab === "my-exams"
                   ? "font-semibold text-black"
@@ -155,7 +155,7 @@ export function DesktopHomeDemoRoute() {
               type="button"
               role="tab"
               aria-selected={activeTab === "archive"}
-              onClick={() => handleTabChange("archive", "Lưu trữ (Archive)")}
+              onClick={() => handleTabChange("archive", "Archive")}
               className={`relative flex h-full min-w-[130px] items-center justify-center px-4 text-base transition-colors ${
                 activeTab === "archive"
                   ? "font-semibold text-black"
@@ -175,7 +175,7 @@ export function DesktopHomeDemoRoute() {
               type="button"
               role="tab"
               aria-selected={activeTab === "demo-tests"}
-              onClick={() => handleTabChange("demo-tests", "Bài thi thử (Demo tests)")}
+              onClick={() => handleTabChange("demo-tests", "Demo tests")}
               className={`relative flex h-full min-w-[130px] items-center justify-center px-4 text-base transition-colors ${
                 activeTab === "demo-tests"
                   ? "font-semibold text-black"
@@ -196,8 +196,8 @@ export function DesktopHomeDemoRoute() {
         <div className="flex items-center gap-3">
           <button
             type="button"
-            aria-label="Tài khoản thí sinh"
-            title="Tài khoản: SV0004"
+            aria-label="Candidate account"
+            title="Account: SV0004"
             className="flex size-[38px] items-center justify-center rounded-full bg-zinc-300 font-semibold text-zinc-700 transition-transform hover:scale-105 focus:outline-3 focus:outline-[#16306e] focus:outline-offset-2"
           >
             <User className="size-5 text-zinc-600" />

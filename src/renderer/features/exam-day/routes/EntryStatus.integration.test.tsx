@@ -12,6 +12,8 @@ import { EndedRoute } from "./EndedRoute";
 import { WaitCheckInRoute } from "./WaitCheckInRoute";
 import { StartExamRoute } from "./StartExamRoute";
 import { expectedPath } from "../guard";
+import { entryMessage } from "../entryMessage";
+import { testDay } from "@/strings";
 
 const calls = vi.hoisted(() => ({ announce: vi.fn(), retryLoad: vi.fn(), chooseAnother: vi.fn() }));
 vi.mock("@/shared/a11y/announcer", () => ({ announce: calls.announce }));
@@ -38,8 +40,12 @@ it.each([
   testDayStore.setState({ state });
   expect(expectedPath(state)).toBe(path);
   render(<MemoryRouter>{state.step === "ended" ? <EndedRoute /> : state.step === "waitCheckIn" ? <WaitCheckInRoute /> : <StartExamRoute />}</MemoryRouter>);
-  expect(screen.getAllByText(status.announcementText).some(element => !element.hidden)).toBe(true);
-  expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleDescription(expect.stringContaining(status.announcementText));
+  // The exam service's Vietnamese announcement is replaced by English copy chosen by its message code.
+  const english = entryMessage(status, status.serverTime)!;
+  expect(english).toBeTruthy();
+  expect(screen.getAllByText(english).some(element => !element.hidden)).toBe(true);
+  expect(screen.queryByText(status.announcementText)).toBeNull();
+  expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleDescription(expect.stringContaining(english));
   // Submitted: only the lecturer can check the student out, so the screen waits for it instead of offering to log out.
   if (name === "submitted") {
     expect(screen.getByRole("button", { name: "Check again" })).toBeInTheDocument();
@@ -90,7 +96,7 @@ it("speaks absent and unknown entry states once per state change, keeps polling,
   render(<MemoryRouter><ActiveScreen /></MemoryRouter>);
 
   const absentHeading = screen.getByRole("heading", { level: 1, name: "You are recorded as absent" });
-  expect(absentHeading).toHaveAccessibleDescription(expect.stringContaining(absentData.announcementText));
+  expect(absentHeading).toHaveAccessibleDescription(expect.stringContaining(testDay.entryMessages.STUDENT_ABSENT));
   expect(absentHeading).toHaveAccessibleDescription(expect.stringContaining("contact the invigilator"));
   expect(calls.announce).not.toHaveBeenCalled();
 
@@ -110,9 +116,10 @@ it("speaks absent and unknown entry states once per state change, keeps polling,
   await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
   expect(expectedPath(testDayStore.getState().state)).toBe("/cho-diem-danh");
   expect(screen.getByRole("heading", { level: 1, name: "You cannot enter the exam yet" })).toBeInTheDocument();
-  expect(screen.getAllByText(unknownAnnouncement).some(el => !el.hidden)).toBe(true);
+  expect(screen.getAllByText(testDay.entryMessages.blockedUnknown).some(el => !el.hidden)).toBe(true);
+  expect(screen.queryByText(unknownAnnouncement)).toBeNull();
   expect(calls.announce).toHaveBeenCalledTimes(1);
-  expect(calls.announce).toHaveBeenLastCalledWith(expect.stringContaining(unknownAnnouncement), { assertive: true });
+  expect(calls.announce).toHaveBeenLastCalledWith(expect.stringContaining(testDay.entryMessages.blockedUnknown), { assertive: true });
   expect(calls.announce).toHaveBeenLastCalledWith(expect.stringContaining("contact the invigilator"), { assertive: true });
 
   // Polling the same unrecognised state again does not re-announce.
