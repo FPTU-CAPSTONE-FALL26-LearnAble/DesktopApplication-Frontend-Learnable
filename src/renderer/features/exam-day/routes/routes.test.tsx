@@ -388,10 +388,13 @@ describe("TD-04 Check devices", () => {
     seed("devices", { enrollment: one });
   });
 
-  it("hosts the device check with one <h1> and the main action in the footer", async () => {
+  it("checks every device on one screen, with one <h1> and the main action in the footer", async () => {
     const { container } = renderScreen(<DevicesRoute ports={fakeDevicePorts(true)} />);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(screen.getByRole("button", { name: /Start check/ })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: deviceCheckStrings.ui.camera.label })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: deviceCheckStrings.ui.speaker.label })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Yes, I hear it/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /No, I don't hear it/ })).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
 
@@ -402,54 +405,38 @@ describe("TD-04 Check devices", () => {
     const list = vi.fn(async () => { await gate; return [{ deviceId: "cam-1", label: "Cam" }]; });
     ports.camera.list = list;
     renderScreen(<DevicesRoute ports={ports} />);
-    fireEvent.click(screen.getByRole("button", { name: /Start check/ }));
-    const checking = screen.getByRole("button", { name: testDay.devices.actions.camera });
+    const checking = screen.getByRole("button", { name: deviceCheckStrings.ui.actions.checking });
     expect(checking).toBeDisabled(); expect(checking).toHaveAttribute("aria-busy", "true");
     fireEvent.click(checking); ctrl("Enter"); expect(list).toHaveBeenCalledOnce();
     await act(async () => { finish(); });
-    expect(await screen.findByRole("button", { name: /^Continue/ })).not.toBeDisabled();
+    expect(await screen.findByRole("button", { name: /Yes, I hear it/ })).not.toBeDisabled();
   });
 
-  it("disables Continue while admission is pending and prevents duplicate keyboard submissions", async () => {
+  it("disables the answer while admission is pending and prevents duplicate keyboard submissions", async () => {
     let finish!: () => void;
     controller.devicesDone.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
     renderScreen(<DevicesRoute ports={fakeDevicePorts(true)} />);
-    ctrl("Enter"); await screen.findByRole("button", { name: /^Continue/ });
-    ctrl("Enter"); await screen.findByRole("button", { name: /Yes, I hear it/ });
-    ctrl("1"); const next = await screen.findByRole("button", { name: /^Continue/ });
-    fireEvent.click(next);
-    expect(next).toBeDisabled(); expect(next).toHaveAttribute("aria-busy", "true");
-    fireEvent.click(next); ctrl("Enter");
+    const heard = await screen.findByRole("button", { name: /Yes, I hear it/ });
+    fireEvent.click(heard);
+    expect(heard).toBeDisabled(); expect(heard).toHaveAttribute("aria-busy", "true");
+    fireEvent.click(heard); ctrl("Enter");
     expect(controller.devicesDone).toHaveBeenCalledOnce();
     await act(async () => { finish(); });
   });
 
-  it("reports the result when the check is done", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      renderScreen(<DevicesRoute ports={fakeDevicePorts(true)} />);
-      ctrl("Enter"); // intro → camera → cameraOk
-      await screen.findByRole("button", { name: /^Continue/ });
-      ctrl("Enter"); // → audio
-      await screen.findByRole("button", { name: /Yes, I hear it/ });
-      ctrl("1"); // heard → done
-      await screen.findByRole("button", { name: /^Continue/ });
-      ctrl("Enter"); // done → go now
-      await waitFor(() =>
-        expect(controller.devicesDone).toHaveBeenCalledWith({ ...devicesOk, cameraDeviceId: "cam-1", gestureVersion: null, microphoneOk: null }),
-      );
-    } finally {
-      vi.useRealTimers();
-    }
+  it("reports the result on the one answer", async () => {
+    renderScreen(<DevicesRoute ports={fakeDevicePorts(true)} />);
+    await screen.findByRole("button", { name: /Yes, I hear it/ });
+    ctrl("Enter");
+    await waitFor(() =>
+      expect(controller.devicesDone).toHaveBeenCalledWith({ ...devicesOk, cameraDeviceId: "cam-1", gestureVersion: null, microphoneOk: null }),
+    );
   });
 
   it("continues without a camera and reports it", async () => {
     renderScreen(<DevicesRoute ports={fakeDevicePorts(false)} />);
-    ctrl("Enter");
     fireEvent.click(await screen.findByRole("button", { name: /Continue without camera/ }));
     await screen.findByRole("button", { name: /Yes, I hear it/ });
-    ctrl("1");
-    await screen.findByRole("button", { name: /^Continue/ });
     ctrl("Enter");
     await waitFor(() =>
       expect(controller.devicesDone).toHaveBeenCalledWith({
@@ -468,62 +455,45 @@ describe("TD-04 Check devices", () => {
   });
 });
 
-/** Fake ports with a microphone: each recording is voiced or silent as `voiced` says, in order. */
-function micDevicePorts(voiced: boolean[]): Ports {
-  const results = [...voiced];
-  return {
+/** Fake ports with a microphone; `speak()` makes it hear a voice. */
+function micDevicePorts() {
+  let hear: ((level: number, voiced: boolean) => void) | undefined;
+  const ports: Ports = {
     ...fakeDevicePorts(true),
-    audio: { list: async () => [{ deviceId: "out-1", label: "Speaker" }], playTone: async () => {}, playClip: async () => {}, stop: () => {} },
     microphone: {
       list: async () => [{ deviceId: "mic-1", label: "Mic" }],
-      record: async () => ({ clipUrl: "blob:clip", voiced: results.shift() ?? false }),
+      listen: async (_deviceId, onLevel) => { hear = onLevel; return () => { hear = undefined; }; },
       stop: () => {},
     },
   };
+  return { ports, listening: () => hear !== undefined, speak: () => act(() => { for (let i = 0; i < 3; i++) hear?.(0.8, true); }) };
 }
 
-describe("TD-04 Microphone and speaker check", () => {
+describe("TD-04 Microphone check", () => {
   beforeEach(() => {
     seed("devices", { enrollment: one });
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-  });
-  afterEach(() => {
-    vi.useRealTimers();
   });
 
-  /** Intro → camera → get ready for the speaker test. */
-  async function toPrepare(ports: Ports) {
-    const view = renderScreen(<DevicesRoute ports={ports} />);
-    ctrl("Enter");
-    await screen.findByRole("button", { name: /^Continue/ });
-    ctrl("Enter");
-    await screen.findByRole("button", { name: /Start speaker test/ });
-    return view;
-  }
-
-  it("gets the student ready, records, plays back and reports a working microphone", async () => {
-    const { container } = await toPrepare(micDevicePorts([true]));
-    expect(screen.getByRole("list", { name: deviceCheckStrings.ui.mic.stepsLabel })).toBeInTheDocument();
+  it("listens for the student's name, then asks about the sound, and reports a working microphone", async () => {
+    const { ports, listening, speak } = micDevicePorts();
+    const { container } = renderScreen(<DevicesRoute ports={ports} />);
+    await waitFor(() => expect(listening()).toBe(true));
+    expect(screen.getByText(deviceCheckStrings.ui.mic.listening)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Play test sound/ })).toBeEnabled();
     await expectNoAxeViolations(container);
-    ctrl("Enter");
-    await act(async () => { await vi.advanceTimersByTimeAsync(7000); });
-    await screen.findByRole("heading", { name: deviceCheckStrings.ui.mic.playbackTitle });
-    ctrl("1");
-    expect(await screen.findByText(`${deviceCheckStrings.ui.done.microphoneResult} · Mic`)).toBeInTheDocument();
+    speak();
+    await screen.findByRole("button", { name: /Yes, I hear it/ });
+    expect(screen.getByText(deviceCheckStrings.ui.mic.ok)).toBeInTheDocument();
     ctrl("Enter");
     await waitFor(() => expect(controller.devicesDone).toHaveBeenCalledWith(expect.objectContaining({ microphoneOk: true, audioOutputDeviceId: "out-1" })));
   });
 
-  it("after a silent recording offers the tone only, and flags the microphone when the tone is heard", async () => {
-    await toPrepare(micDevicePorts([false]));
-    ctrl("Enter");
-    await act(async () => { await vi.advanceTimersByTimeAsync(7000); });
-    await screen.findByRole("heading", { name: deviceCheckStrings.ui.mic.noVoiceTitle });
-    expect(screen.getByRole("button", { name: /Record again/ })).toBeEnabled();
-    ctrl("3");
-    expect(await screen.findByText(deviceCheckStrings.ui.mic.toneFallback)).toBeInTheDocument();
-    ctrl("1");
-    expect(await screen.findByText(deviceCheckStrings.ui.done.microphoneFlagged)).toBeInTheDocument();
+  it("can play the sound without waiting for a voice, and flags the microphone when none was heard", async () => {
+    const { ports, listening } = micDevicePorts();
+    renderScreen(<DevicesRoute ports={ports} />);
+    await waitFor(() => expect(listening()).toBe(true));
+    ctrl("Enter"); // Play test sound
+    await screen.findByRole("button", { name: /Yes, I hear it/ });
     ctrl("Enter");
     await waitFor(() => expect(controller.devicesDone).toHaveBeenCalledWith(expect.objectContaining({ microphoneOk: false, audioOk: true })));
   });

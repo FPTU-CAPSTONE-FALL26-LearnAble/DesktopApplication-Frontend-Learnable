@@ -76,7 +76,7 @@ export function distinctOutputs(devices: Pick<MediaDeviceInfo, "deviceId" | "lab
   });
 }
 
-export function createAudioPort(): Ports["audio"] & { playClip: NonNullable<Ports["audio"]["playClip"]> } {
+export function createAudioPort(): Ports["audio"] {
   const toneUri = sineWavBlobUrl();
   let current: HTMLAudioElement | null = null;
 
@@ -89,8 +89,6 @@ export function createAudioPort(): Ports["audio"] & { playClip: NonNullable<Port
     },
 
     playTone: (deviceId) => play(toneUri, deviceId),
-
-    playClip: (clipUrl, deviceId) => play(clipUrl, deviceId),
 
     stop() {
       current?.pause();
