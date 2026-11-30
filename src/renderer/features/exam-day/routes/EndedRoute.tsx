@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { entryMessage } from "../entryMessage";
 import { CircleAlert, Clock } from "lucide-react";
 import { TestDayShell } from "../components/TestDayShell";
 import { TestDayFooter } from "../components/TestDayFooter";
@@ -25,8 +26,8 @@ export function EndedRoute() {
   // Submitted but not yet checked out: the lecturer must check the student out first, so this screen waits for it
   // (and moves to "checked out" by itself) instead of offering to log out.
   const waiting = reason === "submitted";
-  const announcement = useTestDayState((s) => s.context.entryStatus?.announcementText);
-  // The exam service's own words lead (after submitting, they already say to wait for the lecturer).
+  const announcement = useTestDayState((s) => entryMessage(s.context.entryStatus, s.context.enrollment?.shiftStart));
+  // The exam service's message leads, in English (after submitting, it already says to wait for the lecturer).
   const message = announcement ?? (waiting ? testDay.checkOut.waiting : t.lead);
   useEffect(() => (waiting ? checkOutWatcher.watch() : undefined), [waiting]);
 

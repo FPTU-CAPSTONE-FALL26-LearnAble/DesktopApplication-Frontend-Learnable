@@ -166,3 +166,43 @@ it("asks main for admission once while it is in flight despite repeated device r
   expect(t.ports.protectedAdmission).toHaveBeenCalledOnce();
   t.controller.dispose();
 });
+
+it("keeps a checked-in student on the blocked screen while the exam service holds entry, then lets them in", async () => {
+  const t = setup("ready");
+  const held = (overrides: Record<string, unknown> = {}) => {
+    const body = JSON.parse(cases.find(c => c.name === "ready")!.response);
+    body.data = { ...body.data, state: "Unavailable", canEnterWaitingRoom: false, canStartExam: false, messageCode: "EXAM_ENTRY_CLOSED",
+      announcementText: "Hiện không trong thời gian cho phép bắt đầu bài thi.", ...overrides };
+    return new Response(JSON.stringify(body), { status: 200 });
+  };
+  // Opened before the shift starts: listed (not "No exam available") and held on the blocked check-in screen.
+  t.fetcher.mockImplementation(async () => held());
+  await t.controller.signedIn();
+  expect(t.state().step).toBe("confirmExam");
+  await t.controller.confirmExam(t.id);
+  expect(t.state().step).toBe("waitCheckIn");
+  expect(t.state().context.entryStatus).toMatchObject({ state: "Unavailable", messageCode: "EXAM_ENTRY_CLOSED" });
+
+  // The shift starts: the next poll moves the student on by itself.
+  const ready = cases.find(c => c.name === "ready")!;
+  t.fetcher.mockImplementation(async () => new Response(ready.response));
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(t.state().step).toBe("devices");
+  t.controller.dispose();
+});
+
+it.each([
+  ["not checked in", { attendanceStatus: "NotCheckedIn" }],
+  ["in a closed room", { scheduleStatus: "Closed" }],
+])("still ends an unavailable exam for a student %s", async (_name, overrides) => {
+  const t = setup("ready");
+  const body = JSON.parse(cases.find(c => c.name === "ready")!.response);
+  t.fetcher.mockImplementation(async (url: string) => {
+    body.data = { ...body.data, state: "Unavailable", canEnterWaitingRoom: false, canStartExam: false, messageCode: "EXAM_UNAVAILABLE",
+      examScheduleId: /exam-schedules\/([^/]+)\/entry-status/.exec(url)![1], ...overrides };
+    return new Response(JSON.stringify(body), { status: 200 });
+  });
+  await t.controller.signedIn();
+  expect(t.state().step).toBe("noExam");
+  t.controller.dispose();
+});

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { entryMessage } from "../entryMessage";
 import { Clock, LoaderCircle, ShieldCheck, TriangleAlert } from "lucide-react";
 import { TestDayShell } from "../components/TestDayShell";
 import { TestDayFooter, type TestDayAction } from "../components/TestDayFooter";
@@ -32,7 +33,7 @@ export function StartExamRoute({ review, onReview }: { review?: ReactNode; onRev
   const title = reviewing ? t.titleReview : outcome === "invigilator" || outcome === "recording-consent" ? t.titleInvigilator : outcome === "exam-problem" ? t.titleExamProblem
     : failed ? t.titleError : opening ? t.titleOpening : t.titleWaiting;
   const message = reviewing ? t.review : refusal ? t.refused[refusal] : failed ? t.errStart
-    : context.entryStatus?.announcementText ?? (opening ? t.msg30 : t.msg29);
+    : entryMessage(context.entryStatus, context.enrollment?.shiftStart) ?? (opening ? t.msg30 : t.msg29);
   const enrollment = context.enrollment;
   const exam = enrollment ? labelOf(enrollment) : "";
   const lead = failed ? t.leadStopped(exam) : t.lead(exam);

@@ -382,6 +382,29 @@ export const testDay = {
     checkedOut: "Your lecturer has checked you out. You can log out now.",
     checkAgain: "Check again",
   },
+
+  /**
+   * The exam service's entry-status announcement is Vietnamese prose, so it is never shown as sent: its `messageCode`
+   * picks the English copy here. A code not listed falls back to the screen's own wording.
+   */
+  entryMessages: {
+    EXAM_CHECK_IN_REQUIRED: "You are not checked in yet. Please wait for the lecturer to check you in.",
+    STUDENT_ABSENT: "You have been recorded as absent from this exam. Please contact the lecturer in your room.",
+    EXAM_WAITING_FOR_OPEN: "You are checked in. Please wait for the lecturer to open the exam.",
+    EXAM_READY_TO_START: "The exam is open. You can start now.",
+    EXAM_IN_PROGRESS: "You have an exam in progress. Your session is being restored.",
+    EXAM_SUBMITTED: "You have submitted your exam. Please wait for the lecturer to check you out of the room.",
+    EXAM_CHECKED_OUT: "You have checked out of the exam room.",
+    EXAM_SEAT_UNAVAILABLE: "Your seat is not available right now. Please contact the lecturer in your room.",
+    EXAM_OPEN_STATE_INVALID: "The exam has not been opened correctly. Please contact the lecturer in your room.",
+    EXAM_UNAVAILABLE: "This exam is not available right now.",
+    /** EXAM_ENTRY_CLOSED, before the shift starts. */
+    entryNotYet: (time: string) => `The exam is open, but you can start only from ${time}. The app moves you on by itself.`,
+    /** EXAM_ENTRY_CLOSED, once the shift has started. */
+    entryClosed: "The time to start this exam has ended. Please contact the lecturer in your room.",
+    /** A blocked state the desktop has no copy for. */
+    blockedUnknown: "You cannot enter this exam right now.",
+  },
 } as const;
 
 // ── Device check (FR-37) ───────────────────────────────────────────────────────────────────────────────────────────

@@ -333,7 +333,8 @@ describe("TD-03 Wait for check-in", () => {
     const { container } = renderScreen(<WaitCheckInRoute />);
     const heading = screen.getByRole("heading", { level: 1, name: testDay.checkIn.absentTitle });
     expect(heading).toHaveFocus();
-    expect(heading).toHaveAccessibleDescription(expect.stringContaining(absentStatus.announcementText));
+    expect(heading).toHaveAccessibleDescription(expect.stringContaining(testDay.entryMessages.STUDENT_ABSENT));
+    expect(heading).not.toHaveAccessibleDescription(expect.stringContaining(absentStatus.announcementText));
     expect(heading).toHaveAccessibleDescription(expect.stringContaining(testDay.checkIn.blockedLead));
     expect(screen.getByRole("button", { name: testDay.checkIn.blockedAction })).toBeDisabled();
     expect(announcements).not.toHaveBeenCalled();
@@ -346,12 +347,12 @@ describe("TD-03 Wait for check-in", () => {
     }));
     expect(announcements).not.toHaveBeenCalled();
 
-    // Reworded announcement for the same state is shown but not spoken again.
+    // A reworded (Vietnamese) announcement for the same state changes nothing: the English copy follows the code.
     act(() => seed("waitCheckIn", {
       enrollments: [one], availableIds: ["sch-1"], enrollment: one,
       entryStatus: { ...absentStatus, announcementText: "Bạn vắng mặt trong ca thi này." },
     }));
-    expect(screen.getByText("Bạn vắng mặt trong ca thi này.")).toBeInTheDocument();
+    expect(screen.queryByText("Bạn vắng mặt trong ca thi này.")).toBeNull();
     expect(announcements).not.toHaveBeenCalled();
 
     // State change to an unrecognised entry state announces once.
@@ -364,7 +365,7 @@ describe("TD-03 Wait for check-in", () => {
     act(() => seed("waitCheckIn", { enrollments: [one], availableIds: ["sch-1"], enrollment: one, entryStatus: unknownStatus }));
     expect(screen.getByRole("heading", { level: 1, name: testDay.checkIn.blockedTitle })).toBeInTheDocument();
     expect(announcements).toHaveBeenCalledOnce();
-    expect(announcements).toHaveBeenCalledWith(`${unknownStatus.announcementText} ${testDay.checkIn.blockedLead}`, { assertive: true });
+    expect(announcements).toHaveBeenCalledWith(`${testDay.entryMessages.blockedUnknown} ${testDay.checkIn.blockedLead}`, { assertive: true });
   });
 });
 

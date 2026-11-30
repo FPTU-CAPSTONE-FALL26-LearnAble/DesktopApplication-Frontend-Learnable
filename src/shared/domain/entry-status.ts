@@ -45,11 +45,21 @@ export function permitsWaiting(status: EntryStatus): boolean {
 }
 
 /**
- * Absent, or a state the desktop does not recognise: the student cannot enter, hears the exam service's announcement
- * and keeps polling until the state changes.
+ * Checked in to a room that is not closed, yet the exam service refuses entry for now: the exam was opened before the
+ * shift starts, the seat is unusable, or the opening is incomplete. The lecturer's page already shows the student as
+ * present, so hiding the exam would leave both sides puzzled; an invigilator can fix it, or time will.
+ */
+export function isHeldEntry(status: EntryStatus): boolean {
+  return status.state === "Unavailable" && status.attendanceStatus === "Present"
+    && (status.scheduleStatus === "Published" || status.scheduleStatus === "Open");
+}
+
+/**
+ * Absent, held (see `isHeldEntry`), or a state the desktop does not recognise: the student cannot enter, hears the
+ * exam service's announcement and keeps polling until the state changes.
  */
 export function isBlockedEntry(status: EntryStatus): boolean {
-  return status.state === "Absent" || !isKnownEntryState(status.state);
+  return status.state === "Absent" || isHeldEntry(status) || !isKnownEntryState(status.state);
 }
 
 /**
