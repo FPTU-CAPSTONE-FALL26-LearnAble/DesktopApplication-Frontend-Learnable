@@ -35,9 +35,12 @@ import { createVmObserver } from "./vm/observer";
 import { createInputObserver } from "./input/observer";
 import { createExamAudioCache } from "./exam-audio/cache";
 import { registerExamAudioHandlers } from "./exam-audio/ipc";
+import { checkPlantUmlServer, createPlantUmlServerRender } from "./plantuml/render";
+import { registerPlantUmlHandlers } from "./plantuml/ipc";
 import { createBackendClient } from "./preflight/backend-client";
 import { attemptSnapshotSchema } from "@shared/contracts/attempt";
 declare const __API_BASE_URL__: string;
+declare const __PLANTUML_URL__: string;
 declare const __HTTP_API_HOSTS__: Record<string, string[]>;
 declare const __DEV_SCHEDULE_PROFILE__: string;
 declare const __DEV_LEASE_MINUTES__: string;
@@ -158,6 +161,14 @@ startDesktopShell(() => {
     else if (["Idle", "Released"].includes(lockdown.state().phase)) examAudio.clear();
   });
   registerExamAudioHandlers(examAudio, admittedAttempt, () => app.isAccessibilitySupportEnabled(), getMainWindow, getRendererUrl());
+  // PlantUML previews: main sends the answer's source to the configured PlantUML server (the restricted exam window
+  // cannot reach it). Without a server configured nothing is sent and the workspace shows no preview.
+  const plantUmlServer = checkPlantUmlServer(__PLANTUML_URL__, httpHosts);
+  if (!plantUmlServer.ok && plantUmlServer.problem) console.error(`[LearnAble] ${plantUmlServer.problem} PlantUML previews are off.`);
+  const plantUmlSession = session.fromPartition("learnable-plantuml", { cache: false });
+  registerPlantUmlHandlers(plantUmlServer.ok
+    ? createPlantUmlServerRender(plantUmlServer.endpoint, ((input, init) => plantUmlSession.fetch(input as string, init)) as typeof fetch)
+    : null, getMainWindow, getRendererUrl());
   // Camera on and off stay on this computer: recorded in the local audit, bound to whatever attempt main holds.
   registerCameraAudit({
     audit, getWindow: getMainWindow, rendererUrl: getRendererUrl(), now: () => Math.floor(uptime() * 1000),

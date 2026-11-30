@@ -17,6 +17,7 @@ import { ReceiptDetails, SubmissionReceipt, SubmittedScreen } from "./player/Sub
 import { GestureIndicator } from "./gestures/GestureIndicator";
 import { GestureCamera } from "./gestures/GestureCamera";
 import { QuestionAudioControls, useQuestionAudio } from "./player/QuestionAudio";
+import { usePlantUmlRenderer } from "./player/plantUmlPreview";
 
 interface AttemptRouteProps {
   admission?: Admission;
@@ -84,6 +85,8 @@ function ClosedAttempt({ admission, snapshot, unsupported, authoritativeDeadline
 function ActiveAttempt({ admission, candidateName, exam, afterSubmission, ...input }: Omit<AttemptRouteProps, "knownAttempt"> & ActivePlayerInput) {
   const player = useActivePlayer(input);
   const { gesture, essays } = player;
+  // Diagram preview for PlantUML essays; undefined (code only, no preview) when main has no PlantUML server.
+  const renderPlantUml = usePlantUmlRenderer();
   const audio = useQuestionAudio(input.snapshot, !player.submitted && player.navigation.view === "question" ? player.navigation.questionId : null);
 
   if (player.submitted) return <SubmissionReceipt admission={admission} snapshot={input.snapshot} submission={player.submissionState}
@@ -112,7 +115,7 @@ function ActiveAttempt({ admission, candidateName, exam, afterSubmission, ...inp
       onGoToSubmission={player.goToSubmission}
       onAnswerChange={player.select} onSelectionChange={player.setSelection} onClearAnswer={player.clear}
       onCodeChange={player.setCode} onTextChange={essays.change}
-      onRunCode={player.runCode} onToggleFlag={() => {}} />
+      onRunCode={player.runCode} onRenderPlantUml={renderPlantUml} onToggleFlag={() => {}} />
     <ProblemDialog problem={player.confirmOpen ? null : player.problem} />
     <SubmitConfirmDialog open={player.confirmOpen} onOpenChange={player.setConfirmOpen} canConfirm={input.answeringAllowed && !player.timeUp}
       onConfirm={player.confirmSubmit} />

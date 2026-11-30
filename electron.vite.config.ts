@@ -13,6 +13,8 @@ export default defineConfig(({ command, mode }) => {
       define: {
         // Absolute HTTPS backend root for main-owned calls. A relative or disallowed value is reported at startup.
         __API_BASE_URL__: JSON.stringify(env.VITE_API_BASE_URL ?? ""),
+        // PlantUML server main sends answers to for the diagram preview. Empty: no preview, nothing leaves the computer.
+        __PLANTUML_URL__: JSON.stringify(env.VITE_PLANTUML_URL ?? ""),
         // Hosts main may reach over plain HTTP. Like the trust keys, an empty literal in every production build.
         __HTTP_API_HOSTS__: JSON.stringify(command === "serve" ? { "development-http-only": httpHosts } : {}),
         // Development-only opt-in to run real-schedule lockdown under the 5-minute demo recovery profile; empty in every production build.
