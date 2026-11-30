@@ -13,3 +13,4 @@ export { TestDayShell } from "./components/TestDayShell";
 export { TestDayFooter } from "./components/TestDayFooter";
 export { StatusBanner } from "./components/StatusBanner";
 export { ExamDetails } from "./components/ExamDetails";
+export { CheckOutPanel, CheckOutStatus } from "./components/CheckOutStatus";

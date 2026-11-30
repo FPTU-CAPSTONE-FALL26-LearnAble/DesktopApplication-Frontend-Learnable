@@ -128,12 +128,29 @@ function fromEntryStatus(context: Context, status: EntryStatus): MachineState {
   }
 }
 
+/**
+ * After submitting, the lecturer checks the student out of the room (the exam service accepts check-out only once the
+ * attempt is submitted). Until then the student waits: on the receipt (still `inExam`) or on the ended screen.
+ */
+export function waitingForCheckOut(state: MachineState): boolean {
+  const { step, context } = state;
+  return (step === "inExam" || (step === "ended" && context.endedReason === "submitted"))
+    && Boolean(context.enrollment) && context.entryStatus?.state !== "CheckedOut";
+}
+
 export function reduce(state: MachineState, event: Event): MachineState {
   const { step } = state;
 
   // Toàn cục: đăng xuất luôn về đầu.
   if (event.type === "SIGNED_OUT") return initialState;
   if (event.type === "CONFIRMATION_CANCELLED") return at(step, { ...state.context, confirmingId: null });
+  if (event.type === "CHECK_OUT_STATUS_LOADED") {
+    if (!waitingForCheckOut(state) || event.status.examScheduleId !== state.context.enrollment?.scheduleId) return state;
+    const context = { ...state.context, entryStatus: event.status };
+    // The receipt stays on screen (its lockdown release may still be in hand); the ended screen moves on.
+    if (step === "ended" && event.status.state === "CheckedOut") return at("ended", { ...context, endedReason: "checkedOut" });
+    return at(step, context);
+  }
   if (event.type === "CONFIRMATION_CHECKING" && step === "confirmExam") {
     return at(step, { ...state.context, confirmingId: event.id });
   }

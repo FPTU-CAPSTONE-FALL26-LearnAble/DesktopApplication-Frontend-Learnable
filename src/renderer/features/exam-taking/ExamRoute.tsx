@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useParams } from "react-router";
 import type { PlayerAttempt } from "@shared/domain/exam";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
@@ -12,7 +13,7 @@ import { useAttemptSnapshot } from "./session/useAttemptSnapshot";
 import { useActivePlayer, type ActivePlayerInput } from "./session/useActivePlayer";
 import { ExamAssessmentPlayer } from "./player/ExamAssessmentPlayer";
 import { ProblemDialog, SubmitConfirmDialog } from "./player/AttemptDialogs";
-import { ReceiptDetails, ReleaseAfterReceipt, SubmissionReceipt } from "./player/SubmissionReceipt";
+import { ReceiptDetails, SubmissionReceipt, SubmittedScreen } from "./player/SubmissionReceipt";
 import { GestureIndicator } from "./gestures/GestureIndicator";
 import { GestureCamera } from "./gestures/GestureCamera";
 import { QuestionAudioControls, useQuestionAudio } from "./player/QuestionAudio";
@@ -32,6 +33,8 @@ interface AttemptRouteProps {
    * so this screen stays quiet about the same outage (one spoken message per outage).
    */
   connectivity?: LockdownState["connectivity"];
+  /** The next step once the submission is confirmed (and, under a lockdown, released): the room's check-out. */
+  afterSubmission?: ReactNode;
 }
 
 /** Guarded live player for a backend attempt. App composition supplies identity and the exam-day handoff. */
@@ -50,7 +53,8 @@ export function ExamRoute({ answeringAllowed = true, deviceResult = null, ...pro
   const { snapshot, candidateId } = loaded;
   const unsupported = unsupportedQuestionTypes(snapshot);
   if (unsupported.length || snapshot.status === "Cancelled") {
-    return <ClosedAttempt admission={props.admission} snapshot={snapshot} unsupported={unsupported} authoritativeDeadline={props.authoritativeDeadline} />;
+    return <ClosedAttempt admission={props.admission} snapshot={snapshot} unsupported={unsupported} authoritativeDeadline={props.authoritativeDeadline}
+      afterSubmission={props.afterSubmission} />;
   }
   // An active attempt shows only the exam: time, save state and problems live inside the player.
   return <ActiveAttempt key={JSON.stringify([candidateId, snapshot.attemptId])} {...props} snapshot={snapshot} candidateId={candidateId}
@@ -58,12 +62,10 @@ export function ExamRoute({ answeringAllowed = true, deviceResult = null, ...pro
 }
 
 /** A cancelled attempt, or a paper the player cannot answer. Editing is closed. */
-function ClosedAttempt({ admission, snapshot, unsupported, authoritativeDeadline }: {
-  admission?: Admission; snapshot: AttemptSnapshot; unsupported: string[]; authoritativeDeadline?: number;
+function ClosedAttempt({ admission, snapshot, unsupported, authoritativeDeadline, afterSubmission }: {
+  admission?: Admission; snapshot: AttemptSnapshot; unsupported: string[]; authoritativeDeadline?: number; afterSubmission?: ReactNode;
 }) {
-  if (admission && snapshot.receipt) return <main id="main" className="space-y-4 p-6">
-    <ReleaseAfterReceipt admission={admission}><ReceiptDetails receipt={snapshot.receipt} /></ReleaseAfterReceipt>
-  </main>;
+  if (admission && snapshot.receipt) return <SubmittedScreen admission={admission} receipt={snapshot.receipt}>{afterSubmission}</SubmittedScreen>;
   const message = snapshot.status === "Submitted" ? admission ? examPlayer.checkingSubmission : examPlayer.attemptSubmitted
     : snapshot.status === "Cancelled" ? examPlayer.attemptCancelled
     : examPlayer.unsupportedPaper(unsupported);
@@ -79,13 +81,13 @@ function ClosedAttempt({ admission, snapshot, unsupported, authoritativeDeadline
   </main>;
 }
 
-function ActiveAttempt({ admission, candidateName, exam, ...input }: Omit<AttemptRouteProps, "knownAttempt"> & ActivePlayerInput) {
+function ActiveAttempt({ admission, candidateName, exam, afterSubmission, ...input }: Omit<AttemptRouteProps, "knownAttempt"> & ActivePlayerInput) {
   const player = useActivePlayer(input);
   const { gesture, essays } = player;
   const audio = useQuestionAudio(input.snapshot, !player.submitted && player.navigation.view === "question" ? player.navigation.questionId : null);
 
   if (player.submitted) return <SubmissionReceipt admission={admission} snapshot={input.snapshot} submission={player.submissionState}
-    storageError={player.storageError} onRetryStorage={player.retryStorage} />;
+    storageError={player.storageError} onRetryStorage={player.retryStorage} afterSubmission={afterSubmission} />;
 
   return <>
     <GestureCamera videoRef={gesture.videoRef} debug={gesture.debug} settings={gesture.settings} cameraOn={gesture.mode === "gesture"} />
