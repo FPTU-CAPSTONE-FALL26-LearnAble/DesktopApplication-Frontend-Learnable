@@ -11,6 +11,8 @@ import { openAttemptAnswers } from "./answers/openAttemptAnswers";
 import { createBackendAnswerStorage } from "./answers/storage";
 import type { SelectionAnswer, SubmissionRequest } from "@shared/domain/attempt";
 
+// Activity logging has its own route test (ExamRoute.activity.test.tsx); here it would add requests these tests count.
+vi.mock("./session/useActivityLog", () => ({ useActivityLog: () => ({ record() {}, end() {} }) }));
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string; request: SubmissionRequest<SelectionAnswer> }[] };
 const cases = __ATTEMPT_PROVIDER_CASES__.cases;
 const clients: QueryClient[] = [];

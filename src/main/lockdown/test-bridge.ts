@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { vi } from "vitest";
 import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
 import { capabilities, PREFLIGHT_IPC, type Capability, type Observation } from "@shared/contracts/preflight";
-import { LOCKDOWN_IPC, type LockdownResult, type LockdownState } from "@shared/contracts/lockdown";
+import { LOCKDOWN_IPC, type LockdownResult, type LockdownState, type WindowControlFailure } from "@shared/contracts/lockdown";
 import { createPreflight, type InstitutionRules } from "../preflight/coordinator";
 import { registerPreflightHandlers } from "../preflight/ipc";
 import { createDemoRecovery } from "../demo-recovery/coordinator";
@@ -47,7 +47,7 @@ export async function createBridge(handlers: Map<string, (e: IpcMainInvokeEvent,
   const vm = options.vm && createVmObserver(options.vm);
   const base = options.observe ?? (async () => observed);
   const preflight = createPreflight({ now: () => now + wallSkew, schedule: { read: async () => schedule.identity }, scheduleProfile: options.profile ?? "demo", rules, observe: async p => ({ ...await base(), ...(processes && { "forbidden-applications": (await processes.assess(p)).observation }), ...(vm && { "vm-detection": (await vm.assess()).observation }), ...(input && { "input-restrictions": (await input.assess()).observation }) }) });
-  const signals = { fail: () => {}, focus: (_focused: boolean) => {} };
+  const signals: { fail(how?: WindowControlFailure): void; focus(focused: boolean): void } = { fail: () => {}, focus: () => {} };
   const lockdown = createLockdown({ admission: schedule.admission, signIn: options.signIn, audit: options.audit, preflight, demo, now: () => now + wallSkew, monotonicNow: () => now, surfaces: options.surfaces, processes: processes && ((p, report, lifetimeMs) => processes.start(p, report, lifetimeMs)), input: input && ((_p, handlers, lifetimeMs) => input.start(handlers, lifetimeMs)), acquire: async (failed, focused) => { if (options.acquireFails) throw new Error("Window acquisition failed"); signals.fail = failed; signals.focus = focused; restricted = true; return () => { restricted = false; }; } });
   const rendererUrl = options.rendererUrl ?? "file:///app/index.html";
   const frame = { url: `${rendererUrl}#/exam`, send: vi.fn() };

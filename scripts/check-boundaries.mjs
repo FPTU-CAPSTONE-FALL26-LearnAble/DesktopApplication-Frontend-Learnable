@@ -98,16 +98,18 @@ function retiredUses(source, file) {
 }
 
 /**
- * Inside exam-taking, the route composes the session, which drives the engines (answers, submission) and the
+ * Inside exam-taking, the route composes the session, which drives the engines (answers, submission, activity) and the
  * presentational parts (player, gestures). Every part may use question-types and the slice's shared root files
  * (strings, the service port, attempt identity). Type-only imports carry no runtime dependency and are exempt.
  */
 const EXAM_TAKING = "src/renderer/features/exam-taking/";
 const examTakingDeps = {
-  route: ["session", "player", "gestures", "answers", "submission", "question-types", "shared"],
-  session: ["answers", "submission", "player", "gestures", "question-types", "shared"],
+  route: ["session", "player", "gestures", "answers", "submission", "activity", "question-types", "shared"],
+  session: ["answers", "submission", "activity", "player", "gestures", "question-types", "shared"],
   submission: ["answers", "question-types", "shared"],
   answers: ["question-types", "shared"],
+  /** Activity logging: numbers, stores and uploads what the session observes; knows nothing of answers. */
+  activity: ["shared"],
   player: ["question-types", "shared"],
   gestures: ["player", "question-types", "shared"],
   "question-types": ["shared"],
@@ -123,7 +125,7 @@ function examTakingPart(file) {
  * The engines hold no UI at runtime: no React, no shared UI, no accessibility code, and no copy (they publish codes).
  * Types are allowed: the player-side question table speaks the shared player's types.
  */
-const ENGINE_PARTS = ["answers", "submission", "question-types"];
+const ENGINE_PARTS = ["answers", "submission", "activity", "question-types"];
 function engineImportProblem(part, specifier, target) {
   if (!ENGINE_PARTS.includes(part)) return null;
   if (specifier === "react" || specifier.startsWith("react/") || specifier === "react-dom" || specifier.startsWith("react-dom/")) return "React";
