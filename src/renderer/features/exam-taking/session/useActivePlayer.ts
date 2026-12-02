@@ -124,8 +124,15 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
     navigation, setNavigation, optionsOpen, setOptionsOpen, confirmOpen, setConfirmOpen,
     playerView, timerVisible, timeLimit, selectSetting, timeUp, runCode,
     retryStorage: () => attempt?.retryStorage(),
-    /** Opens the submit confirmation, when the student may submit. */
-    goToSubmission: submission?.canEdit && answeringAllowed ? () => { essays.flush(); setConfirmOpen(true); } : undefined,
+    /**
+     * When the student may submit: from anywhere but the review page it goes to that page; from the review page it opens
+     * the submit confirmation.
+     */
+    goToSubmission: submission?.canEdit && answeringAllowed ? () => {
+      if (navigation.view !== "review") { setNavigation({ ...navigation, view: "review" }); return; }
+      essays.flush();
+      setConfirmOpen(true);
+    } : undefined,
     confirmSubmit: () => { essays.flush(); void submission?.request(); },
     select: (questionId: string, optionId: string) => edit(a => a.select(questionId, optionId)),
     setSelection: (questionId: string, optionIds: string[]) => edit(a => a.setSelection(questionId, optionIds)),
