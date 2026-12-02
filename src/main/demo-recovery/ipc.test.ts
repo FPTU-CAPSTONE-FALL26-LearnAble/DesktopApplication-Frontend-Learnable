@@ -27,7 +27,7 @@ it("public start/state/exit reaches the real lifecycle and preserves the lease a
   const active = await invoke(DEMO_IPC.start) as { sessionId: string; deadline: number };
   frame.url = "file:///app/index.html#/another-route";
   expect(await invoke(DEMO_IPC.start)).toEqual(active);
-  expect(invoke(DEMO_IPC.state)).toMatchObject({ phase: "active", deadline: 300000 });
+  expect(invoke(DEMO_IPC.state)).toMatchObject({ phase: "active", deadline: 21_600_000 });
   expect(invoke(DEMO_IPC.exit, active.sessionId)).toMatchObject({ phase: "released", reason: "emergency-exit" });
   expect(invoke(DEMO_IPC.exit, active.sessionId)).not.toHaveProperty("receipt");
 });

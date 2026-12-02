@@ -11,6 +11,7 @@ import { canonical } from "../security/canonical";
 import { createTrustedClock } from "../security/trusted-time";
 import type { createPreflight } from "../preflight/coordinator";
 import type { createDemoRecovery } from "../demo-recovery/coordinator";
+import { leaseDuration } from "../demo-recovery/lease";
 import type { SecurityLoggingStatus } from "@shared/contracts/lockdown";
 import type { SignInPair } from "@shared/contracts/auth";
 import { isStartRefusal, startRefusalReason } from "@shared/domain/start-refusal";
@@ -254,12 +255,13 @@ export function createLockdown(ports: {
     try {
       const checked = await ports.preflight.requestEntry(preflightId);
       if (current.phase !== "Pre-flight") return state();
-      if (!checked.eligible || checked.preflight.policy.profile !== "demo") throw new Error("Readiness or supported recovery unavailable");
+      if (!checked.eligible) throw new Error("Readiness unavailable");
       const policy = checked.preflight.policy;
       heldPolicy = policy;
       current = { ...current, lockdownId: randomUUID(), deviceChallenge: randomBytes(32).toString("hex"), policyChallenge: policy.challenge, examId: policy.scheduleId, candidateId: policy.candidateId, policyId: policy.policyId, policyVersion: policy.version };
       publish("Arming");
-      const recovery = await ports.demo.start();
+      // The lease runs to the shift end plus a margin: the service never sets a deadline past the shift end.
+      const recovery = await ports.demo.start(leaseDuration({ now: ports.now(), windowEnd: policy.windowEndsAt }));
       if (current.phase !== "Arming") return state();
       if (recovery.phase !== "active") throw new Error("Recovery unavailable");
       current.demoDeadline = recovery.deadline;

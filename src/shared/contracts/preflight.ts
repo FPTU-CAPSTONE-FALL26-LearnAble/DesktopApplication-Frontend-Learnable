@@ -8,18 +8,23 @@ export const scheduleScopeSchema = z.object({ scheduleId: z.string().uuid() }).s
 const policyBody = {
   purpose: z.literal("exam-policy"), policyId: id, version: z.number().int().positive().max(2147483647),
   issuedAt: z.number().int().nonnegative(), expiresAt: z.number().int().nonnegative(),
-  challenge: z.string().regex(/^[a-f0-9]{64}$/), profile: z.enum(["demo", "student-owned"]),
+  challenge: z.string().regex(/^[a-f0-9]{64}$/),
   navigation: z.object({ app: list, resources: list, api: list, media: list, authentication: list }).strict(),
   capabilities: z.array(z.object({ id: z.enum(capabilities), required: z.boolean() }).strict()).max(capabilities.length),
   forbiddenApplications: list, approvedAssistiveTools: list,
   clipboard: z.object({ clearOnEntry: z.boolean(), allowCopy: z.boolean(), allowPaste: z.boolean(), accommodation: z.string().max(512) }).strict(),
-  exit: z.object({ staffAuthorizationRequired: z.literal(true), emergencyDemoExit: z.boolean(), maxDemoSeconds: z.literal(300) }).strict(),
+  exit: z.object({ staffAuthorizationRequired: z.literal(true), emergencyExit: z.literal(true) }).strict(),
 };
 /**
  * Main's own local default policy for a real schedule (version 2; version 1 was the retired signed fixture policy). `authority: "main-local"` records that no backend signed it:
  * it is built in main from the entry status and a fixed default, and is never accepted from the renderer.
  */
-export const schedulePolicySchema = scheduleScopeSchema.extend({ schemaVersion: z.literal(2), authority: z.literal("main-local"), candidateId: z.string().uuid(), enrollmentId: z.string().uuid(), ...policyBody }).strict();
+export const schedulePolicySchema = scheduleScopeSchema.extend({
+  schemaVersion: z.literal(2), authority: z.literal("main-local"), candidateId: z.string().uuid(), enrollmentId: z.string().uuid(),
+  /** When the schedule's shift ends, in main's wall clock. Bounds the restriction lease; absent when unknown. */
+  windowEndsAt: z.number().int().nonnegative().optional(),
+  ...policyBody,
+}).strict();
 export type SchedulePolicy = z.infer<typeof schedulePolicySchema>;
 /** The only policy main holds. Kept as its own name for consumers that do not care where it came from. */
 export type Policy = SchedulePolicy;

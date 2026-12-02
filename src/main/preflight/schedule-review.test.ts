@@ -17,15 +17,16 @@ const me = { userId, universityId: "44444444-4444-4444-8444-444444444444", fullN
 const envelope = (data: unknown) => new Response(JSON.stringify({ success: true, message: "", data, errors: null }), { status: 200 });
 const failure = (status: number) => new Response(JSON.stringify({ success: false, message: "no", data: null, errors: ["x"] }), { status });
 
-function host(options: { state?: string; entryOverrides?: Record<string, unknown>; entryResponse?: () => Response | Promise<Response>; meResponse?: () => Response; token?: string | null; baseUrl?: string; httpHosts?: readonly string[]; observe?: () => Promise<Partial<Record<typeof capabilities[number], Observation>>> } = {}) {
+function host(options: { state?: string; entryOverrides?: Record<string, unknown>; entryResponse?: () => Response | Promise<Response>; meResponse?: () => Response; schedules?: unknown; token?: string | null; baseUrl?: string; httpHosts?: readonly string[]; observe?: () => Promise<Partial<Record<typeof capabilities[number], Observation>>> } = {}) {
   let now = 1_000_000;
   const fetch = vi.fn(async (url: string) => {
     if (url.endsWith("/entry-status")) return options.entryResponse ? options.entryResponse() : envelope(entry(options.state ?? "ReadyToStart", options.entryOverrides));
     if (url.endsWith("/auth/me")) return options.meResponse ? options.meResponse() : envelope(me);
+    if (url.startsWith(`${base}/me/exam-schedules?`) && options.schedules) return envelope(options.schedules);
     return failure(404);
   });
   const token = vi.fn(async () => options.token === undefined ? "student-token" : options.token);
-  const schedule = createScheduleSource({ baseUrl: options.baseUrl ?? base, httpHosts: options.httpHosts, token, fetch: fetch as unknown as typeof globalThis.fetch });
+  const schedule = createScheduleSource({ baseUrl: options.baseUrl ?? base, httpHosts: options.httpHosts, token, fetch: fetch as unknown as typeof globalThis.fetch, now: () => now });
   const preflight = createPreflight({ now: () => now, observe: options.observe ?? (async () => ({})), schedule });
   return { preflight, fetch, token, setNow: (value: number) => { now = value; } };
 }
@@ -39,14 +40,17 @@ it("reviews a schedule using the enrollment from the existing entry status, with
   const h = host();
   const result = await prepared(h);
   expect(result.policy).toMatchObject({
-    schemaVersion: 2, authority: "main-local", scheduleId, enrollmentId, candidateId: userId, profile: "student-owned",
+    schemaVersion: 2, authority: "main-local", scheduleId, enrollmentId, candidateId: userId,
+    exit: { staffAuthorizationRequired: true, emergencyExit: true },
     navigation: { app: [], resources: [], api: [], media: [], authentication: [] }, forbiddenApplications: [],
     clipboard: { clearOnEntry: true },
   });
   expect(result.policy.expiresAt - result.policy.issuedAt).toBeLessThanOrEqual(300_000);
   // Only existing read endpoints are used, with the stored sign-in; no policy retrieval.
-  const urls = h.fetch.mock.calls.map(([url]) => url);
-  expect(urls.sort()).toEqual([`${base}/auth/me`, `${base}/me/exam-schedules/${scheduleId}/entry-status`].sort());
+  const urls = h.fetch.mock.calls.map(([url]) => url.split("?")[0]);
+  expect(urls.sort()).toEqual([`${base}/auth/me`, `${base}/me/exam-schedules`, `${base}/me/exam-schedules/${scheduleId}/entry-status`].sort());
+  // The schedule list could not be read, so the shift end is unknown and the lease falls back to its ceiling.
+  expect(result.policy).not.toHaveProperty("windowEndsAt");
   for (const [, init] of h.fetch.mock.calls as unknown as [string, RequestInit][]) expect((init.headers as Record<string, string>).Authorization).toBe("Bearer student-token");
 });
 
@@ -161,4 +165,23 @@ it("includes main-supplied API navigation prefixes in the local schedule policy 
   const outcome = await preflight.prepareSchedule({ scheduleId });
   expect(outcome.ok).toBe(true);
   if (outcome.ok) expect(outcome.preflight.policy.navigation.api).toEqual([`${base}/`]);
+});
+
+const listed = (id: string, endsAt: string) => ({
+  items: [{ schedule: { examScheduleId: id, examName: "PRO192", roomName: "R1", startsAt: "2031-03-09T07:30:00+00:00", endsAt, entryOpensAt: "2031-03-09T07:15:00+00:00", entryClosesAt: "2031-03-09T08:30:00+00:00", status: "Open" }, seatCode: null }],
+  pageNumber: 1, pageSize: 50, totalCount: 1, totalPages: 1, hasNextPage: false,
+});
+
+it("records the shift end in this computer's clock, corrected by the service's own time", async () => {
+  // Service time 08:00; the shift ends at 10:00, two hours later. Local now is 1_000_000 whatever the local clock says.
+  const h = host({ schedules: listed(scheduleId, "2031-03-09T10:00:00+00:00") });
+  const result = await prepared(h);
+  expect(result.policy.windowEndsAt).toBe(1_000_000 + 2 * 3_600_000);
+  const list = h.fetch.mock.calls.map(([url]) => url).find(url => url.includes("/me/exam-schedules?"))!;
+  expect(new URL(list).searchParams.get("pageSize")).toBe("50");
+});
+
+it("leaves the shift end unknown when the schedule is not in the list", async () => {
+  const h = host({ schedules: listed("99999999-9999-4999-8999-999999999999", "2031-03-09T10:00:00+00:00") });
+  expect((await prepared(h)).policy).not.toHaveProperty("windowEndsAt");
 });

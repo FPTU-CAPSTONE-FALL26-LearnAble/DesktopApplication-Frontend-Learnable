@@ -10,7 +10,7 @@ const scope = { scheduleId: "00000000-0000-4000-8000-0000000000aa" };
 const ids = { scheduleId: "exam-1", enrollmentId: "enrollment-1", candidateId: "candidate-1" };
 const ok = (preflight: PreflightResult) => ({ ok: true as const, preflight });
 function result(required = false): PreflightResult {
-  const policy = { ...ids, schemaVersion: 2 as const, authority: "main-local" as const, purpose: "exam-policy" as const, policyId: "policy-1", version: 1, issuedAt: Date.now(), expiresAt: Date.now() + 60000, challenge: "a".repeat(64), profile: "demo" as const, navigation: { app: [], resources: [], api: [], media: [], authentication: [] }, capabilities: capabilities.map(id => ({ id, required })), forbiddenApplications: ["forbidden.exe"], approvedAssistiveTools: ["NVDA"], clipboard: { clearOnEntry: true, allowCopy: false, allowPaste: true, accommodation: "Approved clipboard accommodation" }, exit: { staffAuthorizationRequired: true as const, emergencyDemoExit: true, maxDemoSeconds: 300 as const } };
+  const policy = { ...ids, schemaVersion: 2 as const, authority: "main-local" as const, purpose: "exam-policy" as const, policyId: "policy-1", version: 1, issuedAt: Date.now(), expiresAt: Date.now() + 60000, challenge: "a".repeat(64), navigation: { app: [], resources: [], api: [], media: [], authentication: [] }, capabilities: capabilities.map(id => ({ id, required })), forbiddenApplications: ["forbidden.exe"], approvedAssistiveTools: ["NVDA"], clipboard: { clearOnEntry: true, allowCopy: false, allowPaste: true, accommodation: "Approved clipboard accommodation" }, exit: { staffAuthorizationRequired: true as const, emergencyExit: true as const } };
   return { preflightId: "preflight-1", policy, checks: capabilities.map(id => ({ id, required, status: "unknown", detail: "Unavailable: not implemented" })), ready: !required, warnings: required ? [] : ["input-restrictions: unknown — reduced protection"], expiresAt: policy.expiresAt };
 }
 it("checks this computer by itself, lists only checks that did not pass, and enters without a separate agreement", async () => {
@@ -28,7 +28,7 @@ it("checks this computer by itself, lists only checks that did not pass, and ent
   expect(screen.getByText("Blocking shortcuts that switch apps: could not be checked.")).toBeVisible();
   expect(screen.getByText("Close these apps first: forbidden.exe.")).toBeVisible();
   expect(screen.getByText("You may use: NVDA.")).toBeVisible();
-  expect(screen.getByText(/Demo only: press Ctrl\+Alt\+Shift\+F12/)).toBeVisible();
+  expect(screen.getByText(/Emergency exit: Ctrl\+Alt\+Shift\+F12 leaves at once/)).toBeVisible();
   expect(container).not.toHaveTextContent(/input-restrictions|policy-1|exam-1|candidate-1|navigation/);
   // Entering is the agreement: no checkbox, just the sentence before the button.
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();

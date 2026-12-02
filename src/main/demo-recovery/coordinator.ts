@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { DEMO_LEASE_MS, PRODUCTION_LEASE_MAX_MS } from "./lease";
+import { LEASE_MIN_MS, PRODUCTION_LEASE_MAX_MS } from "./lease";
 import type { DemoObservation, DemoReason, DemoState } from "@shared/contracts/demo-recovery";
 
 export interface Watchdog { release(): void }
 interface RecoveryPorts {
-  /** Length of the one immutable lease. Defaults to the five-minute demo cap; a production session passes a bounded longer one. */
+  /** Default length of the one immutable lease when `start` is given none. Defaults to the ceiling. */
   leaseMs?: number;
   now(): number;
   registerEscape(exit: () => void): boolean;
@@ -14,7 +14,7 @@ interface RecoveryPorts {
 
 /** Restriction-free recovery only. No attempt, admission, answer or receipt authority. */
 export function createDemoRecovery(ports: RecoveryPorts) {
-  const leaseMs = ports.leaseMs ?? DEMO_LEASE_MS;
+  let leaseMs = ports.leaseMs ?? PRODUCTION_LEASE_MAX_MS;
   let current: DemoState = { phase: "idle", sequence: 0, restrictionFree: true, sessionId: null, deadline: null, leaseMs, reason: null };
   let watchdog: Watchdog | undefined;
   let pending: Promise<DemoState> | undefined;
@@ -40,9 +40,9 @@ export function createDemoRecovery(ports: RecoveryPorts) {
     current = { ...current, sessionId: randomUUID(), deadline: began + leaseMs };
     publish("arming");
     try {
-      if (!Number.isFinite(leaseMs) || leaseMs < DEMO_LEASE_MS || leaseMs > PRODUCTION_LEASE_MAX_MS) throw new Error("Lease out of bounds");
+      if (!Number.isFinite(leaseMs) || leaseMs < LEASE_MIN_MS || leaseMs > PRODUCTION_LEASE_MAX_MS) throw new Error("Lease out of bounds");
       if (!ports.registerEscape(() => release("emergency-exit"))) throw new Error("Escape unavailable");
-      const owned = await ports.launch(() => release("watchdog-failed"), () => release(leaseMs === DEMO_LEASE_MS ? "demo-limit" : "lease-limit"), current.deadline!, leaseMs);
+      const owned = await ports.launch(() => release("watchdog-failed"), () => release("lease-limit"), current.deadline!, leaseMs);
       if (current.phase !== "arming") { owned.release(); return state(); }
       watchdog = owned;
       publish("active");
@@ -52,10 +52,12 @@ export function createDemoRecovery(ports: RecoveryPorts) {
   return {
     state,
     onState(listener: (value: DemoState) => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    start(): Promise<DemoState> {
+    /** Arms the one lease, `requestedMs` long when given (see `leaseDuration`); it cannot change once armed. */
+    start(requestedMs?: number): Promise<DemoState> {
       if (pending) return pending;
-      // One immutable demo lease per application launch, including retries after release.
+      // One immutable lease per application launch, including retries after release.
       if (current.phase !== "idle") return Promise.resolve(state());
+      if (requestedMs !== undefined) { leaseMs = requestedMs; current = { ...current, leaseMs }; }
       pending = arm().finally(() => { pending = undefined; });
       return pending;
     },

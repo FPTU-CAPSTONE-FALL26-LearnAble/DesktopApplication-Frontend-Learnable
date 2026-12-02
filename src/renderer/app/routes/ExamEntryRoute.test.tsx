@@ -28,7 +28,7 @@ it("keeps the player unavailable without verified desktop admission", () => {
 });
 it.each([["other", "candidate"], ["current", "other"]])("rejects admission for a different session/candidate", async (session, candidate) => {
   desktop(session, candidate); renderAt("current");
-  await screen.findByText(/A released demo requires/);
+  await screen.findByText(/After a release, restart the app/);
   expect(state.exam).not.toHaveBeenCalled();
 });
 it("hands matching devices to the admitted player and locks editing on suspension without discarding its session", async () => {

@@ -25,9 +25,7 @@ npm run dev
 
 Sign in as `SE1234` with password `123`. The mock walks the whole exam day; its control page at http://127.0.0.1:4000/dev lets you check the student in, open the exam or reset. See [fixtures/backend-mock/README.md](fixtures/backend-mock/README.md).
 
-> **Can't enter the exam?** Your env file must contain `VITE_DEV_SCHEDULE_PROFILE=demo`. Without it the app uses the production (`student-owned`) profile. That profile is not enabled yet, so entry always fails with `entry-failed`.
->
-> **Restrictions end after 5 minutes?** That is the demo lease. Add `VITE_DEV_LEASE_MINUTES=120` (whole minutes, 5 to 360) to run a full exam, then restart `npm run dev`.
+> **Restrictions last until the shift ends plus 10 minutes** (at most 6 hours), in development as in a packaged build. To leave sooner, press `Ctrl+Alt+Shift+F12` or close the app; restart it to re-enter.
 
 To use the live backend instead, point `VITE_API_BASE_URL` and `VITE_DEV_HTTP_API_HOSTS` at it (the examples are in `.env.example`). Development builds allow plain HTTP only to the hosts listed there. Packaged builds require an absolute `https://` API root.
 

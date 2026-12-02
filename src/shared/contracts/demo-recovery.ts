@@ -1,11 +1,11 @@
-export type DemoReason = "emergency-exit" | "demo-limit" | "lease-limit" | "watchdog-failed" | "arming-failed" | "lease-closed";
+export type DemoReason = "emergency-exit" | "lease-limit" | "watchdog-failed" | "arming-failed" | "lease-closed";
 export interface DemoState {
   phase: "idle" | "arming" | "active" | "released";
   sequence: number;
   restrictionFree: true;
   sessionId: string | null;
   deadline: number | null;
-  /** Length of the session's one lease: five minutes for a demo, longer only when a development build asks for it. */
+  /** Length of the session's one lease: the schedule window end plus a margin, at most six hours. */
   leaseMs: number;
   reason: DemoReason | null;
 }

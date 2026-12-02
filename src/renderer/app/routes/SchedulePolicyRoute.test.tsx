@@ -15,10 +15,10 @@ function review(outcome: ScheduleReviewOutcome): PreflightApi & { prepareSchedul
 function ready(): PreflightResult {
   const policy = {
     schemaVersion: 2 as const, authority: "main-local" as const, purpose: "exam-policy" as const, scheduleId, enrollmentId: "22222222-2222-4222-8222-222222222222",
-    candidateId: "33333333-3333-4333-8333-333333333333", policyId: "local-default", version: 1, issuedAt: 1, expiresAt: Date.now() + 300_000, challenge: "a".repeat(64), profile: "student-owned" as const,
+    candidateId: "33333333-3333-4333-8333-333333333333", policyId: "local-default", version: 1, issuedAt: 1, expiresAt: Date.now() + 300_000, challenge: "a".repeat(64),
     navigation: { app: [], resources: [], api: [], media: [], authentication: [] }, capabilities: capabilities.map(id => ({ id, required: id === "input-restrictions" })),
     forbiddenApplications: [], approvedAssistiveTools: [], clipboard: { clearOnEntry: true, allowCopy: false, allowPaste: false, accommodation: "" },
-    exit: { staffAuthorizationRequired: true as const, emergencyDemoExit: false, maxDemoSeconds: 300 as const },
+    exit: { staffAuthorizationRequired: true as const, emergencyExit: true as const },
   };
   const checks = policy.capabilities.map(c => ({ ...c, status: "unknown" as const, detail: "Unavailable: not implemented. Coverage has not been verified." }));
   return { preflightId: "00000000-0000-4000-8000-000000000000", policy, checks, ready: false, warnings: checks.filter(c => !c.required).map(c => `${c.id}: unknown — reduced protection`), expiresAt: policy.expiresAt };

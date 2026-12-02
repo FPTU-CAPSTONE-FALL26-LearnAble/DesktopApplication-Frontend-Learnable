@@ -1,22 +1,24 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { capabilities, scheduleScopeSchema, type Capability, type Observation, type Policy, type PreflightResult, type SchedulePolicy, type ScheduleReviewOutcome } from "@shared/contracts/preflight";
-import { ScheduleRefused, type ScheduleIdentity, type ScheduleSource } from "./schedule-source";
+import { ScheduleRefused, type ScheduleReview, type ScheduleSource } from "./schedule-source";
 import { deviceProtection as t } from "@shared/strings/desktop";
 
 const LOCAL_POLICY_LIFETIME_MS = 300_000;
 const REQUIRED_LOCALLY: readonly Capability[] = ["input-restrictions", "forbidden-applications", "clipboard-clear"];
 
 /** Fixed default for a real schedule until an institution supplies rules. Main's own data: never backend-signed, never renderer-supplied. */
-export function defaultSchedulePolicy(identity: ScheduleIdentity, now: number, profile: "demo" | "student-owned" = "student-owned", apiRules: readonly string[] = []): SchedulePolicy {
+export function defaultSchedulePolicy(identity: ScheduleReview, now: number, apiRules: readonly string[] = []): SchedulePolicy {
   return {
     schemaVersion: 2, authority: "main-local", purpose: "exam-policy", policyId: "local-default", version: 1,
     scheduleId: identity.scheduleId, enrollmentId: identity.enrollmentId, candidateId: identity.candidateId,
-    issuedAt: now, expiresAt: now + LOCAL_POLICY_LIFETIME_MS, challenge: randomBytes(32).toString("hex"), profile,
+    ...(identity.windowEndsAt === undefined ? {} : { windowEndsAt: Math.floor(identity.windowEndsAt) }),
+    issuedAt: now, expiresAt: now + LOCAL_POLICY_LIFETIME_MS, challenge: randomBytes(32).toString("hex"),
     navigation: { app: [], resources: [], api: [...apiRules], media: [], authentication: [] },
     capabilities: capabilities.map(id => ({ id, required: REQUIRED_LOCALLY.includes(id) })),
     forbiddenApplications: [], approvedAssistiveTools: [],
     clipboard: { clearOnEntry: true, allowCopy: false, allowPaste: false, accommodation: "" },
-    exit: { staffAuthorizationRequired: true, emergencyDemoExit: profile === "demo", maxDemoSeconds: 300 },
+    // The emergency exit stays in every build: a student can always leave by it or by restarting (ADR 0009).
+    exit: { staffAuthorizationRequired: true, emergencyExit: true },
   };
 }
 
@@ -28,8 +30,6 @@ export function createPreflight(ports: {
   observe(policy: Policy): Promise<Partial<Record<Capability, Observation>>>;
   /** Reads the existing backend entry status for a real schedule. Absent in fixture-only builds. */
   schedule?: ScheduleSource;
-  /** Profile of the local default policy. Only the isolated demo profile can arm restrictions; production leaves this unset. */
-  scheduleProfile?: "demo" | "student-owned";
   /** Approved API navigation prefixes for the local schedule policy (built by main from the validated API root). */
   scheduleApiRules?: readonly string[];
   /** Institution rules layered over the default; never renderer-supplied. */
@@ -65,7 +65,7 @@ export function createPreflight(ports: {
         if (!ports.schedule) return { ok: false, reason: "unavailable" };
         const identity = await ports.schedule.read(requested.scheduleId);
         if (requestGeneration !== generation) return { ok: false, reason: "unavailable" };
-        return { ok: true, preflight: await install({ ...defaultSchedulePolicy(identity, ports.now(), ports.scheduleProfile, ports.scheduleApiRules), ...ports.rules }, requestGeneration) };
+        return { ok: true, preflight: await install({ ...defaultSchedulePolicy(identity, ports.now(), ports.scheduleApiRules), ...ports.rules }, requestGeneration) };
       } catch (error) {
         return { ok: false, reason: error instanceof ScheduleRefused ? error.reason : "unavailable" };
       }

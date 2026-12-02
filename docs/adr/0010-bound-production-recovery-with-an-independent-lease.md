@@ -1,5 +1,7 @@
 # Bound production recovery with an independent lease
 
+> **Amended 2026-12-03** by [ADR 0015](0015-one-lockdown-mode-for-every-build.md): the profile split is gone, every build uses this lease, and the window end is now supplied.
+
 Accepted 2026-11-13. Resolves ticket 22. Extends [ADR 0002](0002-demo-recovery-takes-priority-over-lockdown.md) from the demo to a production session without enabling the production profile.
 
 - **Lease.** Every restricted session has one immutable absolute lease enforced by the independent watchdog. The demo lease stays five minutes. A production lease runs to the end of the schedule window plus 10 minutes, never under 10 minutes and never over 6 hours; with no known window end it is the 6-hour ceiling (`leaseDuration`). The watchdog takes the lease length in its `ARM` message and refuses anything below five minutes or above the compiled 6-hour ceiling. Heartbeats, routes and repeated entry cannot extend it.

@@ -16,7 +16,7 @@ it.each(["idle", "arming", "active"] as const)("stays hidden while recovery is %
   const getState = vi.fn(async () => ({ ...base, phase }));
   mount(getState);
   await waitFor(() => expect(getState).toHaveBeenCalled());
-  expect(screen.queryByRole("complementary", { name: "Demo recovery" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("complementary", { name: "Exam recovery" })).not.toBeInTheDocument();
 });
 
 it("appears once the shortcut has released the session and explains what exiting kept", async () => {
@@ -27,26 +27,26 @@ it("appears once the shortcut has released the session and explains what exiting
   expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
   state = { ...state, phase: "released", reason: "emergency-exit", sequence: 3 };
   await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
-  const panel = screen.getByRole("complementary", { name: "Demo recovery" });
+  const panel = screen.getByRole("complementary", { name: "Exam recovery" });
   expect(panel.className).toContain("fixed");
   expect(screen.getByRole("status")).toHaveTextContent("released");
-  fireEvent.click(screen.getByRole("button", { name: "Show demo recovery" }));
+  fireEvent.click(screen.getByRole("button", { name: "Show exam recovery" }));
   expect(screen.getByText(/Exiting does not submit/)).toBeVisible();
 });
 
 it("remembers that the student expanded it", async () => {
   const released = async () => ({ ...base, phase: "released" as const, reason: "emergency-exit" as const });
   const { unmount } = mount(released);
-  const toggle = await screen.findByRole("button", { name: "Show demo recovery" });
+  const toggle = await screen.findByRole("button", { name: "Show exam recovery" });
   expect(toggle).toHaveAttribute("aria-expanded", "false");
   fireEvent.click(toggle);
   unmount();
   mount(released);
-  expect(await screen.findByRole("button", { name: "Hide demo recovery" })).toHaveAttribute("aria-expanded", "true");
+  expect(await screen.findByRole("button", { name: "Hide exam recovery" })).toHaveAttribute("aria-expanded", "true");
 });
 
 it("states a longer development lease instead of five minutes", async () => {
   mount(async () => ({ ...base, phase: "released", reason: "lease-limit", sessionId: "owned", leaseMs: 7_200_000 }));
-  fireEvent.click(await screen.findByRole("button", { name: "Show demo recovery" }));
-  expect(await screen.findByText(/Maximum 120 minutes \(development lease\)\./)).toBeVisible();
+  fireEvent.click(await screen.findByRole("button", { name: "Show exam recovery" }));
+  expect(await screen.findByText(/Restrictions last at most 120 minutes\./)).toBeVisible();
 });

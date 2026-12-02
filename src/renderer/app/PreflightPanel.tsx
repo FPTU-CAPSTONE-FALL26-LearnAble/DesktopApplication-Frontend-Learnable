@@ -90,7 +90,7 @@ export function PreflightPanel({ scope, api = window.learnable?.preflight, onEnt
       {policy?.forbiddenApplications.length ? <li>{t.rules.closeApps(policy.forbiddenApplications)}</li> : null}
       {policy?.approvedAssistiveTools.length ? <li>{t.rules.assistiveTools(policy.approvedAssistiveTools)}</li> : null}
       <li>{t.rules.leaveEarly}</li>
-      {policy?.exit.emergencyDemoExit ? <li>{t.rules.demoExit}</li> : null}
+      {policy?.exit.emergencyExit ? <li>{t.rules.emergencyExit}</li> : null}
     </ul>
 
     <Section className="m-0 text-xl font-semibold">{t.computerCheck}</Section>

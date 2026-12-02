@@ -813,7 +813,7 @@ export const preflight = {
     closeApps: (apps: readonly string[]) => `Close these apps first: ${apps.join(", ")}.`,
     assistiveTools: (tools: readonly string[]) => `You may use: ${tools.join(", ")}.`,
     leaveEarly: "To leave the exam early, ask the invigilator.",
-    demoExit: "Demo only: press Ctrl+Alt+Shift+F12 to leave at once. Unsaved answers may be lost. Leaving does not hand in the exam.",
+    emergencyExit: "Emergency exit: Ctrl+Alt+Shift+F12 leaves at once. Unsaved answers may be lost. Leaving does not hand in the exam.",
   },
   computerCheck: "Computer check",
   checking: "Checking this computer…",
@@ -849,7 +849,7 @@ export const preflight = {
 
 export const examEntry = {
   blocked: "Answering is blocked until protected admission is verified. Existing attempt recovery keeps the original deadline.",
-  recoveryHint: "Use emergency recovery if needed. A released demo requires an app restart and service reconciliation.",
+  recoveryHint: "Use emergency recovery if needed. After a release, restart the app; it re-reads your attempt from the exam service before you can answer again.",
 };
 
 /** Nothing is uploaded (ADR 0011): the security log stays on this computer, and the copy says so. */
@@ -878,7 +878,7 @@ export const suspension = {
   loggingTrimmed: (dropped: number) =>
     `Security logging is on.${securityLogLocalOnly} Older local events (${dropped}) were removed to respect the local size and age limits, so this computer's log is not a complete history.`,
   loggingOn: `Security logging is on.${securityLogLocalOnly} The local log is private to this computer, limited in size and age, and can be changed by an administrator.`,
-  emergencyNote: "Emergency recovery ends restrictions but does not submit the exam. In a demo, Ctrl+Alt+Shift+F12 ends them at once.",
+  emergencyNote: "Emergency recovery ends restrictions but does not submit the exam. Ctrl+Alt+Shift+F12 ends them at once.",
 };
 
 /** The re-sign-in prompt shown when the exam service refused to renew the sign-in during an attempt. */
@@ -935,23 +935,19 @@ export const blockedResource = {
   dismiss: "Dismiss",
 };
 
-/** The floating safe-demo recovery control. */
+/** The floating recovery notice shown after restrictions were released. */
 export const demoRecovery = {
-  label: "Demo recovery",
-  title: "Safe demo recovery",
-  show: "Show demo recovery",
-  hide: "Hide demo recovery",
-  start: "Start safe demo",
-  emergencyExit: "Emergency exit demo",
+  label: "Exam recovery",
+  title: "Exam restrictions released",
+  show: "Show exam recovery",
+  hide: "Hide exam recovery",
   statusUnavailable: "Recovery status unavailable. Use Ctrl+Alt+Shift+F12 or Windows Task Manager.",
-  startFailed: "Demo could not start. Recovery checks must pass.",
   exitFallback: "Use Ctrl+Alt+Shift+F12 or Windows Task Manager to exit.",
   status: (phase: string | undefined, reason: string | null | undefined) =>
-    `Recovery: ${phase ?? "checking"}${reason ? ` (${reason})` : ""}.${phase === "released" ? " Restart the app for a new demo." : ""}`,
-  /** The lease is five minutes unless a development build asked for a longer one. */
-  leaseLimit: (minutes: number) => (minutes === 5 ? "Maximum five minutes." : `Maximum ${minutes} minutes (development lease).`),
+    `Recovery: ${phase ?? "checking"}${reason ? ` (${reason})` : ""}.${phase === "released" ? " Restart the app to continue the exam." : ""}`,
+  leaseLimit: (minutes: number) => `Restrictions last at most ${minutes} minutes.`,
   details: (leaseLimit: string) =>
-    `${leaseLimit} Emergency exit: Ctrl+Alt+Shift+F12 or the button below. Windows security and Task Manager remain available. Forced recovery may lose unsaved in-memory edits. Work already saved on this device remains available for recovery. Exiting does not submit an exam.`,
+    `${leaseLimit} Emergency exit: Ctrl+Alt+Shift+F12. Windows security and Task Manager remain available. Forced recovery may lose unsaved in-memory edits. Work already saved on this device remains available for recovery. Exiting does not submit an exam.`,
 };
 
 // ── Device protection (main process) ───────────────────────────────────────────────────────────────────────────────

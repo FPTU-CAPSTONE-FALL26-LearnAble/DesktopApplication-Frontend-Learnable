@@ -102,10 +102,20 @@ it("reconciles the attempt in main: same attempt with a later deadline is an ext
   expect(await b.state()).toMatchObject({ phase: "Active", admission: { attemptId, deadline: 2_401_000 } });
 });
 
-it("keeps the student-owned profile disabled for a main-built schedule policy", async () => {
+it("arms and admits a main-built schedule policy with the emergency exit kept", async () => {
   const backend = source(async () => admitted());
-  const b = await bridge(backend, { profile: "student-owned" });
-  expect(await b.enter()).toMatchObject({ ok: true, state: { phase: "Released", reason: "entry-failed", admission: null } });
-  expect(backend.admit).not.toHaveBeenCalled();
-  expect(b.restricted()).toBe(false);
+  const b = await bridge(backend);
+  expect(await b.enter()).toMatchObject({ ok: true, state: { phase: "Active", admission: { attemptId } } });
+  expect(backend.admit).toHaveBeenCalledTimes(1);
+  expect(b.restricted()).toBe(true);
+});
+
+it("arms the restriction lease to the shift end plus the margin, or the ceiling when the end is unknown", async () => {
+  // The bridge's wall and monotonic clocks both read 1000 at entry.
+  const ending = await bridge(source(async () => admitted()), { schedule: { identity: { ...identity, windowEndsAt: 1000 + 3_600_000 }, admission: source(async () => admitted()) } });
+  await ending.enter();
+  expect(ending.demo.state()).toMatchObject({ phase: "active", leaseMs: 3_600_000 + 600_000, deadline: 1000 + 3_600_000 + 600_000 });
+  const unknown = await bridge(source(async () => admitted()));
+  await unknown.enter();
+  expect(unknown.demo.state()).toMatchObject({ phase: "active", leaseMs: 21_600_000 });
 });

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { expect, it, vi } from "vitest";
 import { createDemoRecovery } from "./coordinator";
+import { PRODUCTION_LEASE_MAX_MS } from "./lease";
 
 it("starts once with a fixed deadline and exits without producing a receipt", async () => {
   let now = 1000;
@@ -11,7 +12,7 @@ it("starts once with a fixed deadline and exits without producing a receipt", as
     launch: async () => ({ release: vi.fn() }),
   });
   const started = await demo.start();
-  expect(started).toMatchObject({ phase: "active", deadline: 301000, restrictionFree: true });
+  expect(started).toMatchObject({ phase: "active", deadline: 1000 + PRODUCTION_LEASE_MAX_MS, restrictionFree: true });
   now = 9000;
   expect(await demo.start()).toEqual(started);
   expect(demo.exit(started.sessionId)).toMatchObject({ phase: "released", reason: "emergency-exit" });
@@ -48,11 +49,11 @@ it("fixed expiry releases independently of any save, credentials or submission",
   const demo = createDemoRecovery({ now: () => 5000, registerEscape: () => true, unregisterEscape: vi.fn(), launch: async (_failed, expired) => { expire = expired; return { release: vi.fn() }; } });
   await demo.start();
   expire();
-  expect(demo.state()).toMatchObject({ phase: "released", deadline: 305000, reason: "demo-limit" });
-  expect(demo.observations().at(-1)).toMatchObject({ type: "released", reason: "demo-limit", source: "main" });
+  expect(demo.state()).toMatchObject({ phase: "released", deadline: 5000 + PRODUCTION_LEASE_MAX_MS, reason: "lease-limit" });
+  expect(demo.observations().at(-1)).toMatchObject({ type: "released", reason: "lease-limit", source: "main" });
 });
 
-it("holds a production lease for its own bounded length, passes it to the watchdog and reports a distinct expiry", async () => {
+it("holds a shorter lease for its own bounded length and passes it to the watchdog", async () => {
   let expire = () => {}, seen = 0;
   const demo = createDemoRecovery({ now: () => 1000, leaseMs: 7_200_000, registerEscape: () => true, unregisterEscape: vi.fn(), launch: async (_failed, expired, deadline) => { expire = expired; seen = deadline; return { release: vi.fn() }; } });
   expect(await demo.start()).toMatchObject({ phase: "active", deadline: 7_201_000 });
@@ -62,9 +63,19 @@ it("holds a production lease for its own bounded length, passes it to the watchd
   expect(demo.state()).not.toHaveProperty("receipt");
 });
 
-it("refuses a lease above the production ceiling", async () => {
+it("refuses a lease above the ceiling or below the watchdog floor", async () => {
   const launch = vi.fn();
-  const demo = createDemoRecovery({ now: () => 0, leaseMs: 21_600_001, registerEscape: () => true, unregisterEscape: vi.fn(), launch });
-  expect(await demo.start()).toMatchObject({ phase: "released", reason: "arming-failed" });
+  for (const leaseMs of [21_600_001, 299_999]) {
+    const demo = createDemoRecovery({ now: () => 0, leaseMs, registerEscape: () => true, unregisterEscape: vi.fn(), launch });
+    expect(await demo.start()).toMatchObject({ phase: "released", reason: "arming-failed" });
+  }
   expect(launch).not.toHaveBeenCalled();
+});
+
+it("arms the lease length the entry asks for and keeps it for later starts", async () => {
+  let seenLease = 0;
+  const demo = createDemoRecovery({ now: () => 0, registerEscape: () => true, unregisterEscape: vi.fn(), launch: async (_f, _e, _d, leaseMs) => { seenLease = leaseMs; return { release: vi.fn() }; } });
+  expect(await demo.start(3_600_000)).toMatchObject({ phase: "active", deadline: 3_600_000, leaseMs: 3_600_000 });
+  expect(seenLease).toBe(3_600_000);
+  expect(await demo.start(600_000)).toMatchObject({ leaseMs: 3_600_000 });
 });

@@ -20,7 +20,7 @@ app.whenReady().then(async () => {
   const lease = mode === 'production-lease-rejected' ? 21600001 : mode.startsWith('production-') ? 900000 : 300000;
   let dog;
   try {
-    dog = await launchWatchdog(win.webContents, () => release('watchdog-failed'), () => release('demo-limit'), Math.floor(require('node:os').uptime() * 1000) + lease, lease);
+    dog = await launchWatchdog(win.webContents, () => release('watchdog-failed'), () => release('lease-limit'), Math.floor(require('node:os').uptime() * 1000) + lease, lease);
   } catch {
     if (mode === 'production-lease-rejected') { console.log('ARMED ' + process.pid); console.log('LEASE REFUSED'); app.exit(0); return; }
     throw new Error('Watchdog unavailable');

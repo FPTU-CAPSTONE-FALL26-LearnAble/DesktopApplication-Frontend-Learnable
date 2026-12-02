@@ -52,7 +52,7 @@ export function DemoRecoveryPanel() {
   </aside>;
 }
 
-/** The lease is five minutes unless a development build asked for a longer one. */
+/** The session's one lease, in whole minutes (at most six hours). */
 function leaseLimit(leaseMs: number | undefined) {
-  return t.leaseLimit(Math.round((leaseMs ?? 300_000) / 60_000));
+  return t.leaseLimit(Math.round((leaseMs ?? 21_600_000) / 60_000));
 }

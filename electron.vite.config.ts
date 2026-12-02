@@ -15,10 +15,6 @@ export default defineConfig(({ command, mode }) => {
         __API_BASE_URL__: JSON.stringify(env.VITE_API_BASE_URL ?? ""),
         // Hosts main may reach over plain HTTP. Like the trust keys, an empty literal in every production build.
         __HTTP_API_HOSTS__: JSON.stringify(command === "serve" ? { "development-http-only": httpHosts } : {}),
-        // Development-only opt-in to run real-schedule lockdown under the 5-minute demo recovery profile; empty in every production build.
-        __DEV_SCHEDULE_PROFILE__: JSON.stringify(command === "serve" ? (env.VITE_DEV_SCHEDULE_PROFILE ?? "") : ""),
-        // Development-only length of that demo lease in minutes (5-360); empty in every production build.
-        __DEV_LEASE_MINUTES__: JSON.stringify(command === "serve" ? (env.VITE_DEV_LEASE_MINUTES ?? "") : ""),
       },
       resolve: { alias: { "@shared": path.resolve(__dirname, "src/shared") } },
       build: { outDir: "out/main" },
