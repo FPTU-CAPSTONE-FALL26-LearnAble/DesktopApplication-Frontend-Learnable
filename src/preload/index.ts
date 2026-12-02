@@ -6,10 +6,15 @@ import { PREFLIGHT_IPC, type ScheduleScope } from "@shared/contracts/preflight";
 import { RESOURCE_IPC, type BlockedResource, type ResourceApi } from "@shared/contracts/resources";
 import { EXAM_AUDIO_IPC, type ExamAudioApi } from "@shared/contracts/exam-audio";
 import { LOCKDOWN_IPC, type LockdownApi, type LockdownState } from "@shared/contracts/lockdown";
+import type { ActivitySignal } from "@shared/domain/activity";
 
 const stateListeners = new Set<(state: LockdownState) => void>();
 const deliverState = (_event: unknown, state: LockdownState) => {
   for (const listener of stateListeners) { try { listener(state); } catch { /* Isolate UI subscribers. */ } }
+};
+const activityListeners = new Set<(signal: ActivitySignal) => void>();
+const deliverActivity = (_event: unknown, signal: ActivitySignal) => {
+  for (const listener of activityListeners) { try { listener(signal); } catch { /* Isolate UI subscribers. */ } }
 };
 const lockdown: LockdownApi = {
   getState: () => ipcRenderer.invoke(LOCKDOWN_IPC.state),
@@ -24,6 +29,14 @@ const lockdown: LockdownApi = {
     return () => {
       stateListeners.delete(listener);
       if (!stateListeners.size) { ipcRenderer.removeListener(LOCKDOWN_IPC.changed, deliverState); ipcRenderer.send(LOCKDOWN_IPC.unsubscribe); }
+    };
+  },
+  onActivity(listener) {
+    if (!activityListeners.size) { ipcRenderer.on(LOCKDOWN_IPC.activity, deliverActivity); ipcRenderer.send(LOCKDOWN_IPC.activitySubscribe); }
+    activityListeners.add(listener);
+    return () => {
+      activityListeners.delete(listener);
+      if (!activityListeners.size) { ipcRenderer.removeListener(LOCKDOWN_IPC.activity, deliverActivity); ipcRenderer.send(LOCKDOWN_IPC.activityUnsubscribe); }
     };
   },
 };
