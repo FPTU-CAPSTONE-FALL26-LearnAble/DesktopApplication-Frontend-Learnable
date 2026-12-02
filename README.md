@@ -41,9 +41,13 @@ To use the live backend instead, point `VITE_API_BASE_URL` and `VITE_DEV_HTTP_AP
 | `npm run test:recovery` | Launch real Electron sessions to test emergency recovery (about six minutes) |
 | `npm run sync:check` | Verify the UI copied from the web repo is untouched |
 | `npm run build` / `npm run dist` | Build, or build and package the Windows installer |
+| `npm run dist:prod` | Package `release/prod/LearnAble-<version>-portable.exe` against `https://api.learnable.site` (`.env.production`) |
+| `npm run dist:dev` | Package `release/dev/LearnAble-Dev-<version>-portable.exe` against the dev backend set in `.env.gcp.local` |
 | `npm run test:package-trust` | Fail if a build still contains development-only allowances |
 
 A pre-commit hook runs the typecheck and the boundary check.
+
+**Packaging.** A build refuses an API root that a packaged app would reject (relative, or not `https://`). The dev package is a single portable .exe, not an installer: it unpacks to `%TEMP%` on each launch, so it starts a few seconds slower. It is named "LearnAble Dev" and keeps its own sign-in and settings. `.env.gcp.local` is gitignored; create it with `VITE_API_BASE_URL=https://<dev-host>/api/v1`, and rebuild when the dev host changes.
 
 ## Where things are
 

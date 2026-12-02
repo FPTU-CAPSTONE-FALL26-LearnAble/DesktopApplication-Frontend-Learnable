@@ -16,6 +16,8 @@ export function activityPlatform(platform: string = process.platform): ActivityP
  */
 export function createActivitySignalMapper(platform = activityPlatform()) {
   let running = new Set<string>();
+  /** One disconnect per outage: the first failed read, or the reconnection window running out with none before it. */
+  let offline = false;
   const app = (processName: string) => ({ processName, ...(platform && { platform }) });
   return (observation: { type: string; metadata?: Record<string, string> }): ActivitySignal[] => {
     const { type, metadata = {} } = observation;
@@ -26,6 +28,18 @@ export function createActivitySignalMapper(platform = activityPlatform()) {
       case "window.minimize":
       case "window.hide": return [{ type: "EXAM_WINDOW_MINIMIZED", metadata: {} }, { type: "EXAM_WINDOW_RESTORED", metadata: {} }];
       case "window.leave-full-screen": return [{ type: "FULLSCREEN_EXITED", metadata: {} }];
+      // Main's own reads of the exam service: a failed read, then the 30-second window running out, then contact again.
+      case "connectivity.interrupted":
+      case "connectivity.lost": {
+        if (offline) return [];
+        offline = true;
+        return [{ type: "NETWORK_DISCONNECTED", metadata: { reasonCode: type === "connectivity.lost" ? "Timeout" : "ConnectionLost" } }];
+      }
+      case "connectivity.restored": {
+        if (!offline) return [];
+        offline = false;
+        return [{ type: "NETWORK_RECONNECTED", metadata: {} }];
+      }
       case "surface.blocked": {
         const kind = metadata.kind ?? "";
         if (kind in clipboard) return [{ type: clipboard[kind as keyof typeof clipboard], metadata: { outcome: "Blocked" } }];

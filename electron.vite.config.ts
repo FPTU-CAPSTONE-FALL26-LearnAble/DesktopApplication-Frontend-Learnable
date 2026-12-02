@@ -2,11 +2,16 @@ import { defineConfig, loadEnv } from "electron-vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
-import { httpConnectSources, parseHttpHosts } from "./src/main/preflight/api-root";
+import { checkApiRoot, httpConnectSources, parseHttpHosts } from "./src/main/preflight/api-root";
 
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, __dirname, "VITE_");
   const httpHosts = command === "serve" ? parseHttpHosts(env.VITE_DEV_HTTP_API_HOSTS) : [];
+  // A build is what gets packaged: refuse one whose API root a packaged app would reject at startup.
+  if (command === "build") {
+    const api = checkApiRoot(env.VITE_API_BASE_URL ?? "", []);
+    if (!api.ok) throw new Error(`[LearnAble] Build mode "${mode}": ${api.problem} Set it in .env.${mode} or .env.${mode}.local.`);
+  }
   return {
     main: {
       // Development trust is replaced with an empty literal in every production build.

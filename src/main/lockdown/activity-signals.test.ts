@@ -36,3 +36,12 @@ it("leaves out application names the exam service would refuse", () => {
   const map = createActivitySignalMapper("Windows");
   expect(map({ type: "process.changed", metadata: { verdict: "forbidden", applications: "C:\\tools\\x.exe" } })).toEqual([]);
 });
+
+it("reports one disconnect per outage and the reconnect that ends it", () => {
+  const map = createActivitySignalMapper("Windows");
+  expect(map({ type: "connectivity.restored" })).toEqual([]);
+  expect(map({ type: "connectivity.interrupted" })).toEqual([{ type: "NETWORK_DISCONNECTED", metadata: { reasonCode: "ConnectionLost" } }]);
+  expect(map({ type: "connectivity.lost" })).toEqual([]);
+  expect(map({ type: "connectivity.restored" })).toEqual([{ type: "NETWORK_RECONNECTED", metadata: {} }]);
+  expect(map({ type: "connectivity.lost" })).toEqual([{ type: "NETWORK_DISCONNECTED", metadata: { reasonCode: "Timeout" } }]);
+});

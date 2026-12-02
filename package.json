@@ -21,6 +21,8 @@
     "test:contract:auth": "node scripts/check-auth-contract.mjs",
     "test:contract": "node scripts/check-backend-contract.mjs all",
     "dist": "npm run build && electron-builder",
+    "dist:prod": "npm run build:watchdog && npm run vision:assets && electron-vite build --mode production && electron-builder --config electron-builder.prod.yml --win portable",
+    "dist:dev": "npm run build:watchdog && npm run vision:assets && electron-vite build --mode gcp && electron-builder --config electron-builder.dev.yml --win portable",
     "sync:ui": "node scripts/sync-ui.mjs",
     "sync:check": "node scripts/sync-ui.mjs --check",
     "check:boundaries": "node scripts/check-boundaries.mjs",
