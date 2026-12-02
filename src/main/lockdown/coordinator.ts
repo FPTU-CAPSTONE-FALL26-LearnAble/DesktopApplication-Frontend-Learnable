@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { SERVICE_GRACE_MS, type Admission, type LockdownFailure, type LockdownState } from "@shared/contracts/lockdown";
+import { SERVICE_GRACE_MS, type Admission, type LockdownFailure, type LockdownState, type WindowControlFailure } from "@shared/contracts/lockdown";
 import type { Policy } from "@shared/contracts/preflight";
 import { AdmissionRefused, type AdmissionSource, type AttemptIdentity } from "./admission-source";
 import type { BlockedKind, BlockedResource, SurfaceBlockedKind } from "@shared/contracts/resources";
@@ -34,7 +34,7 @@ type Kind = "security" | "input" | "deadline" | "submission" | "connectivity" | 
 export function createLockdown(ports: {
   preflight: ReturnType<typeof createPreflight>; demo: ReturnType<typeof createDemoRecovery>;
   now(): number; monotonicNow(): number;
-  acquire(onFailure: () => void, onFocus: (focused: boolean) => void, signal: AbortSignal): Promise<() => void>;
+  acquire(onFailure: (how?: WindowControlFailure) => void, onFocus: (focused: boolean) => void, signal: AbortSignal): Promise<() => void>;
   /** Clipboard, capture and browser-surface controls for the verified policy; reversible, absent when unsupported. */
   surfaces?(policy: Policy, onFailure: (id: ControlHealth["id"]) => void): Promise<{ health: ControlHealth[]; undo(): void }>;
   /** Starts forbidden-application observation tied to the recovery lease; resolves to its release. */
@@ -81,6 +81,8 @@ export function createLockdown(ports: {
   let began = ports.monotonicNow();
   const observations: { type: string; sequence: number; utc: number; elapsedMs: number; source: "main"; metadata?: Record<string, string> }[] = [];
   const blockedListeners = new Set<(blocked: BlockedResource) => void>();
+  /** Observations made while the exam is in progress, for activity logging; never the audit's identifiers or bindings. */
+  const observationListeners = new Set<(observation: { type: string; metadata?: Record<string, string> }) => void>();
   let blockedId = 0, lastBlocked = "", lastBlockedAt = -Infinity;
   const state = (): LockdownState => structuredClone(current);
   /** Observations produced by the companion are native; the independent watchdog's are its own. Everything else is main. */
@@ -96,6 +98,9 @@ export function createLockdown(ports: {
     persist({ type, ...(metadata && { metadata }), ...(source && { source }) });
     observations.push({ type, sequence: current.sequence, utc: ports.now(), elapsedMs: Math.max(0, ports.monotonicNow() - began), source: "main", ...(metadata && { metadata }) });
     if (observations.length > 128) observations.shift();
+    if (["Admitting", "Active", "Suspended"].includes(current.phase)) {
+      for (const listener of observationListeners) { try { listener({ type, ...(metadata && { metadata: { ...metadata } }) }); } catch { /* An observer cannot block enforcement. */ } }
+    }
   }
   function publish(phase: LockdownState["phase"], reason: string | null = null, observation = reason ?? phase) {
     const held = phase === "Suspended" || phase === "Active" ? [...suspensions.keys()] : [];
@@ -259,7 +264,8 @@ export function createLockdown(ports: {
       if (recovery.phase !== "active") throw new Error("Recovery unavailable");
       current.demoDeadline = recovery.deadline;
       acquisition = new AbortController();
-      const acquired = await ports.acquire(() => {
+      const acquired = await ports.acquire(how => {
+        if (how && ["Active", "Suspended"].includes(current.phase)) record(`window.${how}`);
         if (current.phase === "Active" || current.phase === "Suspended") suspend("required-window-control-failed", "security");
         else release("required-window-control-failed");
       }, focused => {
@@ -433,6 +439,10 @@ export function createLockdown(ports: {
   return {
     state,
     onState(listener: (state: LockdownState) => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    /** Each observation recorded while the exam is in progress (Admitting, Active, Suspended). */
+    onObservation(listener: (observation: { type: string; metadata?: Record<string, string> }) => void) {
+      observationListeners.add(listener); return () => { observationListeners.delete(listener); };
+    },
     observations: () => observations.map(o => ({ ...o, ...(o.metadata && { metadata: { ...o.metadata } }) })),
     /** Verified navigation rules, locked for the whole restriction session; undefined when unrestricted. */
     navigation() {

@@ -94,6 +94,19 @@ it("state subscriptions target the authorized main frame and stop delivering aft
   b.signals.focus(false); b.signals.fail();
   expect(b.frame.send).toHaveBeenCalledTimes(delivered);
 });
+it("activity subscriptions receive only mapped, allow-listed events while the exam runs", async () => {
+  const b = await bridge(); await b.enter();
+  subscriptions.get(LOCKDOWN_IPC.activitySubscribe)!(b.event);
+  b.frame.send.mockClear();
+  b.signals.focus(false);
+  b.signals.fail("minimize");
+  const sent = b.frame.send.mock.calls.filter(([channel]) => channel === LOCKDOWN_IPC.activity).map(([, signal]) => (signal as { type: string }).type);
+  expect(sent).toEqual(["EXAM_WINDOW_FOCUS_LOST", "EXAM_WINDOW_MINIMIZED", "EXAM_WINDOW_RESTORED"]);
+  subscriptions.get(LOCKDOWN_IPC.activityUnsubscribe)!(b.event);
+  b.frame.send.mockClear();
+  b.signals.focus(true);
+  expect(b.frame.send.mock.calls.filter(([channel]) => channel === LOCKDOWN_IPC.activity)).toEqual([]);
+});
 it("closes editing at the deadline and keeps emergency release available", async () => {
   vi.useFakeTimers();
   try {
