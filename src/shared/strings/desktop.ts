@@ -75,6 +75,24 @@ export const testDay = {
       "Your saved accessibility preferences could not be loaded, so standard settings are in use. You can change them with the Accessibility button.",
   },
 
+  welcome: {
+    pageTitle: pageTitle("Welcome"),
+    title: "Welcome to LearnAble",
+    lead: "Choose what you want to do.",
+    choicesLabel: "What do you want to do?",
+    website: {
+      title: "Sign in on the LearnAble website",
+      description: "Study, practise and see your results in your web browser.",
+      /** Read after the name, so the student knows the app stays open behind the browser. */
+      opensBrowser: "Opens in your web browser.",
+    },
+    exam: {
+      title: "Continue to take an exam",
+      description: "Sign in here with your student code to sit today's exam.",
+    },
+    status: "Choose sign in on the website, or continue to take an exam.",
+  },
+
   signIn: {
     pageTitle: pageTitle("Sign in"),
     title: "Sign in",
