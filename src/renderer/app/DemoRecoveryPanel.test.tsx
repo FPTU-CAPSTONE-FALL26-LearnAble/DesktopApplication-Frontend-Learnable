@@ -50,3 +50,9 @@ it("states a longer development lease instead of five minutes", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Show exam recovery" }));
   expect(await screen.findByText(/Restrictions last at most 120 minutes\./)).toBeVisible();
 });
+
+it("stays hidden when a verified submission closed the lease", async () => {
+  mount(async () => ({ ...base, phase: "released", reason: "lease-closed", sessionId: "owned" }));
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+});
