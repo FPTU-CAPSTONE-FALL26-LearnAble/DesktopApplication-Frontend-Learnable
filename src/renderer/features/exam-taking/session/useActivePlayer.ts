@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
 import type { LockdownState } from "@shared/contracts/lockdown";
 import type { DeviceResult } from "@shared/domain/devices";
@@ -16,6 +16,7 @@ import { useOutageAnnouncement } from "./useOutageAnnouncement";
 import { useExamTimer } from "./useExamTimer";
 import { useExamPlayerView } from "../player/useExamPlayerView";
 import { useEssayDraft } from "../player/useEssayDraft";
+import { useActivityLog } from "./useActivityLog";
 
 export interface ActivePlayerInput {
   snapshot: AttemptSnapshot;
@@ -44,6 +45,7 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
 
   const session = useAttemptSession({ snapshot, candidateId, authoritativeDeadline });
   const { attempt, submission, answers, submissionState, deadlineAt } = session;
+  const activity = useActivityLog(snapshot, candidateId);
   const { remainingMs } = useExamTimer(deadlineAt, () => {});
   const timeUp = remainingMs <= 0;
   // The snapshot has no duration, so the exam opens by saying how much time is left. Fixed at entry: the clock itself
@@ -52,6 +54,17 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
 
   const lockdownReportsOutage = connectivity !== undefined && connectivity !== "connected";
   useOutageAnnouncement(answers.status, lockdownReportsOutage);
+  const offline = answers.status === "offline";
+  const wasOffline = useRef(false);
+  useEffect(() => {
+    if (offline === wasOffline.current) return;
+    wasOffline.current = offline;
+    activity.record({ type: offline ? "NETWORK_DISCONNECTED" : "NETWORK_RECONNECTED", metadata: { reasonCode: "ConnectionLost" } });
+  }, [offline, activity]);
+  const openQuestion = navigation.view === "question" ? navigation.questionId : null;
+  useEffect(() => {
+    if (openQuestion) activity.record({ type: "QUESTION_OPENED", metadata: { attemptQuestionId: openQuestion } });
+  }, [openQuestion, activity]);
 
   useEffect(() => {
     attempt?.setEditingAllowed(answeringAllowed && Boolean(submission?.canEdit));
@@ -59,12 +72,13 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
   const questions = toExamQuestions(snapshot);
   // Each essay is typed into local text and saved shortly after; everything below saves it first.
   const essays = useEssayDraft({
-    questions, answers: answers.answers, save: (questionId, text) => edit(a => a.setText(questionId, text)),
+    questions, answers: answers.answers, save: (questionId, text) => edit(questionId, a => a.setText(questionId, text)),
     currentQuestionId: navigation.view === "question" ? navigation.questionId : null,
   });
   useEffect(() => {
     if (timeUp && submission) {
       essays.flush();
+      activity.end("DeadlineReached");
       setConfirmOpen(false);
       void submission.recoverFinalization();
     }
@@ -84,7 +98,11 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
     openSubmit: () => setConfirmOpen(true),
   });
   /** Applies an edit only while the student may answer. */
-  const edit = (apply: (attempt: AttemptAnswers) => void) => { if (canEdit && attempt) apply(attempt); };
+  const edit = (questionId: string, apply: (attempt: AttemptAnswers) => void) => {
+    if (!canEdit || !attempt) return;
+    apply(attempt);
+    activity.record({ type: "ANSWER_CHANGED", metadata: { attemptQuestionId: questionId } });
+  };
 
   // A run tests the program the exam service has saved, so it saves the editor's program (the untouched starter code
   // too, which no edit has saved yet; an unchanged program is not sent again), waits for that save and runs its revision.
@@ -97,6 +115,7 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
   };
 
   const submitted = submissionState.phase === "submitted";
+  useEffect(() => { if (submitted) activity.end("Submitted"); }, [submitted, activity]);
   const gesture = useAttemptGestures({
     deviceResult,
     canStart: Boolean(attempt) && canEdit,
@@ -104,8 +123,8 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
     submitted,
     target: {
       questions, navigation, navigate: setNavigation, answers: answers.answers,
-      select: (questionId, optionId) => edit(a => a.select(questionId, optionId)),
-      setSelection: (questionId, optionIds) => edit(a => a.setSelection(questionId, optionIds)),
+      select: (questionId, optionId) => edit(questionId, a => a.select(questionId, optionId)),
+      setSelection: (questionId, optionIds) => edit(questionId, a => a.setSelection(questionId, optionIds)),
     },
   });
 
@@ -120,17 +139,24 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
 
   return {
     opened: Boolean(attempt), answersStatus: answers.status, submissionState, submitted, storageError, canEdit, problem,
-    questions, essays, gesture, entryDescription, lockdownReportsOutage, offline: answers.status === "offline",
+    questions, essays, gesture, entryDescription, lockdownReportsOutage, offline,
     navigation, setNavigation, optionsOpen, setOptionsOpen, confirmOpen, setConfirmOpen,
     playerView, timerVisible, timeLimit, selectSetting, timeUp, runCode,
     retryStorage: () => attempt?.retryStorage(),
-    /** Opens the submit confirmation, when the student may submit. */
-    goToSubmission: submission?.canEdit && answeringAllowed ? () => { essays.flush(); setConfirmOpen(true); } : undefined,
-    confirmSubmit: () => { essays.flush(); void submission?.request(); },
-    select: (questionId: string, optionId: string) => edit(a => a.select(questionId, optionId)),
-    setSelection: (questionId: string, optionIds: string[]) => edit(a => a.setSelection(questionId, optionIds)),
-    clear: (questionId: string) => edit(a => a.clear(questionId)),
-    setCode: (questionId: string, code: string | undefined) => edit(a => a.setCode(questionId, code)),
+    /**
+     * When the student may submit: from anywhere but the review page it goes to that page; from the review page it opens
+     * the submit confirmation.
+     */
+    goToSubmission: submission?.canEdit && answeringAllowed ? () => {
+      if (navigation.view !== "review") { setNavigation({ ...navigation, view: "review" }); return; }
+      essays.flush();
+      setConfirmOpen(true);
+    } : undefined,
+    confirmSubmit: () => { essays.flush(); activity.record({ type: "SUBMIT_REQUESTED", metadata: {} }); void submission?.request(); },
+    select: (questionId: string, optionId: string) => edit(questionId, a => a.select(questionId, optionId)),
+    setSelection: (questionId: string, optionIds: string[]) => edit(questionId, a => a.setSelection(questionId, optionIds)),
+    clear: (questionId: string) => edit(questionId, a => a.clear(questionId)),
+    setCode: (questionId: string, code: string | undefined) => edit(questionId, a => a.setCode(questionId, code)),
   };
 }
 export type ActivePlayer = ReturnType<typeof useActivePlayer>;

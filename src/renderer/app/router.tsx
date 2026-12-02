@@ -1,4 +1,4 @@
-import { createHashRouter, Navigate } from "react-router";
+import { createHashRouter } from "react-router";
 import { ExamEntryRoute } from "./routes/ExamEntryRoute";
 import { SchedulePolicyRoute } from "./routes/SchedulePolicyRoute";
 import { DeviceCheckRoute } from "@/features/device-check";
@@ -9,7 +9,7 @@ import { CodingWorkspaceDemoRoute } from "@/app/dev/demos/CodingWorkspaceDemoRou
 import { PlantUmlWorkspaceDemoRoute } from "@/app/dev/demos/PlantUmlWorkspaceDemoRoute";
 import { SubmissionReceiptDemoRoute } from "@/app/dev/demos/SubmissionReceiptDemoRoute";
 import { TEST_DAY_PATHS, TestDayGuard } from "@/features/exam-day";
-import { SignInRoute, GestureUpdateRoute } from "@/features/exam-day";
+import { SignInRoute, GestureUpdateRoute, WelcomeRoute } from "@/features/exam-day";
 import { ConfirmExamRoute } from "@/features/exam-day";
 import { WaitCheckInRoute } from "@/features/exam-day";
 import { DevicesRoute } from "@/features/exam-day";
@@ -26,7 +26,9 @@ import { EndedRoute } from "@/features/exam-day";
  */
 export const router = createHashRouter([
   { path: "/schedules/:scheduleId/policy", element: <SchedulePolicyRoute /> },
-  { path: "/", element: <Navigate to={TEST_DAY_PATHS.signIn} replace /> },
+  // Welcome: sign in on the website, or continue to the exam sign-in (TD-01). Outside the guard, which would send
+  // a signed-out student straight to TD-01.
+  { path: "/", element: <WelcomeRoute /> },
   {
     element: <TestDayGuard />,
     children: [

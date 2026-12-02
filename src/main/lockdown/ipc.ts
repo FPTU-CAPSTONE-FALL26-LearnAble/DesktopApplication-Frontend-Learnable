@@ -4,6 +4,7 @@ import type { AppWindow } from "../desktop-shell/app-window";
 import { signInRequestSchema, entrySchema, LOCKDOWN_IPC, sessionRequestSchema, type LockdownResult } from "@shared/contracts/lockdown";
 import { createHash } from "node:crypto";
 import { LockdownError, type createLockdown } from "./coordinator";
+import { createActivitySignalMapper } from "./activity-signals";
 
 export function registerLockdownHandlers(lockdown: ReturnType<typeof createLockdown>, getWindow: () => AppWindow | null, rendererUrl: string) {
   const authorize = createRendererAuthorizer(getWindow, rendererUrl);
@@ -70,4 +71,21 @@ export function registerLockdownHandlers(lockdown: ReturnType<typeof createLockd
     } catch { /* Unauthorized subscriptions receive nothing. */ }
   });
   ipcMain.on(LOCKDOWN_IPC.unsubscribe, (event, ...args: unknown[]) => { try { authorize(event); if (!args.length) { unsubscribe?.(); unsubscribe = undefined; } } catch { /* No authority. */ } });
+  // Activity logging: only events already mapped to the exam service's allow-list leave main.
+  let stopActivity: (() => void) | undefined;
+  ipcMain.on(LOCKDOWN_IPC.activitySubscribe, (event, ...args: unknown[]) => {
+    try {
+      authorize(event); if (args.length) return;
+      stopActivity?.();
+      const frame = event.senderFrame;
+      const map = createActivitySignalMapper();
+      stopActivity = lockdown.onObservation(observation => {
+        try {
+          authorize(event);
+          if (event.senderFrame === frame) for (const signal of map(observation)) frame?.send(LOCKDOWN_IPC.activity, signal);
+        } catch { stopActivity?.(); stopActivity = undefined; }
+      });
+    } catch { /* Unauthorized subscriptions receive nothing. */ }
+  });
+  ipcMain.on(LOCKDOWN_IPC.activityUnsubscribe, (event, ...args: unknown[]) => { try { authorize(event); if (!args.length) { stopActivity?.(); stopActivity = undefined; } } catch { /* No authority. */ } });
 }

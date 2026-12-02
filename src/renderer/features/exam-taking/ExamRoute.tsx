@@ -99,8 +99,9 @@ function ActiveAttempt({ admission, candidateName, exam, afterSubmission, ...inp
       inputModeIndicator={<GestureIndicator mode={gesture.mode} starting={gesture.starting} onToggle={gesture.toggle} offered={gesture.offered} />}
       timeLimit={player.timeLimit} exam={exam}
       selectedSetting={player.timerVisible ? undefined : "remainingTime"} onSelectSetting={player.selectSetting} {...player.playerView}
-      saveStatus={<>
-        <span className="text-base text-muted-foreground">{saveStatusText(player.opened, player.answersStatus)}</span>
+      // The save state sits under the student ID, in place of the player's default "Connected".
+      status={<>
+        {saveStatusText(player.opened, player.answersStatus)}
         {/* Going offline is said once, politely, without cutting off what the student is hearing; not when the app's
             connectivity banner is already saying it. */}
         <span role="status" className="sr-only">{player.offline && !player.lockdownReportsOutage ? examPlayer.offlineNotice : ""}</span>

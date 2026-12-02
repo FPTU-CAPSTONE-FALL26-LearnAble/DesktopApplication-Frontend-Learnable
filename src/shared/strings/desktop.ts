@@ -75,6 +75,24 @@ export const testDay = {
       "Your saved accessibility preferences could not be loaded, so standard settings are in use. You can change them with the Accessibility button.",
   },
 
+  welcome: {
+    pageTitle: pageTitle("Welcome"),
+    title: "Welcome to LearnAble",
+    lead: "Choose what you want to do.",
+    choicesLabel: "What do you want to do?",
+    website: {
+      title: "Sign in on the LearnAble website",
+      description: "Study, practise and see your results in your web browser.",
+      /** Read after the name, so the student knows the app stays open behind the browser. */
+      opensBrowser: "Opens in your web browser.",
+    },
+    exam: {
+      title: "Continue to take an exam",
+      description: "Sign in here with your student code to sit today's exam.",
+    },
+    status: "Choose sign in on the website, or continue to take an exam.",
+  },
+
   signIn: {
     pageTitle: pageTitle("Sign in"),
     title: "Sign in",
@@ -225,7 +243,7 @@ export const testDay = {
 
   start: {
     pageTitle: pageTitle("Waiting for your exam"),
-    titleWaiting: "Waiting for your lecturer to open the exam",
+    titleWaiting: "Waiting for the exam to be opened",
     titleOpening: "Opening your exam…",
     titleError: "Unable to confirm your exam session",
     titleReview: "Review the exam rules",
@@ -243,10 +261,10 @@ export const testDay = {
     scheduledStart: "Scheduled start",
     scheduledEnd: "Scheduled end",
     lead: (exam: string) =>
-      `${exam}. You will enter automatically when your lecturer opens the exam.`,
+      `${exam}. You will enter automatically when the exam is opened.`,
     /** Once entry stopped (an error, a refusal or the rules review), nothing happens automatically. */
     leadStopped: (exam: string) => `${exam}.`,
-    msg29: "Your devices are ready. Please wait for your lecturer to open the exam.",
+    msg29: "Your devices are ready. Please wait for the exam to be opened.",
     msg30: "The exam is open. Opening your exam automatically…",
     msg13: (minutes: number) =>
       `The exam has started. You have ${minutes} minutes.`, // MSG13 (đổi)
@@ -274,7 +292,7 @@ export const testDay = {
     /** One plain-language message per start refusal the exam service gives. */
     refused: {
       EXAM_NOT_OPEN:
-        "The exam has not been opened yet. Please wait here. You will enter automatically when your lecturer opens it.",
+        "The exam has not been opened yet. Please wait here. You will enter automatically when it is opened.",
       ACTIVITY_CONSENT_REQUIRED:
         "The exam service needs you to accept the exam activity record before the exam can start.",
       RECORDING_CONSENT_REQUIRED:
@@ -390,7 +408,7 @@ export const testDay = {
   entryMessages: {
     EXAM_CHECK_IN_REQUIRED: "You are not checked in yet. Please wait for the lecturer to check you in.",
     STUDENT_ABSENT: "You have been recorded as absent from this exam. Please contact the lecturer in your room.",
-    EXAM_WAITING_FOR_OPEN: "You are checked in. Please wait for the lecturer to open the exam.",
+    EXAM_WAITING_FOR_OPEN: "You are checked in. Please wait for the exam to be opened.",
     EXAM_READY_TO_START: "The exam is open. You can start now.",
     EXAM_IN_PROGRESS: "You have an exam in progress. Your session is being restored.",
     EXAM_SUBMITTED: "You have submitted your exam. Please wait for the lecturer to check you out of the room.",
@@ -558,7 +576,7 @@ export const deviceCheck = {
     seatLabel: "Seat",
     seatValue: "[Seat number]",
     // MSG12
-    status: "You are checked in. The exam will start when the lecturer opens it.",
+    status: "You are checked in. The exam will start when it is opened.",
     repeat: "Repeat status",
   },
 } as const;

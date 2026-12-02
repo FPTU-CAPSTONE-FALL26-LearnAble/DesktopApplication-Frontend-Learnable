@@ -50,8 +50,18 @@ it("drops edits and offers no submission while answering is paused", () => {
   expect(engines.attempt.setEditingAllowed).toHaveBeenLastCalledWith(false);
 });
 
+it("goes to the review page first, then opens the confirmation from there", () => {
+  const { result } = renderHook(() => useActivePlayer(input()));
+  act(() => result.current.goToSubmission!());
+  expect(result.current.navigation.view).toBe("review");
+  expect(result.current.confirmOpen).toBe(false);
+  act(() => result.current.goToSubmission!());
+  expect(result.current.confirmOpen).toBe(true);
+});
+
 it("opens the confirmation, blocks edits while it is open, and submits on confirm", () => {
   const { result } = renderHook(() => useActivePlayer(input()));
+  act(() => result.current.setNavigation({ questionId: null, view: "review", filter: "all" }));
   act(() => result.current.goToSubmission!());
   expect(result.current.confirmOpen).toBe(true);
   expect(result.current.canEdit).toBe(false);
