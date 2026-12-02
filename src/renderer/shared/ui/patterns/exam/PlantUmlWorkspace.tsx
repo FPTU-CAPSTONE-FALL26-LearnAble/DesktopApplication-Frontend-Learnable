@@ -368,7 +368,7 @@ export function PlantUmlWorkspace({
               <PenLine aria-hidden />
             )}
             {drawingNow ? strings.drawing : strings.draw}
-            <span aria-hidden className="text-sm opacity-90">
+            <span aria-hidden className="text-sm">
               {strings.drawShortcut}
             </span>
           </Button>
@@ -393,7 +393,15 @@ export function PlantUmlWorkspace({
       >
         {strings.requirements}
       </SectionHeader>
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pt-4 pb-6">
+      {/* Focusable so keyboard users can scroll a long statement (WCAG 2.1.1). */}
+      <div
+        role="group"
+        aria-labelledby={ids.requirements}
+        // A scrollable area must be focusable to be scrolled by keyboard.
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        tabIndex={0}
+        className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pt-4 pb-6 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring focus-visible:outline-solid"
+      >
         {image ? (
           <img
             src={image.src}

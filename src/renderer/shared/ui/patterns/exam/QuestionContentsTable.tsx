@@ -3,6 +3,7 @@
 import {
   Table,
   TableBody,
+  TableCaption,
   TableCell,
   TableHead,
   TableHeader,
@@ -40,10 +41,11 @@ export function QuestionContentsTable({
       aria-labelledby="section-one-heading"
       className="overflow-hidden rounded border border-border bg-background"
     >
-      <h3 id="section-one-heading" className="sr-only">
-        {strings.section(1)}
-      </h3>
       <Table>
+        {/* A data table names itself with a caption (WCAG 1.3.1). */}
+        <TableCaption id="section-one-heading" className="sr-only">
+          {strings.section(1)}
+        </TableCaption>
         <TableHeader>
           <TableRow className="h-10 border-b border-border bg-player-table-header hover:bg-player-table-header">
             <TableHead className="w-16 pl-5 font-semibold text-muted-foreground">

@@ -34,9 +34,10 @@
   --card-foreground: var(--color-slate-950);
   --popover: var(--color-white);
   --popover-foreground: var(--color-slate-950);
-  --primary: var(--color-brand-500);
+  /* brand-600 keeps white button text at 5.0:1; brand-500 was 3.9:1 (WCAG 1.4.3). */
+  --primary: var(--color-brand-600);
   --primary-foreground: var(--color-white);
-  --primary-hover: var(--color-brand-600);
+  --primary-hover: var(--color-brand-700);
   --secondary: var(--color-slate-100);
   --secondary-foreground: var(--color-slate-800);
   --muted: var(--color-slate-200);
@@ -87,12 +88,14 @@
   --player-neutral-badge-foreground: #4b5563;
   --player-neutral-badge-border: #e5e7eb;
   --player-option-badge: #e5e7eb99;
-  --player-connected: #16a34a;
-  /* Code editor syntax colours, each at least 4.5:1 on white. Themes that do
+  /* 4.6:1 on the player's slate-100 header; green-600 was 3.0:1. */
+  --player-connected: var(--color-green-700);
+  /* Code editor syntax colours, each at least 4.5:1 on white and on the
+     active-line tint (green/amber -700 fell to 4.48:1 there). Themes that do
      not set them fall back to the foreground colour (monochrome). */
   --code-keyword: var(--color-violet-700);
-  --code-string: var(--color-green-700);
-  --code-number: var(--color-amber-700);
+  --code-string: var(--color-green-800);
+  --code-number: var(--color-amber-800);
   --code-function: var(--color-blue-700);
   --code-preprocessor: var(--color-rose-700);
   --code-comment: var(--color-slate-600);

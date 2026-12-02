@@ -16,7 +16,7 @@ export interface ExamInfoProps {
   className?: string;
 }
 
-/** Exam identity in the player header: server-issued image, exam name and ID. */
+/** Exam identity in the player header: server-issued image, exam name (the page's h1) and ID. */
 export function ExamInfo({ name, id, image, className }: ExamInfoProps) {
   const strings = vi.exam.info;
   return (
@@ -31,9 +31,10 @@ export function ExamInfo({ name, id, image, className }: ExamInfoProps) {
         <div aria-hidden className="h-12 w-20 shrink-0 bg-muted" />
       )}
       <div className="flex min-w-0 flex-col *:leading-tight">
-        <p className="truncate text-base font-semibold text-foreground">
+        {/* The page's one level-one heading: the exam being taken. */}
+        <h1 className="truncate text-base font-semibold text-foreground">
           {name}
-        </p>
+        </h1>
         <p className="text-base text-muted-foreground">
           <span className="sr-only">{strings.idLabel} </span>
           {id}
