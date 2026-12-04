@@ -42,7 +42,8 @@ VITE_DEV_SCHEDULE_PROFILE=demo
 * `POST /api/v1/me/exam-schedules/:id/recording-consent`: Accepts it (`{ "accepted": true, "policyVersion": "recording-policy-v1" }`)
 * `GET /api/v1/me/exam-schedules/:id/attempt`: Existing attempt snapshot (404 until one is started)
 * `POST /api/v1/me/exam-schedules/:id/attempt`: Starts the attempt; `409 ACTIVITY_CONSENT_REQUIRED`, then `409 RECORDING_CONSENT_REQUIRED`, while a needed notice is not accepted
-* `GET /api/v1/exam-attempts/:id`: Current attempt snapshot with answers
+* `GET /api/v1/exam-attempts/:id`: Current attempt snapshot with answers. Question 1 and its option A carry recorded audio (`audio: { url, expiresAt }`), with links that expire 10 minutes after each read, like the exam service's storage links
+* `GET /media/audio/:file.wav?expires=…`: The recorded clips in `audio/` (Windows speech). `403` once the link has expired. The links are plain HTTP: main downloads them only because `127.0.0.1:4000` is in `VITE_DEV_HTTP_API_HOSTS` (packaged builds take HTTPS clips only). The exam window cannot fetch them itself while the exam policy is on, just as it cannot reach the real storage host
 * `PUT /api/v1/exam-attempts/:id/answers/:questionId`: Saves answer with revision. The paper has two Essay questions (positions 11 and 12, before the Coding one): a Text essay with a 150-word limit and a PlantUml essay. An Essay answer is `{ "kind": "Essay", "text" }`, stored exactly as sent (`""` clears it); text over 100,000 characters, extra fields, or Essay on another question type gets `400 INVALID_ANSWER`
 * `POST /api/v1/exam-attempts/:id/operations/status`: Operation status poll
 * `POST /api/v1/exam-attempts/:id/submit`: Submits attempt & issues receipt

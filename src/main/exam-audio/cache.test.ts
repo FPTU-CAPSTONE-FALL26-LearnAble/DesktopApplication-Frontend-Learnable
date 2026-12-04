@@ -63,4 +63,23 @@ describe("exam audio cache", () => {
     expect(download).not.toHaveBeenCalled();
     expect(await cache.get(ATTEMPT, Q1)).toBeNull();
   });
+
+  it("takes plain-HTTP clips only from a development host it was given", async () => {
+    const now = 1_000_000;
+    const local = (name: string) => ({ url: `http://127.0.0.1:4000/media/audio/${name}.wav`, expiresAt: new Date(now + 600_000).toISOString() });
+    const read = vi.fn(async () => ({
+      attemptId: ATTEMPT,
+      questions: [{ attemptQuestionId: Q1, questionType: "Single", position: 1, content: "First", maxWords: null, audio: local("q1"), options: [] }],
+    }) as unknown as AttemptSnapshot);
+    const download = vi.fn(async (url: string) => wav(new URL(url).pathname));
+
+    const refused = createExamAudioCache({ read, download, now: () => now });
+    await refused.prepare(ATTEMPT);
+    expect(await refused.get(ATTEMPT, Q1)).toBeNull();
+    expect(download).not.toHaveBeenCalled();
+
+    const allowed = createExamAudioCache({ read, download, now: () => now, httpHosts: ["127.0.0.1:4000"] });
+    await allowed.prepare(ATTEMPT);
+    expect(new TextDecoder().decode((await allowed.get(ATTEMPT, Q1))!.bytes)).toBe("/media/audio/q1.wav");
+  });
 });

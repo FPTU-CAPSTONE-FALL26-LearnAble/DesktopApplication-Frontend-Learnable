@@ -6,6 +6,7 @@
 // ==============================================================================
 
 import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { CAMERA_POLICIES, CONSENT_SCENARIOS, createConsentMock } from "./consent.mjs";
 import { createActivityMock } from "./activity.mjs";
@@ -384,10 +385,25 @@ function buildAttemptSnapshot() {
     durationMinutes: 60,
     extraTimeMinutes: 0,
     snapshotVersion: 1,
-    questions: QUESTIONS,
+    questions: withAudioLinks(QUESTIONS),
     answers: savedAnswers,
     receipt,
   };
+}
+
+// Recorded audio for question 1 and its option A, spoken by Windows speech (fixtures/backend-mock/audio). Like the
+// exam service's storage links, each read hands out links that expire 10 minutes later. Main downloads them (plain
+// HTTP is accepted only from VITE_DEV_HTTP_API_HOSTS); the exam window's policy blocks this path, as it blocks storage.
+const AUDIO_CLIPS = { [id(1001)]: "question-1.wav", [`${id(1001)}/${id(2001)}`]: "question-1-option-a.wav" };
+const AUDIO_FILES = new Set(Object.values(AUDIO_CLIPS));
+function withAudioLinks(questions) {
+  const expiresAt = iso(Date.now() + 10 * 60 * 1000);
+  const link = (key) => AUDIO_CLIPS[key] ? { url: `http://127.0.0.1:${PORT}/media/audio/${AUDIO_CLIPS[key]}?expires=${Date.parse(expiresAt)}`, expiresAt } : null;
+  return questions.map((q) => ({
+    ...q,
+    audio: q.audio ?? link(q.attemptQuestionId),
+    options: q.options.map((o) => ({ ...o, audio: o.audio ?? link(`${q.attemptQuestionId}/${o.optionId}`) })),
+  }));
 }
 
 /** Entry status for the current exam-day stage (ExamEntryController). Arms the auto-flow timers as screens ask. */
@@ -516,6 +532,19 @@ const server = createServer(async (req, res) => {
     // ------------------------------------------------------------------------
     // 0. Health Check
     // ------------------------------------------------------------------------
+    const mediaMatch = pathname.match(/^\/media\/audio\/([a-z0-9-]+\.wav)$/);
+    if (mediaMatch && method === "GET") {
+      const expires = Number(url.searchParams.get("expires"));
+      if (!AUDIO_FILES.has(mediaMatch[1]) || !(expires > Date.now())) {
+        res.writeHead(403, { "Access-Control-Allow-Origin": "*" });
+        res.end();
+        return;
+      }
+      const bytes = await readFile(new URL(`./audio/${mediaMatch[1]}`, import.meta.url));
+      res.writeHead(200, { "Content-Type": "audio/wav", "Content-Length": bytes.length, "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" });
+      res.end(bytes);
+      return;
+    }
     if (pathname === "/health" && method === "GET") {
       ok(res, { status: "healthy", timestamp: iso() }, "Service healthy");
       return;
