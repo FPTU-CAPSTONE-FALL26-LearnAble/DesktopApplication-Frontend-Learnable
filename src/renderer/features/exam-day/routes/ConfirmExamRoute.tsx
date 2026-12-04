@@ -208,14 +208,14 @@ function ChooseView({
           secondary={
             <>
               {incomplete && !loadFailed ? (
-                <Button variant="ghost" size="xl" disabled={confirming}
+                <Button variant="outline" size="xl" disabled={confirming}
                   onFocus={() => { retryFocused.current = true; }}
                   onBlur={event => { if (event.relatedTarget) retryFocused.current = false; }}
                   onClick={() => void testDayController.retryLoad()}>
                   {t.retryAvailability}
                 </Button>
               ) : null}
-              <Button variant="ghost" size="xl" disabled={confirming} onClick={() => void testDayController.refreshSchedules()}>
+              <Button variant="outline" size="xl" disabled={confirming} onClick={() => void testDayController.refreshSchedules()}>
                 Refresh schedules
               </Button>
               <LogOutButton />
@@ -372,7 +372,7 @@ function NoExamView({
       step="confirmExam"
       identity={identity}
       footer={
-        <TestDayFooter secondary={<Button variant="ghost" size="xl" onClick={() => void testDayController.refreshSchedules()}>{testDay.refreshSchedules}</Button>} action={{ label: c.logOut, onPress: signOutAll }} />
+        <TestDayFooter secondary={<Button variant="outline" size="xl" onClick={() => void testDayController.refreshSchedules()}>{testDay.refreshSchedules}</Button>} action={{ label: c.logOut, onPress: signOutAll }} />
       }
     >
       <h1 className="m-0 text-3xl/snug font-semibold outline-none">
@@ -391,7 +391,7 @@ function NoExamView({
 
 export function LogOutButton() {
   return (
-    <Button variant="ghost" size="xl" onClick={signOutAll}>
+    <Button variant="outline" size="xl" onClick={signOutAll}>
       {c.logOut}
     </Button>
   );

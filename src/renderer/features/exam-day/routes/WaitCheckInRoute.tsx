@@ -32,7 +32,10 @@ export function WaitCheckInRoute() {
   const blocked = entryStatus ? isBlockedEntry(entryStatus) : false;
   const title = entryStatus?.state === "Absent" ? t.absentTitle : blocked ? t.blockedTitle : t.title;
   const lead = blocked ? t.blockedLead : t.lead;
-  const message = entryMessage(entryStatus, e?.shiftStart) ?? (blocked ? testDay.entryMessages.blockedUnknown : t.msg11);
+  // Checked in but not let on yet: the exam service says "wait for the exam to be opened", yet the device check and
+  // consent still come first, so this screen says what is next instead.
+  const message = !blocked && entryStatus?.state === "WaitingForOpen" ? t.checkedIn
+    : entryMessage(entryStatus, e?.shiftStart) ?? (blocked ? testDay.entryMessages.blockedUnknown : t.msg11);
   const spoken = blocked ? `${message} ${lead}` : message;
 
   useTestDayScreen({

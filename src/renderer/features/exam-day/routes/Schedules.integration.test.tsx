@@ -56,7 +56,7 @@ it("keeps missing details labeled Unknown and keeps the selected schedule after 
   });
   expect(screen.getAllByRole("radio")[0]).toBeChecked();
   expect(within(screen.getByText("Seat").parentElement!).getByText("CONTRACT-21")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: /^Confirm exam/ }));
+  fireEvent.click(screen.getByRole("button", { name: /^Confirm(?!ing)/ }));
   expect(calls.confirmExam).toHaveBeenCalledWith(provider.scheduleIds[20]);
   expect(calls.confirmExam).not.toHaveBeenCalledWith(provider.enrollmentIds[20]);
 });
@@ -92,7 +92,7 @@ it("does not offer a discovered closed schedule before confirmation", async () =
   render(<MemoryRouter><ConfirmExamRoute /></MemoryRouter>);
   await act(async () => { await controller.signedIn(); });
   expect(screen.getByRole("heading", { name: "No exam available right now" })).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: /^Confirm exam/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Confirm(?!ing)/ })).toBeNull();
   controller.dispose();
 });
 
@@ -150,7 +150,7 @@ it("pins the default schedule that arrives after loading across a real reordered
   reverse = true;
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Refresh schedules" })); });
   expect(screen.getAllByRole("radio")[20]).toBeChecked();
-  await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Confirm exam/ })); });
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Confirm(?!ing)/ })); });
   expect(testDayStore.getState().state.context.enrollment?.scheduleId).toBe(provider.scheduleIds[0]);
   controller.dispose();
 });
@@ -190,7 +190,7 @@ it("keeps confirmation pending, coalesces keyboard activation, and removes an ex
   render(<MemoryRouter><ConfirmExamRoute /></MemoryRouter>);
   await act(async () => { await controller.signedIn(); });
   const user = userEvent.setup();
-  screen.getByRole("button", { name: /^Confirm exam/ }).focus();
+  screen.getByRole("button", { name: /^Confirm(?!ing)/ }).focus();
   await user.keyboard("{Enter}{Enter}");
   expect(screen.getByRole("button", { name: /Confirming/ })).toBeDisabled();
   expect(testDayStore.getState().state.context.enrollment).toBeNull();
@@ -220,7 +220,7 @@ it.each(["closed", "failed"])("retains alternatives after a %s confirmation chec
   await act(async () => { await controller.confirmExam(choices[0].scheduleId); });
   expect(testDayStore.getState().state.context.availableIds).toEqual([choices[1].scheduleId]);
   expect(testDayStore.getState().state.context.enrollment).toBeNull();
-  expect(screen.getByRole("button", { name: /^Confirm exam/ })).toBeEnabled();
+  expect(screen.getByRole("button", { name: /^Confirm(?!ing)/ })).toBeEnabled();
   if (outcome === "failed") {
     expect(calls.announce).toHaveBeenCalledWith(expect.stringContaining("Some exam availability checks failed"), { assertive: true });
     confirming = false;
@@ -244,7 +244,7 @@ it("keeps a failed sole confirmation uncertain until a new Retry check succeeds"
   const user = userEvent.setup();
   screen.getByRole("button", { name: /^Retry/ }).focus();
   await user.keyboard("{Enter}");
-  await waitFor(() => expect(screen.getByRole("button", { name: /^Confirm exam/ })).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole("button", { name: /^Confirm(?!ing)/ })).toBeEnabled());
   expect(testDayStore.getState().state.context.enrollment).toBeNull();
   controller.dispose();
 });
@@ -312,7 +312,7 @@ it.each(["not-checked-in", "absent", "absent-reversed", "waiting-for-open", "rea
   render(<MemoryRouter><ConfirmExamRoute /></MemoryRouter>);
   await act(async () => { await controller.signedIn(); });
   if (["not-checked-in", "absent", "absent-reversed", "waiting-for-open", "ready", "in-progress"].includes(name)) {
-    expect(screen.getByRole("button", { name: /^Confirm exam/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /^Confirm(?!ing)/ })).toBeEnabled();
     if (name === "not-checked-in") expect(screen.queryByText("Waiting for check-in")).toBeNull();
     if (name === "absent") expect(screen.getByText("Recorded as absent")).toBeInTheDocument();
   } else expect(screen.getByRole("heading", { name: "No exam available right now" })).toBeInTheDocument();
@@ -335,7 +335,7 @@ it.each(["ready", "closed", "failed"])("distinguishes %s plus a failed check and
   await act(async () => { await controller.signedIn(); });
   expect(screen.queryByText("No exam available right now")).toBeNull();
   if (name === "ready") {
-    expect(screen.getByRole("button", { name: /^Confirm exam/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /^Confirm(?!ing)/ })).toBeEnabled();
     expect(screen.getByText(/Some exam availability checks failed/, { selector: ":not([hidden])" })).toBeInTheDocument();
     expect(calls.announce).toHaveBeenCalledWith(expect.stringContaining("Some exam availability checks failed"), { assertive: true });
     expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleDescription(expect.stringContaining("Some exam availability checks failed"));
@@ -389,7 +389,7 @@ it("recovers failed availability to verified choices through Retry without admis
   render(<MemoryRouter><ConfirmExamRoute /></MemoryRouter>);
   await act(async () => { await controller.signedIn(); });
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Retry/ })); });
-  expect(screen.getByRole("button", { name: /^Confirm exam/ })).toBeEnabled();
+  expect(screen.getByRole("button", { name: /^Confirm(?!ing)/ })).toBeEnabled();
   const status = testDayStore.getState().state.context.availabilityStatuses![choices[0].scheduleId];
   const providerStatus = JSON.parse(__ENTRY_PROVIDER_CASES__.cases.find(c => c.name === "in-progress")!.response).data;
   expect(status.attemptId).toBe(providerStatus.attemptId);
@@ -429,7 +429,7 @@ it("polls confirmation eligibility and removes a closed selected exam while keep
   expect(screen.getAllByRole("radio")).toHaveLength(2);
   expect(screen.getAllByRole("radio")[0]).toBeChecked();
   expect(screen.getAllByRole("radio")[0]).toHaveFocus();
-  expect(screen.getByRole("button", { name: /^Confirm exam/ })).toBeEnabled();
+  expect(screen.getByRole("button", { name: /^Confirm(?!ing)/ })).toBeEnabled();
   controller.dispose();
 });
 
@@ -459,7 +459,7 @@ it("pauses automatic polling and duplicate controller confirmation while the sel
   expect(testDayStore.getState().state.context.enrollment).toBeNull();
   await act(async () => { resolve(entryResponse("closed", choices[0].scheduleId)); await pending; });
   await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
-  expect(screen.getByRole("button", { name: /^Confirm exam/ })).toBeEnabled();
+  expect(screen.getByRole("button", { name: /^Confirm(?!ing)/ })).toBeEnabled();
   expect(fetcher).toHaveBeenCalledTimes(3);
   controller.dispose();
 });
@@ -495,14 +495,14 @@ it("removes failed assurances, keeps verified choices usable during Retry, and a
   await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
   expect(screen.getAllByRole("radio")).toHaveLength(2);
   expect(calls.announce).toHaveBeenCalledWith(expect.stringContaining("Some exam availability checks failed"), { assertive: true });
-  expect(screen.getByRole("button", { name: /^Confirm exam/ })).toBeEnabled();
+  expect(screen.getByRole("button", { name: /^Confirm(?!ing)/ })).toBeEnabled();
   // Verified alternatives remain usable while the retry is pending.
   hold = true;
   act(() => {
     const retry = screen.getByRole("button", { name: /^Retry/ });
     retry.focus(); fireEvent.click(retry);
   });
-  expect(screen.getByRole("button", { name: /^Confirm exam/ })).toBeEnabled();
+  expect(screen.getByRole("button", { name: /^Confirm(?!ing)/ })).toBeEnabled();
   hold = false; failure = false;
   await act(async () => { finish(); await vi.advanceTimersByTimeAsync(0); });
   expect(screen.getAllByRole("radio")).toHaveLength(3);
@@ -613,7 +613,7 @@ it("moves focus to the heading when the radio group collapses to a single surviv
   await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
   expect(screen.queryByRole("radio")).toBeNull();
   expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
-  expect(screen.getByRole("button", { name: /^Confirm exam/ })).toBeEnabled();
+  expect(screen.getByRole("button", { name: /^Confirm(?!ing)/ })).toBeEnabled();
   controller.dispose();
 });
 
@@ -628,7 +628,7 @@ it("announces a changed verified list while another schedule keeps failing", asy
   await act(async () => { await controller.signedIn(); });
   calls.announce.mockClear(); closed = true;
   await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
-  expect(screen.getByRole("button", { name: /^Confirm exam/ })).toBeEnabled();
+  expect(screen.getByRole("button", { name: /^Confirm(?!ing)/ })).toBeEnabled();
   expect(calls.announce).toHaveBeenCalledWith(expect.stringContaining("Exam availability updated. Some exam availability checks failed"));
   controller.dispose();
 });
@@ -641,7 +641,7 @@ it("keeps the empty confirmation screen current when a schedule becomes eligible
   expect(screen.getByRole("heading", { name: "No exam available right now" })).toBeInTheDocument();
   open = true;
   await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
-  expect(screen.getByRole("button", { name: /^Confirm exam/ })).toBeEnabled();
+  expect(screen.getByRole("button", { name: /^Confirm(?!ing)/ })).toBeEnabled();
   controller.dispose();
 });
 
