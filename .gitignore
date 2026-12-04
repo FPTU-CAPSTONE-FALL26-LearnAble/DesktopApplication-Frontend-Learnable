@@ -15,3 +15,5 @@ coverage
 .agents
 # MediaPipe runtime and models, filled by scripts/vision-assets.mjs
 src/renderer/public/mediapipe/
+# Tier 1 accessibility run output (npm run test:a11y)
+audit-output/

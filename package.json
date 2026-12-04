@@ -18,6 +18,9 @@
     "check": "npm run typecheck && npm run check:boundaries && npm test",
     "prepare": "git config core.hooksPath .githooks || exit 0",
     "test": "vitest run",
+    "build:e2e": "npm run vision:assets && electron-vite build --mode e2e",
+    "test:a11y": "tsc -p e2e/tsconfig.json && npm run build:e2e && playwright test -c e2e/playwright.config.ts",
+    "test:a11y:run": "playwright test -c e2e/playwright.config.ts",
     "test:contract:auth": "node scripts/check-auth-contract.mjs",
     "test:contract": "node scripts/check-backend-contract.mjs all",
     "dist": "npm run build && electron-builder",
@@ -66,6 +69,7 @@
     "zustand": "5.0.5"
   },
   "devDependencies": {
+    "@playwright/test": "1.64.1",
     "@tailwindcss/vite": "4.1.8",
     "@testing-library/jest-dom": "6.6.3",
     "@testing-library/react": "16.3.0",
