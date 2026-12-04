@@ -313,7 +313,7 @@ it.each(["not-checked-in", "absent", "absent-reversed", "waiting-for-open", "rea
   await act(async () => { await controller.signedIn(); });
   if (["not-checked-in", "absent", "absent-reversed", "waiting-for-open", "ready", "in-progress"].includes(name)) {
     expect(screen.getByRole("button", { name: /^Confirm exam/ })).toBeEnabled();
-    if (name === "not-checked-in") expect(screen.getByText("Waiting for check-in")).toBeInTheDocument();
+    if (name === "not-checked-in") expect(screen.queryByText("Waiting for check-in")).toBeNull();
     if (name === "absent") expect(screen.getByText("Recorded as absent")).toBeInTheDocument();
   } else expect(screen.getByRole("heading", { name: "No exam available right now" })).toBeInTheDocument();
   controller.dispose();

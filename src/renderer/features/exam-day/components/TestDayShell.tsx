@@ -17,7 +17,6 @@ export function useEntryStatusFailed(): boolean {
 
 export interface TestDayIdentity {
   name: string;
-  studentId: string;
 }
 
 export interface TestDayCamera {
@@ -73,18 +72,10 @@ export function TestDayShell({
           {identity ? (
             <div role="group" aria-label={t.identity.label} className="flex min-w-0 flex-col items-end justify-center gap-1 px-3 py-3 max-sm:basis-full">
               <span data-readable className="text-right text-base font-medium wrap-anywhere">
-                {identity.name} ·{" "}
-                <span className="font-mono">{identity.studentId}</span>
+                {identity.name}
               </span>
-              <span className="flex flex-wrap justify-end gap-2">
-                <span data-readable className="inline-flex items-center gap-2 text-base font-medium text-success-foreground">
-                  <span
-                    aria-hidden
-                    className="size-[0.5em] rounded-full bg-success-foreground"
-                  />
-                  {t.identity.connected}
-                </span>
-                {camera ? (
+              {camera ? (
+                <span className="flex flex-wrap justify-end gap-2">
                   <span
                     data-readable
                     className={cn(
@@ -101,8 +92,8 @@ export function TestDayShell({
                     )}
                     {camera.label}
                   </span>
-                ) : null}
-              </span>
+                </span>
+              ) : null}
             </div>
           ) : null}
         </div>

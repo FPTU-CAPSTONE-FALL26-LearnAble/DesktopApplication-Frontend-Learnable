@@ -55,10 +55,13 @@ export function useTestDayScreen(opts: {
   });
 }
 
-/** Dải danh tính (từ TD-02): tên + mã SV từ phiên đăng nhập. */
+/**
+ * Dải danh tính (từ TD-02): tên từ phiên đăng nhập. No student-facing endpoint returns the student code (UserCode),
+ * and the user id is a GUID, so the strip shows the name alone.
+ */
 export function useTestDayIdentity(): TestDayIdentity | undefined {
   const user = useAuthStore((s) => s.user);
-  return user ? { name: user.fullName, studentId: user.id } : undefined;
+  return user ? { name: user.fullName } : undefined;
 }
 
 /** Chip camera (sau TD-04). */

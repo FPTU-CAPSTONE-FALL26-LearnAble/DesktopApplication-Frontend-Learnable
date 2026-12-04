@@ -33,7 +33,7 @@ export function TestDayShellDemoRoute() {
   return (
     <TestDayShell
       step="checkIn"
-      identity={{ name: "[Student name]", studentId: "[Student ID]" }}
+      identity={{ name: "[Student name]" }}
       footer={
         <TestDayFooter
           action={

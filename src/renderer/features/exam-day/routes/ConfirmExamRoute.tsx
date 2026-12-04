@@ -174,7 +174,7 @@ function ChooseView({
   const selectedNotice = selected ? availabilityNotice(availabilityStatuses?.[examChoiceId(selected)]) : null;
   // A failed entry-status check is spoken by the shell's alert alone; this screen does not announce it again.
   const shellSpeaksFailure = useEntryStatusFailed();
-  const entrySpeech = preferencesNotice.speak(loadFailed ? status : `${choiceSpeech} ${incomplete ? status : selected ? selectedNotice?.text ?? "" : status}`.trim());
+  const entrySpeech = preferencesNotice.speak(loadFailed ? status : `${choiceSpeech} ${incomplete ? status : selected ? (selectedNotice?.warn ? selectedNotice.text : "") : status}`.trim());
 
   useTestDayScreen({
     pageTitle: t.pageTitle,
@@ -259,8 +259,8 @@ function ChooseView({
         </StatusBanner>
       ) : null}
 
-      {!several && selectedNotice ? (
-        <StatusBanner tone={selectedNotice.warn ? "warning" : "info"} icon={selectedNotice.warn ? <CircleAlert /> : <Info />}>
+      {!several && selectedNotice?.warn ? (
+        <StatusBanner tone="warning" icon={<CircleAlert />}>
           {selectedNotice.text}
         </StatusBanner>
       ) : null}
