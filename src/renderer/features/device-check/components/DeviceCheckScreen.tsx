@@ -52,13 +52,21 @@ export function DeviceCheckScreen({ dc, title, note }: { dc: DeviceCheckApi; tit
 
   return (
     <>
-      <div className="flex flex-col gap-2.5">
+      <div className="flex flex-col items-center gap-2.5 text-center">
         <h1 className="m-0 text-3xl/snug font-semibold outline-none">{title}</h1>
         <p className="m-0 max-w-prose text-base text-muted-foreground">{t.ui.lead}</p>
         {note ? <p className="m-0 max-w-prose text-base text-muted-foreground">{note}</p> : null}
       </div>
-      <div className="mt-4 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start gap-x-12 gap-y-8 max-lg:grid-cols-1">
-        <section aria-label={t.ui.devicesLabel} className="flex min-w-0 flex-col gap-4">
+      {/*
+        Camera on the left (its live picture above its card), microphone and speakers on the right: two columns of
+        similar height, so the screen fits a 1080p-class window without scrolling. One column below lg.
+      */}
+      <section
+        aria-label={t.ui.devicesLabel}
+        className="mt-4 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start gap-x-8 gap-y-4 max-lg:grid-cols-1"
+      >
+        <div className="flex min-w-0 flex-col gap-4">
+          <CameraPreview stream={dc.previewStream} />
           <DeviceRow
             label={t.ui.camera.label}
             {...cameraStatus(camera.status)}
@@ -103,6 +111,9 @@ export function DeviceCheckScreen({ dc, title, note }: { dc: DeviceCheckApi; tit
             ) : null}
             {camera.status === "skipped" ? <p className="m-0">{t.ui.camera.skipped}</p> : null}
           </DeviceRow>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-4">
 
           {mic.status === "unchecked" ? null : (
             <DeviceRow
@@ -141,12 +152,8 @@ export function DeviceCheckScreen({ dc, title, note }: { dc: DeviceCheckApi; tit
               <p className="m-0">{speaker.status === "none" ? t.ui.speaker.none : t.ui.speaker.waiting}</p>
             )}
           </DeviceRow>
-        </section>
-        {/* Beside the devices and level with the first one, so the picture stays in view while the camera is checked. */}
-        <div className="flex min-w-0 lg:sticky lg:top-0">
-          <CameraPreview stream={dc.previewStream} />
         </div>
-      </div>
+      </section>
     </>
   );
 }
@@ -188,7 +195,7 @@ function DeviceRow({
     <section
       aria-labelledby={headingId}
       className={cn(
-        "flex flex-col gap-3 rounded-xl border bg-card p-5 text-base",
+        "flex flex-col gap-3 rounded-lg border bg-card p-5 text-base",
         tone === "problem" ? "border-warning-foreground" : "border-border",
       )}
     >
