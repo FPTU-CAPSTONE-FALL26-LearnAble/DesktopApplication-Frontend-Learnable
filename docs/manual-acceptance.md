@@ -16,7 +16,7 @@ Earlier records (Windows demo acceptance on 2026-11-12, the rollout check on 202
 
 | Blocker | State |
 |---|---|
-| Production profile | Only `demo` can arm restrictions; `student-owned` fails closed (`src/main/index.ts`). Needs an institutional decision, then code. |
+| Lockdown mode | One mode in every build ([ADR 0015](adr/0015-one-lockdown-mode-for-every-build.md)). Forbidden and approved application lists are still empty. A full-length lease expiry has not been observed. |
 | HTTPS backend | Packaged builds require an `https:` API root. No deployed HTTPS environment with disposable data and test accounts in every password state has been identified. |
 | Code signing | The installer, watchdog and companion are unsigned. SmartScreen and antivirus behavior are not examined. |
 | Backend telemetry | Activity, heartbeat and recording uploads are not wired ([backend-integration.md](backend-integration.md#not-wired-yet)). |

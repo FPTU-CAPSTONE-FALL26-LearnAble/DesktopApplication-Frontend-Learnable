@@ -2,11 +2,16 @@ import { defineConfig, loadEnv } from "electron-vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
-import { httpConnectSources, parseHttpHosts } from "./src/main/preflight/api-root";
+import { checkApiRoot, httpConnectSources, parseHttpHosts } from "./src/main/preflight/api-root";
 
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, __dirname, "VITE_");
   const httpHosts = command === "serve" ? parseHttpHosts(env.VITE_DEV_HTTP_API_HOSTS) : [];
+  // A build is what gets packaged: refuse one whose API root a packaged app would reject at startup.
+  if (command === "build") {
+    const api = checkApiRoot(env.VITE_API_BASE_URL ?? "", []);
+    if (!api.ok) throw new Error(`[LearnAble] Build mode "${mode}": ${api.problem} Set it in .env.${mode} or .env.${mode}.local.`);
+  }
   return {
     main: {
       // Development trust is replaced with an empty literal in every production build.
@@ -17,10 +22,6 @@ export default defineConfig(({ command, mode }) => {
         __PLANTUML_URL__: JSON.stringify(env.VITE_PLANTUML_URL ?? ""),
         // Hosts main may reach over plain HTTP. Like the trust keys, an empty literal in every production build.
         __HTTP_API_HOSTS__: JSON.stringify(command === "serve" ? { "development-http-only": httpHosts } : {}),
-        // Development-only opt-in to run real-schedule lockdown under the 5-minute demo recovery profile; empty in every production build.
-        __DEV_SCHEDULE_PROFILE__: JSON.stringify(command === "serve" ? (env.VITE_DEV_SCHEDULE_PROFILE ?? "") : ""),
-        // Development-only length of that demo lease in minutes (5-360); empty in every production build.
-        __DEV_LEASE_MINUTES__: JSON.stringify(command === "serve" ? (env.VITE_DEV_LEASE_MINUTES ?? "") : ""),
       },
       resolve: { alias: { "@shared": path.resolve(__dirname, "src/shared") } },
       build: { outDir: "out/main" },

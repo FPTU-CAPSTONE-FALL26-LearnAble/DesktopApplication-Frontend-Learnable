@@ -109,6 +109,17 @@ Also on the control page: **Camera stops working** (`Block`, `AllowWithFlag`, `A
 
 Start-up equivalents: `MOCK_ACTIVITY_SCENARIO`, `MOCK_RECORDING_SCENARIO`, `MOCK_CAMERA_POLICY`, `MOCK_CONSENT_DELAY_MS`. The older `MOCK_ACTIVITY_ENABLED=false` and `MOCK_RECORDING_REQUIRED=false` still mean `off`.
 
+## Activity logging upload
+
+Once activity logging is on and accepted, the desktop registers an activity session and uploads event batches
+(`POST /api/v1/exam-attempts/{attemptId}/activity-sessions` and `.../activities/batch`). The mock checks them like the
+exam service: schema version 1, 1..100 events, the per-event metadata allow-list, duplicates on an identical resend,
+`ACTIVITY_EVENT_CONFLICT` on a changed one, and the upload window (deadline or submission + 10 minutes). Each stored
+batch is printed as `[MockBackend] Activity +N: ...`.
+
+* `GET /dev/activity-log`: Sessions and stored events, in sequence order.
+* `POST /dev/activity-upload`: `{ "mode": "normal" | "fails-once" | "window-closed" }`. Start-up equivalent: `MOCK_ACTIVITY_UPLOAD`.
+
 ## Dev Control Hooks
 
 * `GET /dev`: The control page above

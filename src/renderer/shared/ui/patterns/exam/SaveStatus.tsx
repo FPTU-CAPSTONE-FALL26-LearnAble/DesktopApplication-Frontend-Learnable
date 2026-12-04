@@ -6,14 +6,11 @@ import { vi } from "@/shared/strings/vi";
 
 export type SaveState = "saved" | "saving" | "offline" | "error";
 
-const config: Record<SaveState, { text: string; className: string }> = {
-  saved: { text: vi.exam.saveStatus.saved, className: "text-success-foreground" },
-  saving: { text: vi.exam.saveStatus.saving, className: "text-muted-foreground" },
-  offline: {
-    text: vi.exam.saveStatus.offline,
-    className: "bg-warning text-warning-foreground border border-warning-foreground/30",
-  },
-  error: { text: vi.exam.saveStatus.error, className: "text-destructive" },
+const classNames: Record<SaveState, string> = {
+  saved: "text-success-foreground",
+  saving: "text-muted-foreground",
+  offline: "bg-warning text-warning-foreground border border-warning-foreground/30",
+  error: "text-destructive",
 };
 
 const icons: Record<SaveState, typeof Check> = {
@@ -29,7 +26,9 @@ const icons: Record<SaveState, typeof Check> = {
  * component này chỉ là lớp hiển thị.
  */
 export function SaveStatus({ state }: { state: SaveState }) {
-  const { text, className } = config[state];
+  // Read on each render, so the words follow the interface language.
+  const text = vi.exam.saveStatus[state];
+  const className = classNames[state];
   const Icon = icons[state];
   return (
     <p

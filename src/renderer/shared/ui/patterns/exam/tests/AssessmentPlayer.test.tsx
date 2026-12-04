@@ -40,7 +40,8 @@ describe("AssessmentPlayer", () => {
   it("opens on the contents table with the candidate and title", () => {
     renderPlayer();
     expect(screen.getByText("C1 - Candidate")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Demo assessment" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Demo assessment" })).toHaveClass("sr-only");
+    expect(screen.getByRole("heading", { level: 2, name: "Demo assessment" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "1 Unattempted Multiple choice" })).toBeInTheDocument();
   });
 

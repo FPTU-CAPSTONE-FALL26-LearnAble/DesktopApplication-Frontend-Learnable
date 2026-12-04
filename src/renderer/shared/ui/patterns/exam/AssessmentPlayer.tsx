@@ -318,6 +318,8 @@ export function AssessmentPlayer({
         status={status}
         meta={exam ? undefined : examCode}
         examInfo={exam ? <ExamInfo {...exam} /> : undefined}
+        // Without exam info the page still needs one level-one heading (WCAG 1.3.1).
+        headerContent={exam ? undefined : <h1 className="sr-only">{title}</h1>}
         center={
           headerTimer ? (
             // Shown here only while the questions panel is hidden.

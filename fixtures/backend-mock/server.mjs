@@ -9,6 +9,7 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { CAMERA_POLICIES, CONSENT_SCENARIOS, createConsentMock } from "./consent.mjs";
+import { createActivityMock } from "./activity.mjs";
 
 const PORT = Number(process.env.MOCK_API_PORT || 4000);
 const BASE = "/api/v1";
@@ -255,9 +256,21 @@ const consent = createConsentMock({
   },
 });
 
+// Activity logging upload: sessions and event batches, checked like the real service (activity.mjs).
+const activity = createActivityMock({
+  base: BASE, ok, fail, parseJson, iso,
+  attempt: () => ({
+    attemptId, started: attemptStarted, startedAt: attemptStartedAt,
+    captureEndAt: receipt?.submittedAt ? Math.min(Date.parse(receipt.submittedAt), attemptDeadline) : attemptDeadline,
+    questionIds: attemptStarted ? buildAttemptSnapshot().questions.map((q) => q.attemptQuestionId) : [],
+  }),
+  loggingAccepted: () => { const v = consent.view().activity; return v.needed && v.accepted; },
+});
+
 function resetState() {
   resetFlow();
   consent.reset();
+  activity.reset();
   attemptStarted = false;
   emptySchedules = false;
   attemptId = randomUUID();
@@ -615,6 +628,7 @@ const server = createServer(async (req, res) => {
       return;
     }
     if (await consent.handle(req, res, pathname, method)) return;
+    if (await activity.handle(req, res, pathname, method)) return;
     if (pathname === "/dev/extend" && method === "POST") {
       const body = await parseJson(req);
       const minutes = Number(body.minutes || 10);

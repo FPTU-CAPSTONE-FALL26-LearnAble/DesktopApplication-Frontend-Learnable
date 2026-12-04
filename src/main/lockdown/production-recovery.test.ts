@@ -41,7 +41,7 @@ it("releases at the lease limit without any service contact or receipt", async (
   const b = await bridge(backend);
   await b.enter();
   b.watchdog.expired();
-  expect(b.lockdown.state()).toMatchObject({ phase: "Released", reason: "demo-limit" });
+  expect(b.lockdown.state()).toMatchObject({ phase: "Released", reason: "lease-limit" });
   expect(b.restricted()).toBe(false);
   expect(backend.receipt).not.toHaveBeenCalled();
 });

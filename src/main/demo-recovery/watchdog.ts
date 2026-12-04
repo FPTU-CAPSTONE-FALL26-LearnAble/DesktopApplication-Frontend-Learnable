@@ -5,11 +5,11 @@ import { uptime } from "node:os";
 import { app, type WebContents } from "electron";
 import type { Watchdog } from "./coordinator";
 
-// Same value as DEMO_LEASE_MS in ./lease; kept local so the standalone acceptance host can transpile this file alone.
-const DEMO_LEASE_MS = 300_000;
+// Same value as PRODUCTION_LEASE_MAX_MS in ./lease; kept local so the standalone acceptance host can transpile this file alone.
+const LEASE_MAX_MS = 21_600_000;
 
 /** Private inherited pipes and per-launch authentication; never exposed to web content. */
-export function launchWatchdog(contents: WebContents, failed: () => void, expired: () => void, deadline = Math.floor(uptime() * 1000) + DEMO_LEASE_MS, leaseMs = DEMO_LEASE_MS): Promise<Watchdog> {
+export function launchWatchdog(contents: WebContents, failed: () => void, expired: () => void, deadline = Math.floor(uptime() * 1000) + LEASE_MAX_MS, leaseMs = LEASE_MAX_MS): Promise<Watchdog> {
   return new Promise((resolve, reject) => {
     const executable = app.isPackaged
       ? path.join(process.resourcesPath, "watchdog/LearnAble.DemoWatchdog.exe")

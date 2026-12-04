@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { vi } from "vitest";
 import type { BrowserWindow, IpcMainInvokeEvent } from "electron";
 import { capabilities, PREFLIGHT_IPC, type Capability, type Observation } from "@shared/contracts/preflight";
-import { LOCKDOWN_IPC, type LockdownResult, type LockdownState } from "@shared/contracts/lockdown";
+import { LOCKDOWN_IPC, type LockdownResult, type LockdownState, type WindowControlFailure } from "@shared/contracts/lockdown";
 import { createPreflight, type InstitutionRules } from "../preflight/coordinator";
 import { registerPreflightHandlers } from "../preflight/ipc";
 import { createDemoRecovery } from "../demo-recovery/coordinator";
@@ -12,7 +12,7 @@ import { createInputObserver, type InputSource } from "../input/observer";
 import { createLockdown } from "./coordinator";
 import { registerLockdownHandlers } from "./ipc";
 import { AdmissionRefused, type AdmissionSource, type AdmittedAttempt } from "./admission-source";
-import type { ScheduleIdentity } from "../preflight/schedule-source";
+import type { ScheduleIdentity, ScheduleReview } from "../preflight/schedule-source";
 
 /** Default schedule the bridge admits when a test does not script its own. */
 export const scheduleIdentity: ScheduleIdentity = { scheduleId: "11111111-1111-4111-8111-111111111111", enrollmentId: "22222222-2222-4222-8222-222222222222", candidateId: "33333333-3333-4333-8333-333333333333" };
@@ -23,7 +23,7 @@ export function admissionSource(overrides: Partial<AdmissionSource> = {}): Admis
   return { admit: async () => admittedAttempt(), attempt: async () => admittedAttempt(), receipt: async () => { throw new AdmissionRefused("unavailable"); }, identify: async () => { throw new AdmissionRefused("unauthorized"); }, ...overrides };
 }
 
-type BridgeOptions = { acquireFails?: boolean; recoveryFails?: boolean; rendererUrl?: string; navigation?: Record<string, string[]>; required?: Capability[]; observe?: () => Promise<Partial<Record<Capability, Observation>>>; surfaces?: Parameters<typeof createLockdown>[0]["surfaces"]; clipboard?: Record<string, unknown>; forbiddenApplications?: string[]; approvedAssistiveTools?: string[]; processes?: ProcessSource; vm?: VmSource; input?: InputSource; audit?: Parameters<typeof createLockdown>[0]["audit"]; profile?: "demo" | "student-owned"; schedule?: { identity: ScheduleIdentity; admission: AdmissionSource }; admission?: AdmissionSource; signIn?: Parameters<typeof createLockdown>[0]["signIn"] };
+type BridgeOptions = { acquireFails?: boolean; recoveryFails?: boolean; rendererUrl?: string; navigation?: Record<string, string[]>; required?: Capability[]; observe?: () => Promise<Partial<Record<Capability, Observation>>>; surfaces?: Parameters<typeof createLockdown>[0]["surfaces"]; clipboard?: Record<string, unknown>; forbiddenApplications?: string[]; approvedAssistiveTools?: string[]; processes?: ProcessSource; vm?: VmSource; input?: InputSource; audit?: Parameters<typeof createLockdown>[0]["audit"]; schedule?: { identity: ScheduleReview; admission: AdmissionSource }; admission?: AdmissionSource; signIn?: Parameters<typeof createLockdown>[0]["signIn"] };
 
 /**
  * Real lockdown, preflight and demo coordinators behind the registered IPC handlers; only OS controls and the backend are
@@ -46,8 +46,8 @@ export async function createBridge(handlers: Map<string, (e: IpcMainInvokeEvent,
   const input = options.input && createInputObserver(options.input, { pollMs: 5 });
   const vm = options.vm && createVmObserver(options.vm);
   const base = options.observe ?? (async () => observed);
-  const preflight = createPreflight({ now: () => now + wallSkew, schedule: { read: async () => schedule.identity }, scheduleProfile: options.profile ?? "demo", rules, observe: async p => ({ ...await base(), ...(processes && { "forbidden-applications": (await processes.assess(p)).observation }), ...(vm && { "vm-detection": (await vm.assess()).observation }), ...(input && { "input-restrictions": (await input.assess()).observation }) }) });
-  const signals = { fail: () => {}, focus: (_focused: boolean) => {} };
+  const preflight = createPreflight({ now: () => now + wallSkew, schedule: { read: async () => schedule.identity }, rules, observe: async p => ({ ...await base(), ...(processes && { "forbidden-applications": (await processes.assess(p)).observation }), ...(vm && { "vm-detection": (await vm.assess()).observation }), ...(input && { "input-restrictions": (await input.assess()).observation }) }) });
+  const signals: { fail(how?: WindowControlFailure): void; focus(focused: boolean): void } = { fail: () => {}, focus: () => {} };
   const lockdown = createLockdown({ admission: schedule.admission, signIn: options.signIn, audit: options.audit, preflight, demo, now: () => now + wallSkew, monotonicNow: () => now, surfaces: options.surfaces, processes: processes && ((p, report, lifetimeMs) => processes.start(p, report, lifetimeMs)), input: input && ((_p, handlers, lifetimeMs) => input.start(handlers, lifetimeMs)), acquire: async (failed, focused) => { if (options.acquireFails) throw new Error("Window acquisition failed"); signals.fail = failed; signals.focus = focused; restricted = true; return () => { restricted = false; }; } });
   const rendererUrl = options.rendererUrl ?? "file:///app/index.html";
   const frame = { url: `${rendererUrl}#/exam`, send: vi.fn() };

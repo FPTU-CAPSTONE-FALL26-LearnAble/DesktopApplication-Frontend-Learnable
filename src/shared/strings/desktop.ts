@@ -75,6 +75,24 @@ export const testDay = {
       "Your saved accessibility preferences could not be loaded, so standard settings are in use. You can change them with the Accessibility button.",
   },
 
+  welcome: {
+    pageTitle: pageTitle("Welcome"),
+    title: "Welcome to LearnAble",
+    lead: "Choose what you want to do.",
+    choicesLabel: "What do you want to do?",
+    website: {
+      title: "Sign in on the LearnAble website",
+      description: "Study, practise and see your results in your web browser.",
+      /** Read after the name, so the student knows the app stays open behind the browser. */
+      opensBrowser: "Opens in your web browser.",
+    },
+    exam: {
+      title: "Continue to take an exam",
+      description: "Sign in here with your student code to sit today's exam.",
+    },
+    status: "Choose sign in on the website, or continue to take an exam.",
+  },
+
   signIn: {
     pageTitle: pageTitle("Sign in"),
     title: "Sign in",
@@ -225,7 +243,7 @@ export const testDay = {
 
   start: {
     pageTitle: pageTitle("Waiting for your exam"),
-    titleWaiting: "Waiting for your lecturer to open the exam",
+    titleWaiting: "Waiting for the exam to be opened",
     titleOpening: "Opening your exam…",
     titleError: "Unable to confirm your exam session",
     titleReview: "Review the exam rules",
@@ -243,10 +261,10 @@ export const testDay = {
     scheduledStart: "Scheduled start",
     scheduledEnd: "Scheduled end",
     lead: (exam: string) =>
-      `${exam}. You will enter automatically when your lecturer opens the exam.`,
+      `${exam}. You will enter automatically when the exam is opened.`,
     /** Once entry stopped (an error, a refusal or the rules review), nothing happens automatically. */
     leadStopped: (exam: string) => `${exam}.`,
-    msg29: "Your devices are ready. Please wait for your lecturer to open the exam.",
+    msg29: "Your devices are ready. Please wait for the exam to be opened.",
     msg30: "The exam is open. Opening your exam automatically…",
     msg13: (minutes: number) =>
       `The exam has started. You have ${minutes} minutes.`, // MSG13 (đổi)
@@ -274,7 +292,7 @@ export const testDay = {
     /** One plain-language message per start refusal the exam service gives. */
     refused: {
       EXAM_NOT_OPEN:
-        "The exam has not been opened yet. Please wait here. You will enter automatically when your lecturer opens it.",
+        "The exam has not been opened yet. Please wait here. You will enter automatically when it is opened.",
       ACTIVITY_CONSENT_REQUIRED:
         "The exam service needs you to accept the exam activity record before the exam can start.",
       RECORDING_CONSENT_REQUIRED:
@@ -390,7 +408,7 @@ export const testDay = {
   entryMessages: {
     EXAM_CHECK_IN_REQUIRED: "You are not checked in yet. Please wait for the lecturer to check you in.",
     STUDENT_ABSENT: "You have been recorded as absent from this exam. Please contact the lecturer in your room.",
-    EXAM_WAITING_FOR_OPEN: "You are checked in. Please wait for the lecturer to open the exam.",
+    EXAM_WAITING_FOR_OPEN: "You are checked in. Please wait for the exam to be opened.",
     EXAM_READY_TO_START: "The exam is open. You can start now.",
     EXAM_IN_PROGRESS: "You have an exam in progress. Your session is being restored.",
     EXAM_SUBMITTED: "You have submitted your exam. Please wait for the lecturer to check you out of the room.",
@@ -558,7 +576,7 @@ export const deviceCheck = {
     seatLabel: "Seat",
     seatValue: "[Seat number]",
     // MSG12
-    status: "You are checked in. The exam will start when the lecturer opens it.",
+    status: "You are checked in. The exam will start when it is opened.",
     repeat: "Repeat status",
   },
 } as const;
@@ -795,7 +813,7 @@ export const preflight = {
     closeApps: (apps: readonly string[]) => `Close these apps first: ${apps.join(", ")}.`,
     assistiveTools: (tools: readonly string[]) => `You may use: ${tools.join(", ")}.`,
     leaveEarly: "To leave the exam early, ask the invigilator.",
-    demoExit: "Demo only: press Ctrl+Alt+Shift+F12 to leave at once. Unsaved answers may be lost. Leaving does not hand in the exam.",
+    emergencyExit: "Emergency exit: Ctrl+Alt+Shift+F12 leaves at once. Unsaved answers may be lost. Leaving does not hand in the exam.",
   },
   computerCheck: "Computer check",
   checking: "Checking this computer…",
@@ -831,7 +849,7 @@ export const preflight = {
 
 export const examEntry = {
   blocked: "Answering is blocked until protected admission is verified. Existing attempt recovery keeps the original deadline.",
-  recoveryHint: "Use emergency recovery if needed. A released demo requires an app restart and service reconciliation.",
+  recoveryHint: "Use emergency recovery if needed. After a release, restart the app; it re-reads your attempt from the exam service before you can answer again.",
 };
 
 /** Nothing is uploaded (ADR 0011): the security log stays on this computer, and the copy says so. */
@@ -860,7 +878,7 @@ export const suspension = {
   loggingTrimmed: (dropped: number) =>
     `Security logging is on.${securityLogLocalOnly} Older local events (${dropped}) were removed to respect the local size and age limits, so this computer's log is not a complete history.`,
   loggingOn: `Security logging is on.${securityLogLocalOnly} The local log is private to this computer, limited in size and age, and can be changed by an administrator.`,
-  emergencyNote: "Emergency recovery ends restrictions but does not submit the exam. In a demo, Ctrl+Alt+Shift+F12 ends them at once.",
+  emergencyNote: "Emergency recovery ends restrictions but does not submit the exam. Ctrl+Alt+Shift+F12 ends them at once.",
 };
 
 /** The re-sign-in prompt shown when the exam service refused to renew the sign-in during an attempt. */
@@ -917,23 +935,19 @@ export const blockedResource = {
   dismiss: "Dismiss",
 };
 
-/** The floating safe-demo recovery control. */
+/** The floating recovery notice shown after restrictions were released. */
 export const demoRecovery = {
-  label: "Demo recovery",
-  title: "Safe demo recovery",
-  show: "Show demo recovery",
-  hide: "Hide demo recovery",
-  start: "Start safe demo",
-  emergencyExit: "Emergency exit demo",
+  label: "Exam recovery",
+  title: "Exam restrictions released",
+  show: "Show exam recovery",
+  hide: "Hide exam recovery",
   statusUnavailable: "Recovery status unavailable. Use Ctrl+Alt+Shift+F12 or Windows Task Manager.",
-  startFailed: "Demo could not start. Recovery checks must pass.",
   exitFallback: "Use Ctrl+Alt+Shift+F12 or Windows Task Manager to exit.",
   status: (phase: string | undefined, reason: string | null | undefined) =>
-    `Recovery: ${phase ?? "checking"}${reason ? ` (${reason})` : ""}.${phase === "released" ? " Restart the app for a new demo." : ""}`,
-  /** The lease is five minutes unless a development build asked for a longer one. */
-  leaseLimit: (minutes: number) => (minutes === 5 ? "Maximum five minutes." : `Maximum ${minutes} minutes (development lease).`),
+    `Recovery: ${phase ?? "checking"}${reason ? ` (${reason})` : ""}.${phase === "released" ? " Restart the app to continue the exam." : ""}`,
+  leaseLimit: (minutes: number) => `Restrictions last at most ${minutes} minutes.`,
   details: (leaseLimit: string) =>
-    `${leaseLimit} Emergency exit: Ctrl+Alt+Shift+F12 or the button below. Windows security and Task Manager remain available. Forced recovery may lose unsaved in-memory edits. Work already saved on this device remains available for recovery. Exiting does not submit an exam.`,
+    `${leaseLimit} Emergency exit: Ctrl+Alt+Shift+F12. Windows security and Task Manager remain available. Forced recovery may lose unsaved in-memory edits. Work already saved on this device remains available for recovery. Exiting does not submit an exam.`,
 };
 
 // ── Device protection (main process) ───────────────────────────────────────────────────────────────────────────────

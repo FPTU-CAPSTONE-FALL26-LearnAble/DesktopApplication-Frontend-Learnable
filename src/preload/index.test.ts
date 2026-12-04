@@ -65,3 +65,18 @@ describe("preload bridge", () => {
     secondOff(); expect(bridge.removeListener).toHaveBeenCalledWith(LOCKDOWN_IPC.changed, expect.any(Function));
   });
 });
+
+it("delivers activity signals to subscribers and unsubscribes after the last one leaves", async () => {
+  await import("./index");
+  const [, api] = bridge.exposeInMainWorld.mock.calls[0] as [string, LearnableApi];
+  bridge.send.mockClear(); bridge.on.mockClear(); bridge.removeListener.mockClear();
+  const listener = vi.fn();
+  const off = api.lockdown.onActivity!(listener);
+  expect(bridge.send).toHaveBeenLastCalledWith(LOCKDOWN_IPC.activitySubscribe);
+  const signal = { type: "EXAM_WINDOW_FOCUS_LOST", metadata: {} };
+  bridge.on.mock.calls.find(call => call[0] === LOCKDOWN_IPC.activity)![1]({}, signal);
+  expect(listener).toHaveBeenCalledWith(signal);
+  off();
+  expect(bridge.send).toHaveBeenLastCalledWith(LOCKDOWN_IPC.activityUnsubscribe);
+  expect(bridge.removeListener).toHaveBeenCalledWith(LOCKDOWN_IPC.activity, expect.any(Function));
+});

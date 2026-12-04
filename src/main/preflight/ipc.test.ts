@@ -16,7 +16,7 @@ function bridge(observe: () => Promise<Partial<Record<Capability, Observation>>>
   const contents = { mainFrame: frame };
   const event = { sender: contents, senderFrame: frame } as unknown as IpcMainInvokeEvent;
   const window = { isDestroyed: () => false, webContents: contents } as unknown as BrowserWindow;
-  const preflight = createPreflight({ now: () => 1000, observe, schedule: { read: async () => identity }, scheduleProfile: "demo", rules: { capabilities: capabilities.map(id => ({ id, required: required.includes(id) })) } });
+  const preflight = createPreflight({ now: () => 1000, observe, schedule: { read: async () => identity }, rules: { capabilities: capabilities.map(id => ({ id, required: required.includes(id) })) } });
   registerPreflightHandlers(preflight, () => window, rendererUrl);
   const invoke = (channel: string, ...args: unknown[]) => handlers.get(channel)!(event, ...args);
   return { invoke, review: async () => (await invoke(PREFLIGHT_IPC.prepareSchedule, scope) as Review).preflight, event, frame };

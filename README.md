@@ -25,9 +25,7 @@ npm run dev
 
 Sign in as `SE1234` with password `123`. The mock walks the whole exam day; its control page at http://127.0.0.1:4000/dev lets you check the student in, open the exam or reset. See [fixtures/backend-mock/README.md](fixtures/backend-mock/README.md).
 
-> **Can't enter the exam?** Your env file must contain `VITE_DEV_SCHEDULE_PROFILE=demo`. Without it the app uses the production (`student-owned`) profile. That profile is not enabled yet, so entry always fails with `entry-failed`.
->
-> **Restrictions end after 5 minutes?** That is the demo lease. Add `VITE_DEV_LEASE_MINUTES=120` (whole minutes, 5 to 360) to run a full exam, then restart `npm run dev`.
+> **Restrictions last until the shift ends plus 10 minutes** (at most 6 hours), in development as in a packaged build. To leave sooner, press `Ctrl+Alt+Shift+F12` or close the app; restart it to re-enter.
 
 To use the live backend instead, point `VITE_API_BASE_URL` and `VITE_DEV_HTTP_API_HOSTS` at it (the examples are in `.env.example`). Development builds allow plain HTTP only to the hosts listed there. Packaged builds require an absolute `https://` API root.
 
@@ -43,9 +41,13 @@ To use the live backend instead, point `VITE_API_BASE_URL` and `VITE_DEV_HTTP_AP
 | `npm run test:recovery` | Launch real Electron sessions to test emergency recovery (about six minutes) |
 | `npm run sync:check` | Verify the UI copied from the web repo is untouched |
 | `npm run build` / `npm run dist` | Build, or build and package the Windows installer |
+| `npm run dist:prod` | Package `release/prod/LearnAble-<version>-portable.exe` against `https://api.learnable.site` (`.env.production`) |
+| `npm run dist:dev` | Package `release/dev/LearnAble-Dev-<version>-portable.exe` against the dev backend set in `.env.gcp.local` |
 | `npm run test:package-trust` | Fail if a build still contains development-only allowances |
 
 A pre-commit hook runs the typecheck and the boundary check.
+
+**Packaging.** A build refuses an API root that a packaged app would reject (relative, or not `https://`). The dev package is a single portable .exe, not an installer: it unpacks to `%TEMP%` on each launch, so it starts a few seconds slower. It is named "LearnAble Dev" and keeps its own sign-in and settings. `.env.gcp.local` is gitignored; create it with `VITE_API_BASE_URL=https://<dev-host>/api/v1`, and rebuild when the dev host changes.
 
 ## Where things are
 

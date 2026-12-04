@@ -331,7 +331,7 @@ export function CodingWorkspace({
           <Play aria-hidden />
         )}
         {running ? strings.running : strings.run}
-        <span aria-hidden className="text-sm opacity-90">
+        <span aria-hidden className="text-sm">
           {strings.runShortcut}
         </span>
       </Button>
@@ -361,7 +361,15 @@ export function CodingWorkspace({
       >
         {strings.problem}
       </SectionHeader>
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pt-4 pb-6">
+      {/* Focusable so keyboard users can scroll a long statement (WCAG 2.1.1). */}
+      <div
+        role="group"
+        aria-labelledby={ids.problem}
+        // A scrollable area must be focusable to be scrolled by keyboard.
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        tabIndex={0}
+        className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pt-4 pb-6 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring focus-visible:outline-solid"
+      >
         {coding.title ? (
           <h3 lang={stemLang} className="text-2xl leading-tight font-semibold">
             {coding.title}

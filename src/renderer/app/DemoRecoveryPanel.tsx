@@ -29,7 +29,8 @@ export function DemoRecoveryPanel() {
   useEffect(() => {
     try { window.localStorage.setItem(COLLAPSED_KEY, String(collapsed)); } catch { /* Only the collapsed state is not remembered. */ }
   }, [collapsed]);
-  if (!api || state?.phase !== "released") return null;
+  // A verified submission closes the lease normally: the exam page already says so, and there is nothing to recover.
+  if (!api || state?.phase !== "released" || state.reason === "lease-closed") return null;
   const status = t.status(state.phase, state.reason);
   const toggle = <button type="button" aria-expanded={!collapsed} aria-controls="demo-recovery-details"
     aria-label={collapsed ? t.show : t.hide} title={collapsed ? t.show : t.hide}
@@ -52,7 +53,7 @@ export function DemoRecoveryPanel() {
   </aside>;
 }
 
-/** The lease is five minutes unless a development build asked for a longer one. */
+/** The session's one lease, in whole minutes (at most six hours). */
 function leaseLimit(leaseMs: number | undefined) {
-  return t.leaseLimit(Math.round((leaseMs ?? 300_000) / 60_000));
+  return t.leaseLimit(Math.round((leaseMs ?? 21_600_000) / 60_000));
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ActivitySignal } from "../domain/activity";
 import { signInPairSchema } from "./auth";
 
 export const entrySchema = z.object({ requestId: z.string().uuid(), preflightId: z.string().uuid() }).strict();
@@ -67,5 +68,12 @@ export interface LockdownApi {
    */
   resumeSignIn(request: z.infer<typeof signInRequestSchema>): Promise<LockdownResult>;
   onState(listener: (state: LockdownState) => void): () => void;
+  /**
+   * Activity-logging observations main makes during the exam (window focus, minimize, full screen, refused shortcuts,
+   * policy-listed applications), already mapped to the exam service's allow-listed events. Optional: older bridges lack it.
+   */
+  onActivity?(listener: (signal: ActivitySignal) => void): () => void;
 }
-export const LOCKDOWN_IPC = { state: "lockdown:get-state", entry: "lockdown:enter", reconcile: "lockdown:reconcile-attempt", confirmSubmission: "lockdown:confirm-submission", exit: "lockdown:emergency-exit", signIn: "lockdown:resume-sign-in", subscribe: "lockdown:subscribe", unsubscribe: "lockdown:unsubscribe", changed: "lockdown:state" } as const;
+/** How the exam window's controls were broken, as main observed it. */
+export type WindowControlFailure = "minimize" | "hide" | "resize" | "leave-full-screen";
+export const LOCKDOWN_IPC = { state: "lockdown:get-state", entry: "lockdown:enter", reconcile: "lockdown:reconcile-attempt", confirmSubmission: "lockdown:confirm-submission", exit: "lockdown:emergency-exit", signIn: "lockdown:resume-sign-in", subscribe: "lockdown:subscribe", unsubscribe: "lockdown:unsubscribe", changed: "lockdown:state", activitySubscribe: "lockdown:activity-subscribe", activityUnsubscribe: "lockdown:activity-unsubscribe", activity: "lockdown:activity" } as const;
