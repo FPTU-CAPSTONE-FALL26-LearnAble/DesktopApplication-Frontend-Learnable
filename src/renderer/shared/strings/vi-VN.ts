@@ -23,6 +23,14 @@ export const viVN: Catalog<EnStrings> = {
       opening: (name: string) => `Đang mở ${name}`,
       focused: (name: string, kind: string) => (kind ? `${name}, ${kind}` : name),
       hovering: (name: string, kind: string) => (kind ? `Đang trỏ vào ${name}, ${kind}` : `Đang trỏ vào ${name}`),
+      sections: (names: readonly string[], more: number) =>
+        `${names.length + more} phần: ${names.join(", ")}${more ? `, và ${more} phần khác` : ""}.`,
+      items: (names: readonly string[], more: number) =>
+        `Danh sách ${names.length + more} mục: ${names.join(", ")}${more ? `, và ${more} mục khác` : ""}.`,
+      inSection: (name: string) => `Phần ${name}`,
+      position: (n: number, total: number) => `${n} trên ${total}`,
+      whereAmI: (page: string, section: string, control: string) =>
+        [page, section && `Phần ${section}`, control].filter(Boolean).join(". "),
       typing: {
         space: "dấu cách",
         empty: "trống",
@@ -225,7 +233,7 @@ export const viVN: Catalog<EnStrings> = {
       },
       changePagePublic: {
         title: "Chuyển trang",
-        text: "Để chuyển trang, bấm một phím số. Phím 1 mở trang chủ, 2 đến 5 mở các trang khác, phím 0 mở trang đăng nhập. Khi trang mới mở, LearnAble sẽ đọc tên trang.",
+        text: "Để chuyển trang, bấm một phím số. Phím 1 mở trang chủ, 2 đến 6 mở các trang khác, phím 0 mở trang đăng nhập. Khi trang mới mở, LearnAble sẽ đọc tên trang.",
       },
       changePageStudent: {
         title: "Chuyển trang",
@@ -233,7 +241,7 @@ export const viVN: Catalog<EnStrings> = {
       },
       move: {
         title: "Di chuyển trong trang",
-        text: "Để di chuyển trong trang, bấm mũi tên xuống để tới điều khiển tiếp theo, mũi tên lên để về điều khiển trước. Phím Tab và Shift Tab cũng dùng được. Bấm Enter để dùng điều khiển đang chọn.",
+        text: "Để di chuyển trong trang, bấm mũi tên xuống để tới điều khiển tiếp theo, mũi tên lên để về điều khiển trước. Phím Tab và Shift Tab cũng dùng được. Bấm Enter để dùng điều khiển đang chọn. Bấm Alt và W bất cứ lúc nào để nghe mình đang ở trang nào, phần nào, và trang có những gì.",
       },
       sounds: {
         title: "Âm thanh",
@@ -659,7 +667,7 @@ export const viVN: Catalog<EnStrings> = {
         how: "Gõ câu hỏi, hoặc nói câu hỏi.",
         askChat: "Gõ câu hỏi rồi bấm Enter.",
         askVoice: "Bấm Bắt đầu nói, rồi nói câu hỏi của bạn.",
-        answer: "Đọc hoặc nghe câu trả lời ở bên phải. Hỏi lại bằng lời đơn giản hơn, hoặc đặt câu hỏi khác.",
+        answer: "Đọc hoặc nghe câu trả lời ở bên phải, rồi hỏi tiếp ở ô bên dưới. Trợ lý nhớ nội dung cuộc trò chuyện này.",
         waiting: "Câu trả lời đang tới. Câu trả lời sẽ được đọc to khi có.",
         noAnswer: "Chưa có câu trả lời. Hãy đặt câu hỏi trước.",
       },
@@ -667,6 +675,7 @@ export const viVN: Catalog<EnStrings> = {
       next: "Bước tiếp",
       readAnswer: "Tới câu trả lời",
       askAnother: "Hỏi câu khác",
+      followUp: "Hỏi tiếp",
     },
     send: "Gửi",
     sending: "Đang suy nghĩ…",
