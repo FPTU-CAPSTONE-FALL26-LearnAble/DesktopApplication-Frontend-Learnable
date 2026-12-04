@@ -119,6 +119,15 @@ batch is printed as `[MockBackend] Activity +N: ...`.
 * `GET /dev/activity-log`: Sessions and stored events, in sequence order.
 * `POST /dev/activity-upload`: `{ "mode": "normal" | "fails-once" | "window-closed" }`. Start-up equivalent: `MOCK_ACTIVITY_UPLOAD`.
 
+## Live monitoring heartbeat
+
+While the attempt is active the desktop sends `POST /api/v1/exam-attempts/{attemptId}/monitoring/heartbeat` every 15–20 s
+(`{ clientSessionId, sequenceNumber, cameraStatus }`). The mock checks it like the exam service: the first
+`clientSessionId` is kept (`MONITORING_SESSION_CHANGED` otherwise), only a higher sequence number moves Last seen, and an
+attempt that is no longer active answers 409. Each accepted beat is printed as `[MockBackend] Heartbeat #N`.
+
+* `GET /dev/monitoring`: Last seen, sequence number, session and the connection the Examiner would see (`Online`, `Stale` at 45 s, `Offline` at 90 s, `NotApplicable` once the attempt is over).
+
 ## Dev Control Hooks
 
 * `GET /dev`: The control page above

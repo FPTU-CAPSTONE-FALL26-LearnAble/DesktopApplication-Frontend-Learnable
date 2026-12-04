@@ -17,6 +17,7 @@ import { useExamTimer } from "./useExamTimer";
 import { useExamPlayerView } from "../player/useExamPlayerView";
 import { useEssayDraft } from "../player/useEssayDraft";
 import { useActivityLog } from "./useActivityLog";
+import { useMonitoringHeartbeat } from "./useMonitoringHeartbeat";
 
 export interface ActivePlayerInput {
   snapshot: AttemptSnapshot;
@@ -116,6 +117,8 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
 
   const submitted = submissionState.phase === "submitted";
   useEffect(() => { if (submitted) activity.end("Submitted"); }, [submitted, activity]);
+  // Live Monitoring sees the attempt as connected only while this device can still answer it.
+  useMonitoringHeartbeat(snapshot.attemptId, candidateId, !submitted && !timeUp);
   const gesture = useAttemptGestures({
     deviceResult,
     canStart: Boolean(attempt) && canEdit,

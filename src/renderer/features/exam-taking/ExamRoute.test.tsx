@@ -13,6 +13,8 @@ import type { SelectionAnswer, SubmissionRequest } from "@shared/domain/attempt"
 
 // Activity logging has its own route test (ExamRoute.activity.test.tsx); here it would add requests these tests count.
 vi.mock("./session/useActivityLog", () => ({ useActivityLog: () => ({ record() {}, end() {} }) }));
+// The monitoring heartbeat has its own tests (monitoring/heartbeat.test.ts); here it would add requests these tests count.
+vi.mock("./session/useMonitoringHeartbeat", () => ({ useMonitoringHeartbeat: () => {} }));
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string; request: SubmissionRequest<SelectionAnswer> }[] };
 const cases = __ATTEMPT_PROVIDER_CASES__.cases;
 const clients: QueryClient[] = [];
