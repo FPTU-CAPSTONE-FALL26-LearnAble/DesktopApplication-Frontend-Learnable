@@ -23,7 +23,6 @@ In `.env.development.local` (or `.env.local`):
 ```env
 VITE_API_BASE_URL=http://127.0.0.1:4000/api/v1
 VITE_DEV_HTTP_API_HOSTS=127.0.0.1:4000
-VITE_DEV_SCHEDULE_PROFILE=demo
 ```
 
 ## Available Endpoints
