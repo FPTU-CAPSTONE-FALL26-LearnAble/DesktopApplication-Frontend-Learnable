@@ -26,23 +26,24 @@ describe("player option radio groups", () => {
     render(<Contrast />);
     const group = screen.getByRole("radiogroup", { name: "Contrast" });
     expect(group).toBeInTheDocument();
-    const [first, second, third] = screen.getAllByRole("radio");
-    expect([first, second, third].map((radio) => radio.tabIndex)).toEqual([0, -1, -1]);
+    const radios = screen.getAllByRole("radio");
+    const [first, second, , last] = radios;
+    expect(radios.map((radio) => radio.tabIndex)).toEqual([0, -1, -1, -1]);
 
     await user.tab();
     expect(first).toHaveFocus();
     await user.keyboard("{ArrowDown}");
     expect(second).toHaveFocus();
     expect(second).toBeChecked();
-    expect([first, second, third].map((radio) => radio.tabIndex)).toEqual([-1, 0, -1]);
-    await user.keyboard("{ArrowRight}{ArrowRight}");
+    expect(radios.map((radio) => radio.tabIndex)).toEqual([-1, 0, -1, -1]);
+    await user.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}");
     expect(first).toHaveFocus();
     expect(first).toBeChecked();
     await user.keyboard("{ArrowUp}");
-    expect(third).toHaveFocus();
-    expect(third).toBeChecked();
+    expect(last).toHaveFocus();
+    expect(last).toBeChecked();
     await user.keyboard("{ArrowLeft}");
-    expect(second).toBeChecked();
+    expect(radios[2]).toBeChecked();
   });
 
   it("go to the first and last text size with Home and End", async () => {

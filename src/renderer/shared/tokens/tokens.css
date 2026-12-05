@@ -129,7 +129,7 @@
   --popover: var(--color-slate-900);
   --popover-foreground: var(--color-slate-50);
   --primary: var(--color-brand-600);
-  --primary-foreground: var(--color-brand-50);
+  --primary-foreground: var(--color-white);
   --primary-hover: var(--color-brand-600);
   --secondary: var(--color-slate-800);
   --secondary-foreground: var(--color-slate-50);
@@ -184,68 +184,12 @@
 }
 
 /*
- * Contrast themes a student can choose (kept on the device, no Backend call).
- * Every one stays at or above the default's contrast: text ≥ 7:1, non-text
+ * The other themes a student can choose, one per value of the Backend's
+ * `ContrastTheme` (see `shared/a11y/contrastTheme.ts`). Every one stays at or above the default's contrast: text ≥ 7:1, non-text
  * UI ≥ 4.5:1. They only swap the semantic tokens above, so every screen
  * follows without knowing a theme exists. The dark ones are applied together
  * with `.dark`, so `dark:` utilities keep working.
  */
-
-/* White on black, yellow for actions and focus. */
-[data-contrast="black"] {
-  --background: var(--color-black);
-  --foreground: var(--color-white);
-  --card: var(--color-neutral-950);
-  --card-foreground: var(--color-white);
-  --popover: var(--color-neutral-950);
-  --popover-foreground: var(--color-white);
-  --primary: var(--color-yellow-300);
-  --primary-foreground: var(--color-black);
-  --primary-hover: var(--color-yellow-200);
-  --secondary: var(--color-neutral-800);
-  --secondary-foreground: var(--color-white);
-  --muted: var(--color-neutral-800);
-  --muted-foreground: var(--color-neutral-300);
-  --accent: var(--color-neutral-800);
-  --accent-foreground: var(--color-white);
-  --warning: var(--color-yellow-950);
-  --warning-foreground: var(--color-yellow-200);
-  --success: var(--color-green-950);
-  --success-foreground: var(--color-green-200);
-  --success-border: var(--color-green-400);
-  --info: var(--color-neutral-950);
-  --info-foreground: var(--color-cyan-200);
-  --destructive: var(--color-red-400);
-  --destructive-foreground: var(--color-black);
-  --border: var(--color-neutral-400);
-  --input: var(--color-neutral-400);
-  --checkbox: var(--color-neutral-300);
-  --color-focus: var(--color-yellow-300);
-  --ring: var(--color-yellow-300);
-  --sidebar: var(--color-black);
-  --sidebar-foreground: var(--color-white);
-  --sidebar-primary: var(--color-yellow-300);
-  --sidebar-primary-foreground: var(--color-black);
-  --sidebar-accent: var(--color-neutral-800);
-  --sidebar-accent-foreground: var(--color-white);
-  --sidebar-border: var(--color-neutral-400);
-  --sidebar-ring: var(--color-yellow-300);
-  --player-accent: var(--color-yellow-300);
-  --player-accent-foreground: var(--color-black);
-  --player-accent-soft: var(--color-neutral-900);
-  --player-accent-soft-foreground: var(--color-white);
-  --player-accent-soft-border: var(--color-yellow-300);
-  --player-selected-border: var(--color-yellow-300);
-  --player-flag: var(--color-neutral-800);
-  --player-flag-foreground: var(--color-yellow-200);
-  --player-flag-border: var(--color-yellow-300);
-  --player-table-header: var(--color-black);
-  --player-neutral-badge: var(--color-neutral-900);
-  --player-neutral-badge-foreground: var(--color-neutral-300);
-  --player-neutral-badge-border: var(--color-neutral-400);
-  --player-option-badge: var(--color-neutral-800);
-  --player-connected: var(--color-green-400);
-}
 
 /* Yellow on black: the classic low-vision pairing, less glare than white. */
 [data-contrast="yellow"] {
@@ -288,9 +232,10 @@
   --sidebar-ring: var(--color-white);
   --player-accent: var(--color-yellow-300);
   --player-accent-foreground: var(--color-black);
-  --player-accent-soft: var(--color-neutral-900);
+  /* The current question is a filled tile with a cyan edge, not just a border. */
+  --player-accent-soft: var(--color-cyan-950);
   --player-accent-soft-foreground: var(--color-yellow-300);
-  --player-accent-soft-border: var(--color-yellow-300);
+  --player-accent-soft-border: var(--color-cyan-300);
   --player-selected-border: var(--color-white);
   --player-flag: var(--color-neutral-900);
   --player-flag-foreground: var(--color-yellow-300);
@@ -357,100 +302,6 @@
   --player-neutral-badge-border: var(--color-black);
   --player-option-badge: var(--color-neutral-200);
   --player-connected: var(--color-green-800);
-}
-
-/*
- * The assessment player's own contrast switch (AssessmentPlayerContrastOptions). The
- * desktop exam client sets these on <html>; they also carry the player tokens.
- */
-:root[data-contrast="inverted"] {
-  --background: #000000;
-  --foreground: #ffffff;
-  --card: #000000;
-  --card-foreground: #ffffff;
-  --popover: #232323;
-  --popover-foreground: #ffffff;
-  --primary: #d59369;
-  --primary-foreground: #000000;
-  --primary-hover: #e6bba0;
-  --secondary: #101010;
-  --secondary-foreground: #ffffff;
-  --muted: #1b1b1b;
-  --muted-foreground: #cccccc;
-  --accent: #262626;
-  --accent-foreground: #ffffff;
-  --warning: #262626;
-  --warning-foreground: #f2c602;
-  --success: #147b50;
-  --success-foreground: #ffffff;
-  --info: #0d0d14;
-  --info-foreground: #84e1d5;
-  --destructive: #66e8ff;
-  --border: #7a7a7a;
-  --checkbox: #c1c1c1;
-  --input: #c1c1c1;
-  --color-focus: #f1670f;
-  --ring: #f1670f;
-  --player-accent: #d59369;
-  --player-accent-foreground: #000000;
-  --player-accent-soft: #44270f;
-  --player-accent-soft-foreground: #ffffff;
-  --player-accent-soft-border: #d59369;
-  --player-selected-border: #d59369;
-  --player-flag: #262626;
-  --player-flag-foreground: #f2c602;
-  --player-flag-border: #b2b2b2;
-  --player-table-header: #000000;
-  --player-neutral-badge: #101010;
-  --player-neutral-badge-foreground: #cccccc;
-  --player-neutral-badge-border: #7a7a7a;
-  --player-option-badge: #333333;
-  --player-connected: #84e1d5;
-}
-
-:root[data-contrast="yellowOnBlack"] {
-  --background: #000000;
-  --foreground: #ffff00;
-  --card: #000000;
-  --card-foreground: #ffff00;
-  --popover: #232323;
-  --popover-foreground: #ffff00;
-  --primary: #ffff00;
-  --primary-foreground: #000000;
-  --primary-hover: #d9d900;
-  --secondary: #1b1b1b;
-  --secondary-foreground: #ffff00;
-  --muted: #272727;
-  --muted-foreground: #ffff99;
-  --accent: #262626;
-  --accent-foreground: #ffff00;
-  --warning: #262626;
-  --warning-foreground: #f2c602;
-  --success: #002b2b;
-  --success-foreground: #ffff54;
-  --info: #002b2b;
-  --info-foreground: #00ffff;
-  --destructive: #f04242;
-  --border: #aaaaaa;
-  --checkbox: #ffff00;
-  --input: #ffff00;
-  --color-focus: #00ffff;
-  --ring: #00ffff;
-  --player-accent: #ffff00;
-  --player-accent-foreground: #000000;
-  --player-accent-soft: #002b2b;
-  --player-accent-soft-foreground: #ffff00;
-  --player-accent-soft-border: #00ffff;
-  --player-selected-border: #00ffff;
-  --player-flag: #262626;
-  --player-flag-foreground: #ffff00;
-  --player-flag-border: #ffff00;
-  --player-table-header: #000000;
-  --player-neutral-badge: #272727;
-  --player-neutral-badge-foreground: #ffff00;
-  --player-neutral-badge-border: #aaaaaa;
-  --player-option-badge: #333333;
-  --player-connected: #00ffff;
 }
 
 /* Every theme other than the default light one shows code in monochrome:

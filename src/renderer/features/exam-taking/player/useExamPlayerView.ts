@@ -1,19 +1,17 @@
 import { useEffect, useState } from "react";
-import { a11ySettingsStore } from "@/features/a11y-profile";
+import { a11ySettingsStore, useA11ySettings } from "@/features/a11y-profile";
 import type { ContrastOption } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
 import { TEXT_SCALES, type TextScaleOption } from "@/shared/ui/patterns/exam/AssessmentPlayerTextSizeOptions";
 
 const STORAGE_KEY = "learnable.examPlayerView";
-const CONTRASTS: readonly ContrastOption[] = ["default", "inverted", "yellowOnBlack"];
 
-export interface ExamPlayerView { contrast: ContrastOption; textScale: TextScaleOption }
+/** Older copies also hold a `contrast`; the settings store moved it into the app theme (version 3) and it is ignored. */
+interface StoredView { textScale: TextScaleOption }
 
-function stored(): ExamPlayerView | null {
+function stored(): TextScaleOption | null {
   try {
-    const value = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as Partial<ExamPlayerView> | null;
-    if (value && CONTRASTS.includes(value.contrast as ContrastOption) && TEXT_SCALES.includes(value.textScale as TextScaleOption)) {
-      return { contrast: value.contrast as ContrastOption, textScale: value.textScale as TextScaleOption };
-    }
+    const value = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as Partial<StoredView> | null;
+    if (value && TEXT_SCALES.includes(value.textScale as TextScaleOption)) return value.textScale as TextScaleOption;
   } catch { /* A damaged or unreadable copy counts as nothing chosen yet. */ }
   return null;
 }
@@ -30,34 +28,33 @@ function setTextScale(root: HTMLElement, percent: number) {
 }
 
 /**
- * The exam player's own Contrast and Text size, chosen in its Options overlay. They apply to the whole window while
- * the player is open, are kept on this computer for the next exam, and give the app's own settings back on leaving.
+ * The exam player's Contrast and Text size, chosen in its Options overlay.
+ *
+ * Contrast is the app's colour theme itself (one of the four the student's account can hold), so a choice made here
+ * stays for the rest of the app. Text size is the player's own: it applies to the whole window while the player is
+ * open, is kept on this computer for the next exam, and gives the app's text size back on leaving.
  */
 export function useExamPlayerView() {
-  const [view, setView] = useState<ExamPlayerView>(() => stored() ?? { contrast: "default", textScale: fromAppTextScale() });
+  const contrast = useA11ySettings(s => s.theme);
+  const [textScale, setPlayerTextScale] = useState<TextScaleOption>(() => stored() ?? fromAppTextScale());
 
   useEffect(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(view)); } catch { /* Still applies for this exam. */ }
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ textScale } satisfies StoredView)); } catch { /* Still applies for this exam. */ }
     const root = document.documentElement;
-    const apply = () => {
-      if (view.contrast === "default") delete root.dataset.contrast;
-      else root.dataset.contrast = view.contrast;
-      setTextScale(root, view.textScale);
-    };
+    const apply = () => setTextScale(root, textScale);
     apply();
     // Changing any app setting (Read aloud, for one) reapplies the app's text size; the player's choice stays on top.
     const stop = a11ySettingsStore.subscribe(apply);
     return () => {
       stop();
-      delete root.dataset.contrast;
       setTextScale(root, a11ySettingsStore.getState().textScale);
     };
-  }, [view]);
+  }, [textScale]);
 
   return {
-    contrast: view.contrast,
-    textScale: view.textScale,
-    onContrastChange: (contrast: ContrastOption) => setView(current => ({ ...current, contrast })),
-    onTextScaleChange: (textScale: TextScaleOption) => setView(current => ({ ...current, textScale })),
+    contrast,
+    textScale,
+    onContrastChange: (theme: ContrastOption) => a11ySettingsStore.getState().set({ theme }),
+    onTextScaleChange: setPlayerTextScale,
   };
 }

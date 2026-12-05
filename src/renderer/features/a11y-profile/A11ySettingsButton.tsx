@@ -1,5 +1,7 @@
 import { PersonStanding } from "lucide-react";
 import { accessibilityPanel as t } from "@/strings";
+import { CONTRAST_THEMES, toContrastTheme } from "@/shared/a11y/contrastTheme";
+import { vi } from "@/shared/strings/vi";
 import { Button } from "@/shared/ui/primitives/button";
 import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import {
@@ -43,13 +45,13 @@ function Choices<T extends number>({ legend, name, values, value, label, onChang
 }
 
 /**
- * Nút Accessibility ở footer, ngay trước nút chính: cỡ chữ, đọc to (TTS), giao diện tối.
+ * Nút Accessibility ở footer, ngay trước nút chính: cỡ chữ, đọc to (TTS), màu giao diện.
  * Cài đặt áp cho cả app (lib/a11y) và giữ qua lần mở sau.
  */
 export function A11ySettingsButton() {
   const textScale = useA11ySettings((s) => s.textScale);
   const readAloud = useA11ySettings((s) => s.readAloud);
-  const dark = useA11ySettings((s) => s.dark);
+  const theme = useA11ySettings((s) => s.theme);
   const zoom = useA11ySettings((s) => s.zoom);
   const speechRate = useA11ySettings((s) => s.speechRate);
   const rates = SPEECH_RATES.includes(speechRate) ? SPEECH_RATES : [...SPEECH_RATES, speechRate].sort((a, b) => a - b);
@@ -101,19 +103,18 @@ export function A11ySettingsButton() {
         <Choices legend={t.speechRate} name="speech-rate" values={rates} value={speechRate}
           label={t.speechRateValue} onChange={(value) => set({ speechRate: value })} />
 
-        <div className="flex items-center gap-3">
-          <Checkbox
-            id="dark-theme"
-            checked={dark}
-            onCheckedChange={(checked) => set({ dark: checked === true })}
-          />
-          <Label
-            htmlFor="dark-theme"
-            className="min-h-11 text-base font-semibold"
-          >
-            {t.dark}
-          </Label>
-        </div>
+        <fieldset className="m-0 flex flex-col gap-3 border-0 p-0">
+          <legend className="mb-3 font-semibold">{t.theme}</legend>
+          <RadioGroup value={theme} onValueChange={(next) => set({ theme: toContrastTheme(next) })}>
+            {CONTRAST_THEMES.map((choice) => (
+              <div key={choice} className="flex min-h-11 items-center gap-3">
+                <RadioGroupItem id={`theme-${choice}`} value={choice} aria-describedby={`theme-${choice}-hint`} />
+                <Label htmlFor={`theme-${choice}`} className="text-base">{vi.a11ySettings.themes[choice].name}</Label>
+                <span id={`theme-${choice}-hint`} className="sr-only">{vi.a11ySettings.themes[choice].description}</span>
+              </div>
+            ))}
+          </RadioGroup>
+        </fieldset>
       </DialogContent>
     </Dialog>
   );

@@ -3,15 +3,16 @@ import { a11ySettingsStore, applyA11ySettings } from "./a11ySettings";
 import { startReadAloud } from "../services/readAloud";
 
 afterEach(() => {
-  a11ySettingsStore.getState().set({ textScale: 100, readAloud: false, dark: false, speechRate: 1, zoom: 100 });
+  a11ySettingsStore.getState().set({ textScale: 100, readAloud: false, theme: "default", speechRate: 1, zoom: 100 });
   document.body.innerHTML = "";
+  localStorage.clear();
 });
 
 describe("persisted Read aloud consent", () => {
   it("resets legacy speech opt-in once while preserving preferences and later opt-in", async () => {
     localStorage.setItem("learnable.a11y", JSON.stringify({ state: { textScale: 150, dark: true, readAloud: true }, version: 0 }));
     await a11ySettingsStore.persist.rehydrate();
-    expect(a11ySettingsStore.getState()).toMatchObject({ textScale: 150, dark: true, readAloud: false });
+    expect(a11ySettingsStore.getState()).toMatchObject({ textScale: 150, theme: "dark", readAloud: false });
     a11ySettingsStore.getState().set({ readAloud: true });
     await a11ySettingsStore.persist.rehydrate();
     expect(a11ySettingsStore.getState().readAloud).toBe(true);
@@ -22,22 +23,56 @@ describe("settings saved before speech rate and zoom existed", () => {
   it("keep the student's choices, including an explicit Read aloud opt-in, and start speech rate and zoom at their defaults", async () => {
     localStorage.setItem("learnable.a11y", JSON.stringify({ state: { textScale: 125, dark: true, readAloud: true }, version: 1 }));
     await a11ySettingsStore.persist.rehydrate();
-    expect(a11ySettingsStore.getState()).toMatchObject({ textScale: 125, dark: true, readAloud: true, speechRate: 1, zoom: 100 });
+    expect(a11ySettingsStore.getState()).toMatchObject({ textScale: 125, theme: "dark", readAloud: true, speechRate: 1, zoom: 100 });
+  });
+});
+
+describe("settings saved before the colour theme existed (version 2)", () => {
+  it("turn the Dark switch into the dark theme and drop it", async () => {
+    localStorage.setItem("learnable.a11y", JSON.stringify({ state: { textScale: 100, dark: true, readAloud: false, speechRate: 1, zoom: 100 }, version: 2 }));
+    await a11ySettingsStore.persist.rehydrate();
+    expect(a11ySettingsStore.getState().theme).toBe("dark");
+    expect(a11ySettingsStore.getState()).not.toHaveProperty("dark");
+  });
+
+  it("keep the exam player's last contrast choice as the theme, moved to the closest remaining one", async () => {
+    localStorage.setItem("learnable.examPlayerView", JSON.stringify({ contrast: "yellowOnBlack", textScale: 125 }));
+    localStorage.setItem("learnable.a11y", JSON.stringify({ state: { dark: false }, version: 2 }));
+    await a11ySettingsStore.persist.rehydrate();
+    expect(a11ySettingsStore.getState().theme).toBe("yellow");
+
+    localStorage.setItem("learnable.examPlayerView", JSON.stringify({ contrast: "inverted", textScale: 100 }));
+    localStorage.setItem("learnable.a11y", JSON.stringify({ state: { dark: false }, version: 2 }));
+    await a11ySettingsStore.persist.rehydrate();
+    expect(a11ySettingsStore.getState().theme).toBe("dark");
+  });
+
+  it("start on the default theme when nothing was chosen", async () => {
+    localStorage.setItem("learnable.a11y", JSON.stringify({ state: { dark: false }, version: 2 }));
+    await a11ySettingsStore.persist.rehydrate();
+    expect(a11ySettingsStore.getState().theme).toBe("default");
   });
 });
 
 describe("applyA11ySettings", () => {
-  it("scales only the type scale and toggles the dark theme", () => {
+  it("scales only the type scale and applies the colour theme", () => {
     const root = document.documentElement;
     const stop = applyA11ySettings();
-    a11ySettingsStore.getState().set({ textScale: 150, dark: true });
+    a11ySettingsStore.getState().set({ textScale: 150, theme: "dark" });
     expect(root.style.getPropertyValue("--text-scale")).toBe("1.5");
     expect(root.style.fontSize).toBe("");
     expect(root.classList.contains("dark")).toBe(true);
+    // Dark sets data-contrast too, which turns the code editor's colours monochrome.
+    expect(root.dataset.contrast).toBe("dark");
 
-    a11ySettingsStore.getState().set({ textScale: 100, dark: false });
+    a11ySettingsStore.getState().set({ theme: "white" });
+    expect(root.dataset.contrast).toBe("white");
+    expect(root.classList.contains("dark")).toBe(false);
+
+    a11ySettingsStore.getState().set({ textScale: 100, theme: "default" });
     expect(root.style.getPropertyValue("--text-scale")).toBe("");
     expect(root.classList.contains("dark")).toBe(false);
+    expect(root.dataset.contrast).toBeUndefined();
     stop();
   });
 });

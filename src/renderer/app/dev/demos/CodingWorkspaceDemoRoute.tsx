@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { AssessmentPlayer } from "@/shared/ui/patterns/exam/AssessmentPlayer";
+import { applyContrastTheme } from "@/shared/a11y/contrastTheme";
 import type { ContrastOption } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
 import type { TextScaleOption } from "@/shared/ui/patterns/exam/AssessmentPlayerTextSizeOptions";
 import type { Answers, PlayerNavigation } from "@/shared/ui/patterns/exam/assessment-player-types";
@@ -56,12 +57,9 @@ export function CodingWorkspaceDemoRoute() {
   }, [textScale]);
 
   useEffect(() => {
-    const root = document.documentElement;
-    if (contrast === "default") delete root.dataset.contrast;
-    else root.dataset.contrast = contrast;
-    return () => {
-      delete root.dataset.contrast;
-    };
+    applyContrastTheme(contrast);
+    // Give the app's own theme back on leaving.
+    return () => applyContrastTheme(a11ySettingsStore.getState().theme);
   }, [contrast]);
 
   return (

@@ -32,12 +32,12 @@
   --scrollbar-thumb-color: rgba(255, 255, 255, 0.4);
 }
 
-:root[data-contrast="inverted"] {
-  --scrollbar-thumb-color: rgba(255, 255, 255, 0.45);
+:root[data-contrast="yellow"] {
+  --scrollbar-thumb-color: rgba(255, 223, 32, 0.6);
 }
 
-:root[data-contrast="yellowOnBlack"] {
-  --scrollbar-thumb-color: rgba(255, 255, 0, 0.45);
+:root[data-contrast="white"] {
+  --scrollbar-thumb-color: rgba(0, 0, 0, 0.6);
 }
 
 code,

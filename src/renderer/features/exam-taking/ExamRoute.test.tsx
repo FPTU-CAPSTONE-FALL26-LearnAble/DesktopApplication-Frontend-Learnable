@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 import { afterEach, expect, it, vi } from "vitest";
+import { a11ySettingsStore } from "@/features/a11y-profile";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -262,7 +263,7 @@ it("keeps editing open and updates the displayed deadline when authoritativeDead
   await screen.findByText("Answers saved");
 });
 
-it("offers the player's contrast and text size without Language, and hides and shows the remaining time", async () => {
+it("offers the app's colour theme and the player's text size without Language, and hides and shows the remaining time", async () => {
   const wire = cases.find(c => c.name === "single-resumed")!;
   const data = JSON.parse(wire.response).data;
   vi.stubGlobal("fetch", vi.fn(async () => new Response(wire.response)));
@@ -278,8 +279,9 @@ it("offers the player's contrast and text size without Language, and hides and s
   expect(root.style.getPropertyValue("--text-scale")).toBe("1.5");
   await user.click(screen.getByRole("button", { name: "Back to options" }));
   await user.click(screen.getByRole("button", { name: "Contrast" }));
-  await user.click(screen.getByRole("radio", { name: "Inverted" }));
-  expect(root.dataset.contrast).toBe("inverted");
+  await user.click(screen.getByRole("radio", { name: "Dark" }));
+  // Contrast is the app's own theme, so the choice outlives the exam.
+  expect(a11ySettingsStore.getState().theme).toBe("dark");
   await user.keyboard("{Escape}");
   await waitFor(() => expect(options).toHaveFocus());
 
@@ -295,6 +297,7 @@ it("offers the player's contrast and text size without Language, and hides and s
   expect(screen.getByText("Time remaining")).toBeInTheDocument();
   expect(toggle).toHaveAttribute("aria-pressed", "false");
   view.unmount();
-  expect(root.dataset.contrast).toBeUndefined();
+  expect(a11ySettingsStore.getState().theme).toBe("dark");
   expect(root.style.getPropertyValue("--text-scale")).toBe("");
+  a11ySettingsStore.getState().set({ theme: "default" });
 });

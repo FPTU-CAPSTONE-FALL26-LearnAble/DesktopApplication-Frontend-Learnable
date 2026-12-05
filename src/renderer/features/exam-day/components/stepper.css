@@ -15,6 +15,13 @@
   --stepper-on-accent: var(--background);
 }
 
+/* The high-contrast themes draw the stepper in their own two colours. */
+[data-contrast="yellow"] .exam-stepper,
+[data-contrast="white"] .exam-stepper {
+  --stepper-accent: var(--foreground);
+  --stepper-on-accent: var(--background);
+}
+
 .exam-stepper__steps {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
