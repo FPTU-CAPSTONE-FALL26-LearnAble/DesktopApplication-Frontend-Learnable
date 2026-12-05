@@ -40,7 +40,7 @@ export interface PlayerControls {
 export function AssessmentPlayerControlsHelp({ controls }: { controls: PlayerControls }) {
   const strings = vi.exam.player;
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 overflow-y-auto font-sans text-base text-foreground">
+    <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-col gap-6 overflow-y-auto pb-6 font-sans text-base text-foreground">
       <section aria-labelledby="player-controls-keyboard" className="flex flex-col gap-2">
         <h3 id="player-controls-keyboard" className="m-0 text-lg font-semibold">
           {strings.controlsKeyboard}
