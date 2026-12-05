@@ -122,21 +122,21 @@
 
 .dark,
 [data-contrast="dark"] {
-  --background: var(--color-slate-950);
-  --foreground: var(--color-slate-50);
-  --card: var(--color-slate-900);
-  --card-foreground: var(--color-slate-50);
-  --popover: var(--color-slate-900);
-  --popover-foreground: var(--color-slate-50);
+  --background: var(--color-neutral-950);
+  --foreground: var(--color-neutral-50);
+  --card: var(--color-neutral-900);
+  --card-foreground: var(--color-neutral-50);
+  --popover: var(--color-neutral-900);
+  --popover-foreground: var(--color-neutral-50);
   --primary: var(--color-brand-600);
   --primary-foreground: var(--color-white);
   --primary-hover: var(--color-brand-600);
-  --secondary: var(--color-slate-800);
-  --secondary-foreground: var(--color-slate-50);
-  --muted: var(--color-slate-800);
-  --muted-foreground: var(--color-slate-400);
-  --accent: var(--color-slate-800);
-  --accent-foreground: var(--color-slate-50);
+  --secondary: var(--color-neutral-800);
+  --secondary-foreground: var(--color-neutral-50);
+  --muted: var(--color-neutral-800);
+  --muted-foreground: var(--color-neutral-400);
+  --accent: var(--color-neutral-800);
+  --accent-foreground: var(--color-neutral-50);
   --warning: var(--color-yellow-900);
   --warning-foreground: var(--color-yellow-100);
   --success: var(--color-green-900);
@@ -146,9 +146,10 @@
   --info-foreground: var(--color-blue-100);
   --destructive: var(--color-red-400);
   --destructive-foreground: var(--color-white);
-  --border: var(--color-slate-800);
-  --input: var(--color-slate-800);
-  --checkbox: color-mix(in srgb, var(--foreground) 20%, transparent);
+  --border: var(--color-neutral-800);
+  --input: var(--color-neutral-800);
+  /* Empty radio and checkbox outlines: 3:1 or more against the page (WCAG 1.4.11). */
+  --checkbox: var(--color-neutral-500);
   --color-focus: var(--color-brand-100);
   --ring: var(--color-brand-100);
   --focus-ring-width: 4px;
@@ -158,15 +159,16 @@
   --chart-3: var(--color-sky-600);
   --chart-4: var(--color-sky-700);
   --chart-5: var(--color-sky-800);
-  --sidebar: var(--color-slate-900);
-  --sidebar-foreground: var(--color-slate-50);
+  --sidebar: var(--color-neutral-900);
+  --sidebar-foreground: var(--color-neutral-50);
   --sidebar-primary: var(--color-brand-500);
   --sidebar-primary-foreground: var(--color-brand-950);
-  --sidebar-accent: var(--color-slate-800);
-  --sidebar-accent-foreground: var(--color-slate-50);
-  --sidebar-border: var(--color-slate-800);
+  --sidebar-accent: var(--color-neutral-800);
+  --sidebar-accent-foreground: var(--color-neutral-50);
+  --sidebar-border: var(--color-neutral-800);
   --sidebar-ring: var(--color-brand-200);
-  --player-accent: var(--color-brand-500);
+  /* White text on the current-question tile needs brand-600 (5.0:1); brand-500 was 3.9:1. */
+  --player-accent: var(--color-brand-600);
   --player-accent-foreground: var(--color-white);
   --player-accent-soft: var(--color-brand-950);
   --player-accent-soft-foreground: var(--color-brand-100);
@@ -175,11 +177,11 @@
   --player-flag: var(--color-yellow-950);
   --player-flag-foreground: var(--color-yellow-200);
   --player-flag-border: var(--color-yellow-600);
-  --player-table-header: var(--color-slate-900);
-  --player-neutral-badge: var(--color-slate-800);
-  --player-neutral-badge-foreground: var(--color-slate-300);
-  --player-neutral-badge-border: var(--color-slate-700);
-  --player-option-badge: var(--color-slate-700);
+  --player-table-header: var(--color-neutral-900);
+  --player-neutral-badge: var(--color-neutral-800);
+  --player-neutral-badge-foreground: var(--color-neutral-300);
+  --player-neutral-badge-border: var(--color-neutral-700);
+  --player-option-badge: var(--color-neutral-700);
   --player-connected: var(--color-green-400);
 }
 
