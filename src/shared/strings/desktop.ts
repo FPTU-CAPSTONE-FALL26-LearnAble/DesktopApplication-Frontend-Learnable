@@ -165,12 +165,12 @@ export const testDay = {
     pageTitle: pageTitle("Confirm exam"),
     titleOne: "Is this your exam?",
     leadOne:
-      "Check the subject, room and seat. If they are right, press Confirm exam.",
+      "Check the subject, room and seat. If they are right, press Confirm.",
     titleSeveral: "Choose your exam",
     leadSeveral:
-      "You have more than one exam now. Choose the one you are sitting, check the room and seat, then press Confirm exam.",
+      "You have more than one exam now. Choose the one you are sitting, check the room and seat, then press Confirm.",
     legend: "Your exams now",
-    action: "Confirm exam",
+    action: "Confirm",
     confirming: "Confirming…",
     statusOne: "You have one exam now.",
     availabilityUpdated: "Exam availability updated.",
@@ -223,8 +223,9 @@ export const testDay = {
     blockedTitle: "You cannot enter the exam yet",
     lead: "The lecturer will come to your seat and check you in. You don't need to do anything: the app moves on by itself.",
     blockedLead: "Please contact the invigilator in your room. If they change it, the app will move you on automatically.",
-    msg11:
-      "You are not checked in yet. Please wait for the lecturer to check you in.", // MSG11
+    msg11: "You are not checked in yet.", // MSG11
+    /** Checked in, but the exam service does not let the student on yet: the next step is the device check, not the exam. */
+    checkedIn: "You are checked in. Next you will check your camera, microphone and speakers.",
     msg12: "You are checked in. Next, check your camera and speakers.", // MSG12 (đổi)
     action: "Waiting for check-in",
     blockedAction: "Entry blocked",
@@ -234,11 +235,6 @@ export const testDay = {
   devices: {
     pageTitle: pageTitle("Check devices"),
     title: "Check your camera, microphone and speakers",
-    /** The exam timing, shown under the lead. */
-    lead: (time: string) =>
-      `The exam starts at ${time}. Finish these checks before then.`,
-    leadLate: (end: string) =>
-      `The exam is open. Time spent here is not counted, but the shift still ends at ${end}.`,
   },
 
   start: {
@@ -260,11 +256,9 @@ export const testDay = {
     retry: "Retry connection",
     scheduledStart: "Scheduled start",
     scheduledEnd: "Scheduled end",
-    lead: (exam: string) =>
-      `${exam}. You will enter automatically when the exam is opened.`,
-    /** Once entry stopped (an error, a refusal or the rules review), nothing happens automatically. */
-    leadStopped: (exam: string) => `${exam}.`,
-    msg29: "Your devices are ready. Please wait for the exam to be opened.",
+    /** The exam's name; the heading and the status say what is happening. */
+    lead: (exam: string) => `${exam}.`,
+    msg29: "Your devices are ready. You will enter automatically when the lecturer opens the exam.",
     msg30: "The exam is open. Opening your exam automatically…",
     msg13: (minutes: number) =>
       `The exam has started. You have ${minutes} minutes.`, // MSG13 (đổi)
@@ -390,6 +384,8 @@ export const testDay = {
       unavailable: "This exam is unavailable",
     },
     lead: "Please contact the lecturer in your room.",
+    /** Under "You have checked out of the exam": the heading already says it, so only what to do now. */
+    checkedOutLead: "You can log out now.",
     status: "Nothing more to do here.",
   },
 
@@ -406,7 +402,7 @@ export const testDay = {
    * picks the English copy here. A code not listed falls back to the screen's own wording.
    */
   entryMessages: {
-    EXAM_CHECK_IN_REQUIRED: "You are not checked in yet. Please wait for the lecturer to check you in.",
+    EXAM_CHECK_IN_REQUIRED: "You are not checked in yet.",
     STUDENT_ABSENT: "You have been recorded as absent from this exam. Please contact the lecturer in your room.",
     EXAM_WAITING_FOR_OPEN: "You are checked in. Please wait for the exam to be opened.",
     EXAM_READY_TO_START: "The exam is open. You can start now.",

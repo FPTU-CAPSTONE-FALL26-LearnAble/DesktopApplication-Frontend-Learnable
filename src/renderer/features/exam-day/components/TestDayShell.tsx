@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
-import { Video, VideoOff } from "lucide-react";
+import { ArrowLeft, Video, VideoOff } from "lucide-react";
+import { Button } from "@/shared/ui/primitives/button";
 import { cn } from "@/shared/ui/cn";
 import { useA11ySettings } from "@/features/a11y-profile";
 import { testDay as t } from "@/strings";
 import { StepTabs, type TestDayStep } from "./StepTabs";
 import { useTestDayState } from "../store/testDayStore";
 import { testDayController } from "../runtime";
+import { canStepBack } from "../machine/testDayMachine";
 
 /**
  * True while the shell's own alert says that exam entry could not be verified. That alert is the only voice for
@@ -17,7 +19,6 @@ export function useEntryStatusFailed(): boolean {
 
 export interface TestDayIdentity {
   name: string;
-  studentId: string;
 }
 
 export interface TestDayCamera {
@@ -67,24 +68,16 @@ export function TestDayShell({
     >
       {/* Always centred. From lg three columns put identity on the right; below it identity moves under the stepper. */}
       <header className="grid shrink-0 grid-cols-1 justify-items-center border-b border-border lg:grid-cols-[minmax(0,1fr)_minmax(0,46rem)_minmax(0,1fr)] lg:gap-x-6">
-        <span aria-hidden className="max-lg:hidden" />
+        {import.meta.env.DEV ? <DevStepBack /> : <span aria-hidden className="max-lg:hidden" />}
         <StepTabs current={step} />
         <div className="flex min-w-0 max-w-full flex-wrap items-center justify-center gap-4 pr-0.5 lg:justify-self-end lg:justify-end">
           {identity ? (
             <div role="group" aria-label={t.identity.label} className="flex min-w-0 flex-col items-end justify-center gap-1 px-3 py-3 max-sm:basis-full">
               <span data-readable className="text-right text-base font-medium wrap-anywhere">
-                {identity.name} ·{" "}
-                <span className="font-mono">{identity.studentId}</span>
+                {identity.name}
               </span>
-              <span className="flex flex-wrap justify-end gap-2">
-                <span data-readable className="inline-flex items-center gap-2 text-base font-medium text-success-foreground">
-                  <span
-                    aria-hidden
-                    className="size-[0.5em] rounded-full bg-success-foreground"
-                  />
-                  {t.identity.connected}
-                </span>
-                {camera ? (
+              {camera ? (
+                <span className="flex flex-wrap justify-end gap-2">
                   <span
                     data-readable
                     className={cn(
@@ -101,8 +94,8 @@ export function TestDayShell({
                     )}
                     {camera.label}
                   </span>
-                ) : null}
-              </span>
+                </span>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -128,6 +121,24 @@ export function TestDayShell({
       </main>
 
       {footer}
+    </div>
+  );
+}
+
+/**
+ * Development builds only: back to the previous test-day screen, to look at it again without a new attempt. It shares
+ * "Choose another exam" (one step back); status reads resume after the usual pause, then the flow moves on as usual.
+ */
+function DevStepBack() {
+  const available = useTestDayState(canStepBack);
+  return (
+    <div className="flex items-center px-3 py-3 lg:justify-self-start">
+      {available ? (
+        <Button variant="outline" size="lg" onClick={() => testDayController.chooseAnother(true)}>
+          <ArrowLeft aria-hidden />
+          Back (dev)
+        </Button>
+      ) : null}
     </div>
   );
 }

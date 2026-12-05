@@ -33,6 +33,7 @@ VITE_DEV_HTTP_API_HOSTS=127.0.0.1:4000
 * `GET /api/v1/auth/me`: Current student profile
 * `GET /api/v1/StudentProfiles/me/preferences`: A11y preferences
 * `GET /api/v1/gesture-configurations/current`: Gesture configuration. On by default: open palm → next, closed fist → previous, one finger/two fingers/thumb up/thumb down → options A–D (hold 500 ms, 0.7 confidence, release required). Start with `MOCK_GESTURES_ENABLED=false` for the backend's seed (off, no bindings)
+* `GET /api/v1/me/shortcuts`: The student's own keyboard shortcuts: Alt+N / Alt+P next and previous question, Alt+1–4 options A–D, Alt+R read focus, Alt+A pause or resume audio. Start with `MOCK_SHORTCUTS=none` for none; `POST /dev/shortcuts` (`{"enabled": bool}`, or empty to flip) switches them for the next sign-in
 * `GET /api/v1/me/exam-schedules`: Returns the exam schedule, `Published` until the exam is opened, then `Open`
 * `GET /api/v1/me/exam-schedules/:id/entry-status`: Entry status for the current exam-day stage (see below)
 * `GET /api/v1/me/exam-schedules/:id/activity-policy`: Activity logging policy and whether it is accepted
@@ -129,6 +130,7 @@ batch is printed as `[MockBackend] Activity +N: ...`.
 * `POST /dev/network`: Simulates an outage without restarting the server (`{ "mode": "online" | "unreachable" | "lose-responses" }`, or no body to toggle online/unreachable). `unreachable` drops every API connection, as when the service cannot be reached; `lose-responses` applies each request and then drops the connection, as when a save lands but its answer is lost. `/dev` stays reachable. Use this instead of stopping the server: a restart creates a new attempt, so the app's saved answers can no longer be recovered (404 "Attempt not found")
 * `POST /dev/empty`: Toggles empty schedules (`items: []`, simulating live backend currently)
 * `POST /dev/gestures`: Saves a new gesture configuration version, turning gestures on/off (`{ "enabled": false }`, or no body to toggle). The next sign-in then asks the student to update this computer's gesture settings
+* `POST /dev/shortcuts`: Switches the student's own keyboard shortcuts on or off (`{ "enabled": false }`, or no body to toggle). The next sign-in reads them
 * `POST /dev/consent`: Sets the consent scenarios (`{ "activity": "normal", "recording": "version-change", "cameraPolicy": "Block", "delayMs": 1500 }`; any field may be left out)
 * `POST /dev/activity`: Switches the activity notice between `normal` and `off` (`{ "enabled": false }`, or no body to toggle)
 * `POST /dev/recording`: Switches the recording notice between `normal` and `off` (`{ "required": false }`, or no body to toggle)

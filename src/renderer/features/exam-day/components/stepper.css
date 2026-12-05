@@ -73,6 +73,7 @@
   line-height: 1;
 }
 
+.exam-stepper__step--done .exam-stepper__marker,
 .exam-stepper__step--current .exam-stepper__marker {
   background: var(--stepper-accent);
   color: var(--stepper-on-accent);

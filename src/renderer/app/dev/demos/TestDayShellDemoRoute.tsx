@@ -8,7 +8,7 @@ import { TestDayFooter } from "@/features/exam-day";
 import { StatusBanner } from "@/features/exam-day";
 import { ExamDetails } from "@/features/exam-day";
 
-const NOT_CHECKED_IN = "You are not checked in yet. Please wait for the lecturer to check you in.";
+const NOT_CHECKED_IN = "You are not checked in yet.";
 const CHECKED_IN = "You are checked in. Next, check your camera and speakers.";
 
 /**
@@ -33,7 +33,7 @@ export function TestDayShellDemoRoute() {
   return (
     <TestDayShell
       step="checkIn"
-      identity={{ name: "[Student name]", studentId: "[Student ID]" }}
+      identity={{ name: "[Student name]" }}
       footer={
         <TestDayFooter
           action={

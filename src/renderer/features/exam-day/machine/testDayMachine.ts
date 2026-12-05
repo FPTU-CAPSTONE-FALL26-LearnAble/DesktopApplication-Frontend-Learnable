@@ -141,11 +141,40 @@ export function waitingForCheckOut(state: MachineState): boolean {
     && Boolean(context.enrollment) && context.entryStatus?.state !== "CheckedOut";
 }
 
+/**
+ * Development builds only: the screen before this one. Device results and consent reads are cleared so the next
+ * status read does not skip straight past the screen again. Nothing goes back past exam choice or into the exam.
+ */
+export function stepBack(state: MachineState): MachineState {
+  const { step, context } = state;
+  switch (step) {
+    case "waitCheckIn":
+      return at("confirmExam", { ...context, enrollment: null, entryStatus: null, deviceResult: null, activity: unchecked,
+        recording: unchecked, error: null, startRefusal: null });
+    case "devices":
+      return at("waitCheckIn", { ...context, deviceResult: null, error: null });
+    case "consent":
+    case "waitOpen":
+    case "ready":
+    case "startError":
+      return at("devices", { ...context, deviceResult: null, activity: unchecked, recording: unchecked, error: null,
+        startRefusal: null });
+    default:
+      return state;
+  }
+}
+
+/** True when the development Back button has a screen to go back to. */
+export function canStepBack(state: MachineState): boolean {
+  return stepBack(state) !== state;
+}
+
 export function reduce(state: MachineState, event: Event): MachineState {
   const { step } = state;
 
   // Toàn cục: đăng xuất luôn về đầu.
   if (event.type === "SIGNED_OUT") return initialState;
+  if (event.type === "DEV_STEP_BACK") return stepBack(state);
   if (event.type === "CONFIRMATION_CANCELLED") return at(step, { ...state.context, confirmingId: null });
   if (event.type === "CHECK_OUT_STATUS_LOADED") {
     if (!waitingForCheckOut(state) || event.status.examScheduleId !== state.context.enrollment?.scheduleId) return state;

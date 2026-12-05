@@ -9,7 +9,7 @@ const status = (overrides: Partial<EntryStatus>): EntryStatus => ({
 });
 
 it("shows English copy for the exam service's codes, never its Vietnamese announcement", () => {
-  expect(entryMessage(status({ messageCode: "EXAM_CHECK_IN_REQUIRED" }))).toBe("You are not checked in yet. Please wait for the lecturer to check you in.");
+  expect(entryMessage(status({ messageCode: "EXAM_CHECK_IN_REQUIRED" }))).toBe("You are not checked in yet.");
   expect(entryMessage(status({ messageCode: "EXAM_SEAT_UNAVAILABLE" }))).toMatch(/^Your seat is not available/);
   expect(entryMessage(status({}))).not.toMatch(/khả dụng/);
 });

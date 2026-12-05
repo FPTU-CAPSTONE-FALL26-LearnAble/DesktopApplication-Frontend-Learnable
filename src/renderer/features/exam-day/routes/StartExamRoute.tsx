@@ -32,11 +32,13 @@ export function StartExamRoute({ review, onReview }: { review?: ReactNode; onRev
   // A recording-consent refusal only reaches this screen when consent is on file yet the start is still refused.
   const title = reviewing ? t.titleReview : outcome === "invigilator" || outcome === "recording-consent" ? t.titleInvigilator : outcome === "exam-problem" ? t.titleExamProblem
     : failed ? t.titleError : opening ? t.titleOpening : t.titleWaiting;
+  // The ordinary waiting and opening states have this screen's own words: the exam service's would repeat the heading.
+  const ordinary = context.entryStatus?.state === "WaitingForOpen" || context.entryStatus?.state === "ReadyToStart";
   const message = reviewing ? t.review : refusal ? t.refused[refusal] : failed ? t.errStart
-    : entryMessage(context.entryStatus, context.enrollment?.shiftStart) ?? (opening ? t.msg30 : t.msg29);
+    : (ordinary ? null : entryMessage(context.entryStatus, context.enrollment?.shiftStart)) ?? (opening ? t.msg30 : t.msg29);
   const enrollment = context.enrollment;
   const exam = enrollment ? labelOf(enrollment) : "";
-  const lead = failed ? t.leadStopped(exam) : t.lead(exam);
+  const lead = t.lead(exam);
   const input = context.deviceResult?.cameraOk && context.deviceResult.gestureAvailable
     ? t.inputGestures : t.inputKeyboard;
   // The rules review is the expected way in, so it is announced like any other step, never as an urgent failure.

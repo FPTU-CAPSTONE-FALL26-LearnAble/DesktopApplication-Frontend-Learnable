@@ -9,7 +9,7 @@ import type { ExamChoice } from "@shared/domain/enrollment";
 import { ExamEntryRoute } from "./ExamEntryRoute";
 
 const state = vi.hoisted(() => ({ handoff: { attempt: null as PlayerAttempt | null, deviceResult: null as DeviceResult | null, enrollment: undefined as ExamChoice | undefined }, exam: vi.fn((_props: unknown) => null) }));
-vi.mock("@/features/exam-day", () => ({ useExamHandoff: () => state.handoff, signOutAll: vi.fn(async () => {}), CheckOutStatus: () => null }));
+vi.mock("@/features/exam-day", () => ({ useExamHandoff: () => state.handoff, useUserShortcuts: () => [], signOutAll: vi.fn(async () => {}), CheckOutStatus: () => null }));
 vi.mock("@/features/exam-taking", () => ({ ExamRoute: (props: unknown) => state.exam(props) }));
 vi.mock("@/features/auth", () => ({ useAuthStore: (select: (state: { user: { id: string; fullName: string } }) => unknown) => select({ user: { id: "candidate", fullName: "Actual student" } }) }));
 afterEach(() => { cleanup(); state.exam.mockClear(); state.handoff.enrollment = undefined; delete window.learnable; });
