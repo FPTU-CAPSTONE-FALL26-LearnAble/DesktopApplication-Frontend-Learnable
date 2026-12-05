@@ -6,6 +6,7 @@ import { z } from "zod";
 import { ApiFailure, request } from "./client";
 import { recordingConsentSchema, recordingPolicySchema, recordingSessionSchema, segmentStatusSchema, segmentUploadTicketSchema }
   from "@shared/contracts/recording";
+import type { RecordingUploadApi, SegmentUploadResult } from "@shared/contracts/recording-upload";
 import type { RecordingConsent, RecordingPolicy, RecordingSession, SegmentRegistration, SegmentUploadTicket } from "@shared/domain/recording";
 
 const base = (scheduleId: string) => `/me/exam-schedules/${encodeURIComponent(scheduleId)}`;
@@ -50,22 +51,26 @@ export function registerRecordingSegment(recordingId: string, segment: SegmentRe
 }
 
 /**
- * Sends a segment's bytes as the ticket says: to the exam service's own storage with the sign-in, or to a presigned
- * storage URL without it (the URL itself is the permission).
+ * Sends a segment's bytes as the ticket says: to the exam service's own storage with the sign-in, or to presigned
+ * storage. The exam window may not reach a storage host while restricted, so main sends presigned uploads: it
+ * registers the segment again itself and uses only the address the exam service gives it.
  */
-export async function uploadRecordingSegment(ticket: SegmentUploadTicket, video: Blob, signal?: AbortSignal): Promise<void> {
+export async function uploadRecordingSegment(recordingId: string, segment: SegmentRegistration, ticket: SegmentUploadTicket, video: Blob,
+  signal?: AbortSignal, desktop: RecordingUploadApi | undefined = window.learnable?.recording): Promise<void> {
   if (!ticket.uploadUrl) return;
-  const init = { method: ticket.method, headers: ticket.requiredHeaders, body: video, cache: "no-store" as const, signal };
   if (ticket.requiresAuthentication) {
+    const init = { method: ticket.method, headers: ticket.requiredHeaders, body: video, cache: "no-store" as const, signal };
     // The exam service names its own route from its root (`/api/v1/...`), so it is sent to the API's origin.
     const target = new URL(ticket.uploadUrl, apiOrigin());
     await request(`${target.pathname}${target.search}`, z.undefined(), { ...init, baseUrl: target.origin });
     return;
   }
-  let response: Response;
-  try { response = await fetch(ticket.uploadUrl, init); } catch { throw new ApiFailure({ kind: "network" }); }
-  await response.body?.cancel().catch(() => {});
-  if (!response.ok) throw new ApiFailure({ kind: response.status === 403 ? "forbidden" : response.status === 400 ? "validation" : "server", status: response.status });
+  if (!desktop) throw new ApiFailure({ kind: "network" });
+  const bytes = new Uint8Array(await video.arrayBuffer());
+  if (signal?.aborted) throw new ApiFailure({ kind: "network" });
+  let result: SegmentUploadResult;
+  try { result = await desktop.uploadSegment({ recordingId, segment, bytes }); } catch { throw new ApiFailure({ kind: "network" }); }
+  if (!result.ok) throw new ApiFailure(result.failure);
 }
 
 /** Asks the exam service to verify an uploaded segment (size, checksum, MP4/H.264, duration). */

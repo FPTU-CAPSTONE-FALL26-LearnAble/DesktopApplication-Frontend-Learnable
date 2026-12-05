@@ -109,7 +109,7 @@ export function openProctoringRecorder(target: RecordingTarget, ports: RecorderP
     await persist(async signal => {
       const ticket = await ports.register(recordingId, segment, signal);
       if (ticket.status === "Ready") return;
-      await ports.upload(ticket, video, signal);
+      await ports.upload(recordingId, segment, ticket, video, signal);
       await ports.verify(recordingId, segment.sequenceNumber, signal);
     }, kind => { if (kind === "stop") stop = true; });
     if (stop) { uploadStopped = true; queue.length = 0; }

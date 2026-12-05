@@ -68,8 +68,8 @@ export function createBackendClient(ports: BackendPorts) {
      * A renewal that could not reach the exam service, or a refusal an attempt holds, is no answer at all, so the call
      * fails as ambiguous, never as a refusal of the sign-in.
      */
-    async call(method: "GET" | "POST", path: string, token: string, maxBytes: number, signal?: AbortSignal): Promise<unknown> {
-      try { return await send(method, path, token, maxBytes, signal); }
+    async call(method: "GET" | "POST", path: string, token: string, maxBytes: number, signal?: AbortSignal, json?: unknown): Promise<unknown> {
+      try { return await send(method, path, token, maxBytes, signal, json); }
       catch (error) {
         if (!(error instanceof BackendError && error.kind === "http" && error.status === 401) || !ports.refused || signal?.aborted) throw error;
         let outcome: RenewalOutcome;
@@ -78,11 +78,11 @@ export function createBackendClient(ports: BackendPorts) {
         // answer from the exam service, so neither is service contact nor a refusal that ends anything.
         if (outcome.kind === "unreachable" || outcome.kind === "held") throw new BackendError("ambiguous");
         if (outcome.kind !== "renewed" || outcome.accessToken === token) throw error;
-        return send(method, path, outcome.accessToken, maxBytes, signal);
+        return send(method, path, outcome.accessToken, maxBytes, signal, json);
       }
     },
   };
-  async function send(method: "GET" | "POST", path: string, token: string, maxBytes: number, signal?: AbortSignal): Promise<unknown> {
+  async function send(method: "GET" | "POST", path: string, token: string, maxBytes: number, signal?: AbortSignal, json?: unknown): Promise<unknown> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), ports.timeoutMs ?? 10_000);
     const abort = () => controller.abort();
@@ -91,7 +91,11 @@ export function createBackendClient(ports: BackendPorts) {
     try {
       let response: Response;
       try {
-        response = await ports.fetch(`${endpoint()}${path}`, { method, signal: controller.signal, redirect: "error", headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+        response = await ports.fetch(`${endpoint()}${path}`, {
+          method, signal: controller.signal, redirect: "error",
+          headers: { Authorization: `Bearer ${token}`, Accept: "application/json", ...(json === undefined ? {} : { "Content-Type": "application/json" }) },
+          ...(json === undefined ? {} : { body: JSON.stringify(json) }),
+        });
       } catch (error) { throw error instanceof BackendError ? error : new BackendError("ambiguous"); }
       if (!response.ok) {
         if (response.status >= 500) { await response.body?.cancel().catch(() => {}); throw new BackendError("ambiguous", response.status); }
