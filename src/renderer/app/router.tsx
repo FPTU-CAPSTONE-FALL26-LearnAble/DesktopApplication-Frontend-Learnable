@@ -1,8 +1,8 @@
 import { createHashRouter } from "react-router";
 import { ExamEntryRoute } from "./routes/ExamEntryRoute";
 import { SchedulePolicyRoute } from "./routes/SchedulePolicyRoute";
-import { DeviceCheckRoute } from "@/features/device-check";
 import { DesktopHomeDemoRoute } from "@/app/dev/demos/DesktopHomeDemoRoute";
+import { DeviceCheckDemoRoute } from "@/app/dev/demos/DeviceCheckDemoRoute";
 import { AssessmentPlayerDemoRoute } from "@/app/dev/demos/AssessmentPlayerDemoRoute";
 import { TestDayShellDemoRoute } from "@/app/dev/demos/TestDayShellDemoRoute";
 import { CodingWorkspaceDemoRoute } from "@/app/dev/demos/CodingWorkspaceDemoRoute";
@@ -44,7 +44,7 @@ export const router = createHashRouter([
     ],
   },
   { path: "/desktop-demos/home", element: <DesktopHomeDemoRoute /> },
-  { path: "/desktop-demos/device-check", element: <DeviceCheckRoute /> },
+  { path: "/desktop-demos/device-check", element: <DeviceCheckDemoRoute /> },
   { path: "/thi-thu", element: <AssessmentPlayerDemoRoute /> },
   { path: "/desktop-demos/assessment-player", element: <AssessmentPlayerDemoRoute /> },
   { path: "/desktop-demos/test-day-shell", element: <TestDayShellDemoRoute /> },

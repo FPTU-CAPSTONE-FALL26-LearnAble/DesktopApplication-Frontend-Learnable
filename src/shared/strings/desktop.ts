@@ -452,7 +452,6 @@ const cameraReasonText: Record<CameraErrorReason, string> = {
 };
 
 export const deviceCheck = {
-  pageTitle: "Device check — LearnAble",
   waitingPageTitle: "Exam waiting — LearnAble",
 
   // ── Spoken guidance (spec §8). One screen: camera, then microphone, then the test sound. ───────────────────────
@@ -491,15 +490,6 @@ export const deviceCheck = {
 
   // ── On-screen text. No ✓ / ✕ / ⚠ characters: icons and tone carry the state, the words read on their own. ──────
   ui: {
-    // Thanh trên cùng — placeholder cho tới khi nối dữ liệu phiên thi (TODO).
-    topbar: {
-      candidate: { id: "[STUDENT ID]", name: "[STUDENT NAME]" },
-      connected: "Connected",
-      examMeta: "[Exam name] · [Shift time]",
-      deviceCheck: "Device check",
-      waiting: "Waiting screen",
-    },
-    title: "Check your camera, microphone and speakers",
     lead: "Sit facing the screen and say your name. When you hear the test sound, choose Yes, I hear it.",
     devicesLabel: "Device check results",
     status: {
@@ -552,10 +542,6 @@ export const deviceCheck = {
       rescanOutputs: "Check speakers again",
       playSound: "Play test sound",
       heard: "Yes, I hear it",
-    },
-    hints: {
-      label: "Keyboard shortcuts",
-      repeat: "Repeat status",
     },
   },
 
