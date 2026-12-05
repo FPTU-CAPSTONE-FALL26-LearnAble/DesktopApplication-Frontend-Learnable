@@ -512,7 +512,8 @@ export const viVN: Catalog<EnStrings> = {
       declined: "Bạn phải đồng ý giám sát để vào bài thi này. Hãy liên hệ giám thị nếu cần hỗ trợ.",
     },
     player: {
-      candidate: (id: string, name: string) => `${id} - ${name}`,
+      /** Student code, then name; either is left out when missing. */
+      candidate: (code: string, name: string) => [code, name].filter(Boolean).join(" - "),
       connected: "Đã kết nối",
       openOptions: "Mở tuỳ chọn",
       options: "Tuỳ chọn",

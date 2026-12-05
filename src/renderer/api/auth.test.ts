@@ -54,6 +54,13 @@ describe("authentication against backend test-host cases", () => {
     await expect(currentUser("test-token")).rejects.toMatchObject({ detail: { kind: "parse", status: 200 } });
   });
 
+  it("keeps the student code the exam service sends with the identity", async () => {
+    const sample = authProvider.cases.find(c => c.name.startsWith("Student"))!;
+    const me = sample.me.response as { data: Record<string, unknown> };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ ...me, data: { ...me.data, userCode: " SE1234 " } })));
+    await expect(currentUser("test-token")).resolves.toMatchObject({ userCode: "SE1234" });
+  });
+
   it("does not conflate a lost connection with invalid credentials", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
     await expect(login(authProvider.cases[0].login.body)).rejects.toMatchObject({ detail: { kind: "network" } });
