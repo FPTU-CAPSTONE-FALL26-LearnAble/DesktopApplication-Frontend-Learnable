@@ -1,5 +1,4 @@
-import { ipcMain, type IpcMainInvokeEvent } from "electron";
-import type { AppWindow } from "../desktop-shell/app-window";
+import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from "electron";
 import { IPC } from "@shared/contracts/desktop-api";
 import { createRendererAuthorizer } from "../security/authorize-renderer";
 import type { AuditBindings, createAuditStore } from "./store";
@@ -14,7 +13,7 @@ const PER_WINDOW = 30;
  */
 export function registerCameraAudit(ports: {
   audit: Pick<ReturnType<typeof createAuditStore>, "append"> | undefined;
-  getWindow: () => AppWindow | null;
+  getWindow: () => BrowserWindow | null;
   rendererUrl: string;
   bindings: () => AuditBindings;
   /** Monotonic milliseconds. */

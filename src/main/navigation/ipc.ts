@@ -1,5 +1,4 @@
-import { ipcMain } from "electron";
-import type { AppWindow } from "../desktop-shell/app-window";
+import { ipcMain, type BrowserWindow } from "electron";
 import { closeResourceSchema, openResourceSchema, RESOURCE_IPC, type ResourceResult } from "@shared/contracts/resources";
 import { createRendererAuthorizer } from "../security/authorize-renderer";
 import type { createLockdown } from "../lockdown/coordinator";
@@ -9,7 +8,7 @@ import type { ResourceViews } from "./resource-views";
  * Renderer requests carry only a URL to be checked against the main-held policy; they can never add rules.
  * The authorizer admits only the exam window's main frame, so resource views and frames are denied.
  */
-export function registerResourceHandlers(lockdown: ReturnType<typeof createLockdown>, views: ResourceViews, getWindow: () => AppWindow | null, rendererUrl: string) {
+export function registerResourceHandlers(lockdown: ReturnType<typeof createLockdown>, views: ResourceViews, getWindow: () => BrowserWindow | null, rendererUrl: string) {
   const authorize = createRendererAuthorizer(getWindow, rendererUrl);
   const stamps: number[] = [];
   const handle = (channel: string, action: (value: never) => boolean, parse: (value: unknown) => { lockdownId: string }) => {
