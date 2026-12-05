@@ -1,5 +1,5 @@
 import { ipcMain } from "electron";
-import type { AppWindow } from "../desktop-shell/app-window";
+import type { BrowserWindow } from "electron";
 import { PLANTUML_IPC, plantUmlRenderRequestSchema, type PlantUmlRenderResponse } from "@shared/contracts/plantuml";
 import { createRendererAuthorizer } from "../security/authorize-renderer";
 
@@ -8,7 +8,7 @@ import { createRendererAuthorizer } from "../security/authorize-renderer";
  * time. `render` is null when no server is configured: then nothing is sent anywhere.
  */
 export function registerPlantUmlHandlers(render: ((source: string) => Promise<PlantUmlRenderResponse>) | null,
-  getWindow: () => AppWindow | null, rendererUrl: string) {
+  getWindow: () => BrowserWindow | null, rendererUrl: string) {
   const authorize = createRendererAuthorizer(getWindow, rendererUrl);
   ipcMain.handle(PLANTUML_IPC.enabled, (event, ...args: unknown[]) => {
     try { authorize(event); return args.length === 0 && render !== null; } catch { return false; }

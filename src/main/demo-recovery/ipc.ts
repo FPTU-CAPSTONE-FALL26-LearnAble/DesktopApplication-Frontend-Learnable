@@ -1,10 +1,9 @@
 import { createRendererAuthorizer } from "../security/authorize-renderer";
-import { ipcMain } from "electron";
-import type { AppWindow } from "../desktop-shell/app-window";
+import { ipcMain, type BrowserWindow } from "electron";
 import { DEMO_IPC } from "@shared/contracts/demo-recovery";
 import type { createDemoRecovery } from "./coordinator";
 
-export function registerDemoHandlers(demo: ReturnType<typeof createDemoRecovery>, getWindow: () => AppWindow | null, rendererUrl: string) {
+export function registerDemoHandlers(demo: ReturnType<typeof createDemoRecovery>, getWindow: () => BrowserWindow | null, rendererUrl: string) {
   const authorize = createRendererAuthorizer(getWindow, rendererUrl);
   ipcMain.handle(DEMO_IPC.state, (event, ...args: unknown[]) => {
     authorize(event);

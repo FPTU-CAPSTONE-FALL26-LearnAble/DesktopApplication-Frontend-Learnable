@@ -1,5 +1,5 @@
 import { ipcMain } from "electron";
-import type { AppWindow } from "../desktop-shell/app-window";
+import type { BrowserWindow } from "electron";
 import { EXAM_AUDIO_IPC, examAudioRequestSchema, type ExamAudioResult } from "@shared/contracts/exam-audio";
 import { createRendererAuthorizer } from "../security/authorize-renderer";
 import type { ExamAudioCache } from "./cache";
@@ -9,7 +9,7 @@ import type { ExamAudioCache } from "./cache";
  * link, the download and the attempt check stay in main.
  */
 export function registerExamAudioHandlers(cache: ExamAudioCache, admittedAttemptId: () => string | null, screenReader: () => boolean,
-  getWindow: () => AppWindow | null, rendererUrl: string, log?: (...parts: unknown[]) => void) {
+  getWindow: () => BrowserWindow | null, rendererUrl: string, log?: (...parts: unknown[]) => void) {
   const authorize = createRendererAuthorizer(getWindow, rendererUrl);
   ipcMain.handle(EXAM_AUDIO_IPC.get, async (event, ...args: unknown[]): Promise<ExamAudioResult> => {
     try {

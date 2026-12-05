@@ -1,12 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { WebContentsView, session as electronSession } from "electron";
-import { FRAME, getPageBounds, type AppWindow } from "../desktop-shell/app-window";
+import { WebContentsView, session as electronSession, type BrowserWindow } from "electron";
 import type { BlockedKind } from "@shared/contracts/resources";
 import { guardContents, guardSession } from "./enforcement";
 import type { ResourcePolicy } from "./resource-policy";
 
 export interface ViewHandle { load(url: string): Promise<void>; close(): void }
-export interface ViewFactoryPorts { host: AppWindow; policy(): ResourcePolicy; report(kind: BlockedKind, url: string): void; onEscape(): void }
+export interface ViewFactoryPorts { host: BrowserWindow; policy(): ResourcePolicy; report(kind: BlockedKind, url: string): void; onEscape(): void }
 
 /**
  * Approved resource views get their own in-memory session, no preload, no node access and no
@@ -29,10 +28,8 @@ export function createViewFactory(ports: ViewFactoryPorts): () => ViewHandle {
     view.webContents.on("before-input-event", (event, input) => {
       if (input.type === "keyDown" && input.key === "Escape") { event.preventDefault(); ports.onEscape(); }
     });
-    // The right half of the page area, inside the window frame, with the page's rounded corners.
-    const page = getPageBounds(ports.host);
-    view.setBounds({ x: page.x + Math.floor(page.width / 2), y: page.y, width: Math.ceil(page.width / 2), height: page.height });
-    view.setBorderRadius(FRAME.radius);
+    const { width, height } = ports.host.getContentBounds();
+    view.setBounds({ x: Math.floor(width / 2), y: 0, width: Math.ceil(width / 2), height });
     ports.host.contentView.addChildView(view);
     let closed = false;
     return {
