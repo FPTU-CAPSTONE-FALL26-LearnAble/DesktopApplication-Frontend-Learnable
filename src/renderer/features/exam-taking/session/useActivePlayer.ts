@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
 import type { LockdownState } from "@shared/contracts/lockdown";
 import type { DeviceResult } from "@shared/domain/devices";
-import type { PlayerSetting } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
+import type { OptionsView, PlayerSetting } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
 import type { PlayerNavigation } from "@/shared/ui/patterns/exam/assessment-player-types";
 import { strings } from "@/strings";
 import { examPlayer } from "@/strings";
@@ -41,6 +41,8 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
   // Controlled so gestures can move through Contents, the questions and Review like the keyboard does.
   const [navigation, setNavigation] = useState<PlayerNavigation>({ questionId: null, view: "contents", filter: "all" });
   const [optionsOpen, setOptionsOpen] = useState(false);
+  // Controlled so F1 can open Options straight on Keyboard and gestures.
+  const [optionsView, setOptionsView] = useState<OptionsView>("menu");
   const [confirmOpen, setConfirmOpen] = useState(false);
   // Contrast and Text size are chosen inside the Options overlay; the remaining time is shown or hidden in place.
   const playerView = useExamPlayerView();
@@ -53,7 +55,9 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
   const timeUp = remainingMs <= 0;
   // The snapshot has no duration, so the exam opens by saying how much time is left. Fixed at entry: the clock itself
   // is never read out every minute.
-  const [entryDescription] = useState(() => examPlayer.entryTimeRemaining(Math.max(1, Math.ceil(remainingMs / 60_000))));
+  // Where the list of keyboard shortcuts and gestures is follows it.
+  const [entryDescription] = useState(() =>
+    `${examPlayer.entryTimeRemaining(Math.max(1, Math.ceil(remainingMs / 60_000)))} ${examPlayer.controlsHint}`);
 
   const lockdownReportsOutage = connectivity !== undefined && connectivity !== "connected";
   useOutageAnnouncement(answers.status, lockdownReportsOutage);
@@ -151,7 +155,7 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
   return {
     opened: Boolean(attempt), answersStatus: answers.status, submissionState, submitted, storageError, canEdit, problem,
     questions, essays, gesture, actionTarget, actionsBlocked, entryDescription, lockdownReportsOutage, offline,
-    navigation, setNavigation, optionsOpen, setOptionsOpen, confirmOpen, setConfirmOpen,
+    navigation, setNavigation, optionsOpen, setOptionsOpen, optionsView, setOptionsView, confirmOpen, setConfirmOpen,
     playerView, timerVisible, timeLimit, selectSetting, timeUp, runCode,
     retryStorage: () => attempt?.retryStorage(),
     /**

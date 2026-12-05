@@ -64,7 +64,7 @@ it("opens the live exam on its contents heading, with the time left and the exam
     await screen.findByText("Answers saved");
     const heading = screen.getByRole("heading", { level: 2, name: "Biology midterm" });
     await waitFor(() => expect(heading).toHaveFocus());
-    expect(heading).toHaveAccessibleDescription(/^Time remaining: about \d+ minutes?\.$/);
+    expect(heading).toHaveAccessibleDescription(/^Time remaining: about \d+ minutes?\. Press F1 for your keyboard shortcuts and hand gestures\.$/);
     expect(document.title).toContain("Biology midterm");
   } finally { client.clear(); }
 });

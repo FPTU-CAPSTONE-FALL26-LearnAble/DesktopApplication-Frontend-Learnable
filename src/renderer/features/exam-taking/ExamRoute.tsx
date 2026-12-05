@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useParams } from "react-router";
 import type { PlayerAttempt } from "@shared/domain/exam";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
@@ -20,6 +20,8 @@ import { GestureCamera } from "./gestures/GestureCamera";
 import { QuestionAudioControls, useQuestionAudio } from "./player/QuestionAudio";
 import { usePlantUmlRenderer } from "./player/plantUmlPreview";
 import { useAttemptShortcuts } from "./shortcuts/useAttemptShortcuts";
+import { useControlsKey } from "./shortcuts/useControlsKey";
+import { playerControls } from "./shortcuts/playerControls";
 
 interface AttemptRouteProps {
   admission?: Admission;
@@ -93,6 +95,19 @@ function ActiveAttempt({ admission, candidateName, exam, afterSubmission, shortc
   const renderPlantUml = usePlantUmlRenderer();
   const audio = useQuestionAudio(input.snapshot, !player.submitted && player.navigation.view === "question" ? player.navigation.questionId : null);
   useAttemptShortcuts({ shortcuts, enabled: !player.submitted, blocked: player.actionsBlocked || player.confirmOpen, target: player.actionTarget, audio });
+  // F1 shows or hides Options → Keyboard and gestures; not over the submit confirmation, which needs its own answer.
+  useControlsKey({
+    enabled: !player.submitted && !player.confirmOpen,
+    onPress: () => {
+      const showing = player.optionsOpen && player.optionsView === "controls";
+      player.setOptionsView(showing ? "menu" : "controls");
+      player.setOptionsOpen(!showing);
+    },
+  });
+  const controls = useMemo(() => playerControls({
+    shortcuts, gestures: gesture.settings, gestureMode: gesture.mode,
+    gesturesUsable: Boolean(input.deviceResult?.cameraOk && input.deviceResult.gestureAvailable),
+  }), [shortcuts, gesture.settings, gesture.mode, input.deviceResult]);
 
   if (player.submitted) return <SubmissionReceipt admission={admission} snapshot={input.snapshot} submission={player.submissionState}
     storageError={player.storageError} onRetryStorage={player.retryStorage} afterSubmission={afterSubmission} />;
@@ -104,6 +119,8 @@ function ActiveAttempt({ admission, candidateName, exam, afterSubmission, shortc
       questions={player.questions} answers={essays.answers} flagged={[]} interactionLocked={!player.canEdit}
       navigation={player.navigation} onNavigationChange={player.setNavigation}
       optionsOpen={player.optionsOpen} onOptionsOpenChange={player.setOptionsOpen}
+      optionsView={player.optionsView} onOptionsViewChange={player.setOptionsView}
+      controls={controls} controlsShortcut={examPlayer.controls.openKey}
       inputModeIndicator={<GestureIndicator mode={gesture.mode} starting={gesture.starting} onToggle={gesture.toggle} offered={gesture.offered} />}
       timeLimit={player.timeLimit} exam={exam}
       selectedSetting={player.timerVisible ? undefined : "remainingTime"} onSelectSetting={player.selectSetting} {...player.playerView}
