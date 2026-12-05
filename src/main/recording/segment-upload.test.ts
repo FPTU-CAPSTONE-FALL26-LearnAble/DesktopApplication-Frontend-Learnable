@@ -6,7 +6,7 @@ const RECORDING = "00000000-0000-4000-8000-0000000000aa";
 const segment = { sequenceNumber: 2, contentType: "video/mp4" as const, sizeBytes: 3, sha256: "a".repeat(64), startedOffsetMs: 60_000, durationMs: 60_000 };
 const bytes = new Uint8Array([1, 2, 3]);
 const presigned = { sequenceNumber: 2, status: "Uploading", uploadUrl: "https://bucket.s3.ap-southeast-2.amazonaws.com/proctoring/x.mp4?X-Amz-Signature=s",
-  method: "PUT", requiredHeaders: { "Content-Type": "video/mp4", "x-amz-checksum-sha256": "c" }, requiresAuthentication: false };
+  method: "PUT", requiredHeaders: { "Content-Type": "video/mp4", "Content-Length": "3", "x-amz-checksum-sha256": "c" }, requiresAuthentication: false };
 
 function setup(ticket: unknown = presigned, storage: Response | Error = new Response(null, { status: 200 })) {
   const call = vi.fn(async () => ticket);
@@ -22,7 +22,9 @@ describe("segment upload from main", () => {
     expect(t.call).toHaveBeenCalledWith("POST", `/proctoring-recordings/${RECORDING}/segments/upload-url`, "tok", expect.any(Number), undefined, segment);
     const [url, init] = t.storageFetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(presigned.uploadUrl);
-    expect(init).toMatchObject({ method: "PUT", headers: presigned.requiredHeaders, body: bytes, redirect: "error", credentials: "omit" });
+    // Electron's main fetch refuses a request that sets Content-Length itself; it sends the body's length instead.
+    expect(init).toMatchObject({ method: "PUT", body: bytes, redirect: "error", credentials: "omit" });
+    expect(init.headers).toEqual({ "Content-Type": "video/mp4", "x-amz-checksum-sha256": "c" });
   });
 
   it("sends nothing for a segment the exam service already verified", async () => {

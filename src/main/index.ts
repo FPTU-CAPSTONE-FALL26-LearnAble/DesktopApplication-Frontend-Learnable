@@ -170,6 +170,7 @@ startDesktopShell(() => {
     backend: createBackendClient(signedInBackend),
     storageFetch: ((input, init) => recordingSession.fetch(input as string, init)) as typeof fetch,
     httpHosts,
+    log: app.isPackaged ? undefined : (...parts: unknown[]) => console.log("[recording]", ...parts),
   }), getMainWindow, getRendererUrl());
   // Camera on and off stay on this computer: recorded in the local audit, bound to whatever attempt main holds.
   registerCameraAudit({

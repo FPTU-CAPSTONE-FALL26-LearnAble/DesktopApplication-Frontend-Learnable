@@ -13,9 +13,17 @@ export interface SegmentUploadPorts {
   /** Hosts a development build may reach over plain HTTP. Always empty in a packaged build. */
   httpHosts?: readonly string[];
   timeoutMs?: number;
+  /** Development only: why a segment was not sent. */
+  log?(...parts: unknown[]): void;
 }
 
 const TICKET_BYTES = 64 * 1024;
+/**
+ * Headers the network stack sets from the request itself. Electron's main-process fetch refuses a request that sets
+ * them (net::ERR_INVALID_ARGUMENT), unlike a page's fetch, which drops them. The body is checked against the declared
+ * size beforehand, so the length Electron sends is the one the presigned URL was signed for.
+ */
+const STACK_HEADERS = new Set(["content-length", "host", "connection", "transfer-encoding", "expect"]);
 
 function fromBackend(error: unknown): SegmentUploadFailure {
   if (!(error instanceof BackendError)) return { kind: "network" };
@@ -58,7 +66,7 @@ export function createSegmentUploader(ports: SegmentUploadPorts) {
       const parsed = segmentUploadTicketSchema.safeParse(data);
       if (!parsed.success) return { ok: false, failure: { kind: "network" } };
       ticket = parsed.data;
-    } catch (error) { return { ok: false, failure: fromBackend(error) }; }
+    } catch (error) { ports.log?.(`segment ${segment.sequenceNumber}: registration failed`, String(error)); return { ok: false, failure: fromBackend(error) }; }
 
     if (ticket.status === "Ready" || !ticket.uploadUrl) return { ok: true };
     // The exam service's own storage takes the sign-in and lives under the API root, which the exam window reaches.
@@ -75,13 +83,15 @@ export function createSegmentUploader(ports: SegmentUploadPorts) {
       let response: Response;
       try {
         response = await ports.storageFetch(target.href, {
-          method: ticket.method.toUpperCase(), headers: ticket.requiredHeaders, body: bytes,
+          method: ticket.method.toUpperCase(), body: bytes,
+          headers: Object.fromEntries(Object.entries(ticket.requiredHeaders).filter(([name]) => !STACK_HEADERS.has(name.toLowerCase()))),
           redirect: "error", credentials: "omit", signal: controller.signal,
         });
-      } catch { return { ok: false, failure: { kind: "network" } }; }
+      } catch (error) { ports.log?.(`segment ${segment.sequenceNumber}: storage request failed`, String(error)); return { ok: false, failure: { kind: "network" } }; }
       await response.body?.cancel().catch(() => {});
       if (response.ok) return { ok: true };
       const status = response.status;
+      ports.log?.(`segment ${segment.sequenceNumber}: storage answered ${status}`);
       if (status === 403) return { ok: false, failure: { kind: "forbidden", status } };
       if (status === 400) return { ok: false, failure: { kind: "validation", status } };
       return { ok: false, failure: { kind: "server", status } };
