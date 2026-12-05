@@ -5,6 +5,7 @@ import { DEMO_IPC } from "@shared/contracts/demo-recovery";
 import { PREFLIGHT_IPC } from "@shared/contracts/preflight";
 import { RESOURCE_IPC } from "@shared/contracts/resources";
 import { EXAM_AUDIO_IPC } from "@shared/contracts/exam-audio";
+import { SCREEN_READER_IPC } from "@shared/contracts/screen-reader";
 import { PLANTUML_IPC } from "@shared/contracts/plantuml";
 import { LOCKDOWN_IPC, type LockdownState } from "@shared/contracts/lockdown";
 
@@ -17,7 +18,7 @@ describe("preload bridge", () => {
     expect(bridge.exposeInMainWorld).toHaveBeenCalledOnce();
     const [name, api] = bridge.exposeInMainWorld.mock.calls[0] as [string, LearnableApi];
     expect(name).toBe("learnable");
-    expect(Object.keys(api).sort()).toEqual(["clearToken", "demo", "examAudio", "examStarted", "lockdown", "plantUml", "preflight", "readToken", "recording", "renewToken", "reportCameraState", "resources", "writeToken"]);
+    expect(Object.keys(api).sort()).toEqual(["clearToken", "demo", "examAudio", "examStarted", "lockdown", "plantUml", "preflight", "readToken", "recording", "renewToken", "reportCameraState", "resources", "screenReader", "writeToken"]);
     api.examStarted(); api.reportCameraState("off");
     expect(bridge.send.mock.calls).toEqual([[IPC.examStarted], [IPC.cameraState, "off"]]);
     expect(api).not.toHaveProperty("ipcRenderer");
@@ -63,6 +64,16 @@ describe("preload bridge", () => {
     expect(listener).toHaveBeenCalledWith(state);
     off(); expect(bridge.removeListener).not.toHaveBeenCalled();
     secondOff(); expect(bridge.removeListener).toHaveBeenCalledWith(LOCKDOWN_IPC.changed, expect.any(Function));
+    await api.screenReader.active();
+    expect(bridge.invoke).toHaveBeenLastCalledWith(SCREEN_READER_IPC.state);
+    const readerListener = vi.fn();
+    const offReader = api.screenReader.onChange(readerListener);
+    expect(bridge.send).toHaveBeenLastCalledWith(SCREEN_READER_IPC.subscribe);
+    const deliverReader = bridge.on.mock.calls.find(call => call[0] === SCREEN_READER_IPC.changed)![1];
+    deliverReader({}, true); deliverReader({}, "yes");
+    expect(readerListener.mock.calls).toEqual([[true]]);
+    offReader();
+    expect(bridge.send).toHaveBeenLastCalledWith(SCREEN_READER_IPC.unsubscribe);
   });
 });
 
