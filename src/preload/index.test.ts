@@ -17,7 +17,7 @@ describe("preload bridge", () => {
     expect(bridge.exposeInMainWorld).toHaveBeenCalledOnce();
     const [name, api] = bridge.exposeInMainWorld.mock.calls[0] as [string, LearnableApi];
     expect(name).toBe("learnable");
-    expect(Object.keys(api).sort()).toEqual(["clearToken", "demo", "examAudio", "examStarted", "lockdown", "plantUml", "preflight", "readToken", "renewToken", "reportCameraState", "resources", "writeToken"]);
+    expect(Object.keys(api).sort()).toEqual(["clearToken", "demo", "examAudio", "examStarted", "lockdown", "plantUml", "preflight", "readToken", "recording", "renewToken", "reportCameraState", "resources", "writeToken"]);
     api.examStarted(); api.reportCameraState("off");
     expect(bridge.send.mock.calls).toEqual([[IPC.examStarted], [IPC.cameraState, "off"]]);
     expect(api).not.toHaveProperty("ipcRenderer");

@@ -5,6 +5,7 @@ import { DEMO_IPC } from "@shared/contracts/demo-recovery";
 import { PREFLIGHT_IPC, type ScheduleScope } from "@shared/contracts/preflight";
 import { RESOURCE_IPC, type BlockedResource, type ResourceApi } from "@shared/contracts/resources";
 import { EXAM_AUDIO_IPC, type ExamAudioApi } from "@shared/contracts/exam-audio";
+import { RECORDING_UPLOAD_IPC, type RecordingUploadApi } from "@shared/contracts/recording-upload";
 import { PLANTUML_IPC, type PlantUmlApi } from "@shared/contracts/plantuml";
 import { LOCKDOWN_IPC, type LockdownApi, type LockdownState } from "@shared/contracts/lockdown";
 import type { ActivitySignal } from "@shared/domain/activity";
@@ -70,6 +71,9 @@ const learnableApi = {
     get: request => ipcRenderer.invoke(EXAM_AUDIO_IPC.get, request),
     screenReaderActive: () => ipcRenderer.invoke(EXAM_AUDIO_IPC.screenReader),
   } satisfies ExamAudioApi,
+  recording: {
+    uploadSegment: request => ipcRenderer.invoke(RECORDING_UPLOAD_IPC.upload, request),
+  } satisfies RecordingUploadApi,
   plantUml: {
     enabled: () => ipcRenderer.invoke(PLANTUML_IPC.enabled),
     render: request => ipcRenderer.invoke(PLANTUML_IPC.render, request),

@@ -12,7 +12,7 @@ export interface RecorderPorts {
   policy(scheduleId: string, signal?: AbortSignal): Promise<RecordingPolicy>;
   start(attemptId: string, clientRecordingId: string, signal?: AbortSignal): Promise<RecordingSession>;
   register(recordingId: string, segment: SegmentRegistration, signal?: AbortSignal): Promise<SegmentUploadTicket>;
-  upload(ticket: SegmentUploadTicket, video: Blob, signal?: AbortSignal): Promise<void>;
+  upload(recordingId: string, segment: SegmentRegistration, ticket: SegmentUploadTicket, video: Blob, signal?: AbortSignal): Promise<void>;
   verify(recordingId: string, sequenceNumber: number, signal?: AbortSignal): Promise<unknown>;
   close(recordingId: string, lastSequenceNumber: number, signal?: AbortSignal): Promise<RecordingSession>;
   openCamera(options: CaptureOptions): Promise<CameraCapture>;
@@ -46,7 +46,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 
 export function realRecorderPorts(candidateId: string, attemptId: string, announce: RecorderPorts["announce"]): RecorderPorts {
   return {
-    policy: getRecordingPolicy, start: startRecordingSession, register: registerRecordingSegment, upload: uploadRecordingSegment,
+    policy: getRecordingPolicy, start: startRecordingSession, register: registerRecordingSegment, upload: (recordingId, segment, ticket, video, signal) => uploadRecordingSegment(recordingId, segment, ticket, video, signal),
     verify: completeRecordingSegment, close: completeRecordingSession, openCamera: openCameraCapture, sha256: sha256Hex,
     storage: createRecordingStorage(candidateId, attemptId), holdCamera, announce,
     now: () => performance.now(), wallClock: () => Date.now(), random: Math.random, uuid: () => crypto.randomUUID(), sleep,

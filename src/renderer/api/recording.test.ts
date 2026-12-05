@@ -86,7 +86,7 @@ describe("recording sessions and segments", () => {
     expect(call(fetcher)[0]).toMatch(new RegExp(`/proctoring-recordings/${RECORDING}/segments/upload-url$`));
     expect(JSON.parse(String(call(fetcher)[1].body))).toEqual(segment);
     const video = new Blob([new Uint8Array(4)], { type: "video/mp4" });
-    await uploadRecordingSegment(issued, video);
+    await uploadRecordingSegment(RECORDING, segment, issued, video);
     const [url, init] = call(fetcher, 1);
     expect(url).toMatch(new RegExp(`^https?://[^/]+/api/v1/proctoring-recordings/${RECORDING}/segments/1/content$`));
     expect(init.method).toBe("PUT");
@@ -94,14 +94,25 @@ describe("recording sessions and segments", () => {
     expect(init.headers).toMatchObject({ "Content-Type": "video/mp4" });
   });
 
-  it("uploads to a presigned storage URL without the sign-in", async () => {
-    const fetcher = vi.fn(async () => new Response(null, { status: 200 }));
+  // jsdom's Blob has no arrayBuffer(); Chromium's does.
+  const clip = (data: number[]) => Object.assign(new Blob([new Uint8Array(data)]), { arrayBuffer: async () => new Uint8Array(data).buffer });
+
+  it("hands a presigned upload to main with the segment, never the URL, and fetches nothing itself", async () => {
+    const fetcher = vi.fn();
     vi.stubGlobal("fetch", fetcher);
-    await uploadRecordingSegment({ sequenceNumber: 1, status: "Uploading", uploadUrl: "https://bucket.s3.example/key?sig=1", method: "PUT",
-      requiredHeaders: { "Content-Type": "video/mp4" }, requiresAuthentication: false }, new Blob(["x"]));
-    const [url, init] = call(fetcher);
-    expect(url).toBe("https://bucket.s3.example/key?sig=1");
-    expect(init.headers).not.toHaveProperty("Authorization");
+    const desktop = { uploadSegment: vi.fn(async () => ({ ok: true as const })) };
+    await uploadRecordingSegment(RECORDING, segment, { sequenceNumber: 1, status: "Uploading", uploadUrl: "https://bucket.s3.example/key?sig=1", method: "PUT",
+      requiredHeaders: { "Content-Type": "video/mp4" }, requiresAuthentication: false }, clip([1, 2, 3]), undefined, desktop);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(desktop.uploadSegment).toHaveBeenCalledWith({ recordingId: RECORDING, segment, bytes: new Uint8Array([1, 2, 3]) });
+  });
+
+  it("turns main's refusal into the same failure the recorder classifies", async () => {
+    const desktop = { uploadSegment: vi.fn(async () => ({ ok: false as const, failure: { kind: "validation" as const, status: 400, code: "UPLOAD_CHECKSUM_MISMATCH" } })) };
+    const presigned = { sequenceNumber: 1, status: "Uploading", uploadUrl: "https://bucket.s3.example/key", method: "PUT", requiredHeaders: {}, requiresAuthentication: false };
+    const error = await uploadRecordingSegment(RECORDING, segment, presigned, clip([1]), undefined, desktop).catch(e => e);
+    expect(classifyRecordingFailure(error)).toBe("drop");
+    await expect(uploadRecordingSegment(RECORDING, segment, presigned, clip([1]), undefined, undefined)).rejects.toMatchObject({ detail: { kind: "network" } });
   });
 
   it("verifies a segment and closes the session with its last number", async () => {
