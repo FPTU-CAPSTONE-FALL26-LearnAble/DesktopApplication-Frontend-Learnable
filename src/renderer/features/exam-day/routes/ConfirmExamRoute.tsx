@@ -286,8 +286,10 @@ function ChooseView({
                     className={cn(
                       "flex items-start gap-[0.875em] rounded-md px-[0.875em] py-[0.75em] text-base",
                       "cursor-pointer",
+                      // A tint of the theme's own primary, so the row stays readable in every colour theme
+                      // (a fixed brand-50 fill was 1.1:1 under Dark and Yellow on black theme text).
                       checked &&
-                        "bg-brand-50 shadow-[inset_4px_0_0_var(--color-primary)]",
+                        "bg-[color-mix(in_srgb,var(--primary)_10%,var(--background))] shadow-[inset_4px_0_0_var(--color-primary)]",
                     )}
                   >
                     <input
