@@ -37,6 +37,8 @@ import { registerExamAudioHandlers } from "./exam-audio/ipc";
 import { checkPlantUmlServer, createPlantUmlServerRender } from "./plantuml/render";
 import { registerPlantUmlHandlers } from "./plantuml/ipc";
 import { createBackendClient } from "./preflight/backend-client";
+import { createSegmentUploader } from "./recording/segment-upload";
+import { registerRecordingUploadHandlers } from "./recording/ipc";
 import { attemptSnapshotSchema } from "@shared/contracts/attempt";
 declare const __API_BASE_URL__: string;
 declare const __PLANTUML_URL__: string;
@@ -161,6 +163,15 @@ startDesktopShell(() => {
   registerPlantUmlHandlers(plantUmlServer.ok
     ? createPlantUmlServerRender(plantUmlServer.endpoint, ((input, init) => plantUmlSession.fetch(input as string, init)) as typeof fetch)
     : null, getMainWindow, getRendererUrl());
+  // Proctoring camera segments bound for presigned storage: the restricted exam window cannot reach the storage host,
+  // so main registers each segment and sends it from a private session to the address the exam service gives.
+  const recordingSession = session.fromPartition("learnable-recording-upload", { cache: false });
+  registerRecordingUploadHandlers(createSegmentUploader({
+    backend: createBackendClient(signedInBackend),
+    storageFetch: ((input, init) => recordingSession.fetch(input as string, init)) as typeof fetch,
+    httpHosts,
+    log: app.isPackaged ? undefined : (...parts: unknown[]) => console.log("[recording]", ...parts),
+  }), getMainWindow, getRendererUrl());
   // Camera on and off stay on this computer: recorded in the local audit, bound to whatever attempt main holds.
   registerCameraAudit({
     audit, getWindow: getMainWindow, rendererUrl: getRendererUrl(), now: () => Math.floor(uptime() * 1000),
