@@ -44,16 +44,18 @@ export function createHeartbeatStorage(candidateId: string, attemptId: string,
 export interface HeartbeatPorts {
   post(attemptId: string, heartbeat: MonitoringHeartbeat, signal?: AbortSignal): Promise<MonitoringHeartbeatResult>;
   storage: HeartbeatStorage;
-  /** The proctoring camera as this device knows it. The desktop does not record yet, so this is honestly Unknown. */
+  /** The proctoring camera as this device knows it: Unknown when this attempt is not recorded. */
   camera(): MonitoringCameraStatus;
   random(): number;
   uuid(): string;
 }
 
-export function realHeartbeatPorts(candidateId: string, attemptId: string): HeartbeatPorts {
+/** `camera`: the proctoring camera of this attempt, as the session knows it (Unknown when it is not recorded). */
+export function realHeartbeatPorts(candidateId: string, attemptId: string,
+  camera: () => MonitoringCameraStatus = () => "Unknown"): HeartbeatPorts {
   return {
     post: postMonitoringHeartbeat, storage: createHeartbeatStorage(candidateId, attemptId),
-    camera: () => "Unknown", random: Math.random, uuid: () => crypto.randomUUID(),
+    camera, random: Math.random, uuid: () => crypto.randomUUID(),
   };
 }
 

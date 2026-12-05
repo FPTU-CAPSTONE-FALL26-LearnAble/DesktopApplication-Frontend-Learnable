@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import { CAMERA_POLICIES, CONSENT_SCENARIOS, createConsentMock } from "./consent.mjs";
 import { createActivityMock } from "./activity.mjs";
 import { createMonitoringMock } from "./monitoring.mjs";
+import { createRecordingMock } from "./recording.mjs";
 
 const PORT = Number(process.env.MOCK_API_PORT || 4000);
 const BASE = "/api/v1";
@@ -295,11 +296,22 @@ const monitoring = createMonitoringMock({
   attempt: () => ({ attemptId, started: attemptStarted, active: attemptStarted && attemptStatus === "Active" && Date.now() < attemptDeadline }),
 });
 
+// Proctoring camera recording: sessions, segment upload and verification (recording.mjs).
+const recording = createRecordingMock({
+  base: BASE, sendJson, ok, fail, parseJson, iso,
+  attempt: () => ({
+    attemptId, started: attemptStarted, active: attemptStarted && attemptStatus === "Active" && Date.now() < attemptDeadline,
+    deadlineAt: attemptDeadline, submittedAt: receipt?.submittedAt ? Date.parse(receipt.submittedAt) : null,
+  }),
+  recordingConsent: () => consent.view().recording,
+});
+
 function resetState() {
   resetFlow();
   consent.reset();
   activity.reset();
   monitoring.reset();
+  recording.reset();
   attemptStarted = false;
   emptySchedules = false;
   attemptId = randomUUID();
@@ -666,6 +678,7 @@ const server = createServer(async (req, res) => {
     if (await consent.handle(req, res, pathname, method)) return;
     if (await activity.handle(req, res, pathname, method)) return;
     if (await monitoring.handle(req, res, pathname, method)) return;
+    if (await recording.handle(req, res, pathname, method)) return;
     if (pathname === "/dev/extend" && method === "POST") {
       const body = await parseJson(req);
       const minutes = Number(body.minutes || 10);

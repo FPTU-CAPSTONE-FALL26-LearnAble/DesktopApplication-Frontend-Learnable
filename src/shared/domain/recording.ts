@@ -32,3 +32,46 @@ export interface RecordingConsent {
 
 /** Nothing to accept: this attempt is not recorded, or this version was already accepted. */
 export const recordingConsentSatisfied = (policy: RecordingPolicy) => !policy.recordingRequired || policy.consentAccepted;
+
+/**
+ * One camera recording session of an attempt (backend `AttemptProctoringRecordingsController`). The desktop opens one per
+ * app launch; the exam service keeps each 60 s MP4 segment apart and reports which numbers it never verified.
+ */
+export interface RecordingSession {
+  recordingId: string;
+  attemptId: string;
+  /** Recording, Finalizing, Ready, Incomplete or Deleted. */
+  status: string;
+  startedAt: string;
+  completedAt: string | null;
+  /** After this the exam service refuses segments: the attempt's end plus the upload grace. */
+  uploadDeadlineAt: string;
+  lastSequenceNumber: number | null;
+  segmentDurationSeconds: number;
+  uploadJitterMaxSeconds: number;
+  maxSegmentSizeBytes: number;
+  maxSegmentsPerRecording: number;
+  missingSequenceNumbers: number[];
+}
+
+/** What a segment's upload needs: where to PUT the bytes, or nothing when the segment is already verified. */
+export interface SegmentUploadTicket {
+  sequenceNumber: number;
+  /** `Ready`: already verified, nothing to send. */
+  status: string;
+  uploadUrl: string | null;
+  method: string;
+  requiredHeaders: Record<string, string>;
+  /** True for the exam service's own storage (send the sign-in); false for a presigned storage URL. */
+  requiresAuthentication: boolean;
+}
+
+/** One finished camera segment, described as the exam service registers it. */
+export interface SegmentRegistration {
+  sequenceNumber: number;
+  contentType: "video/mp4";
+  sizeBytes: number;
+  sha256: string;
+  startedOffsetMs: number;
+  durationMs: number;
+}

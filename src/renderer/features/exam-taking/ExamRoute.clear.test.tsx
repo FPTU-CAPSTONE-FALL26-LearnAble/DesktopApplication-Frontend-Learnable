@@ -10,6 +10,8 @@ import { ExamRoute } from "./ExamRoute";
 vi.mock("@/shared/a11y/announcer", async original => ({ ...await original<typeof import("@/shared/a11y/announcer")>(), announce: vi.fn() }));
 // The monitoring heartbeat has its own tests (monitoring/heartbeat.test.ts); here it would take the fake fetch's replies.
 vi.mock("./session/useMonitoringHeartbeat", () => ({ useMonitoringHeartbeat: () => {} }));
+// Proctoring recording has its own tests (recording/recorder.test.ts); here it would add requests these tests count.
+vi.mock("./session/useProctoringRecording", () => ({ useProctoringRecording: () => {} }));
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string; request: { operationId: string; answer: { selectedOptionIds: string[] } } }[] };
 const wire = (name: string) => __ATTEMPT_PROVIDER_CASES__.cases.find(c => c.name === name)!;
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });

@@ -622,6 +622,13 @@ export const examPlayer = {
   cannotClear: "Clearing an answer is not supported by this exam yet. Your saved answer has been retained.",
   /** Read with the contents heading when the live exam opens. */
   entryTimeRemaining: (minutes: number) => `Time remaining: about ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`,
+  /** Camera recording during the exam (proctoring). Said once, politely; answering never waits on the camera. */
+  recording: {
+    started: "Camera recording is on for this exam.",
+    resumed: "The camera is working again. Camera recording is on.",
+    unavailable: "Camera recording has stopped because the camera is not available. Keep answering. Your invigilator can see this.",
+    denied: "Camera recording cannot start because camera access is blocked. Keep answering. Your invigilator can see this.",
+  },
   /** Said once, politely, when answers can no longer reach the service and no lockdown banner already says so. */
   offlineNotice: "The exam service cannot be reached. You can keep answering. Your answers are saved on this device and will be sent when the service is reachable.",
   /** Said once when saving resumes after an outage that only this screen reported. */

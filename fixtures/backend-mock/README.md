@@ -129,6 +129,18 @@ attempt that is no longer active answers 409. Each accepted beat is printed as `
 
 * `GET /dev/monitoring`: Last seen, sequence number, session and the connection the Examiner would see (`Online`, `Stale` at 45 s, `Offline` at 90 s, `NotApplicable` once the attempt is over).
 
+## Proctoring camera recording
+
+When camera recording is required (the recording consent scenario is not `off`), the desktop records the camera while the
+attempt is active and uploads it as `recording.mjs` checks it, like the real service:
+
+* `POST /api/v1/exam-attempts/{attemptId}/recordings` `{ clientRecordingId }`: one session per id (the same id returns the same session), refused without consent (`RECORDING_CONSENT_REQUIRED`) or after the attempt ended (`ATTEMPT_FINALIZED`).
+* `POST /api/v1/proctoring-recordings/{id}/segments/upload-url`: MP4 metadata, size, SHA-256, offset and duration; reused numbers, overlapping times and segments outside the capture window are refused.
+* `PUT /api/v1/proctoring-recordings/{id}/segments/{n}/content` (with the sign-in): size and checksum must match.
+* `POST .../segments/{n}/complete`: checks the MP4 `ftyp` header only (the real service runs ffprobe) and saves the file to `%TEMP%/learnable-mock-recordings/<recordingId>/<n>.mp4`, so it can be played back.
+* `POST /api/v1/proctoring-recordings/{id}/complete` `{ lastSequenceNumber }`: `202 Finalizing` while numbers are missing.
+* `GET /dev/recordings`: every session, its segments and its missing numbers.
+
 ## Dev Control Hooks
 
 * `GET /dev`: The control page above

@@ -13,6 +13,8 @@ import { ExamRoute } from "./ExamRoute";
 vi.mock("@/shared/a11y/announcer", async original => ({ ...await original<typeof import("@/shared/a11y/announcer")>(), announce: vi.fn() }));
 // The monitoring heartbeat has its own tests (monitoring/heartbeat.test.ts); here it would take the fake fetch's replies.
 vi.mock("./session/useMonitoringHeartbeat", () => ({ useMonitoringHeartbeat: () => {} }));
+// Proctoring recording has its own tests (recording/recorder.test.ts); here it would add requests these tests count.
+vi.mock("./session/useProctoringRecording", () => ({ useProctoringRecording: () => {} }));
 const stopGesture = vi.hoisted(() => vi.fn());
 const startGestureRecognition = vi.hoisted(() => vi.fn(async (_options: unknown) => ({ stop: stopGesture })));
 vi.mock("@/lib/gesture/recognizer", () => ({ startGestureRecognition }));

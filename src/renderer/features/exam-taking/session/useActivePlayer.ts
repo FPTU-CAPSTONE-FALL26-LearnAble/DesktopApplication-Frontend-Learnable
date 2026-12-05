@@ -19,6 +19,7 @@ import { useExamPlayerView } from "../player/useExamPlayerView";
 import { useEssayDraft } from "../player/useEssayDraft";
 import { useActivityLog } from "./useActivityLog";
 import { useMonitoringHeartbeat } from "./useMonitoringHeartbeat";
+import { useProctoringRecording } from "./useProctoringRecording";
 
 export interface ActivePlayerInput {
   snapshot: AttemptSnapshot;
@@ -120,6 +121,8 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
   useEffect(() => { if (submitted) activity.end("Submitted"); }, [submitted, activity]);
   // Live Monitoring sees the attempt as connected only while this device can still answer it.
   useMonitoringHeartbeat(snapshot.attemptId, candidateId, !submitted && !timeUp);
+  // The proctoring camera records over the same span, when the exam service requires it for this attempt.
+  useProctoringRecording(snapshot, candidateId, deviceResult?.cameraDeviceId ?? null, !submitted && !timeUp);
   // What gestures and the student's own shortcuts act on, and when they may not change it (they act only while the
   // student could do the same with the player's own controls).
   const actionTarget: GestureTarget = {

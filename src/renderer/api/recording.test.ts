@@ -1,5 +1,6 @@
-import { afterEach, expect, it, vi } from "vitest";
-import { acceptRecordingConsent, getRecordingPolicy } from "./recording";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { acceptRecordingConsent, classifyRecordingFailure, completeRecordingSegment, completeRecordingSession, getRecordingPolicy, registerRecordingSegment,
+  startRecordingSession, uploadRecordingSegment } from "./recording";
 import { ApiFailure } from "./client";
 
 const SCHEDULE = "00000000-0000-4000-8000-000000000001";
@@ -51,4 +52,77 @@ it("accepts exactly the given version and nothing else", async () => {
 it("carries the refusal code of a refused acceptance", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => failure(409, ["CONSENT_LOCKED"])));
   await expect(acceptRecordingConsent(SCHEDULE, "recording-policy-v1")).rejects.toMatchObject({ detail: { kind: "conflict", code: "CONSENT_LOCKED" } });
+});
+
+describe("recording sessions and segments", () => {
+  const ATTEMPT = "00000000-0000-4000-8000-0000000000a1";
+  const RECORDING = "00000000-0000-4000-8000-0000000000b1";
+  const recording = {
+    recordingId: RECORDING, attemptId: ATTEMPT, status: "Recording", revision: "00000000-0000-4000-8000-0000000000c1",
+    startedAt: "2026-12-05T09:00:00+00:00", completedAt: null, expiresAt: "2027-01-05T09:00:00+00:00",
+    uploadDeadlineAt: "2026-12-05T10:10:00+00:00", lastSequenceNumber: null, segmentDurationSeconds: 60, uploadJitterMaxSeconds: 15,
+    maxSegmentSizeBytes: 10_485_760, maxSegmentsPerRecording: 2000, policyVersion: "recording-policy-v1",
+    segments: { items: [], pageNumber: 1, pageSize: 20, totalCount: 0, totalPages: 0 }, missingSequenceNumbers: [],
+  };
+  const segment = { sequenceNumber: 1, contentType: "video/mp4" as const, sizeBytes: 4, sha256: "a".repeat(64), startedOffsetMs: 0, durationMs: 60_000 };
+  const call = (fetcher: ReturnType<typeof vi.fn>, n = 0) => fetcher.mock.calls[n] as [string, RequestInit];
+
+  it("starts a session with only the client recording id", async () => {
+    const fetcher = vi.fn(async () => envelope(recording, 201));
+    vi.stubGlobal("fetch", fetcher);
+    await expect(startRecordingSession(ATTEMPT, "00000000-0000-4000-8000-0000000000d1")).resolves.toMatchObject({ recordingId: RECORDING, uploadJitterMaxSeconds: 15 });
+    const [url, init] = call(fetcher);
+    expect(url).toMatch(new RegExp(`/exam-attempts/${ATTEMPT}/recordings$`));
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({ clientRecordingId: "00000000-0000-4000-8000-0000000000d1" });
+  });
+
+  it("registers a segment and uploads it to the exam service's own storage with the sign-in", async () => {
+    const ticket = { recordingId: RECORDING, sequenceNumber: 1, status: "Uploading", uploadUrl: `/api/v1/proctoring-recordings/${RECORDING}/segments/1/content`,
+      method: "PUT", requiredHeaders: { "Content-Type": "video/mp4" }, requiresAuthentication: true, expiresAt: "2026-12-05T09:05:00+00:00" };
+    const fetcher = vi.fn().mockResolvedValueOnce(envelope(ticket)).mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetcher);
+    const issued = await registerRecordingSegment(RECORDING, segment);
+    expect(call(fetcher)[0]).toMatch(new RegExp(`/proctoring-recordings/${RECORDING}/segments/upload-url$`));
+    expect(JSON.parse(String(call(fetcher)[1].body))).toEqual(segment);
+    const video = new Blob([new Uint8Array(4)], { type: "video/mp4" });
+    await uploadRecordingSegment(issued, video);
+    const [url, init] = call(fetcher, 1);
+    expect(url).toMatch(new RegExp(`^https?://[^/]+/api/v1/proctoring-recordings/${RECORDING}/segments/1/content$`));
+    expect(init.method).toBe("PUT");
+    expect(init.body).toBe(video);
+    expect(init.headers).toMatchObject({ "Content-Type": "video/mp4" });
+  });
+
+  it("uploads to a presigned storage URL without the sign-in", async () => {
+    const fetcher = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal("fetch", fetcher);
+    await uploadRecordingSegment({ sequenceNumber: 1, status: "Uploading", uploadUrl: "https://bucket.s3.example/key?sig=1", method: "PUT",
+      requiredHeaders: { "Content-Type": "video/mp4" }, requiresAuthentication: false }, new Blob(["x"]));
+    const [url, init] = call(fetcher);
+    expect(url).toBe("https://bucket.s3.example/key?sig=1");
+    expect(init.headers).not.toHaveProperty("Authorization");
+  });
+
+  it("verifies a segment and closes the session with its last number", async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(envelope({ sequenceNumber: 1, status: "Ready" }))
+      .mockResolvedValueOnce(envelope({ ...recording, status: "Finalizing", lastSequenceNumber: 3 }, 202));
+    vi.stubGlobal("fetch", fetcher);
+    await completeRecordingSegment(RECORDING, 1);
+    expect(call(fetcher)[0]).toMatch(/\/segments\/1\/complete$/);
+    await expect(completeRecordingSession(RECORDING, 3)).resolves.toMatchObject({ lastSequenceNumber: 3 });
+    expect(JSON.parse(String(call(fetcher, 1)[1].body))).toEqual({ lastSequenceNumber: 3 });
+  });
+
+  it("classifies failures: outages retry, a bad video is dropped, a closed window stops", () => {
+    expect(classifyRecordingFailure(new ApiFailure({ kind: "network" }))).toBe("retry");
+    expect(classifyRecordingFailure(new ApiFailure({ kind: "server", status: 503, code: "MEDIA_VERIFICATION_UNAVAILABLE" }))).toBe("retry");
+    expect(classifyRecordingFailure(new ApiFailure({ kind: "conflict", status: 409, code: "UPLOAD_URL_EXPIRED" }))).toBe("retry");
+    expect(classifyRecordingFailure(new ApiFailure({ kind: "conflict", status: 409, code: "INVALID_VIDEO" }))).toBe("drop");
+    expect(classifyRecordingFailure(new ApiFailure({ kind: "validation", status: 400, code: "INVALID_SEGMENT" }))).toBe("drop");
+    expect(classifyRecordingFailure(new ApiFailure({ kind: "conflict", status: 409, code: "UPLOAD_WINDOW_CLOSED" }))).toBe("stop");
+    expect(classifyRecordingFailure(new ApiFailure({ kind: "server", status: 410, code: "RECORDING_EXPIRED" }))).toBe("stop");
+    expect(classifyRecordingFailure(new ApiFailure({ kind: "conflict", status: 409, code: "RECORDING_CONSENT_REQUIRED" }))).toBe("stop");
+  });
 });

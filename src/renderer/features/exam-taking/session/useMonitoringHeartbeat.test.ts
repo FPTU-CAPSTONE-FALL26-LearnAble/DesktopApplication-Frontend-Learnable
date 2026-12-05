@@ -13,7 +13,7 @@ it("beats only while the attempt is active, and stops when it ends", () => {
   const { rerender } = renderHook(({ active }) => useMonitoringHeartbeat("attempt", "candidate", active, open), { initialProps: { active: false } });
   expect(open).not.toHaveBeenCalled();
   rerender({ active: true });
-  expect(open).toHaveBeenCalledWith("attempt", "candidate");
+  expect(open).toHaveBeenCalledWith("attempt", "candidate", expect.objectContaining({ camera: expect.any(Function) }));
   rerender({ active: false });
   expect(sender.stop).toHaveBeenCalledTimes(1);
 });

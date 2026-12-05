@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { openMonitoringHeartbeat, type MonitoringHeartbeatSender } from "../monitoring/heartbeat";
+import { openMonitoringHeartbeat, realHeartbeatPorts, type MonitoringHeartbeatSender } from "../monitoring/heartbeat";
+import { recordingCameraStatus } from "../recording/registry";
 
 /**
  * Keeps the Examiner's Live Monitoring showing this attempt as connected while `active` (answering, before submit or
@@ -11,7 +12,8 @@ export function useMonitoringHeartbeat(attemptId: string, candidateId: string, a
   useEffect(() => {
     if (!active) return;
     let current: MonitoringHeartbeatSender;
-    try { current = open(attemptId, candidateId); } catch { return; /* Monitoring never holds up the exam. */ }
+    // Each beat carries the proctoring camera as this device knows it.
+    try { current = open(attemptId, candidateId, realHeartbeatPorts(candidateId, attemptId, () => recordingCameraStatus(attemptId))); } catch { return; /* Monitoring never holds up the exam. */ }
     sender.current = current;
     const reconnected = () => { void current.beat(); };
     window.addEventListener("online", reconnected);

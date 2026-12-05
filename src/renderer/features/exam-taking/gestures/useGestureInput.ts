@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { announce } from "@/shared/a11y/announcer";
+import { holdCamera } from "@/lib/media/cameraUse";
 import { strings } from "@/strings";
 import { startGestureRecognition, type GestureAction, type GestureController, type GestureFrame } from "@/lib/gesture/recognizer";
 import type { GestureSettings } from "@shared/domain/gestures";
@@ -25,6 +26,7 @@ export function useGestureInput(opts: {
   const [starting, setStarting] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const controllerRef = useRef<GestureController | null>(null);
+  const releaseCameraRef = useRef<(() => void) | null>(null);
   const generationRef = useRef(0);
   const startingRef = useRef(false);
   const mountedRef = useRef(true);
@@ -43,8 +45,9 @@ export function useGestureInput(opts: {
     controllerRef.current = null;
     if (mountedRef.current) { setMode("keyboard"); setStarting(false); }
     // Main records camera on/off in its private local audit only; nothing leaves this computer (ADR 0011). Only a
-    // camera that was reported on is reported off.
-    if (wasOn) window.learnable?.reportCameraState("off");
+    // camera that was reported on is reported off, and only once no other holder (recording) still uses it.
+    releaseCameraRef.current?.();
+    releaseCameraRef.current = null;
     if (wasOn && announceOff) announce(`${strings.exam.gesture.cameraOff}. ${strings.exam.gesture.modeLabel}: ${strings.exam.gesture.keyboard}`);
   }, []);
 
@@ -69,7 +72,8 @@ export function useGestureInput(opts: {
       if (!mountedRef.current || generation !== generationRef.current) { controller.stop(); return; }
       controllerRef.current = controller;
       setMode("gesture");
-      window.learnable?.reportCameraState("on");
+      releaseCameraRef.current?.();
+      releaseCameraRef.current = holdCamera();
       announce(strings.exam.gesture.cameraOn);
     } catch {
       if (!mountedRef.current || generation !== generationRef.current) return;
