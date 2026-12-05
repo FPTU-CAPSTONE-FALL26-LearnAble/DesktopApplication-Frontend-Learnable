@@ -32,6 +32,8 @@ Main makes these calls itself, with its own copy of the sign-in. It follows no r
 | `PUT /exam-attempts/{id}/answers/{questionId}`, `POST …/operations/status` | Saving answers with revisions, and checking saves whose outcome is unsure | `renderer/api/attempt.ts`, driven by `features/exam-taking/answers/openAttemptAnswers.ts` |
 | `POST /exam-attempts/{id}/submit` | Submitting, with one operation ID so a retry never submits twice | `renderer/api/attempt.ts`, driven by `features/exam-taking/submission/openBackendSubmission.ts` |
 | `POST /exam-attempts/{id}/questions/{questionId}/code-runs`, `GET /me/coding-jobs/{id}` | Running a coding answer against its examples | `renderer/api/coding.ts` |
+| `POST /exam-attempts/{id}/activity-sessions`, `POST …/activities/batch` | Uploading the activity record: one session per launch, numbered events in batches, kept on the computer until confirmed | `renderer/api/activity.ts`, driven by `features/exam-taking/activity/recorder.ts` |
+| `POST /exam-attempts/{id}/monitoring/heartbeat` | Live Monitoring: a heartbeat every 15–20 s while the attempt can be answered. The session ID and sequence number are kept per attempt, because the backend refuses a new session (`MONITORING_SESSION_CHANGED`) and ignores a sequence number that is not higher | `renderer/api/monitoring.ts`, driven by `features/exam-taking/monitoring/heartbeat.ts` |
 
 ### Rules for these calls
 
@@ -45,9 +47,7 @@ The backend has gained student routes that the desktop does not call yet:
 
 | Backend route | Added | Effect of not calling it |
 |---|---|---|
-| `POST /exam-attempts/{id}/activity-sessions`, `POST …/activities/batch` | 2026-11-15 | The local audit stays on the computer. Its events could map onto these activity types, which would mean revisiting [ADR 0011](adr/0011-keep-lockdown-audit-local-without-backend-ingestion.md). |
-| `POST /exam-attempts/{id}/monitoring/heartbeat` | 2026-11-16 | Lecturer live monitoring shows desktop students as silent. |
-| `POST /exam-attempts/{id}/recordings`, segment upload URL / complete | 2026-11-15 | Recording consent is collected, but nothing is recorded or uploaded. |
+| `POST /exam-attempts/{id}/recordings`, segment upload URL / complete | 2026-11-15 | Recording consent is collected, but nothing is recorded or uploaded. The heartbeat therefore reports the camera as `Unknown`. |
 
 The backend has no signed policy, admission, status, receipt or staff endpoints. The desktop does not expect any ([ADR 0014](adr/0014-remove-the-schema-v1-signed-pipeline.md)).
 

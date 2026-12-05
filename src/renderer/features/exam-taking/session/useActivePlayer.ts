@@ -18,6 +18,7 @@ import { useExamTimer } from "./useExamTimer";
 import { useExamPlayerView } from "../player/useExamPlayerView";
 import { useEssayDraft } from "../player/useEssayDraft";
 import { useActivityLog } from "./useActivityLog";
+import { useMonitoringHeartbeat } from "./useMonitoringHeartbeat";
 
 export interface ActivePlayerInput {
   snapshot: AttemptSnapshot;
@@ -117,6 +118,8 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
 
   const submitted = submissionState.phase === "submitted";
   useEffect(() => { if (submitted) activity.end("Submitted"); }, [submitted, activity]);
+  // Live Monitoring sees the attempt as connected only while this device can still answer it.
+  useMonitoringHeartbeat(snapshot.attemptId, candidateId, !submitted && !timeUp);
   // What gestures and the student's own shortcuts act on, and when they may not change it (they act only while the
   // student could do the same with the player's own controls).
   const actionTarget: GestureTarget = {

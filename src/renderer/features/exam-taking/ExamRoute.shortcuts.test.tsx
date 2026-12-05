@@ -11,6 +11,8 @@ import { ExamRoute } from "./ExamRoute";
 
 vi.mock("@/shared/a11y/announcer", async original => ({ ...await original<typeof import("@/shared/a11y/announcer")>(), announce: vi.fn() }));
 vi.mock("@/lib/gesture/recognizer", () => ({ startGestureRecognition: vi.fn() }));
+// The monitoring heartbeat has its own tests (monitoring/heartbeat.test.ts); here it would take the fake fetch's replies.
+vi.mock("./session/useMonitoringHeartbeat", () => ({ useMonitoringHeartbeat: () => {} }));
 
 interface Wire { name: string; response: string; status: number; request: { operationId: string; answer: { selectedOptionIds: string[] } } }
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: Wire[] };
