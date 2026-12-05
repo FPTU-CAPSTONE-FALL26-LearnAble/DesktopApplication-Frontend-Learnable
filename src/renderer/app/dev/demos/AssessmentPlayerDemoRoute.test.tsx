@@ -124,29 +124,37 @@ describe("AssessmentPlayerDemoRoute", () => {
     await user.click(screen.getByRole("button", { name: "Open options" }));
     await user.click(screen.getByRole("button", { name: "Contrast" }));
 
-    const defaultOption = screen.getByRole("radio", { name: "Default" });
-    const invertedOption = screen.getByRole("radio", { name: "Inverted" });
+    const defaultOption = screen.getByRole("radio", { name: "Light" });
+    const darkOption = screen.getByRole("radio", { name: "Dark" });
     const yellowOption = screen.getByRole("radio", { name: "Yellow on black" });
+    const whiteOption = screen.getByRole("radio", { name: "Black on white" });
+    const root = document.documentElement;
 
     expect(defaultOption).toBeChecked();
 
-    await user.click(invertedOption);
-    expect(invertedOption).toBeChecked();
-    expect(document.documentElement).toHaveAttribute("data-contrast", "inverted");
+    await user.click(darkOption);
+    expect(darkOption).toBeChecked();
+    expect(root).toHaveAttribute("data-contrast", "dark");
+    expect(root).toHaveClass("dark");
 
     await user.click(yellowOption);
     expect(yellowOption).toBeChecked();
-    expect(document.documentElement).toHaveAttribute("data-contrast", "yellowOnBlack");
+    expect(root).toHaveAttribute("data-contrast", "yellow");
+
+    await user.click(whiteOption);
+    expect(root).toHaveAttribute("data-contrast", "white");
+    expect(root).not.toHaveClass("dark");
 
     await user.click(defaultOption);
     expect(defaultOption).toBeChecked();
-    expect(document.documentElement).not.toHaveAttribute("data-contrast");
+    expect(root).not.toHaveAttribute("data-contrast");
 
-    await user.click(invertedOption);
-    expect(document.documentElement).toHaveAttribute("data-contrast", "inverted");
+    await user.click(darkOption);
+    expect(root).toHaveAttribute("data-contrast", "dark");
 
     unmount();
-    expect(document.documentElement).not.toHaveAttribute("data-contrast");
+    expect(root).not.toHaveAttribute("data-contrast");
+    expect(root).not.toHaveClass("dark");
   });
 
   it("passes axe accessibility checks", async () => {

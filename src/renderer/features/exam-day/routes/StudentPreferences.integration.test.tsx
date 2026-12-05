@@ -37,7 +37,7 @@ beforeEach(() => {
   vi.stubGlobal("learnable", bridge);
   vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn() });
   vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; rate = 1; constructor(public text: string) {} });
-  a11ySettingsStore.getState().set({ textScale: 100, readAloud: false, dark: false, speechRate: 1, zoom: 100 });
+  a11ySettingsStore.getState().set({ textScale: 100, readAloud: false, theme: "default", speechRate: 1, zoom: 100 });
   useAuthStore.setState({ user: null, passwordChangeRequired: false, signInEnded: false });
   testDayStore.setState({ state: initialState });
   stop = [applyA11ySettings(), startReadAloud()];
@@ -92,6 +92,7 @@ describe("the player starts from the student's preferences", () => {
     expect(root.style.getPropertyValue("--text-scale")).toBe("1.5");
     expect(root.style.getPropertyValue("--page-zoom")).toBe("1.5");
     expect(root.classList.contains("dark")).toBe(true);
+    expect(root.dataset.contrast).toBe("dark");
     // Audio feedback is off on this profile, so nothing is spoken.
     expect(spokenOnFocus()).toEqual([]);
     showNextScreen();
@@ -104,8 +105,8 @@ describe("the player starts from the student's preferences", () => {
     // 48px text (300%) and 300% zoom both stop at the player's largest step, 200%.
     expect(root.style.getPropertyValue("--text-scale")).toBe("2");
     expect(root.style.getPropertyValue("--page-zoom")).toBe("2");
-    // High contrast is the player's standard theme.
-    expect(root.classList.contains("dark")).toBe(false);
+    // High contrast is the yellow-on-black theme, as on the web app.
+    expect(root.dataset.contrast).toBe("yellow");
     // Audio feedback turns Read aloud on at the student's speech rate, the fastest the player allows.
     expect(spokenOnFocus()).toEqual([{ text: "Next question. Button", rate: 2 }]);
   });
@@ -116,6 +117,7 @@ describe("the player starts from the student's preferences", () => {
     replay(new Response(JSON.stringify(body), { status: 200 }));
     await signIn();
     expect(root.classList.contains("dark")).toBe(false);
+    expect(root.dataset.contrast).toBeUndefined();
     expect(root.style.getPropertyValue("--text-scale")).toBe("1.5");
     showNextScreen();
     expect(screen.queryByText(testDay.common.preferencesDefaults)).toBeNull();
@@ -124,9 +126,9 @@ describe("the player starts from the student's preferences", () => {
   it("keeps the student's changes during the exam on this computer and never writes preferences", async () => {
     const fetcher = replay(preferencesResponse(preferencesWire("preferences")));
     await signIn();
-    a11ySettingsStore.getState().set({ textScale: 200, dark: false });
+    a11ySettingsStore.getState().set({ textScale: 200, theme: "white" });
     expect(root.style.getPropertyValue("--text-scale")).toBe("2");
-    expect(JSON.parse(localStorage.getItem("learnable.a11y")!).state).toMatchObject({ textScale: 200, dark: false, zoom: 150, speechRate: 1.25 });
+    expect(JSON.parse(localStorage.getItem("learnable.a11y")!).state).toMatchObject({ textScale: 200, theme: "white", zoom: 150, speechRate: 1.25 });
     expect(fetcher).toHaveBeenCalledTimes(3);
     for (const [, init] of fetcher.mock.calls.slice(2)) expect(init?.method ?? "GET").toBe("GET");
   });
@@ -150,7 +152,7 @@ describe("when the preferences cannot be used", () => {
     ["the exam service cannot be reached", () => new TypeError("Failed to fetch")],
     ["the response is not understood", () => new Response(JSON.stringify({ success: true, message: "", data: { speechRate: "fast" }, errors: null }), { status: 200 })],
   ])("when %s, the player uses its built-in defaults, says so, and entry continues", async (_, preferences) => {
-    a11ySettingsStore.getState().set({ textScale: 150, dark: true, zoom: 125, speechRate: 1.5, readAloud: true });
+    a11ySettingsStore.getState().set({ textScale: 150, theme: "dark", zoom: 125, speechRate: 1.5, readAloud: true });
     replay(preferences());
     await signIn();
     expect(root.style.getPropertyValue("--text-scale")).toBe("");

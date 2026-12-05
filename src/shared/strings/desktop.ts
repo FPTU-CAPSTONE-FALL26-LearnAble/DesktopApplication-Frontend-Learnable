@@ -735,7 +735,7 @@ export const accessibilityPanel = {
   readAloud: "Read aloud",
   readAloudHint:
     "Speaks screen messages with the computer voice. Leave this off if you use NVDA or Narrator, or you will hear everything twice.",
-  dark: "Dark theme",
+  theme: "Colour theme",
   zoom: "Zoom",
   zoomLevel: (n: number) => (n === 100 ? "100% (default)" : `${n}%`),
   speechRate: "Reading speed",

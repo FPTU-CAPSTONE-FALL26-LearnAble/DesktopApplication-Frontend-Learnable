@@ -8,6 +8,13 @@ export type ZoomLevel = (typeof ZOOM_LEVELS)[number];
 /** Reading speeds Read aloud supports, as multiples of the voice's normal speed. */
 export const SPEECH_RATE = { min: 0.5, max: 2 } as const;
 
+/**
+ * The colour themes, one per value of the Backend's `ContrastTheme`. Mirrors `CONTRAST_THEMES` in the synced
+ * `renderer/shared/a11y/contrastTheme.ts` (the domain may not import the renderer); the store applies a theme through
+ * that helper, so the typecheck fails if the two lists drift apart.
+ */
+export type ContrastTheme = "default" | "dark" | "yellow" | "white";
+
 export interface A11ySettings {
   textScale: TextScale;
   /**
@@ -15,11 +22,11 @@ export interface A11ySettings {
    * NVDA/Narrator đã nghe qua aria-live, bật thêm sẽ nghe mỗi câu hai lần.
    */
   readAloud: boolean;
-  dark: boolean;
+  theme: ContrastTheme;
   /** Read aloud speed, between `SPEECH_RATE.min` and `SPEECH_RATE.max`. */
   speechRate: number;
   zoom: ZoomLevel;
 }
 
 /** The player's built-in settings, used when a student's preferences are unavailable. */
-export const DEFAULT_A11Y_SETTINGS: A11ySettings = { textScale: 100, readAloud: false, dark: false, speechRate: 1, zoom: 100 };
+export const DEFAULT_A11Y_SETTINGS: A11ySettings = { textScale: 100, readAloud: false, theme: "default", speechRate: 1, zoom: 100 };

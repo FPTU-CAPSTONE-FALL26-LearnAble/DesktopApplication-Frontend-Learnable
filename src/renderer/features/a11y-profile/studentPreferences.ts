@@ -1,10 +1,18 @@
 import { create } from "zustand";
 import { readStudentPreferences } from "@/api/preferences";
 import {
-  DEFAULT_A11Y_SETTINGS, SPEECH_RATE, TEXT_SCALES, ZOOM_LEVELS, type A11ySettings,
+  DEFAULT_A11Y_SETTINGS, SPEECH_RATE, TEXT_SCALES, ZOOM_LEVELS, type A11ySettings, type ContrastTheme,
 } from "@shared/domain/accessibility";
 import type { StudentPreferences } from "@shared/contracts/preferences";
 import { a11ySettingsStore } from "./store/a11ySettings";
+
+/** One theme per value of the Backend's `ContrastTheme`, matching what the web app saves for the same choice. */
+const THEMES: Record<StudentPreferences["contrastTheme"], ContrastTheme> = {
+  Default: "default",
+  Dark: "dark",
+  HighContrast: "yellow",
+  Light: "white",
+};
 
 /** The player's body text is 16px; a profile's font size is read as a scale of it. */
 const PLAYER_FONT_SIZE = 16;
@@ -20,8 +28,7 @@ export function playerSettingsFrom(preferences: StudentPreferences): A11ySetting
     textScale: nearest(TEXT_SCALES, (preferences.fontSize / PLAYER_FONT_SIZE) * 100),
     zoom: nearest(ZOOM_LEVELS, preferences.zoomPercent),
     speechRate: Math.min(SPEECH_RATE.max, Math.max(SPEECH_RATE.min, preferences.speechRate)),
-    // The standard theme is already high contrast; only Dark selects the dark theme.
-    dark: preferences.contrastTheme === "Dark",
+    theme: THEMES[preferences.contrastTheme],
     readAloud: preferences.audioFeedbackEnabled,
   };
 }

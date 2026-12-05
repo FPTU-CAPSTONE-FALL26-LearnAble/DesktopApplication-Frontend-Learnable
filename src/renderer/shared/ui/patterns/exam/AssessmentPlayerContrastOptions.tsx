@@ -4,9 +4,11 @@ import { Check } from "lucide-react";
 import { Button } from "@/shared/ui/primitives/button";
 import { cn } from "@/shared/ui/cn";
 import { vi } from "@/shared/strings/vi";
+import type { ContrastTheme } from "@/shared/a11y/contrastTheme";
 import { handleRadioGroupKeyDown } from "./radio-group-keys";
 
-export type ContrastOption = "default" | "inverted" | "yellowOnBlack";
+/** The player offers the same four themes as the student's account settings. */
+export type ContrastOption = ContrastTheme;
 
 export interface AssessmentPlayerContrastOptionsProps {
   value: ContrastOption;
@@ -44,26 +46,33 @@ export function AssessmentPlayerContrastOptions({
   onChange,
 }: AssessmentPlayerContrastOptionsProps) {
   const strings = vi.exam.player;
+  const themes = vi.a11ySettings.themes;
   const contrastOptions = [
     {
       id: "default",
-      label: strings.contrastDefault,
+      label: themes.default.name,
       bgClass: "border-border bg-white",
-      lineClass: "fill-[#1f2937]",
+      lineClass: "fill-slate-900",
     },
     {
-      id: "inverted",
-      label: strings.contrastInverted,
-      bgClass: "border-border bg-black",
-      lineClass: "fill-white",
+      id: "dark",
+      label: themes.dark.name,
+      bgClass: "border-border bg-slate-950",
+      lineClass: "fill-slate-50",
     },
     {
-      id: "yellowOnBlack",
-      label: strings.contrastYellowOnBlack,
+      id: "yellow",
+      label: themes.yellow.name,
       bgClass: "border-border bg-black",
-      lineClass: "fill-[#ffff00]",
+      lineClass: "fill-yellow-300",
     },
-  ] as const;
+    {
+      id: "white",
+      label: themes.white.name,
+      bgClass: "border-black bg-white",
+      lineClass: "fill-black",
+    },
+  ] as const satisfies readonly { id: ContrastOption; label: string; bgClass: string; lineClass: string }[];
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 font-sans">
