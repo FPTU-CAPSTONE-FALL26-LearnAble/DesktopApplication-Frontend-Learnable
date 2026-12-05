@@ -245,6 +245,27 @@ const GESTURE_BINDINGS = [
   actionCode,
   isEnabled: true,
 }));
+// The student's own keyboard shortcuts (MyShortcutsController), as the web's personal shortcuts screen saves them.
+// MOCK_SHORTCUTS=none starts with none; POST /dev/shortcuts switches them on or off.
+let shortcutsEnabled = process.env.MOCK_SHORTCUTS !== "none";
+const USER_SHORTCUTS = [
+  ["NEXT_QUESTION", "Alt+KeyN"],
+  ["PREVIOUS_QUESTION", "Alt+KeyP"],
+  ["TOGGLE_OPTION_A", "Alt+Digit1"],
+  ["TOGGLE_OPTION_B", "Alt+Digit2"],
+  ["TOGGLE_OPTION_C", "Alt+Digit3"],
+  ["TOGGLE_OPTION_D", "Alt+Digit4"],
+  ["READ_FOCUSED_CONTENT", "Alt+KeyR"],
+  ["TOGGLE_AUDIO_PLAYBACK", "Alt+KeyA"],
+].map(([actionCode, keyCombination], index) => ({
+  shortcutId: `9c000000-0000-4000-8000-00000000000${index + 1}`,
+  actionCode,
+  keyCombination,
+  isEnabled: true,
+  createdAt: "2026-11-20T00:00:00+00:00",
+  updatedAt: "2026-11-20T00:00:00+00:00",
+  eTag: `"shortcut-${index + 1}-1"`,
+}));
 // Like the real service, no attempt exists until POST .../attempt creates it.
 let attemptStarted = false;
 const consent = createConsentMock({
@@ -615,6 +636,13 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    if (pathname === "/dev/shortcuts" && method === "POST") {
+      const body = await parseJson(req);
+      shortcutsEnabled = typeof body.enabled === "boolean" ? body.enabled : !shortcutsEnabled;
+      ok(res, { shortcutsEnabled }, `Student shortcuts ${shortcutsEnabled ? "on" : "off"}; the next sign-in reads them`);
+      return;
+    }
+
     if (pathname === "/dev/activity" && method === "POST") {
       const body = await parseJson(req);
       const on = consent.toggle("activity", body.enabled);
@@ -724,6 +752,11 @@ const server = createServer(async (req, res) => {
         preferredInputMethod: "Keyboard",
         audioFeedbackEnabled: true,
       });
+      return;
+    }
+
+    if (pathname === `${BASE}/me/shortcuts` && method === "GET") {
+      ok(res, shortcutsEnabled ? USER_SHORTCUTS : []);
       return;
     }
 
