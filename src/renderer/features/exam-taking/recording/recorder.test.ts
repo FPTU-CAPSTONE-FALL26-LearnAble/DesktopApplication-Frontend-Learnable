@@ -119,6 +119,13 @@ describe("proctoring recorder", () => {
     expect(t.record()!.sessions[0]).toMatchObject({ lastSequence: 2, completed: true });
   });
 
+  it("keeps recording when the local camera audit fails", async () => {
+    const t = setup({ holdCamera: vi.fn(() => { throw new Error("no bridge"); }) });
+    await flush();
+    expect(t.recorder.phase()).toBe("recording");
+    expect(t.recorder.cameraStatus()).toBe("Recording");
+  });
+
   it("skips a segment the exam service already verified", async () => {
     const t = setup({ register: vi.fn(async () => ({ sequenceNumber: 1, status: "Ready", uploadUrl: null, method: "PUT", requiredHeaders: {}, requiresAuthentication: false })) });
     await flush();

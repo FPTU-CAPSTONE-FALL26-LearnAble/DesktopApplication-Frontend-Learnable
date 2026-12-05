@@ -165,7 +165,7 @@ export function openProctoringRecorder(target: RecordingTarget, ports: RecorderP
       return false;
     }
     if (finishing || ended()) { const opened = capture; capture = null; await opened?.stop(); return true; }
-    releaseCamera = ports.holdCamera();
+    try { releaseCamera = ports.holdCamera(); } catch { releaseCamera = null; /* The local audit is best effort. */ }
     phase = "recording";
     camera = "Recording";
     ports.announce(resumed ? "resumed" : "started");

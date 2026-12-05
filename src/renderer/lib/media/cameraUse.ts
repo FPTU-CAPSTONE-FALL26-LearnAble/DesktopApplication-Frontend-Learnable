@@ -9,14 +9,19 @@ let holders = 0;
 export function holdCamera(): () => void {
   holders += 1;
   // Repeated ons are kept on purpose: after a renderer reload main may still think the camera is on.
-  window.learnable?.reportCameraState("on");
+  report("on");
   let released = false;
   return () => {
     if (released) return;
     released = true;
     holders = Math.max(0, holders - 1);
-    if (holders === 0) window.learnable?.reportCameraState("off");
+    if (holders === 0) report("off");
   };
+}
+
+/** The audit is best effort: a missing or failing bridge never stops the camera's real work. */
+function report(state: "on" | "off"): void {
+  try { window.learnable?.reportCameraState?.(state); } catch { /* Not recorded. */ }
 }
 
 /** Tests only. */
