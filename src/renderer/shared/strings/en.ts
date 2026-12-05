@@ -553,7 +553,7 @@ export const en = {
       textSize: "Text size",
       toggleRemainingTime: "Hide or show remaining time",
       controls: "Keyboard and gestures",
-      controlsKeyboard: "Your keyboard shortcuts",
+      controlsKeyboard: "Keyboard shortcuts",
       controlsGestures: "Hand gestures",
       controlsAction: "Action",
       controlsKeys: "Keys",

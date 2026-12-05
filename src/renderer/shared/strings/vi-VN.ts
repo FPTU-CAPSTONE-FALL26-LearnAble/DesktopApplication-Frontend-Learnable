@@ -523,7 +523,7 @@ export const viVN: Catalog<EnStrings> = {
       textSize: "Cỡ chữ",
       toggleRemainingTime: "Ẩn hoặc hiện thời gian còn lại",
       controls: "Phím tắt và cử chỉ",
-      controlsKeyboard: "Phím tắt của bạn",
+      controlsKeyboard: "Phím tắt",
       controlsGestures: "Cử chỉ tay",
       controlsAction: "Thao tác",
       controlsKeys: "Phím",

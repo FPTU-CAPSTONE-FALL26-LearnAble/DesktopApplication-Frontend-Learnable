@@ -132,7 +132,7 @@ describe("keyboard and gestures view", () => {
     await user.click(row);
 
     expect(screen.getByRole("dialog", { name: "Keyboard and gestures" })).toBeInTheDocument();
-    const keyboard = screen.getByRole("table", { name: "Your keyboard shortcuts" });
+    const keyboard = screen.getByRole("table", { name: "Keyboard shortcuts" });
     expect(within(keyboard).getByRole("row", { name: "Next question Ctrl + Shift + N" })).toBeInTheDocument();
     const gestures = screen.getByRole("table", { name: "Hand gestures" });
     expect(within(gestures).getByRole("row", { name: "Next question Open palm" })).toBeInTheDocument();
