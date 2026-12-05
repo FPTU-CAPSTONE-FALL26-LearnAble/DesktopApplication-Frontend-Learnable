@@ -9,7 +9,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ELECTRON = path.join(ROOT, "node_modules", "electron", "dist", process.platform === "win32" ? "electron.exe" : "electron");
 const RENDERER = "out/renderer/index.html";
 
-export interface A11ySettingsPatch { dark?: boolean; textScale?: number; zoom?: number }
+export interface A11ySettingsPatch { theme?: "default" | "dark" | "yellow" | "white"; textScale?: number; zoom?: number }
 
 export interface AppFixtures {
   /** The renderer's WebContentsView (the exam page). */
@@ -77,7 +77,7 @@ export const test = base.extend<AppFixtures, WorkerFixtures>({
   setA11y: async ({ appPage }, use) => {
     await use(async (patch: A11ySettingsPatch) => {
       await appPage.evaluate(p => {
-        const saved = JSON.parse(localStorage.getItem("learnable.a11y") ?? "null") ?? { state: {}, version: 2 };
+        const saved = JSON.parse(localStorage.getItem("learnable.a11y") ?? "null") ?? { state: {}, version: 3 };
         localStorage.setItem("learnable.a11y", JSON.stringify({ ...saved, state: { ...saved.state, ...p } }));
       }, patch);
       await appPage.reload();

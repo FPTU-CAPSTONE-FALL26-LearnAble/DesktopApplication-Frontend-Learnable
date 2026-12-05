@@ -10,7 +10,9 @@ const SCREENS = [
 ];
 
 const VARIANTS = [
-  { id: "dark", a11y: { dark: true } },
+  { id: "dark", a11y: { theme: "dark" } },
+  { id: "yellow", a11y: { theme: "yellow" } },
+  { id: "white", a11y: { theme: "white" } },
   { id: "text-200", a11y: { textScale: 200 } },
   { id: "forced-colors", a11y: {}, forcedColors: true },
 ] as const;

@@ -30,7 +30,7 @@ also keeps it away from real secure storage. Don't type or click in the test win
 | `a11y/structure.spec.ts` | Per screen: axe (serious/critical fail; moderate/minor recorded), one h1 and no skipped levels, one `main`, duplicate landmarks named, every Tab stop has a role and a name |
 | `a11y/keyboard.spec.ts` | Per screen: a full Tab and Shift+Tab cycle, a visible focus indicator on each stop, no trap. Flows F1 sign-in errors, F3 paging, F5 options sheet focus trap and return, F6 submit, F7 editor exit and Ctrl+→ |
 | `a11y/live-regions.spec.ts` | Sign-in errors and coding Run results: announced, from a region that existed first, not repeated, right politeness |
-| `a11y/variants.spec.ts` | Sign-in, player and coding in dark, 200% text and forced colours: axe contrast, no horizontal overflow |
+| `a11y/variants.spec.ts` | Sign-in, player and coding in the dark, yellow and white themes, 200% text and forced colours: axe contrast, no horizontal overflow |
 | `a11y/window.spec.ts` | Title-bar view has no focusable element and is hidden from assistive technology; the window title changes per screen |
 | `routes.ts` | The screen list (audit plan §1 ids) |
 
