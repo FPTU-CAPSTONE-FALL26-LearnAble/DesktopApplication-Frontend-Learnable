@@ -5,6 +5,9 @@ import { initialState } from "./machine/types";
 import { useAuthStore } from "@/features/auth";
 import type { LockdownState } from "@shared/contracts/lockdown";
 
+// Signing in also reads the student's shortcuts; this test counts only the attempt's own requests.
+vi.mock("./userShortcuts", () => ({ loadUserShortcuts: vi.fn(async () => {}), clearUserShortcuts: vi.fn() }));
+
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string }[] };
 afterEach(() => { delete window.learnable; vi.unstubAllGlobals(); useAuthStore.setState({ user: null }); testDayStore.setState({ state: initialState }); });
 

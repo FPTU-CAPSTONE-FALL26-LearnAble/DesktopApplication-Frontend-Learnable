@@ -40,8 +40,12 @@ it.each([
   testDayStore.setState({ state });
   expect(expectedPath(state)).toBe(path);
   render(<MemoryRouter>{state.step === "ended" ? <EndedRoute /> : state.step === "waitCheckIn" ? <WaitCheckInRoute /> : <StartExamRoute />}</MemoryRouter>);
-  // The exam service's Vietnamese announcement is replaced by English copy chosen by its message code.
-  const english = entryMessage(status, status.serverTime)!;
+  // The exam service's Vietnamese announcement is replaced by English copy chosen by its message code. Where that copy
+  // would only repeat the heading (waiting to open, checked out), the screen's own words are shown instead.
+  const ordinaryStart = state.step === "waitOpen" || state.step === "ready";
+  const english = ordinaryStart ? (state.step === "ready" ? testDay.start.msg30 : testDay.start.msg29)
+    : state.step === "ended" && state.context.endedReason === "checkedOut" ? testDay.ended.checkedOutLead
+    : entryMessage(status, status.serverTime)!;
   expect(english).toBeTruthy();
   expect(screen.getAllByText(english).some(element => !element.hidden)).toBe(true);
   expect(screen.queryByText(status.announcementText)).toBeNull();

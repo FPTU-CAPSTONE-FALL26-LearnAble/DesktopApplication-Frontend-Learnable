@@ -22,7 +22,7 @@ export interface TestDayController {
   retryLoad(): Promise<void>;
   refreshSchedules(): Promise<void>;
   confirmExam(choiceId: string): Promise<void>;
-  chooseAnother(): void;
+  chooseAnother(devStepBack?: boolean): void;
   devicesDone(result: DeviceResult): Promise<void>;
   /** Read again whichever notice failed to load or to save. */
   retryConsent(): Promise<void>;
@@ -389,12 +389,12 @@ export function createTestDayController(opts: {
       send({ type: "SCHEDULE_CONFIRMED", scheduleId: selected.scheduleId });
       if (getState().step === "loading") await loadStatus();
     },
-    chooseAnother() {
+    chooseAnother(devStepBack = false) {
       const before = getState().step;
-      send({ type: "CHOOSE_ANOTHER" });
+      send({ type: devStepBack ? "DEV_STEP_BACK" : "CHOOSE_ANOTHER" });
       if (before !== getState().step) {
-        invalidate();
-        if (getState().step === "confirmExam") void loadEnrollments();
+        invalidate(); const s = scope();
+        if (getState().step === "confirmExam") void loadEnrollments(); else if (s) scheduleStatusPoll(s);
       }
     },
     devicesDone(result) {

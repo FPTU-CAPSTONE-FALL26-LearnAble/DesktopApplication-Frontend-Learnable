@@ -108,6 +108,8 @@ export type Event =
   | { type: "LOCAL_DEVICES_DONE"; result: DeviceResult }
   | { type: "SCHEDULES_REQUESTED" }
   | { type: "CHOOSE_ANOTHER" }
+  /** Development builds only: go back one screen to look at it again. */
+  | { type: "DEV_STEP_BACK" }
   | { type: "START_REQUESTED" }
   | { type: "START_OK"; attempt: PlayerAttempt }
   | { type: "START_FAILED" }

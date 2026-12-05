@@ -17,7 +17,7 @@ function renderShell(opts: { step?: TestDayStep; disabled?: boolean; onPress?: (
   const utils = render(
     <TestDayShell
       step={opts.step ?? "checkIn"}
-      identity={{ name: "Student Name", studentId: "SE180291" }}
+      identity={{ name: "Student Name" }}
       camera={{ label: "No camera – keyboard input", warn: true }}
       footer={
         <TestDayFooter
@@ -104,8 +104,9 @@ describe("StepTabs", () => {
 describe("TestDayShell", () => {
   it("shows the identity strip and the camera warning", () => {
     renderShell();
-    expect(screen.getByText("SE180291")).toBeInTheDocument();
-    expect(screen.getByText(t.identity.connected)).toBeInTheDocument();
+    const strip = screen.getByRole("group", { name: t.identity.label });
+    expect(strip).toHaveTextContent("Student Name");
+    expect(strip).not.toHaveTextContent(t.identity.connected);
     expect(screen.getByText("No camera – keyboard input")).toBeInTheDocument();
   });
 
@@ -130,7 +131,7 @@ describe("TestDayShell", () => {
         <h1>Sign in</h1>
       </TestDayShell>,
     );
-    expect(screen.queryByText(t.identity.connected)).toBeNull();
+    expect(screen.queryByRole("group", { name: t.identity.label })).toBeNull();
   });
 
   it.each<TestDayStep>(["signIn", "checkIn", "start"])("has no axe violations at %s", async (step) => {

@@ -25,6 +25,7 @@ Main makes these calls itself, with its own copy of the sign-in. It follows no r
 | `GET /me/exam-schedules`, `GET /me/exam-schedules/{id}/entry-status` | Finding today's exam, and polling for check-in and opening | `renderer/api/testDay.ts` |
 | `GET /studentprofiles/me/preferences` | The student's accessibility settings | `renderer/api/preferences.ts` |
 | `GET /gesture-configurations/current` | Gesture bindings | `renderer/api/gestureConfiguration.ts` |
+| `GET /me/shortcuts` | The student's own exam keyboard shortcuts (FR-52), read at sign-in | `renderer/api/userShortcuts.ts` |
 | `GET …/activity-policy`, `POST …/activity-consent` | The activity-record notice | `renderer/api/activity.ts` |
 | `GET …/recording-policy`, `POST …/recording-consent` | The camera-recording notice | `renderer/api/recording.ts` |
 | `GET /exam-attempts/{id}` | Opening the admitted attempt in the player | `renderer/api/attempt.ts` |

@@ -28,7 +28,8 @@ export function EndedRoute() {
   const waiting = reason === "submitted";
   const announcement = useTestDayState((s) => entryMessage(s.context.entryStatus, s.context.enrollment?.shiftStart));
   // The exam service's message leads, in English (after submitting, it already says to wait for the lecturer).
-  const message = announcement ?? (waiting ? testDay.checkOut.waiting : t.lead);
+  // Checked out: the exam service's words would only repeat the heading.
+  const message = reason === "checkedOut" ? t.checkedOutLead : announcement ?? (waiting ? testDay.checkOut.waiting : t.lead);
   useEffect(() => (waiting ? checkOutWatcher.watch() : undefined), [waiting]);
 
   useTestDayScreen({

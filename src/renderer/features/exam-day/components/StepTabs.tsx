@@ -39,7 +39,7 @@ export function StepTabs({ current }: { current: TestDayStep }) {
             >
               <span aria-hidden className="exam-stepper__marker">
                 {done ? (
-                  <Check className="size-[1.25em]" strokeWidth={2.5} />
+                  <Check className="size-[1.25em]" strokeWidth={3.5} />
                 ) : index + 1}
               </span>
               <span

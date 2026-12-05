@@ -21,6 +21,21 @@ export const en = {
       /** The control the keyboard reached, and the one under the pointer. */
       focused: (name: string, kind: string) => (kind ? `${name}, ${kind}` : name),
       hovering: (name: string, kind: string) => (kind ? `Hovering over ${name}, ${kind}` : `Hovering over ${name}`),
+      /** The parts of a page, said once it has opened and again on Alt+W. */
+      sections: (names: readonly string[], more: number) => {
+        const count = names.length + more;
+        return `${count} ${count === 1 ? "section" : "sections"}: ${names.join(", ")}${more ? `, and ${more} more` : ""}.`;
+      },
+      /** A page that is one list: its items, briefly. */
+      items: (names: readonly string[], more: number) =>
+        `List of ${names.length + more}: ${names.join(", ")}${more ? `, and ${more} more` : ""}.`,
+      /** Said before the control when the keyboard moves into another part of the page. */
+      inSection: (name: string) => `${name} section`,
+      /** Where an item sits in its list. */
+      position: (n: number, total: number) => `${n} of ${total}`,
+      /** Alt+W: the page, the part of it, and the control the keyboard is on. */
+      whereAmI: (page: string, section: string, control: string) =>
+        [page, section && `${section} section`, control].filter(Boolean).join(". "),
       /** Reading back what the student types. */
       typing: {
         space: "space",
@@ -229,7 +244,7 @@ export const en = {
       },
       changePagePublic: {
         title: "Change page",
-        text: "To change page, press a number key. 1 opens the home page, 2 to 5 open the other pages, and 0 opens sign in. When a new page opens, LearnAble says its name.",
+        text: "To change page, press a number key. 1 opens the home page, 2 to 6 open the other pages, and 0 opens sign in. When a new page opens, LearnAble says its name.",
       },
       changePageStudent: {
         title: "Change page",
@@ -237,7 +252,7 @@ export const en = {
       },
       move: {
         title: "Move on a page",
-        text: "To move around a page, press the Down arrow for the next control, and the Up arrow for the previous one. Tab and Shift Tab work too. Press Enter to use the control you are on.",
+        text: "To move around a page, press the Down arrow for the next control, and the Up arrow for the previous one. Tab and Shift Tab work too. Press Enter to use the control you are on. Press Alt and W at any time to hear which page and section you are in, and what the page holds.",
       },
       sounds: {
         title: "Sounds",
@@ -687,7 +702,7 @@ export const en = {
         how: "Type your question, or speak it.",
         askChat: "Type your question, then press Enter.",
         askVoice: "Press Start speaking, then say your question.",
-        answer: "Read or listen to the answer on the right. Ask again in simpler words, or ask another question.",
+        answer: "Read or listen to the answer on the right, then ask a follow-up question below. The assistant remembers this conversation.",
         waiting: "The answer is on its way. It will be read out when it arrives.",
         noAnswer: "There is no answer yet. Ask a question first.",
       },
@@ -695,6 +710,7 @@ export const en = {
       next: "Next step",
       readAnswer: "Go to the answer",
       askAnother: "Ask another question",
+      followUp: "Ask a follow-up question",
     },
     send: "Send",
     sending: "Thinking…",

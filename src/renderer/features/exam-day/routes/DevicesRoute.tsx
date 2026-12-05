@@ -5,10 +5,8 @@ import { DeviceCheckScreen, EmbeddedContext, NotHeardButton, primaryLabel } from
 import { TestDayShell } from "../components/TestDayShell";
 import { TestDayFooter } from "../components/TestDayFooter";
 import { useTestDayIdentity } from "../hooks/useTestDayScreen";
-import { useTestDayState } from "../store/testDayStore";
 import { testDayController } from "../runtime";
 import type { DeviceResult } from "../machine/types";
-import { formatTime } from "../format";
 import { testDay } from "@/strings";
 import { installedGestureSetup } from "../gestureSetup";
 import { DEFAULT_GESTURE_SETUP } from "@/lib/gesture/configuration";
@@ -38,7 +36,6 @@ function toDeviceResult(result: DeviceCheckResult, gestures: GestureSetup): Devi
  * Completion records readiness locally; authoritative entry status controls TD-05.
  */
 export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
-  const { context } = useTestDayState((s) => s);
   const identity = useTestDayIdentity();
   const pendingRef = useRef(false);
   const [pending, setPending] = useState(false);
@@ -75,10 +72,6 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
     document.title = t.pageTitle;
   }, []);
 
-  const e = context.enrollment;
-  const timing = !e ? undefined : context.entryStatus?.canStartExam
-    ? t.leadLate(formatTime(e.shiftEnd))
-    : t.lead(formatTime(e.shiftStart));
   const asking = dc.state.speaker.status === "asking" && dc.blocker === null;
 
   return (
@@ -99,7 +92,7 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
       }
     >
       <EmbeddedContext.Provider value>
-        <DeviceCheckScreen dc={dc} title={t.title} note={timing} />
+        <DeviceCheckScreen dc={dc} title={t.title} />
       </EmbeddedContext.Provider>
     </TestDayShell>
   );

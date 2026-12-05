@@ -12,6 +12,7 @@ import { attemptGates, attemptProblem } from "./gates";
 import { runSavedCode } from "./codeRun";
 import { useAttemptSession } from "./useAttemptSession";
 import { useAttemptGestures } from "../gestures/useAttemptGestures";
+import type { GestureTarget } from "../gestures/actions";
 import { useOutageAnnouncement } from "./useOutageAnnouncement";
 import { useExamTimer } from "./useExamTimer";
 import { useExamPlayerView } from "../player/useExamPlayerView";
@@ -119,16 +120,20 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
   useEffect(() => { if (submitted) activity.end("Submitted"); }, [submitted, activity]);
   // Live Monitoring sees the attempt as connected only while this device can still answer it.
   useMonitoringHeartbeat(snapshot.attemptId, candidateId, !submitted && !timeUp);
+  // What gestures and the student's own shortcuts act on, and when they may not change it (they act only while the
+  // student could do the same with the player's own controls).
+  const actionTarget: GestureTarget = {
+    questions, navigation, navigate: setNavigation, answers: answers.answers,
+    select: (questionId, optionId) => edit(questionId, a => a.select(questionId, optionId)),
+    setSelection: (questionId, optionIds) => edit(questionId, a => a.setSelection(questionId, optionIds)),
+  };
+  const actionsBlocked = !canEdit || Boolean(problem) || optionsOpen;
   const gesture = useAttemptGestures({
     deviceResult,
     canStart: Boolean(attempt) && canEdit,
-    blocked: !canEdit || Boolean(problem) || optionsOpen,
+    blocked: actionsBlocked,
     submitted,
-    target: {
-      questions, navigation, navigate: setNavigation, answers: answers.answers,
-      select: (questionId, optionId) => edit(questionId, a => a.select(questionId, optionId)),
-      setSelection: (questionId, optionIds) => edit(questionId, a => a.setSelection(questionId, optionIds)),
-    },
+    target: actionTarget,
   });
 
   const selectSetting = (next: PlayerSetting) => {
@@ -142,7 +147,7 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
 
   return {
     opened: Boolean(attempt), answersStatus: answers.status, submissionState, submitted, storageError, canEdit, problem,
-    questions, essays, gesture, entryDescription, lockdownReportsOutage, offline,
+    questions, essays, gesture, actionTarget, actionsBlocked, entryDescription, lockdownReportsOutage, offline,
     navigation, setNavigation, optionsOpen, setOptionsOpen, confirmOpen, setConfirmOpen,
     playerView, timerVisible, timeLimit, selectSetting, timeUp, runCode,
     retryStorage: () => attempt?.retryStorage(),

@@ -4,6 +4,7 @@ import type { PlayerAttempt } from "@shared/domain/exam";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
 import type { Admission, LockdownState } from "@shared/contracts/lockdown";
 import type { DeviceResult } from "@shared/domain/devices";
+import type { UserShortcut } from "@shared/contracts/userShortcuts";
 import { Button } from "@/shared/ui/primitives/button";
 import type { ExamInfoProps } from "@/shared/ui/patterns/exam/ExamInfo";
 import { examPlayer } from "@/strings";
@@ -18,6 +19,7 @@ import { GestureIndicator } from "./gestures/GestureIndicator";
 import { GestureCamera } from "./gestures/GestureCamera";
 import { QuestionAudioControls, useQuestionAudio } from "./player/QuestionAudio";
 import { usePlantUmlRenderer } from "./player/plantUmlPreview";
+import { useAttemptShortcuts } from "./shortcuts/useAttemptShortcuts";
 
 interface AttemptRouteProps {
   admission?: Admission;
@@ -29,6 +31,8 @@ interface AttemptRouteProps {
   exam?: ExamInfoProps;
   /** The device check's result: gesture settings, and whether the camera and gesture input can be used. */
   deviceResult?: DeviceResult | null;
+  /** The signed-in student's own keyboard shortcuts, set on the web. */
+  shortcuts?: readonly UserShortcut[];
   /**
    * The lockdown's view of the exam service. When it reports an outage, the app's connectivity banner already speaks,
    * so this screen stays quiet about the same outage (one spoken message per outage).
@@ -82,12 +86,13 @@ function ClosedAttempt({ admission, snapshot, unsupported, authoritativeDeadline
   </main>;
 }
 
-function ActiveAttempt({ admission, candidateName, exam, afterSubmission, ...input }: Omit<AttemptRouteProps, "knownAttempt"> & ActivePlayerInput) {
+function ActiveAttempt({ admission, candidateName, exam, afterSubmission, shortcuts = NO_SHORTCUTS, ...input }: Omit<AttemptRouteProps, "knownAttempt"> & ActivePlayerInput) {
   const player = useActivePlayer(input);
   const { gesture, essays } = player;
   // Diagram preview for PlantUML essays; undefined (code only, no preview) when main has no PlantUML server.
   const renderPlantUml = usePlantUmlRenderer();
   const audio = useQuestionAudio(input.snapshot, !player.submitted && player.navigation.view === "question" ? player.navigation.questionId : null);
+  useAttemptShortcuts({ shortcuts, enabled: !player.submitted, blocked: player.actionsBlocked || player.confirmOpen, target: player.actionTarget, audio });
 
   if (player.submitted) return <SubmissionReceipt admission={admission} snapshot={input.snapshot} submission={player.submissionState}
     storageError={player.storageError} onRetryStorage={player.retryStorage} afterSubmission={afterSubmission} />;
@@ -122,3 +127,5 @@ function ActiveAttempt({ admission, candidateName, exam, afterSubmission, ...inp
       onConfirm={player.confirmSubmit} />
   </>;
 }
+
+const NO_SHORTCUTS: readonly UserShortcut[] = [];

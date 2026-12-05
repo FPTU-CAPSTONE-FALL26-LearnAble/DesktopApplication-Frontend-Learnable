@@ -104,7 +104,7 @@ function retiredUses(source, file) {
  */
 const EXAM_TAKING = "src/renderer/features/exam-taking/";
 const examTakingDeps = {
-  route: ["session", "player", "gestures", "answers", "submission", "activity", "question-types", "shared"],
+  route: ["session", "player", "gestures", "shortcuts", "answers", "submission", "activity", "question-types", "shared"],
   session: ["answers", "submission", "activity", "monitoring", "player", "gestures", "question-types", "shared"],
   submission: ["answers", "question-types", "shared"],
   answers: ["question-types", "shared"],
@@ -114,6 +114,8 @@ const examTakingDeps = {
   monitoring: ["shared"],
   player: ["question-types", "shared"],
   gestures: ["player", "question-types", "shared"],
+  /** The student's own keyboard shortcuts: they do what the matching gesture does. */
+  shortcuts: ["gestures", "player", "question-types", "shared"],
   "question-types": ["shared"],
   shared: [],
 };

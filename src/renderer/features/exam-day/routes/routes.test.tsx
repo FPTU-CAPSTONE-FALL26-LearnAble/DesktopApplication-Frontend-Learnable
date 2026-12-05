@@ -136,7 +136,7 @@ describe("TD-01 Sign in", () => {
   it("has no axe violations and no identity strip", async () => {
     const { container } = renderScreen(<SignInRoute />);
     expect(screen.getByRole("heading", { level: 1, name: testDay.signIn.title })).toBeInTheDocument();
-    expect(screen.queryByText(testDay.identity.connected)).toBeNull();
+    expect(screen.queryByRole("group", { name: testDay.identity.label })).toBeNull();
     await expectNoAxeViolations(container);
   });
 
@@ -203,7 +203,7 @@ describe("TD-02 Confirm exam", () => {
         spoken.push(describeElement(document.activeElement as HTMLElement));
       }
       expect(spoken).toEqual(expect.arrayContaining([
-        "Student Name · SE180291", testDay.identity.connected,
+        "Student Name",
         testDay.confirm.leadOne, `${one.subjectCode}. ${testDay.confirm.examTitle(one.examName, one.subjectName)}`,
         `${testDay.common.room}. ${one.room}`, testDay.confirm.notYours,
       ]));
@@ -289,7 +289,7 @@ describe("TD-03 Wait for check-in", () => {
       const spoken = speak.mock.calls.map(([utterance]) => utterance.text as string);
       const c = testDay.common;
       expect(spoken).toEqual(expect.arrayContaining([
-        `${testDay.identity.label}. Student Name · SE180291`,
+        `${testDay.identity.label}. Student Name`,
         `${c.introLabel}. ${testDay.checkIn.lead}`,
         `${c.bannerLabel.info}. ${testDay.checkIn.msg11}`,
         `${c.room}. ${one.room}`,

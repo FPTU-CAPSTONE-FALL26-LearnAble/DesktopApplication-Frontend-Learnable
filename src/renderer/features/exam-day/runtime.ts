@@ -12,6 +12,7 @@ import { openAdmittedAttempt } from "@/api/attempt";
 import { acceptActivityConsent, getActivityPolicy } from "@/api/activity";
 import { acceptRecordingConsent, getRecordingPolicy } from "@/api/recording";
 import { installGestureConfiguration, installedGestureConfiguration, readLatestGestureConfiguration } from "./gestureSetup";
+import { clearUserShortcuts, loadUserShortcuts } from "./userShortcuts";
 
 /** Real schedule discovery and authoritative status polling; signed admission stays required. */
 export const realTestDayPorts: TestDayPorts = {
@@ -56,7 +57,15 @@ export const retryProtectedEntry = (preflightId: string) => testDayController.re
 
 useAuthStore.subscribe((state, previous) => {
   if (previous.user !== null && state.user === null) testDayController.signOut();
+  // The student's own keyboard shortcuts follow whoever is signed in, a restored sign-in included.
+  if (state.user?.id !== previous.user?.id) {
+    if (state.user) void loadUserShortcuts(state.user.id); else clearUserShortcuts();
+  }
 });
+{
+  const user = useAuthStore.getState().user;
+  if (user) void loadUserShortcuts(user.id);
+}
 
 /** Đăng xuất hẳn: xóa token + người dùng, đưa luồng về TD-01. */
 export async function signOutAll(): Promise<void> {

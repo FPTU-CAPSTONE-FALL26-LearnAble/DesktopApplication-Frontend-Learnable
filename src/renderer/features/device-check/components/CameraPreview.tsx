@@ -24,7 +24,7 @@ export function CameraPreview({ stream }: { stream?: MediaStream | null }) {
     <figure
       role="img"
       aria-label={t.ui.camera.previewLabel}
-      className="relative m-0 flex aspect-[4/3] w-[480px] max-w-full items-end justify-center self-start overflow-hidden rounded-xl bg-foreground"
+      className="relative m-0 flex aspect-[4/3] w-full items-end justify-center overflow-hidden rounded-lg bg-foreground"
     >
       {stream ? (
         <video
