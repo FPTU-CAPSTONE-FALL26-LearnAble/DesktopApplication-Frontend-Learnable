@@ -47,13 +47,13 @@ export function ConsentRoute() {
   });
 
   const action: TestDayAction = blocked
-    ? { label: testDay.start.seeInvigilator, onPress: () => {}, disabled: true, disabledIcon: <TriangleAlert aria-hidden /> }
+    ? { label: testDay.start.seeInvigilator, onPress: () => {}, disabled: true, disabledIcon: <TriangleAlert aria-hidden data-icon="inline-start" /> }
     : failure
     ? { label: t.retry, onPress: () => void testDayController.retryConsent() }
     : !busy && !accepting
     ? { label: t.agree, onPress: () => void testDayController.acceptConsent() }
     : { label: accepting ? t.saving : t.checking, onPress: () => {}, disabled: true,
-      disabledIcon: <LoaderCircle aria-hidden className="motion-safe:animate-spin" /> };
+      disabledIcon: <LoaderCircle aria-hidden data-icon="inline-start" className="motion-safe:animate-spin" /> };
 
   return (
     <TestDayShell step="start" identity={identity}
@@ -70,7 +70,7 @@ export function ConsentRoute() {
           {activityPolicy ? (
             <section aria-labelledby="consent-activity">
               <h2 id="consent-activity" className="m-0 text-xl font-semibold">{t.activityTitle}</h2>
-              <ul className="m-0 mt-2 list-disc space-y-1 pl-6">
+              <ul className="m-0 mt-2 flex list-disc flex-col gap-1 pl-6">
                 {t.activity.map((item) => <li key={item}>{item}</li>)}
               </ul>
               <p className="m-0 mt-2">{t.kept(activityPolicy.retentionDays)}</p>

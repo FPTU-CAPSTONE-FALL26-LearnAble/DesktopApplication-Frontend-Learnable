@@ -51,7 +51,7 @@ export function GestureUpdateRoute() {
           {configuration.version ? <p className="m-0">{t.version(configuration.version)}</p> : null}
           <p className="m-0">{configuration.isEnabled ? t.on : t.off}</p>
           {configuration.isEnabled ? (bindings.length ? (
-            <ul className="m-0 list-disc space-y-1 pl-6">
+            <ul className="m-0 flex list-disc flex-col gap-1 pl-6">
               {bindings.map((binding) => (
                 <li key={binding.gestureCode}>{`${codeName(binding.gestureCode)}: ${codeName(binding.actionCode)}`}</li>
               ))}

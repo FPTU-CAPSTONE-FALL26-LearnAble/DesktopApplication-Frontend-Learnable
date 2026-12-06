@@ -73,7 +73,7 @@ export function WaitCheckInRoute() {
             label: blocked ? t.blockedAction : t.action,
             onPress: () => {},
             disabled: true,
-            disabledIcon: <Clock aria-hidden className="size-[1.25em]" />,
+            disabledIcon: <Clock aria-hidden data-icon="inline-start" />,
           }}
         />
       }

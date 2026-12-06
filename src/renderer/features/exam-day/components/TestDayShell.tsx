@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { ArrowLeft, Video, VideoOff } from "lucide-react";
+import { Alert, AlertDescription } from "@/shared/ui/primitives/alert";
+import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
 import { cn } from "@/shared/ui/cn";
 import { useA11ySettings } from "@/features/a11y-profile";
@@ -78,22 +80,21 @@ export function TestDayShell({
               </span>
               {camera ? (
                 <span className="flex flex-wrap justify-end gap-2">
-                  <span
+                  <Badge
+                    variant="secondary"
                     data-readable
                     className={cn(
-                      "inline-flex min-w-0 items-center gap-[0.5em] rounded-full px-[0.75em] py-[0.25em] text-base font-medium wrap-anywhere [&>svg]:shrink-0",
-                      camera.warn
-                        ? "bg-warning text-warning-foreground"
-                        : "bg-secondary text-secondary-foreground",
+                      "h-auto min-w-0 gap-[0.5em] px-[0.75em] py-[0.25em] text-base whitespace-normal wrap-anywhere",
+                      camera.warn && "bg-warning text-warning-foreground",
                     )}
                   >
                     {camera.warn ? (
-                      <VideoOff aria-hidden className="size-[1.125em]" />
+                      <VideoOff aria-hidden data-icon="inline-start" />
                     ) : (
-                      <Video aria-hidden className="size-[1.125em]" />
+                      <Video aria-hidden data-icon="inline-start" />
                     )}
                     {camera.label}
-                  </span>
+                  </Badge>
                 </span>
               ) : null}
             </div>
@@ -112,10 +113,16 @@ export function TestDayShell({
             width === "form" ? "max-w-[calc(35rem+6rem)]" : "max-w-[calc(56.25rem+6rem)]",
           )}
         >
-          {statusFailed ? <div role="alert">
-            Exam entry could not be verified. Check your connection and try again.
-            <button type="button" onClick={() => void testDayController.retryLoad()}>{t.retryEntryStatus}</button>
-          </div> : null}
+          {statusFailed ? (
+            <Alert variant="destructive">
+              <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+                <span>Exam entry could not be verified. Check your connection and try again.</span>
+                <Button variant="outline" size="sm" onClick={() => void testDayController.retryLoad()}>
+                  {t.retryEntryStatus}
+                </Button>
+              </AlertDescription>
+            </Alert>
+          ) : null}
           {children}
         </div>
       </main>
@@ -135,7 +142,7 @@ function DevStepBack() {
     <div className="flex items-center px-3 py-3 lg:justify-self-start">
       {available ? (
         <Button variant="outline" size="lg" onClick={() => testDayController.chooseAnother(true)}>
-          <ArrowLeft aria-hidden />
+          <ArrowLeft aria-hidden data-icon="inline-start" />
           Back (dev)
         </Button>
       ) : null}

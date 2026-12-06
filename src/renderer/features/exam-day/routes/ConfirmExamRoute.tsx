@@ -1,4 +1,6 @@
 import { Button } from "@/shared/ui/primitives/button";
+import { Field, FieldContent, FieldDescription, FieldLabel, FieldLegend, FieldSet, FieldTitle } from "@/shared/ui/primitives/field";
+import { RadioGroup, RadioGroupItem } from "@/shared/ui/primitives/radio-group";
 import { useEffect, useRef, useState } from "react";
 import { announce } from "@/shared/a11y/announcer";
 import { CalendarDays, CircleAlert, Info } from "lucide-react";
@@ -151,7 +153,7 @@ function ChooseView({
   useEffect(() => {
     if ((focusedChoice.current && (!several || !available.some(e => examChoiceId(e) === focusedChoice.current)))
       || (retryFocused.current && (!incomplete || loadFailed))) {
-      const target = choicesRef.current?.querySelector<HTMLInputElement>('input:checked')
+      const target = choicesRef.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')
         ?? document.querySelector<HTMLElement>('[data-confirm-exam]');
       target?.focus();
       focusedChoice.current = null;
@@ -266,62 +268,54 @@ function ChooseView({
       ) : null}
       {several ? (
         <div className="flex flex-wrap items-start justify-center gap-6">
-          <fieldset ref={choicesRef}
-            onFocusCapture={event => { if (event.target instanceof HTMLInputElement) focusedChoice.current = event.target.value; }}
+          <FieldSet ref={choicesRef}
+            onFocusCapture={event => { if (event.target instanceof HTMLElement && event.target.getAttribute("role") === "radio") focusedChoice.current = event.target.getAttribute("value"); }}
             onBlurCapture={event => { if (event.relatedTarget) focusedChoice.current = null; }}
-            className="m-0 min-w-[17.5em] flex-[0_1_25em] overflow-hidden rounded-lg border border-foreground/40 p-0">
-            <legend className="sr-only">{t.legend}</legend>
-            <div
-              aria-hidden
-              className="border-b border-border bg-secondary px-[1.125em] py-[0.75em] text-base font-semibold text-muted-foreground"
-            >
+            className="m-0 min-w-[17.5em] flex-[0_1_25em] gap-0 overflow-hidden rounded-lg border border-foreground/40 p-0">
+            <FieldLegend className="sr-only">{t.legend}</FieldLegend>
+            <div aria-hidden className="border-b border-border bg-secondary px-[1.125em] py-[0.75em] text-base font-semibold text-muted-foreground">
               {t.legend}
             </div>
-            <div className="flex flex-col gap-[0.25em] p-[0.5em]">
+            <RadioGroup
+              value={selected ? examChoiceId(selected) : ""}
+              onValueChange={setSelectedId}
+              disabled={confirming}
+              onKeyDown={(event) => {
+                if (confirming) return;
+                const delta = event.key === "ArrowDown" || event.key === "ArrowRight" ? 1
+                  : event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 0;
+                if (!delta) return;
+                const index = available.findIndex((e) => examChoiceId(e) === (selected ? examChoiceId(selected) : ""));
+                if (index >= 0) setSelectedId(examChoiceId(available[(index + delta + available.length) % available.length]));
+              }}
+              className="gap-[0.25em] p-[0.5em]"
+            >
               {available.map((e) => {
-                const checked = selected && examChoiceId(selected) === examChoiceId(e);
+                const id = examChoiceId(e);
+                const checked = selected && examChoiceId(selected) === id;
                 return (
-                  <label
-                    key={examChoiceId(e)}
-                    className={cn(
-                      "flex items-start gap-[0.875em] rounded-md px-[0.875em] py-[0.75em] text-base",
-                      "cursor-pointer",
-                      checked &&
-                        "bg-brand-50 shadow-[inset_4px_0_0_var(--color-primary)]",
-                    )}
-                  >
-                    <input
-                      type="radio"
-                      name="exam"
-                      value={examChoiceId(e)}
-                      aria-describedby={`availability-${examChoiceId(e)}`}
-                      checked={checked}
-                      disabled={confirming}
-                      onChange={() => setSelectedId(examChoiceId(e))}
-                      aria-label={t.option(
-                        orEmpty(e.subjectCode),
-                        e.examName,
-                        formatTime(e.shiftStart),
-                        formatTime(e.shiftEnd),
-                        e.room,
-                        e.seat,
-                      )}
-                      className="mt-[0.25em] size-[1.375em] shrink-0 accent-primary"
+                  <Field key={id} orientation="horizontal" className={cn("items-start gap-[0.875em] rounded-md px-[0.875em] py-[0.75em]", checked && "bg-brand-50 shadow-[inset_4px_0_0_var(--color-primary)]")}>
+                    <RadioGroupItem
+                      id={`exam-choice-${id}`}
+                      value={id}
+                      aria-describedby={`availability-${id}`}
+                      aria-label={t.option(orEmpty(e.subjectCode), e.examName, formatTime(e.shiftStart), formatTime(e.shiftEnd), e.room, e.seat)}
+                      className="mt-[0.25em]"
                     />
-                    <span className="flex flex-col gap-[0.125em]">
-                      <span className="text-lg font-semibold">
-                        {e.examName}
-                      </span>
-                      <span id={`availability-${examChoiceId(e)}`} className="text-base">
-                        {known(e.subjectCode) ? <><span className="font-mono">{e.subjectCode}</span> ·{" "}</> : null}
-                        {availabilityLabel(availabilityStatuses?.[examChoiceId(e)])}
-                      </span>
-                    </span>
-                  </label>
+                    <FieldLabel htmlFor={`exam-choice-${id}`} className="w-full cursor-pointer font-normal">
+                      <FieldContent className="gap-[0.125em]">
+                        <FieldTitle className="text-lg font-semibold">{e.examName}</FieldTitle>
+                        <FieldDescription id={`availability-${id}`} className="text-base text-foreground">
+                          {known(e.subjectCode) ? <><span className="font-mono">{e.subjectCode}</span> ·{" "}</> : null}
+                          {availabilityLabel(availabilityStatuses?.[id])}
+                        </FieldDescription>
+                      </FieldContent>
+                    </FieldLabel>
+                  </Field>
                 );
               })}
-            </div>
-          </fieldset>
+            </RadioGroup>
+          </FieldSet>
           {selected ? (
             <div className="min-w-0 flex-[1_1_28em]">
               <ExamDetails {...detailsOf(selected)} />

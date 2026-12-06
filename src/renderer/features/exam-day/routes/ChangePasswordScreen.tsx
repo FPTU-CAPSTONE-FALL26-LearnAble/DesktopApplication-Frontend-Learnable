@@ -8,11 +8,16 @@ import { ApiFailure, STABLE_ERROR_CODE } from "@/api/client";
 import { CURRENT_PASSWORD_INCORRECT } from "@shared/contracts/auth";
 import { changePassword, leavePasswordChange } from "@/features/auth";
 import { Button } from "@/shared/ui/primitives/button";
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/shared/ui/primitives/field";
 import { Input } from "@/shared/ui/primitives/input";
 import { TestDayShell } from "../components/TestDayShell";
 import { TestDayFooter } from "../components/TestDayFooter";
 import { StatusBanner } from "../components/StatusBanner";
-import { Field, FieldError } from "../components/FormField";
 import { useTestDayScreen } from "../hooks/useTestDayScreen";
 import { testDay } from "@/strings";
 
@@ -80,18 +85,21 @@ export function ChangePasswordScreen() {
     const error = errors[name];
     const id = `change-${name}`;
     return (
-      <Field label={label} htmlFor={id}>
+      <Field data-invalid={Boolean(error) || undefined}>
+        <FieldLabel htmlFor={id} size="exam">
+          {label}
+        </FieldLabel>
         <Input
           id={id}
+          size="exam"
           type="password"
           autoComplete={autoComplete}
           aria-required="true"
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${id}-error` : undefined}
-          className="h-[2.5em] text-base md:text-base"
           {...register(name)}
         />
-        {error ? <FieldError id={`${id}-error`}>{error.message}</FieldError> : null}
+        {error ? <FieldError id={`${id}-error`} errors={[error]} /> : null}
       </Field>
     );
   };
@@ -133,11 +141,13 @@ export function ChangePasswordScreen() {
           event.preventDefault();
           if (!busy) void submit();
         }}
-        className="mx-auto mt-4 flex w-full max-w-[32.5em] flex-col gap-2 text-base"
+        className="mx-auto mt-4 w-full max-w-[32.5em]"
       >
-        {passwordField("currentPassword", t.current, "current-password")}
-        {passwordField("newPassword", t.next, "new-password")}
-        {passwordField("confirmPassword", t.confirm, "new-password")}
+        <FieldGroup className="gap-4">
+          {passwordField("currentPassword", t.current, "current-password")}
+          {passwordField("newPassword", t.next, "new-password")}
+          {passwordField("confirmPassword", t.confirm, "new-password")}
+        </FieldGroup>
       </form>
     </TestDayShell>
   );
