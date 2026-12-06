@@ -1,11 +1,18 @@
 {
-  "version": 1,
   "skills": {
+    "atomica11y-skills": {
+      "commit": "7151125fa42d82e58b6e7fe825be8048f7d8b6e6",
+      "computedHash": "c8b24dc8e6973f5d8d6a700eb7752294cbb41ea76cf07133722bc0b1c1e3e3d0",
+      "skillPath": "atomica11y-skills/SKILL.md",
+      "source": "charlietriplett/atomica11y-skills",
+      "sourceType": "github"
+    },
     "shadcn": {
-      "source": "shadcn/ui",
-      "sourceType": "github",
+      "computedHash": "c60d0a14a6c6f798b07e51093d9627917ca3425b92f5d419eaa57b9b15be89de",
       "skillPath": "skills/shadcn/SKILL.md",
-      "computedHash": "d04e43ec01e921558b93bb8046c14a42a22556689a2827243df900825a4e1604"
+      "source": "shadcn/ui",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
