@@ -54,7 +54,7 @@ export async function createBridge(handlers: Map<string, (e: IpcMainInvokeEvent,
   const contents = { mainFrame: frame, send: vi.fn(), isDestroyed: () => false };
   const event = { sender: contents, senderFrame: frame } as unknown as IpcMainInvokeEvent;
   const window = { isDestroyed: () => false, webContents: contents } as unknown as BrowserWindow;
-  registerPreflightHandlers(preflight, () => window, rendererUrl, () => lockdown.state().phase === "Idle");
+  registerPreflightHandlers(preflight, () => window, rendererUrl, () => { lockdown.reopenAfterSubmission(); return lockdown.state().phase === "Idle"; });
   registerLockdownHandlers(lockdown, () => window, rendererUrl);
   const invoke = async (channel: string, ...args: unknown[]) => handlers.get(channel)!(event, ...args);
   const reviewed = await invoke(PREFLIGHT_IPC.prepareSchedule, { scheduleId: schedule.identity.scheduleId }) as { ok: boolean; preflight: { preflightId: string } };

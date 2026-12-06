@@ -79,3 +79,29 @@ it("arms the lease length the entry asks for and keeps it for later starts", asy
   expect(seenLease).toBe(3_600_000);
   expect(await demo.start(600_000)).toMatchObject({ leaseMs: 3_600_000 });
 });
+
+it("reopens only after a lease closed by a verified submission, and arms a fresh lease", async () => {
+  const release = vi.fn();
+  const demo = createDemoRecovery({ now: () => 0, registerEscape: () => true, unregisterEscape: vi.fn(), launch: async () => ({ release }) });
+  const first = await demo.start(3_600_000);
+  expect(demo.reopen()).toBe(false);
+  demo.closeLease();
+  expect(demo.reopen()).toBe(true);
+  expect(demo.state()).toMatchObject({ phase: "idle", reason: null, sessionId: null, deadline: null, leaseMs: PRODUCTION_LEASE_MAX_MS });
+  const second = await demo.start(1_800_000);
+  expect(second).toMatchObject({ phase: "active", leaseMs: 1_800_000 });
+  expect(second.sessionId).not.toBe(first.sessionId);
+  expect(second.sequence).toBeGreaterThan(first.sequence);
+});
+
+it.each(["emergency-exit", "watchdog-failed", "lease-limit"] as const)("keeps the restart rule after %s", async reason => {
+  let failed = () => {}, expired = () => {};
+  const demo = createDemoRecovery({ now: () => 0, registerEscape: () => true, unregisterEscape: vi.fn(), launch: async (f, e) => { failed = f; expired = e; return { release: vi.fn() }; } });
+  const started = await demo.start();
+  if (reason === "emergency-exit") demo.exit(started.sessionId);
+  else if (reason === "watchdog-failed") failed();
+  else expired();
+  expect(demo.state()).toMatchObject({ phase: "released", reason });
+  expect(demo.reopen()).toBe(false);
+  expect(await demo.start()).toMatchObject({ phase: "released", reason });
+});
