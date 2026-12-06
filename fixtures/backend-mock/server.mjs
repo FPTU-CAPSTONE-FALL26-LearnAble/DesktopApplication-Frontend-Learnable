@@ -738,6 +738,7 @@ const server = createServer(async (req, res) => {
       ok(res, {
         universityId: UNIVERSITY_ID,
         userId: USER_ID,
+        userCode: "SE1234",
         fullName: "Dinh Van Noi",
         email: "student1@learnable.edu.vn",
         mustChangePassword: false,

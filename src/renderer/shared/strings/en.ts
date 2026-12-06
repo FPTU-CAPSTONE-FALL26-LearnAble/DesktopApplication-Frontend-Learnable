@@ -542,7 +542,8 @@ export const en = {
       declined: "You must agree to proctoring to enter this exam. Contact your proctor if you need assistance.",
     },
     player: {
-      candidate: (id: string, name: string) => `${id} - ${name}`,
+      /** Student code, then name; either is left out when missing. */
+      candidate: (code: string, name: string) => [code, name].filter(Boolean).join(" - "),
       connected: "Connected",
       openOptions: "Open options",
       options: "Options",
