@@ -55,7 +55,7 @@ export function createDemoRecovery(ports: RecoveryPorts) {
     /** Arms the one lease, `requestedMs` long when given (see `leaseDuration`); it cannot change once armed. */
     start(requestedMs?: number): Promise<DemoState> {
       if (pending) return pending;
-      // One immutable lease per application launch, including retries after release.
+      // One immutable lease per restriction session; after an abnormal release, only a restart arms another (ADR 0010).
       if (current.phase !== "idle") return Promise.resolve(state());
       if (requestedMs !== undefined) { leaseMs = requestedMs; current = { ...current, leaseMs }; }
       pending = arm().finally(() => { pending = undefined; });
@@ -66,6 +66,17 @@ export function createDemoRecovery(ports: RecoveryPorts) {
       return release("emergency-exit");
     },
     closeLease() { return release("lease-closed"); },
+    /**
+     * Returns to idle after a lease closed by a verified submission, so the next exam can arm its own lease without a
+     * restart. Any other release reason keeps the restart rule; the sequence and observations carry on.
+     */
+    reopen(): boolean {
+      if (pending || current.phase !== "released" || current.reason !== "lease-closed") return false;
+      leaseMs = ports.leaseMs ?? PRODUCTION_LEASE_MAX_MS;
+      current = { ...current, sessionId: null, deadline: null, leaseMs };
+      publish("idle");
+      return true;
+    },
     observations(): readonly DemoObservation[] { return observations.map(event => ({ ...event })); },
   };
 }

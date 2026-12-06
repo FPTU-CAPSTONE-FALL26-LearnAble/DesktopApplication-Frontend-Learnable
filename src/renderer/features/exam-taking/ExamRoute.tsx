@@ -27,6 +27,8 @@ interface AttemptRouteProps {
   admission?: Admission;
   knownAttempt?: PlayerAttempt;
   candidateId?: string;
+  /** The student code shown in the header (e.g. SE1234). `candidateId` stays the internal id that scopes saved work. */
+  candidateCode?: string;
   candidateName?: string;
   authoritativeDeadline?: number;
   answeringAllowed?: boolean;
@@ -88,7 +90,7 @@ function ClosedAttempt({ admission, snapshot, unsupported, authoritativeDeadline
   </main>;
 }
 
-function ActiveAttempt({ admission, candidateName, exam, afterSubmission, shortcuts = NO_SHORTCUTS, ...input }: Omit<AttemptRouteProps, "knownAttempt"> & ActivePlayerInput) {
+function ActiveAttempt({ admission, candidateCode, candidateName, exam, afterSubmission, shortcuts = NO_SHORTCUTS, ...input }: Omit<AttemptRouteProps, "knownAttempt"> & ActivePlayerInput) {
   const player = useActivePlayer(input);
   const { gesture, essays } = player;
   // Diagram preview for PlantUML essays; undefined (code only, no preview) when main has no PlantUML server.
@@ -115,7 +117,7 @@ function ActiveAttempt({ admission, candidateName, exam, afterSubmission, shortc
   return <>
     <GestureCamera videoRef={gesture.videoRef} debug={gesture.debug} settings={gesture.settings} cameraOn={gesture.mode === "gesture"} />
     <ExamAssessmentPlayer focusOnMount entryDescription={player.entryDescription} title={input.title}
-      candidate={{ id: input.candidateId, name: candidateName ?? input.candidateId }}
+      candidate={{ id: candidateCode ?? "", name: candidateName ?? "" }}
       questions={player.questions} answers={essays.answers} flagged={[]} interactionLocked={!player.canEdit}
       navigation={player.navigation} onNavigationChange={player.setNavigation}
       optionsOpen={player.optionsOpen} onOptionsOpenChange={player.setOptionsOpen}
@@ -124,7 +126,7 @@ function ActiveAttempt({ admission, candidateName, exam, afterSubmission, shortc
       inputModeIndicator={<GestureIndicator mode={gesture.mode} starting={gesture.starting} onToggle={gesture.toggle} offered={gesture.offered} />}
       timeLimit={player.timeLimit} exam={exam}
       selectedSetting={player.timerVisible ? undefined : "remainingTime"} onSelectSetting={player.selectSetting} {...player.playerView}
-      // The save state sits under the student ID, in place of the player's default "Connected".
+      // The save state sits under the student code, in place of the player's default "Connected".
       status={<>
         {saveStatusText(player.opened, player.answersStatus)}
         {/* Going offline is said once, politely, without cutting off what the student is hearing; not when the app's

@@ -78,7 +78,8 @@ startDesktopShell(() => {
       "input-restrictions": (await input.assess()).observation,
     }),
   });
-  registerPreflightHandlers(preflight, getMainWindow, getRendererUrl(), () => lockdown.state().phase === "Idle");
+  // Preparing the next schedule after a verified submission is where the finished lockdown returns to idle.
+  registerPreflightHandlers(preflight, getMainWindow, getRendererUrl(), () => { lockdown.reopenAfterSubmission(); return lockdown.state().phase === "Idle"; });
   const shortcut = "Control+Alt+Shift+F12";
   const demo = createDemoRecovery({
     now: () => Math.floor(uptime() * 1000),
