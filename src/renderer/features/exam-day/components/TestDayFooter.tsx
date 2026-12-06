@@ -94,7 +94,13 @@ export function TestDayFooter({
         {unavailable ? action.disabledIcon : null}
         {action.label}
         {/* Shown, not part of the name: aria-keyshortcuts says the shortcut. */}
-        {unavailable ? null : <Kbd size="exam" aria-hidden>{action.shortcut?.keys ?? t.footer.primaryKeys}</Kbd>}
+        {/* Darkens the button's own fill rather than lightening it: the shared chip's light tint left white text at
+            3.8:1 on the brand button (WCAG 1.4.3 needs 4.5). */}
+        {unavailable ? null : (
+          <Kbd size="exam" aria-hidden className="in-data-[slot=button]:bg-black/20">
+            {action.shortcut?.keys ?? t.footer.primaryKeys}
+          </Kbd>
+        )}
       </Button>
       {secondary}
     </footer>
