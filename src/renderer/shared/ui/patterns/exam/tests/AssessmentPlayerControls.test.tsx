@@ -2,7 +2,7 @@
    Edit src/shared/... in learnable-web and run pnpm sync:ui. */
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AssessmentPlayerContrastOptions, type ContrastOption } from "../AssessmentPlayerContrastOptions";
 import { AssessmentPlayerTextSizeOptions, type TextScaleOption } from "../AssessmentPlayerTextSizeOptions";
@@ -114,5 +114,52 @@ describe("question contents table", () => {
     for (const header of screen.getAllByRole("columnheader")) {
       expect(header.className).not.toMatch(/text-\[\d+px\]/);
     }
+  });
+});
+
+describe("keyboard and gestures view", () => {
+  const controls = {
+    keyboard: [{ action: "Next question", keys: ["Ctrl", "Shift", "N"] }],
+    gestures: [{ action: "Next question", gesture: "Open palm" }],
+    notes: ["The camera is off, so gestures cannot be used right now."],
+  };
+
+  it("is offered in the menu with its key, and lists each shortcut and gesture as a table row", async () => {
+    const user = userEvent.setup();
+    render(<AssessmentPlayerOptions open onOpenChange={() => {}} controls={controls} controlsShortcut="F1" />);
+    const row = screen.getByRole("button", { name: "Keyboard and gestures" });
+    expect(row).toHaveAttribute("aria-keyshortcuts", "F1");
+    await user.click(row);
+
+    expect(screen.getByRole("dialog", { name: "Keyboard and gestures" })).toBeInTheDocument();
+    const keyboard = screen.getByRole("table", { name: "Keyboard shortcuts" });
+    expect(within(keyboard).getByRole("row", { name: "Next question Ctrl + Shift + N" })).toBeInTheDocument();
+    const gestures = screen.getByRole("table", { name: "Hand gestures" });
+    expect(within(gestures).getByRole("row", { name: "Next question Open palm" })).toBeInTheDocument();
+    expect(screen.getByText("The camera is off, so gestures cannot be used right now.")).toBeInTheDocument();
+    expect(screen.getByText("Submitting always asks you to confirm first.")).toBeInTheDocument();
+  });
+
+  it("says so when the student has no shortcuts and gestures are off", () => {
+    render(<AssessmentPlayerOptions open onOpenChange={() => {}} view="controls" controls={{ keyboard: [], gestures: null }} />);
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.getByText(/You have no keyboard shortcuts of your own/)).toBeInTheDocument();
+    expect(screen.getByText("Hand gestures are off for this exam.")).toBeInTheDocument();
+  });
+
+  it("opens on the view the host asks for, and goes back to the menu when closed", async () => {
+    const user = userEvent.setup();
+    const onViewChange = vi.fn();
+    const onOpenChange = vi.fn();
+    render(<AssessmentPlayerOptions open onOpenChange={onOpenChange} view="controls" onViewChange={onViewChange} controls={controls} />);
+    expect(screen.getByRole("heading", { name: "Keyboard and gestures" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(onViewChange).toHaveBeenCalledWith("menu");
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("is not offered without controls", () => {
+    render(<AssessmentPlayerOptions open onOpenChange={() => {}} />);
+    expect(screen.queryByRole("button", { name: "Keyboard and gestures" })).not.toBeInTheDocument();
   });
 });

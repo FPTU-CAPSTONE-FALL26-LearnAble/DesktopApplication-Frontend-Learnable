@@ -6,10 +6,12 @@ import {
   ChevronRight,
   Contrast,
   EyeOff,
+  Keyboard,
   Send,
   ZoomIn,
 } from "lucide-react";
 import { Button } from "@/shared/ui/primitives/button";
+import { Kbd } from "@/shared/ui/primitives/kbd";
 import {
   Dialog,
   DialogContent,
@@ -25,9 +27,15 @@ import {
   AssessmentPlayerTextSizeOptions,
   type TextScaleOption,
 } from "./AssessmentPlayerTextSizeOptions";
+import {
+  AssessmentPlayerControlsHelp,
+  type PlayerControls,
+} from "./AssessmentPlayerControlsHelp";
 
 export type PlayerSetting = "contrast" | "textSize" | "remainingTime";
-export type { ContrastOption, TextScaleOption };
+/** What the options overlay shows: its menu, or one of the views the menu opens. */
+export type OptionsView = "menu" | "contrast" | "textSize" | "controls";
+export type { ContrastOption, TextScaleOption, PlayerControls };
 
 export interface AssessmentPlayerOptionsProps {
   open: boolean;
@@ -43,6 +51,13 @@ export interface AssessmentPlayerOptionsProps {
   interactionLocked?: boolean;
   enabledSettings?: PlayerSetting[];
   onRestoreFocus?: () => void;
+  /** The controls in force; without them the menu offers no "Keyboard and gestures" view. */
+  controls?: PlayerControls;
+  /** The key the host binds to open the controls view (ARIA key name, e.g. "F1"), shown beside its menu row. */
+  controlsShortcut?: string;
+  /** Supply with onViewChange to open the overlay on a given view. Closing returns it to the menu. */
+  view?: OptionsView;
+  onViewChange?: (view: OptionsView) => void;
 }
 
 /** Full-window options overlay opened from the player header. */
@@ -59,9 +74,18 @@ export function AssessmentPlayerOptions({
   interactionLocked = false,
   enabledSettings,
   onRestoreFocus,
+  controls,
+  controlsShortcut,
+  view: controlledView,
+  onViewChange,
 }: AssessmentPlayerOptionsProps) {
   const strings = vi.exam.player;
-  const [view, setView] = useState<"menu" | "contrast" | "textSize">("menu");
+  const [localView, setLocalView] = useState<OptionsView>("menu");
+  const view = controlledView ?? localView;
+  const setView = (next: OptionsView) => {
+    if (controlledView === undefined) setLocalView(next);
+    onViewChange?.(next);
+  };
   const handoff = useRef(false);
   const displaySettings = [
     { id: "contrast", label: strings.contrast, icon: Contrast },
@@ -92,9 +116,10 @@ export function AssessmentPlayerOptions({
         }}
         overlayClassName="bg-transparent duration-0 supports-backdrop-filter:backdrop-blur-none data-open:animate-none data-closed:animate-none"
         closeButtonSize="icon-xl"
-        className="inset-0 h-dvh max-w-none translate-x-0 translate-y-0 rounded-none bg-secondary p-4 font-sans duration-0 data-open:animate-none data-closed:animate-none sm:max-w-none sm:p-6"
+        className="inset-0 h-dvh max-w-none grid-rows-[auto_minmax(0,1fr)] translate-x-0 translate-y-0 rounded-none bg-secondary p-4 font-sans duration-0 data-open:animate-none data-closed:animate-none sm:max-w-none sm:p-6"
       >
-        <div className="relative mx-auto flex w-full max-w-2xl items-center justify-center">
+        {/* Back, title, and an empty column as wide as Back, so a long title stays centred and never runs under Back. */}
+        <div className="mx-auto grid w-full max-w-2xl grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-2">
           {view !== "menu" ? (
             <Button
               type="button"
@@ -102,18 +127,20 @@ export function AssessmentPlayerOptions({
               size="exam"
               aria-label={strings.backToOptions}
               onClick={() => setView("menu")}
-              className="absolute left-0 gap-1 rounded font-normal text-foreground"
+              className="col-start-1 justify-self-start gap-1 rounded font-normal text-foreground"
             >
               <ChevronLeft aria-hidden />
               <span>{strings.options}</span>
             </Button>
           ) : null}
-          <DialogTitle className="text-center text-xl font-semibold text-foreground">
+          <DialogTitle className="col-start-2 text-center text-xl font-semibold text-foreground">
             {view === "contrast"
               ? strings.contrast
               : view === "textSize"
                 ? strings.textSize
-                : strings.options}
+                : view === "controls" && controls
+                  ? strings.controls
+                  : strings.options}
           </DialogTitle>
         </div>
 
@@ -127,6 +154,8 @@ export function AssessmentPlayerOptions({
             value={textScale}
             onChange={onTextScaleChange}
           />
+        ) : view === "controls" && controls ? (
+          <AssessmentPlayerControlsHelp controls={controls} />
         ) : (
           <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 font-sans">
             <Button
@@ -192,6 +221,34 @@ export function AssessmentPlayerOptions({
                   </Button>
                 );
               })}
+              {controls ? (
+                <Button
+                  variant="option"
+                  size="row"
+                  className="w-full"
+                  aria-keyshortcuts={controlsShortcut}
+                  onClick={() => setView("controls")}
+                >
+                  <span className="flex items-center gap-4">
+                    <Keyboard
+                      aria-hidden
+                      className="size-[calc(1.25rem*var(--text-scale))] text-muted-foreground"
+                    />
+                    {strings.controls}
+                  </span>
+                  <span className="flex items-center gap-3">
+                    {controlsShortcut ? (
+                      <Kbd size="exam" aria-hidden>
+                        {controlsShortcut}
+                      </Kbd>
+                    ) : null}
+                    <ChevronRight
+                      aria-hidden
+                      className="size-[calc(1.25rem*var(--text-scale))] text-muted-foreground"
+                    />
+                  </span>
+                </Button>
+              ) : null}
             </div>
 
             <Button
