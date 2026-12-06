@@ -3,14 +3,15 @@ import { Check, Clock, Info, LoaderCircle, Mic, TriangleAlert, Volume2 } from "l
 import {
   Button,
   Kbd,
-  Label,
   Select,
   SelectContent,
   SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/shared/ui/primitives";
+import { Field, FieldLabel } from "@/shared/ui/primitives/field";
 import { cn } from "@/shared/ui/cn";
 import { deviceCheck as t } from "@/strings";
 import type { DeviceInfo } from "../machine/types";
@@ -207,21 +208,22 @@ function DeviceRow({
         </p>
       </div>
       {devices.length > 1 ? (
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={selectId} className="sr-only">{label}</Label>
+        <Field className="gap-1.5">
+          <FieldLabel htmlFor={selectId} size="exam">{label}</FieldLabel>
           <Select value={String(index)} onValueChange={(value) => onSelect(Number(value))} disabled={disabled}>
-            <SelectTrigger id={selectId} className="w-full max-w-full">
+            <SelectTrigger id={selectId} size="exam" className="w-full max-w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
+                <SelectLabel>{label}</SelectLabel>
                 {devices.map((device, i) => (
                   <SelectItem key={device.deviceId} value={String(i)}>{device.label}</SelectItem>
                 ))}
               </SelectGroup>
             </SelectContent>
           </Select>
-        </div>
+        </Field>
       ) : current ? (
         <p className="m-0 text-muted-foreground">{current.label}</p>
       ) : null}

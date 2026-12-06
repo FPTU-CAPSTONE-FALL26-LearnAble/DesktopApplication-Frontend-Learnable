@@ -3,7 +3,6 @@ import { accessibilityPanel as t } from "@/strings";
 import { CONTRAST_THEMES, toContrastTheme } from "@/shared/a11y/contrastTheme";
 import { vi } from "@/shared/strings/vi";
 import { Button } from "@/shared/ui/primitives/button";
-import { Checkbox } from "@/shared/ui/primitives/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -12,8 +11,17 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/shared/ui/primitives/dialog";
-import { Label } from "@/shared/ui/primitives/label";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@/shared/ui/primitives/field";
 import { RadioGroup, RadioGroupItem } from "@/shared/ui/primitives/radio-group";
+import { Switch } from "@/shared/ui/primitives/switch";
 import {
   TEXT_SCALES,
   ZOOM_LEVELS,
@@ -30,17 +38,19 @@ function Choices<T extends number>({ legend, name, values, value, label, onChang
   legend: string; name: string; values: readonly T[]; value: T; label: (value: T) => string; onChange: (value: T) => void;
 }) {
   return (
-    <fieldset className="m-0 flex flex-col gap-3 border-0 p-0">
-      <legend className="mb-3 font-semibold">{legend}</legend>
+    <FieldSet className="gap-3">
+      <FieldLegend className="font-semibold">{legend}</FieldLegend>
       <RadioGroup value={String(value)} onValueChange={(next) => onChange(Number(next) as T)}>
         {values.map((choice) => (
-          <div key={choice} className="flex min-h-11 items-center gap-3">
+          <Field key={choice} orientation="horizontal" className="min-h-11">
             <RadioGroupItem id={`${name}-${choice}`} value={String(choice)} />
-            <Label htmlFor={`${name}-${choice}`} className="text-base">{label(choice)}</Label>
-          </div>
+            <FieldLabel htmlFor={`${name}-${choice}`} size="exam" className="font-normal">
+              {label(choice)}
+            </FieldLabel>
+          </Field>
         ))}
       </RadioGroup>
-    </fieldset>
+    </FieldSet>
   );
 }
 
@@ -61,7 +71,7 @@ export function A11ySettingsButton() {
     <Dialog>
       <DialogTrigger asChild>
         <Button variant="outline" size="xl">
-          <PersonStanding aria-hidden />
+          <PersonStanding aria-hidden data-icon="inline-start" />
           {t.open}
         </Button>
       </DialogTrigger>
@@ -73,48 +83,48 @@ export function A11ySettingsButton() {
           </DialogDescription>
         </DialogHeader>
 
-        <Choices<TextScale> legend={t.textSize} name="text-scale" values={TEXT_SCALES} value={textScale}
-          label={t.scale} onChange={(value) => set({ textScale: value })} />
+        <FieldGroup className="gap-6">
+          <Choices<TextScale> legend={t.textSize} name="text-scale" values={TEXT_SCALES} value={textScale}
+            label={t.scale} onChange={(value) => set({ textScale: value })} />
 
-        <Choices<ZoomLevel> legend={t.zoom} name="zoom" values={ZOOM_LEVELS} value={zoom}
-          label={t.zoomLevel} onChange={(value) => set({ zoom: value })} />
+          <Choices<ZoomLevel> legend={t.zoom} name="zoom" values={ZOOM_LEVELS} value={zoom}
+            label={t.zoomLevel} onChange={(value) => set({ zoom: value })} />
 
-        <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1">
-          <Checkbox
-            id="read-aloud"
-            checked={readAloud}
-            onCheckedChange={(checked) => set({ readAloud: checked === true })}
-            aria-describedby="read-aloud-hint"
-          />
-          <Label
-            htmlFor="read-aloud"
-            className="min-h-11 text-base font-semibold"
-          >
-            {t.readAloud}
-          </Label>
-          <p
-            id="read-aloud-hint"
-            className="col-start-2 m-0 text-muted-foreground"
-          >
-            {t.readAloudHint}
-          </p>
-        </div>
+          <Field orientation="horizontal" className="min-h-11">
+            <FieldContent>
+              <FieldLabel htmlFor="read-aloud" size="exam" className="font-semibold">
+                {t.readAloud}
+              </FieldLabel>
+              <FieldDescription id="read-aloud-hint" className="text-base">
+                {t.readAloudHint}
+              </FieldDescription>
+            </FieldContent>
+            <Switch
+              id="read-aloud"
+              checked={readAloud}
+              onCheckedChange={(checked) => set({ readAloud: checked })}
+              aria-describedby="read-aloud-hint"
+            />
+          </Field>
 
-        <Choices legend={t.speechRate} name="speech-rate" values={rates} value={speechRate}
-          label={t.speechRateValue} onChange={(value) => set({ speechRate: value })} />
+          <Choices legend={t.speechRate} name="speech-rate" values={rates} value={speechRate}
+            label={t.speechRateValue} onChange={(value) => set({ speechRate: value })} />
 
-        <fieldset className="m-0 flex flex-col gap-3 border-0 p-0">
-          <legend className="mb-3 font-semibold">{t.theme}</legend>
-          <RadioGroup value={theme} onValueChange={(next) => set({ theme: toContrastTheme(next) })}>
-            {CONTRAST_THEMES.map((choice) => (
-              <div key={choice} className="flex min-h-11 items-center gap-3">
-                <RadioGroupItem id={`theme-${choice}`} value={choice} aria-describedby={`theme-${choice}-hint`} />
-                <Label htmlFor={`theme-${choice}`} className="text-base">{vi.a11ySettings.themes[choice].name}</Label>
-                <span id={`theme-${choice}-hint`} className="sr-only">{vi.a11ySettings.themes[choice].description}</span>
-              </div>
-            ))}
-          </RadioGroup>
-        </fieldset>
+          <FieldSet className="gap-3">
+            <FieldLegend className="font-semibold">{t.theme}</FieldLegend>
+            <RadioGroup value={theme} onValueChange={(next) => set({ theme: toContrastTheme(next) })}>
+              {CONTRAST_THEMES.map((choice) => (
+                <Field key={choice} orientation="horizontal" className="min-h-11">
+                  <RadioGroupItem id={`theme-${choice}`} value={choice} aria-describedby={`theme-${choice}-hint`} />
+                  <FieldLabel htmlFor={`theme-${choice}`} size="exam" className="font-normal">
+                    {vi.a11ySettings.themes[choice].name}
+                  </FieldLabel>
+                  <span id={`theme-${choice}-hint`} className="sr-only">{vi.a11ySettings.themes[choice].description}</span>
+                </Field>
+              ))}
+            </RadioGroup>
+          </FieldSet>
+        </FieldGroup>
       </DialogContent>
     </Dialog>
   );
