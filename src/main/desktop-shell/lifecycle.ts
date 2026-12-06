@@ -11,6 +11,7 @@ export function startDesktopShell(onReady: () => void = () => {}): void {
     if (window) { if (window.isMinimized()) window.restore(); window.focus(); }
   });
   app.whenReady().then(() => {
+    app.setAccessibilitySupportEnabled?.(true);
     configurePermissions();
     if (kiosk) Menu.setApplicationMenu(null);
     registerIpcHandlers();
