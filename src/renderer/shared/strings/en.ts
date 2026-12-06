@@ -542,7 +542,8 @@ export const en = {
       declined: "You must agree to proctoring to enter this exam. Contact your proctor if you need assistance.",
     },
     player: {
-      candidate: (id: string, name: string) => `${id} - ${name}`,
+      /** Student code, then name; either is left out when missing. */
+      candidate: (code: string, name: string) => [code, name].filter(Boolean).join(" - "),
       connected: "Connected",
       openOptions: "Open options",
       options: "Options",
@@ -552,6 +553,15 @@ export const en = {
       backToOptions: "Back to options",
       textSize: "Text size",
       toggleRemainingTime: "Hide or show remaining time",
+      controls: "Keyboard and gestures",
+      controlsKeyboard: "Keyboard shortcuts",
+      controlsGestures: "Hand gestures",
+      controlsAction: "Action",
+      controlsKeys: "Keys",
+      controlsGesture: "Gesture",
+      controlsNoKeyboard: "You have no keyboard shortcuts of your own. Tab, Shift+Tab, Enter and Space work as usual.",
+      controlsGesturesOff: "Hand gestures are off for this exam.",
+      controlsSubmitNote: "Submitting always asks you to confirm first.",
       reviewHeading: "Review your answers",
       unattemptedSummary: (count: number) => `You have ${count} unattempted questions.`,
       reviewBreakdown: (answered: number, flagged: number, unattempted: number, total: number) =>

@@ -1,12 +1,11 @@
 import { createRendererAuthorizer } from "../security/authorize-renderer";
-import { ipcMain } from "electron";
-import type { AppWindow } from "../desktop-shell/app-window";
+import { ipcMain, type BrowserWindow } from "electron";
 import { signInRequestSchema, entrySchema, LOCKDOWN_IPC, sessionRequestSchema, type LockdownResult } from "@shared/contracts/lockdown";
 import { createHash } from "node:crypto";
 import { LockdownError, type createLockdown } from "./coordinator";
 import { createActivitySignalMapper } from "./activity-signals";
 
-export function registerLockdownHandlers(lockdown: ReturnType<typeof createLockdown>, getWindow: () => AppWindow | null, rendererUrl: string) {
+export function registerLockdownHandlers(lockdown: ReturnType<typeof createLockdown>, getWindow: () => BrowserWindow | null, rendererUrl: string) {
   const authorize = createRendererAuthorizer(getWindow, rendererUrl);
   // Bound each operation independently so receipt failures cannot starve emergency release.
   const requests = new Map<string, { fingerprint: string; result: Promise<LockdownResult> }>();

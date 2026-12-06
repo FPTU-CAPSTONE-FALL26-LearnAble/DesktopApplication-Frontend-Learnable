@@ -1,12 +1,11 @@
-import { ipcMain, type IpcMainInvokeEvent } from "electron";
-import type { AppWindow } from "../desktop-shell/app-window";
+import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from "electron";
 import { IPC, MAX_TOKEN_LENGTH } from "@shared/contracts/desktop-api";
 import { signInPairSchema, type RenewalOutcome } from "@shared/contracts/auth";
 import type { SignInSession } from "../session/sign-in-session";
 
 let registered = false;
 /** The exam window's narrow view of main's sign-in session: access tokens out, issued pairs in, never a refresh token out. */
-export function registerTokenHandlers(session: SignInSession, getWindow: () => AppWindow | null, rendererUrl: string): void {
+export function registerTokenHandlers(session: SignInSession, getWindow: () => BrowserWindow | null, rendererUrl: string): void {
   if (registered) return;
   registered = true;
   const expected = new URL(rendererUrl);

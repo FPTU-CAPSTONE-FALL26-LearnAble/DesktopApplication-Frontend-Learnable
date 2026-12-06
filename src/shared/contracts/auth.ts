@@ -3,6 +3,7 @@ import type { User } from "../domain/auth";
 import { MAX_TOKEN_LENGTH } from "./desktop-api";
 export const userSchema = z.object({
   id: z.string(),
+  userCode: z.string().optional(),
   fullName: z.string(),
   email: z.string(),
   role: z.literal("student"),
@@ -44,6 +45,8 @@ export type RenewalOutcome = { kind: "renewed"; accessToken: string } | { kind: 
 
 export const currentUserSchema = z.object({
   userId: z.string().uuid().refine((id) => id !== "00000000-0000-0000-0000-000000000000"),
+  /** Optional: older exam services do not send it, and a missing code only hides it from the exam header. */
+  userCode: z.string().nullish(),
   universityId: z.string().uuid().refine((id) => id !== "00000000-0000-0000-0000-000000000000"),
   fullName: z.string().trim().min(1),
   email: z.string().email(),

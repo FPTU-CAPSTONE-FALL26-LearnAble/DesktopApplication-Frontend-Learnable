@@ -622,6 +622,54 @@ export const examPlayer = {
   cannotClear: "Clearing an answer is not supported by this exam yet. Your saved answer has been retained.",
   /** Read with the contents heading when the live exam opens. */
   entryTimeRemaining: (minutes: number) => `Time remaining: about ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`,
+  /** Read with the contents heading after the time left: where the list of controls is. */
+  controlsHint: "Press F1 for your keyboard shortcuts and hand gestures.",
+  /** Options → Keyboard and gestures: the controls in force in this attempt. */
+  controls: {
+    /** The key that opens the list, as ARIA names it; also shown beside its Options row. */
+    openKey: "F1",
+    shortcutActions: {
+      nextQuestion: "Next question",
+      prevQuestion: "Previous question",
+      optionA: "Choose option A",
+      optionB: "Choose option B",
+      optionC: "Choose option C",
+      optionD: "Choose option D",
+      read: "Read what has focus",
+      toggleAudio: "Pause or play the question's recording",
+      nextItem: "Move to the next control",
+      prevItem: "Move to the previous control",
+      activate: "Activate the control that has focus",
+    },
+    gestureActions: {
+      next: "Next question",
+      prev: "Previous question",
+      confirm: "Choose the next option",
+      optionA: "Choose option A",
+      optionB: "Choose option B",
+      optionC: "Choose option C",
+      optionD: "Choose option D",
+      read: "Read what has focus",
+    },
+    gestures: {
+      OPEN_PALM: "Open palm",
+      CLOSED_FIST: "Closed fist",
+      THUMB_UP: "Thumb up",
+      THUMB_DOWN: "Thumb down",
+      TWO_FINGERS: "Two fingers",
+      ONE_FINGER: "One finger",
+    },
+    /** Key names in the list; the screen reader reads them joined with "+". */
+    modifiers: { ctrl: "Ctrl", alt: "Alt", shift: "Shift", meta: "Windows" },
+    keys: {
+      ArrowUp: "Up arrow", ArrowDown: "Down arrow", ArrowLeft: "Left arrow", ArrowRight: "Right arrow",
+      PageUp: "Page Up", PageDown: "Page Down", Home: "Home", End: "End", Space: "Space", Enter: "Enter", Escape: "Esc",
+    } as Record<string, string>,
+    replayAudio: "Play the question's recording again",
+    showList: "Show or hide this list",
+    gesturesUnavailable: "Hand gestures cannot be used on this computer because the camera check did not pass. Use the keyboard.",
+    gesturesSwitchedOff: "Gesture input is switched off. Switch it on with the Gesture button at the top of the screen.",
+  },
   /** Camera recording during the exam (proctoring). Said once, politely; answering never waits on the camera. */
   recording: {
     started: "Camera recording is on for this exam.",

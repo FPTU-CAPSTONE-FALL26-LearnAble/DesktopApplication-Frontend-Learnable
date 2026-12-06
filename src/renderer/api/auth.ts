@@ -22,7 +22,8 @@ export async function currentUser(token: string, universityId?: string): Promise
   if (identity.role !== "Student") throw new ApiFailure({ kind: "forbidden", status: 403 });
   if (identity.mustChangePassword) throw passwordChangeRequired();
   if (universityId !== undefined && identity.universityId !== universityId) throw new ApiFailure({ kind: "parse", status: 200 });
-  return { id: identity.userId, fullName: identity.fullName, email: identity.email, role: "student" };
+  const userCode = identity.userCode?.trim() || undefined;
+  return { id: identity.userId, ...(userCode ? { userCode } : {}), fullName: identity.fullName, email: identity.email, role: "student" };
 }
 
 /**

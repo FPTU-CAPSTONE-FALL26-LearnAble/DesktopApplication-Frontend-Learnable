@@ -51,7 +51,8 @@ export function createLockdown(ports: {
   /** Private bounded local audit. Optional so that no logging failure or absence can affect restrictions or release. */
   audit?: Pick<ReturnType<typeof createAuditStore>, "append" | "status">;
 }) {
-  let current: LockdownState = { phase: "Idle", sequence: 0, lockdownId: null, deviceChallenge: null, policyChallenge: null, examId: null, candidateId: null, policyId: null, policyVersion: null, demoDeadline: null, admission: null, canAnswer: false, reason: null, suspensions: [], detectedApplications: [], connectivity: "connected", graceEndsAt: null };
+  const idle = (): LockdownState => ({ phase: "Idle", sequence: 0, lockdownId: null, deviceChallenge: null, policyChallenge: null, examId: null, candidateId: null, policyId: null, policyVersion: null, demoDeadline: null, admission: null, canAnswer: false, reason: null, suspensions: [], detectedApplications: [], connectivity: "connected", graceEndsAt: null });
+  let current: LockdownState = idle();
   function loggingStatus(): SecurityLoggingStatus | undefined {
     if (!ports.audit) return undefined;
     try { return ports.audit.status(); } catch { return current.securityLogging; }
@@ -242,6 +243,20 @@ export function createLockdown(ports: {
     if (wasLost) record("connectivity.restored");
     if (!suspensions.size) return publish("Active", null, extended ? "deadline-extended" : "resumed:connectivity");
     return publish("Suspended", [...suspensions.keys()][0], extended ? "deadline-extended" : "connectivity-cleared");
+  }
+  /**
+   * A lockdown released by a verified submission ended normally: there is nothing to re-read or recover, so the next
+   * exam may start without a restart. Every other release keeps the restart rule (ADR 0010). The released state stays
+   * readable until the next schedule is prepared or entered, so the result screen and repeated confirmation still see it.
+   * The trusted clock is kept: its floor still guards the next attempt against service time moving backwards.
+   */
+  function reopenAfterSubmission(): boolean {
+    if (current.phase !== "Released" || current.reason !== "verified-submission" || !verifiedReceiptId) return false;
+    if (!ports.demo.reopen()) return false;
+    entry = undefined; confirming = undefined; heldPolicy = undefined; verifiedReceiptId = undefined;
+    current = { ...idle(), sequence: current.sequence, ...(ports.audit && { securityLogging: loggingStatus() }) };
+    publish("Idle", null, "reopened-after-submission");
+    return true;
   }
   ports.demo.onState(value => {
     // Recovery lifecycle, attributed to the watchdog only when it is what ended the lease.
@@ -469,7 +484,9 @@ export function createLockdown(ports: {
     /** Runtime health of the clipboard, capture and browser-surface controls applied at arming. */
     controlHealth: () => controls.map(c => ({ ...c })),
     onBlocked(listener: (blocked: BlockedResource) => void) { blockedListeners.add(listener); return () => { blockedListeners.delete(listener); }; },
+    reopenAfterSubmission,
     requestEntry(preflightId: string) {
+      if (entry && entry.id !== preflightId) reopenAfterSubmission();
       if (entry) {
         if (entry.id !== preflightId) throw new Error("Existing lockdown must be recovered");
         return entry.pending.then(() => state());

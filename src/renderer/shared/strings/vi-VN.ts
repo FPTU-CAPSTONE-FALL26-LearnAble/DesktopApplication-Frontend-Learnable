@@ -512,7 +512,8 @@ export const viVN: Catalog<EnStrings> = {
       declined: "Bạn phải đồng ý giám sát để vào bài thi này. Hãy liên hệ giám thị nếu cần hỗ trợ.",
     },
     player: {
-      candidate: (id: string, name: string) => `${id} - ${name}`,
+      /** Student code, then name; either is left out when missing. */
+      candidate: (code: string, name: string) => [code, name].filter(Boolean).join(" - "),
       connected: "Đã kết nối",
       openOptions: "Mở tuỳ chọn",
       options: "Tuỳ chọn",
@@ -522,6 +523,15 @@ export const viVN: Catalog<EnStrings> = {
       backToOptions: "Quay lại tuỳ chọn",
       textSize: "Cỡ chữ",
       toggleRemainingTime: "Ẩn hoặc hiện thời gian còn lại",
+      controls: "Phím tắt và cử chỉ",
+      controlsKeyboard: "Phím tắt",
+      controlsGestures: "Cử chỉ tay",
+      controlsAction: "Thao tác",
+      controlsKeys: "Phím",
+      controlsGesture: "Cử chỉ",
+      controlsNoKeyboard: "Bạn chưa đặt phím tắt riêng. Tab, Shift+Tab, Enter và Space vẫn hoạt động như bình thường.",
+      controlsGesturesOff: "Cử chỉ tay đã tắt cho bài thi này.",
+      controlsSubmitNote: "Khi nộp bài, bạn luôn được hỏi xác nhận trước.",
       reviewHeading: "Xem lại câu trả lời",
       unattemptedSummary: (count: number) => `Bạn còn ${count} câu chưa làm.`,
       reviewBreakdown: (answered: number, flagged: number, unattempted: number, total: number) =>

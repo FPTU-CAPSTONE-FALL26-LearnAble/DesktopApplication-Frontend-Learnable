@@ -294,7 +294,7 @@ function ChooseView({
                 const id = examChoiceId(e);
                 const checked = selected && examChoiceId(selected) === id;
                 return (
-                  <Field key={id} orientation="horizontal" className={cn("items-start gap-[0.875em] rounded-md px-[0.875em] py-[0.75em]", checked && "bg-brand-50 shadow-[inset_4px_0_0_var(--color-primary)]")}>
+                  <Field key={id} orientation="horizontal" className={cn("items-start gap-[0.875em] rounded-md px-[0.875em] py-[0.75em]", checked && "bg-[color-mix(in_srgb,var(--primary)_10%,var(--background))] shadow-[inset_4px_0_0_var(--color-primary)]")}>
                     <RadioGroupItem
                       id={`exam-choice-${id}`}
                       value={id}

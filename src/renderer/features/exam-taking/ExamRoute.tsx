@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useParams } from "react-router";
 import type { PlayerAttempt } from "@shared/domain/exam";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
@@ -20,11 +20,15 @@ import { GestureCamera } from "./gestures/GestureCamera";
 import { QuestionAudioControls, useQuestionAudio } from "./player/QuestionAudio";
 import { usePlantUmlRenderer } from "./player/plantUmlPreview";
 import { useAttemptShortcuts } from "./shortcuts/useAttemptShortcuts";
+import { useControlsKey } from "./shortcuts/useControlsKey";
+import { playerControls } from "./shortcuts/playerControls";
 
 interface AttemptRouteProps {
   admission?: Admission;
   knownAttempt?: PlayerAttempt;
   candidateId?: string;
+  /** The student code shown in the header (e.g. SE1234). `candidateId` stays the internal id that scopes saved work. */
+  candidateCode?: string;
   candidateName?: string;
   authoritativeDeadline?: number;
   answeringAllowed?: boolean;
@@ -86,13 +90,26 @@ function ClosedAttempt({ admission, snapshot, unsupported, authoritativeDeadline
   </main>;
 }
 
-function ActiveAttempt({ admission, candidateName, exam, afterSubmission, shortcuts = NO_SHORTCUTS, ...input }: Omit<AttemptRouteProps, "knownAttempt"> & ActivePlayerInput) {
+function ActiveAttempt({ admission, candidateCode, candidateName, exam, afterSubmission, shortcuts = NO_SHORTCUTS, ...input }: Omit<AttemptRouteProps, "knownAttempt"> & ActivePlayerInput) {
   const player = useActivePlayer(input);
   const { gesture, essays } = player;
   // Diagram preview for PlantUML essays; undefined (code only, no preview) when main has no PlantUML server.
   const renderPlantUml = usePlantUmlRenderer();
   const audio = useQuestionAudio(input.snapshot, !player.submitted && player.navigation.view === "question" ? player.navigation.questionId : null);
   useAttemptShortcuts({ shortcuts, enabled: !player.submitted, blocked: player.actionsBlocked || player.confirmOpen, target: player.actionTarget, audio });
+  // F1 shows or hides Options → Keyboard and gestures; not over the submit confirmation, which needs its own answer.
+  useControlsKey({
+    enabled: !player.submitted && !player.confirmOpen,
+    onPress: () => {
+      const showing = player.optionsOpen && player.optionsView === "controls";
+      player.setOptionsView(showing ? "menu" : "controls");
+      player.setOptionsOpen(!showing);
+    },
+  });
+  const controls = useMemo(() => playerControls({
+    shortcuts, gestures: gesture.settings, gestureMode: gesture.mode,
+    gesturesUsable: Boolean(input.deviceResult?.cameraOk && input.deviceResult.gestureAvailable),
+  }), [shortcuts, gesture.settings, gesture.mode, input.deviceResult]);
 
   if (player.submitted) return <SubmissionReceipt admission={admission} snapshot={input.snapshot} submission={player.submissionState}
     storageError={player.storageError} onRetryStorage={player.retryStorage} afterSubmission={afterSubmission} />;
@@ -100,14 +117,16 @@ function ActiveAttempt({ admission, candidateName, exam, afterSubmission, shortc
   return <>
     <GestureCamera videoRef={gesture.videoRef} debug={gesture.debug} settings={gesture.settings} cameraOn={gesture.mode === "gesture"} />
     <ExamAssessmentPlayer focusOnMount entryDescription={player.entryDescription} title={input.title}
-      candidate={{ id: input.candidateId, name: candidateName ?? input.candidateId }}
+      candidate={{ id: candidateCode ?? "", name: candidateName ?? "" }}
       questions={player.questions} answers={essays.answers} flagged={[]} interactionLocked={!player.canEdit}
       navigation={player.navigation} onNavigationChange={player.setNavigation}
       optionsOpen={player.optionsOpen} onOptionsOpenChange={player.setOptionsOpen}
+      optionsView={player.optionsView} onOptionsViewChange={player.setOptionsView}
+      controls={controls} controlsShortcut={examPlayer.controls.openKey}
       inputModeIndicator={<GestureIndicator mode={gesture.mode} starting={gesture.starting} onToggle={gesture.toggle} offered={gesture.offered} />}
       timeLimit={player.timeLimit} exam={exam}
       selectedSetting={player.timerVisible ? undefined : "remainingTime"} onSelectSetting={player.selectSetting} {...player.playerView}
-      // The save state sits under the student ID, in place of the player's default "Connected".
+      // The save state sits under the student code, in place of the player's default "Connected".
       status={<>
         {saveStatusText(player.opened, player.answersStatus)}
         {/* Going offline is said once, politely, without cutting off what the student is hearing; not when the app's

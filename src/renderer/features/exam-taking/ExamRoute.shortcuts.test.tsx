@@ -122,3 +122,27 @@ it("leaves every key alone when the student has no shortcuts", async () => {
     expect(screen.queryByRole("heading", { name: /^Question 1 of 2/ })).not.toBeInTheDocument();
   } finally { client.clear(); }
 });
+
+it("shows and hides the student's keyboard shortcuts and gestures with F1, and pauses answering keys meanwhile", async () => {
+  serve(wire("multiple-created"));
+  const client = show();
+  try {
+    await screen.findByText("Answers saved");
+    press("F1");
+    const dialog = await screen.findByRole("dialog", { name: "Keyboard and gestures" });
+    expect(screen.getByRole("row", { name: "Next question Alt + N" })).toBeInTheDocument();
+    // The student's Ctrl+5 reads what has focus, so the built-in replay key is not listed.
+    expect(screen.queryByRole("row", { name: /recording again/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("row", { name: "Show or hide this list F1" })).toBeInTheDocument();
+
+    press("KeyN", { altKey: true });
+    expect(screen.queryByRole("heading", { name: /^Question 1 of 2/ })).not.toBeInTheDocument();
+
+    press("F1");
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    press("KeyN", { altKey: true });
+    expect(screen.getByRole("heading", { name: /^Question 1 of 2/ })).toBeInTheDocument();
+  } finally {
+    client.clear();
+  }
+});

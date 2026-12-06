@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import type { IpcMainInvokeEvent } from "electron";
-import { capabilities, type Observation } from "@shared/contracts/preflight";
+import { capabilities, PREFLIGHT_IPC, type Observation } from "@shared/contracts/preflight";
 import { LOCKDOWN_IPC } from "@shared/contracts/lockdown";
 import type { AttemptReceipt } from "@shared/domain/attempt";
 import { AdmissionRefused, type AdmissionSource, type AdmittedAttempt, type AttemptIdentity, type AttemptReceiptRead } from "./admission-source";
@@ -127,4 +127,37 @@ it("refuses a relayed receipt for a schedule admission", async () => {
   const { b, s } = await entered(async () => finished({ status: "Active", receipt: null }));
   expect(await b.invoke(LOCKDOWN_IPC.confirmSubmission, { requestId: randomUUID(), lockdownId: s.lockdownId, receipt: receipt() })).toMatchObject({ ok: false });
   expect(await b.state()).toMatchObject({ phase: "Active", canAnswer: true });
+});
+
+async function prepareNext(b: Awaited<ReturnType<typeof entered>>["b"]) {
+  const reviewed = await b.invoke(PREFLIGHT_IPC.prepareSchedule, { scheduleId: identity.scheduleId }) as { ok: boolean; preflight?: { preflightId: string } };
+  return reviewed;
+}
+
+it("a verified submission lets the next exam start without restarting the app", async () => {
+  const { b, backend, s, confirm } = await entered(async () => finished());
+  await confirm();
+  // The finished outcome stays readable, and repeated confirmation is still answered from it, until the next exam starts.
+  expect(await confirm()).toMatchObject({ ok: true, state: { phase: "Released", reason: "verified-submission" } });
+  const firstLease = b.demo.state().sessionId;
+  const reviewed = await prepareNext(b);
+  expect(reviewed).toMatchObject({ ok: true });
+  expect(await b.state()).toMatchObject({ phase: "Idle", admission: null, lockdownId: null, reason: null });
+  expect(b.demo.state()).toMatchObject({ phase: "idle", reason: null });
+  const next = await b.invoke(LOCKDOWN_IPC.entry, { requestId: randomUUID(), preflightId: reviewed.preflight!.preflightId });
+  expect(next).toMatchObject({ ok: true, state: { phase: "Active", canAnswer: true } });
+  const after = await b.state();
+  expect(after.lockdownId).not.toBe(s.lockdownId);
+  expect(b.demo.state()).toMatchObject({ phase: "active" });
+  expect(b.demo.state().sessionId).not.toBe(firstLease);
+  expect(b.restricted()).toBe(true);
+  expect(backend.admit).toHaveBeenCalledTimes(2);
+});
+
+it("an emergency exit still needs a restart before the next exam", async () => {
+  const { b, s } = await entered(async () => finished());
+  await b.invoke(LOCKDOWN_IPC.exit, { requestId: randomUUID(), lockdownId: s.lockdownId });
+  await expect(prepareNext(b)).rejects.toThrow("Existing restriction session must be recovered");
+  expect(await b.state()).toMatchObject({ phase: "Released", reason: "emergency-exit" });
+  expect(b.demo.state()).toMatchObject({ phase: "released", reason: "emergency-exit" });
 });

@@ -1,0 +1,60 @@
+import type { UserShortcut } from "@shared/contracts/userShortcuts";
+import type { GestureSettings } from "@shared/domain/gestures";
+import type { PlayerControls } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
+import { userShortcutBindings, type KeyChord } from "@/lib/keymap/userShortcuts";
+import { examPlayer } from "@/strings";
+
+const t = examPlayer.controls;
+
+/** The player's own keys that are always on, unless the student bound the same keys to something else. */
+const BUILT_IN: { chord: KeyChord; label: string }[] = [
+  { chord: { ctrl: true, alt: false, shift: false, meta: false, code: "Digit5" }, label: t.replayAudio },
+  { chord: { ctrl: false, alt: false, shift: false, meta: false, code: "F1" }, label: t.showList },
+];
+
+/** "Ctrl+Shift+KeyN" as the keys the student holds: ["Ctrl", "Shift", "N"]. */
+export function keyNames(chord: KeyChord): string[] {
+  const keys: string[] = [];
+  if (chord.ctrl) keys.push(t.modifiers.ctrl);
+  if (chord.alt) keys.push(t.modifiers.alt);
+  if (chord.shift) keys.push(t.modifiers.shift);
+  if (chord.meta) keys.push(t.modifiers.meta);
+  keys.push(t.keys[chord.code] ?? chord.code.replace(/^(Key|Digit)/, ""));
+  return keys;
+}
+
+const sameChord = (a: KeyChord, b: KeyChord) =>
+  a.code === b.code && a.ctrl === b.ctrl && a.alt === b.alt && a.shift === b.shift && a.meta === b.meta;
+
+/**
+ * What Options → Keyboard and gestures lists for this attempt: the student's own shortcuts the desktop honours, then the
+ * player's built-in keys, and the gestures in force. Built from the same settings the shortcut and gesture hooks apply,
+ * so it never lists a control that does nothing.
+ */
+export function playerControls({ shortcuts, gestures, gesturesUsable, gestureMode }: {
+  shortcuts: readonly UserShortcut[];
+  gestures: GestureSettings;
+  /** The device check found a camera and gesture recognition works on this computer. */
+  gesturesUsable: boolean;
+  gestureMode: "keyboard" | "gesture";
+}): PlayerControls {
+  const own = userShortcutBindings(shortcuts);
+  const keyboard = [
+    ...own.map(({ chord, action }) => ({ action: t.shortcutActions[action], keys: keyNames(chord) })),
+    ...BUILT_IN.filter(({ chord }) => !own.some(binding => sameChord(binding.chord, chord)))
+      .map(({ chord, label }) => ({ action: label, keys: keyNames(chord) })),
+  ];
+  const bound = Object.entries(gestures.bindings).filter(([, action]) => action !== undefined) as [keyof typeof t.gestures, keyof typeof t.gestureActions][];
+  const notes: string[] = [];
+  if (gestures.enabled && bound.length) {
+    if (!gesturesUsable) notes.push(t.gesturesUnavailable);
+    else if (gestureMode === "keyboard") notes.push(t.gesturesSwitchedOff);
+  }
+  return {
+    keyboard,
+    gestures: gestures.enabled && bound.length
+      ? bound.map(([gesture, action]) => ({ action: t.gestureActions[action], gesture: t.gestures[gesture] }))
+      : null,
+    notes,
+  };
+}

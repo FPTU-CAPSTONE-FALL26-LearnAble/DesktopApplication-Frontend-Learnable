@@ -170,6 +170,18 @@ it("shows a recoverable storage error, prevents an unsafe send, and retries the 
   expect(fetcher.mock.calls.filter(([, init]) => init?.method === "PUT")).toHaveLength(1);
 });
 
+it("shows the student code and name in the header, never the internal candidate id", async () => {
+  const wire = cases.find(c => c.name === "single-created")!;
+  const data = JSON.parse(wire.response).data;
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(wire.response)));
+  const { rerender } = renderAt(data.attemptId, <ExamRoute candidateId="internal-guid" candidateCode="SE1234" candidateName="Dinh Van Noi" />);
+  expect(await screen.findByText("SE1234 - Dinh Van Noi")).toBeInTheDocument();
+  // An exam service that does not send the code yet: the name alone, not the internal id.
+  rerender(<ExamRoute candidateId="internal-guid" candidateName="Dinh Van Noi" />);
+  expect(await screen.findByText("Dinh Van Noi")).toBeInTheDocument();
+  expect(screen.queryByText(/internal-guid/)).not.toBeInTheDocument();
+});
+
 it("closes answering at the deadline behind a focused, named problem dialog", async () => {
   const wire = cases.find(c => c.name === "single-created")!;
   const data = JSON.parse(wire.response).data;
