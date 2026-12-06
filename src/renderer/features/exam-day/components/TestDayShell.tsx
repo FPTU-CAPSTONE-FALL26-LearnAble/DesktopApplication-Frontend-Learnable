@@ -4,7 +4,7 @@ import { Alert, AlertDescription } from "@/shared/ui/primitives/alert";
 import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
 import { cn } from "@/shared/ui/cn";
-import { useA11ySettings } from "@/features/a11y-profile";
+import { A11ySettingsButton, useA11ySettings } from "@/features/a11y-profile";
 import { testDay as t } from "@/strings";
 import { StepTabs, type TestDayStep } from "./StepTabs";
 import { useTestDayState } from "../store/testDayStore";
@@ -72,9 +72,9 @@ export function TestDayShell({
       <header className="grid shrink-0 grid-cols-1 justify-items-center border-b border-border lg:grid-cols-[minmax(0,1fr)_minmax(0,46rem)_minmax(0,1fr)] lg:gap-x-6">
         {import.meta.env.DEV ? <DevStepBack /> : <span aria-hidden className="max-lg:hidden" />}
         <StepTabs current={step} />
-        <div className="flex min-w-0 max-w-full flex-wrap items-center justify-center gap-4 pr-0.5 lg:justify-self-end lg:justify-end">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center justify-center gap-3 px-3 py-3 lg:justify-self-end lg:justify-end">
           {identity ? (
-            <div role="group" aria-label={t.identity.label} className="flex min-w-0 flex-col items-end justify-center gap-1 px-3 py-3 max-sm:basis-full">
+            <div role="group" aria-label={t.identity.label} className="flex min-w-0 flex-col items-end justify-center gap-1 max-sm:basis-full">
               <span data-readable className="text-right text-base font-medium wrap-anywhere">
                 {identity.name}
               </span>
@@ -99,6 +99,7 @@ export function TestDayShell({
               ) : null}
             </div>
           ) : null}
+          <A11ySettingsButton />
         </div>
       </header>
 

@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { Button } from "@/shared/ui/primitives/button";
 import { Kbd } from "@/shared/ui/primitives/kbd";
 import { useKeymap } from "@/lib/keymap/useKeymap";
-import { A11ySettingsButton } from "@/features/a11y-profile";
 import { testDay as t } from "@/strings";
 
 export interface TestDayAction {
@@ -71,7 +70,6 @@ export function TestDayFooter({
         <span className="sr-only">{t.footer.repeatSpoken}</span>
       </span>
       {leading}
-      <A11ySettingsButton />
       <Button
         type={action.form ? "submit" : "button"}
         form={action.form}
