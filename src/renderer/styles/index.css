@@ -67,13 +67,6 @@ pre {
   outline-offset: var(--focus-ring-offset, 2px) !important;
 } */
 
-/* Text made reachable for Read aloud (useReadableText): show what is being read, also after a mouse click. */
-[data-read-aloud-stop]:focus {
-  outline: 3px solid var(--ring);
-  outline-offset: 2px;
-  border-radius: 2px;
-}
-
 /* Tôn trọng người dùng giảm chuyển động */
 @media (prefers-reduced-motion: reduce) {
   *,

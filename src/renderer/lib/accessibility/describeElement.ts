@@ -130,8 +130,7 @@ export function enteredAreas(previous: Element | null, next: Element): string[] 
  * Empty when there is nothing to say.
  */
 export function describeElement(target: HTMLElement): string {
-  // Text reached only for Read aloud (useReadableText) is read like a screen reader would: no hidden decoration.
-  const readingStop = target.hasAttribute("data-readable") || target.hasAttribute("data-read-aloud-stop");
+  const readingStop = target.hasAttribute("data-readable");
   const labelText = [...target.ownerDocument.querySelectorAll("label")]
     .filter((label) => label.control === target)
     .map((label) => accessibleText(label)).filter(Boolean).join(". ");
