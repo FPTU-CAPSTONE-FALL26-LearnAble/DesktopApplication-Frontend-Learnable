@@ -108,7 +108,7 @@ describe("TD-01 Sign in", () => {
         `${s.formLabel}. ${s.email}. Edit text. Required`,
         `${s.password}. Password field. Required`,
         `${s.showPassword}. Button. Not pressed`,
-        `${testDay.footer.label}. ${testDay.footer.repeatSpoken}`,
+        testDay.footer.repeatSpoken,
         `${s.action}. Button. Shortcut Control + Enter`,
       ]));
       // The form's name is said once, on entering it, not again for the password.

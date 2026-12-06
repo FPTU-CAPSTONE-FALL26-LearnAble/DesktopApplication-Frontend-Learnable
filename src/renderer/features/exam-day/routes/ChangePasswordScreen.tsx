@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
@@ -14,7 +14,12 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@/shared/ui/primitives/field";
-import { Input } from "@/shared/ui/primitives/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/shared/ui/primitives/input-group";
 import { TestDayShell } from "../components/TestDayShell";
 import { TestDayFooter } from "../components/TestDayFooter";
 import { StatusBanner } from "../components/StatusBanner";
@@ -45,6 +50,12 @@ function messageFor(error: unknown): string {
   return t.errNetwork;
 }
 
+const hiddenFields: Record<keyof ChangePasswordForm, boolean> = {
+  currentPassword: false,
+  newPassword: false,
+  confirmPassword: false,
+};
+
 /**
  * Change a required password (FR-03). Shown in place of the sign-in form only while the sign-in issued to an account
  * that must change its password is held in memory. Success and an expired sign-in return to the sign-in form, which
@@ -52,10 +63,14 @@ function messageFor(error: unknown): string {
  */
 export function ChangePasswordScreen() {
   const errorSummary = useRef<HTMLSpanElement>(null);
+  const [visible, setVisible] = useState(hiddenFields);
   const { register, handleSubmit, reset, formState: { errors } } = useForm<ChangePasswordForm>({ resolver: zodResolver(schema), defaultValues: empty });
   const mutation = useMutation({
     mutationFn: (values: ChangePasswordForm) => changePassword({ currentPassword: values.currentPassword, newPassword: values.newPassword }),
-    onError: () => reset(empty),
+    onError: () => {
+      reset(empty);
+      setVisible(hiddenFields);
+    },
   });
   const serverError = mutation.isError ? messageFor(mutation.error) : null;
 
@@ -84,21 +99,36 @@ export function ChangePasswordScreen() {
   const passwordField = (name: keyof ChangePasswordForm, label: string, autoComplete: string) => {
     const error = errors[name];
     const id = `change-${name}`;
+    const shown = visible[name];
     return (
       <Field data-invalid={Boolean(error) || undefined}>
         <FieldLabel htmlFor={id} size="exam">
           {label}
         </FieldLabel>
-        <Input
-          id={id}
-          size="exam"
-          type="password"
-          autoComplete={autoComplete}
-          aria-required="true"
-          aria-invalid={Boolean(error)}
-          aria-describedby={error ? `${id}-error` : undefined}
-          {...register(name)}
-        />
+        <InputGroup className="h-auto">
+          <InputGroupInput
+            id={id}
+            size="exam"
+            type={shown ? "text" : "password"}
+            autoComplete={autoComplete}
+            aria-required="true"
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? `${id}-error` : undefined}
+            {...register(name)}
+          />
+          <InputGroupAddon align="inline-end">
+            <InputGroupButton
+              variant="secondary"
+              size="sm"
+              aria-label={`${testDay.signIn.showPassword}: ${label}`}
+              aria-pressed={shown}
+              aria-controls={id}
+              onClick={() => setVisible((prev) => ({ ...prev, [name]: !prev[name] }))}
+            >
+              {shown ? testDay.signIn.hidePassword : testDay.signIn.showPassword}
+            </InputGroupButton>
+          </InputGroupAddon>
+        </InputGroup>
         {error ? <FieldError id={`${id}-error`} errors={[error]} /> : null}
       </Field>
     );

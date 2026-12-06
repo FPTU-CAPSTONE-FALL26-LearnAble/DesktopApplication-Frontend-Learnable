@@ -177,8 +177,12 @@ describe("changing a required password", () => {
     expect(screen.getByLabelText(t.current)).toHaveFocus();
     await user.keyboard(currentPassword);
     await user.tab();
+    expect(screen.getByRole("button", { name: `${testDay.signIn.showPassword}: ${t.current}` })).toHaveFocus();
+    await user.tab();
     expect(screen.getByLabelText(t.next)).toHaveFocus();
     await user.keyboard(newPassword);
+    await user.tab();
+    expect(screen.getByRole("button", { name: `${testDay.signIn.showPassword}: ${t.next}` })).toHaveFocus();
     await user.tab();
     expect(screen.getByLabelText(t.confirm)).toHaveFocus();
     await user.keyboard(newPassword);
@@ -186,6 +190,22 @@ describe("changing a required password", () => {
     await screen.findByRole("heading", { level: 1, name: testDay.signIn.title });
     expect(fetcher.mock.calls[1][0]).toMatch(/\/auth\/change-password$/);
     expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toEqual({ currentPassword, newPassword });
+  });
+
+  it("lets the student show and hide each password field with a stable toggle name and pressed state", async () => {
+    replay("login-required");
+    await signInWithTemporaryPassword();
+    const user = userEvent.setup();
+    const input = screen.getByLabelText(t.next);
+    const toggle = screen.getByRole("button", { name: `${testDay.signIn.showPassword}: ${t.next}` });
+    expect(input).toHaveAttribute("type", "password");
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await user.click(toggle);
+    expect(input).toHaveAttribute("type", "text");
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await user.click(toggle);
+    expect(input).toHaveAttribute("type", "password");
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
   });
 
   it("discards the held sign-in when the student goes back to sign in, revoking its refresh token", async () => {
