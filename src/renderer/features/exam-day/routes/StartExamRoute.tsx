@@ -77,7 +77,7 @@ export function StartExamRoute({ review, onReview }: { review?: ReactNode; onRev
           : opening ? <LoaderCircle aria-hidden className="motion-safe:animate-spin" /> : <Clock />}>
         {message}
       </StatusBanner>
-      <div className="m-0 grid max-w-[62.5em] grid-cols-[repeat(auto-fit,minmax(12.5em,1fr))] gap-[0.75em] text-base">
+      <div className="m-0 grid w-full grid-cols-[repeat(auto-fit,minmax(12.5em,1fr))] gap-[0.75em] text-base">
         {enrollment ? <>
           <Tile label={t.scheduledStart} value={formatTime(enrollment.shiftStart)} />
           <Tile label={t.scheduledEnd} value={formatTime(enrollment.shiftEnd)} />
@@ -91,10 +91,10 @@ export function StartExamRoute({ review, onReview }: { review?: ReactNode; onRev
 
 function Tile({ label, value }: { label: string; value: string }) {
   return (
-    <Card size="sm" data-readable>
+    <Card size="sm" data-readable className="border-2 border-input-border ring-0">
       <CardHeader className="gap-2">
-        <CardDescription>{label}</CardDescription>
-        <CardTitle className="text-xl font-semibold">{value}</CardTitle>
+        <CardDescription className="text-base">{label}</CardDescription>
+        <CardTitle className="text-xl font-semibold group-data-[size=sm]/card:text-xl">{value}</CardTitle>
       </CardHeader>
     </Card>
   );
