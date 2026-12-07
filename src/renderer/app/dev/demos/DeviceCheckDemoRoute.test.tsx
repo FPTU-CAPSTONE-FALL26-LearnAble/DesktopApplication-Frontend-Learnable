@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { DeviceCheckRoute } from "./DeviceCheckRoute";
-import { MIC_WAIT_MS } from "../hooks/useDeviceCheck";
+import { DeviceCheckDemoRoute } from "./DeviceCheckDemoRoute";
+import { MIC_WAIT_MS, type Ports } from "@/features/device-check";
 import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
-import { deviceCheck as t } from "@/strings";
-import type { CameraProbeResult, Ports } from "../machine/types";
+import { deviceCheck as t, testDay } from "@/strings";
+import type { CameraProbeResult } from "@shared/domain/devices";
 
 type Device = { deviceId: string; label: string };
 
@@ -48,7 +48,7 @@ function renderRoute(ports: Ports) {
   return render(
     <MemoryRouter initialEntries={["/kiem-tra-thiet-bi"]}>
       <Routes>
-        <Route path="/kiem-tra-thiet-bi" element={<DeviceCheckRoute ports={ports} doneTo="/cho-thi" />} />
+        <Route path="/kiem-tra-thiet-bi" element={<DeviceCheckDemoRoute ports={ports} doneTo="/cho-thi" />} />
         <Route path="/cho-thi" element={<div>WAITING SCREEN</div>} />
       </Routes>
     </MemoryRouter>,
@@ -58,6 +58,11 @@ function renderRoute(ports: Ports) {
 const ctrl = (key: string) => fireEvent.keyDown(window, { key, ctrlKey: true });
 const announcements = vi.hoisted(() => vi.fn());
 vi.mock("@/shared/a11y/announcer", () => ({ announce: announcements }));
+// A computer with the university's gesture settings installed, so no "built-in settings in use" notice is added.
+vi.mock("@/features/exam-day/gestureSetup", async (original) => {
+  const { DEFAULT_GESTURE_SETUP } = await import("@/lib/gesture/configuration");
+  return { ...(await original<object>()), installedGestureSetup: () => ({ ...DEFAULT_GESTURE_SETUP, source: "configured" }) };
+});
 const row = (name: string) => within(screen.getByRole("region", { name }));
 
 afterEach(() => {
@@ -65,13 +70,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("DeviceCheckRoute (one screen)", () => {
+describe("DeviceCheckDemoRoute (the TD-04 screen on its own)", () => {
   it("focuses the instructions and starts the camera check on its own", async () => {
     const { ports, probe } = fakePorts();
     renderRoute(ports);
-    const heading = screen.getByRole("heading", { level: 1, name: t.ui.title });
+    const heading = screen.getByRole("heading", { level: 1, name: testDay.devices.title });
     expect(heading).toHaveFocus();
-    expect(heading).toHaveAccessibleDescription(t.intro);
+    expect(heading).toHaveAccessibleDescription(`${testDay.checkIn.msg12} ${t.intro}`);
     expect(announcements).not.toHaveBeenCalled();
     await waitFor(() => expect(probe).toHaveBeenCalledWith("c1", { gesture: true }));
   });

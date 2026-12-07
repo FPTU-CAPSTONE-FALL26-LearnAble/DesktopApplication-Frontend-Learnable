@@ -34,8 +34,12 @@ function toDeviceResult(result: DeviceCheckResult, gestures: GestureSetup): Devi
  * "No, I don't hear it" (Ctrl+2) sits beside it while the test sound is asked about. The device check hook owns the
  * keys (Ctrl+Enter, Ctrl+2, Ctrl+3, Ctrl+5), so the footer's own shortcut is off.
  * Completion records readiness locally; authoritative entry status controls TD-05.
+ * `onResult` replaces that hand-over where the screen runs outside the flow (the device check demo).
  */
-export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
+export function DevicesRoute({
+  ports,
+  onResult = (result) => testDayController.devicesDone(result),
+}: { ports?: Ports; onResult?: (result: DeviceResult) => Promise<void> } = {}) {
   const identity = useTestDayIdentity();
   const pendingRef = useRef(false);
   const [pending, setPending] = useState(false);
@@ -52,7 +56,7 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
     if (pendingRef.current) return;
     pendingRef.current = true;
     setPending(true);
-    void testDayController.devicesDone(result).catch(() => {}).finally(() => {
+    void onResult(result).catch(() => {}).finally(() => {
       pendingRef.current = false;
       setPending(false);
     });
