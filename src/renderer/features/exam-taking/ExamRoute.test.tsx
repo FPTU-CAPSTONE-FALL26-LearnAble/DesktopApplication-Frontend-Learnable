@@ -317,3 +317,43 @@ it("offers the app's colour theme and the player's text size without Language, a
   expect(root.style.getPropertyValue("--text-scale")).toBe("");
   a11ySettingsStore.getState().set({ theme: "default" });
 });
+
+it("toggles flagged questions, keeps them across a restart, and clears them on submission", async () => {
+  const start = cases.find(c => c.name === "submission-start")!;
+  const accepted = cases.find(c => c.name === "submission-accepted")!;
+  const data = JSON.parse(start.response).data;
+  serverClock.sync(data.serverNow, Date.now(), Date.now());
+  vi.spyOn(crypto, "randomUUID").mockReturnValue(accepted.request.operationId as ReturnType<typeof crypto.randomUUID>);
+  const acceptedPayload = JSON.parse(accepted.response);
+  acceptedPayload.data.finalAnswerResults = [];
+  const fetcher = vi.fn<typeof fetch>(async (url) => {
+    if (String(url).endsWith("/submit")) return new Response(JSON.stringify(acceptedPayload));
+    return new Response(start.response);
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const user = userEvent.setup();
+
+  const first = renderAt(data.attemptId, <ExamRoute candidateId="flag-ui" />);
+  await screen.findByText("Answers saved");
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  const flag = screen.getByRole("button", { name: "Flag" });
+  expect(flag).toHaveAttribute("aria-pressed", "false");
+  await user.click(flag);
+  expect(flag).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByText(/1 flagged/)).toBeInTheDocument();
+  first.unmount();
+
+  // Reopening the same attempt restores the flagged state.
+  renderAt(data.attemptId, <ExamRoute candidateId="flag-ui" />);
+  await screen.findByText("Answers saved");
+  expect(screen.getByText(/1 flagged/)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  expect(screen.getByRole("button", { name: /^Flag/ })).toHaveAttribute("aria-pressed", "true");
+
+  // Submitting clears the stored flags for this attempt.
+  await user.click(screen.getByRole("button", { name: "Review and submit" }));
+  await user.click(screen.getByRole("button", { name: "Finish & submit" }));
+  await user.click(screen.getByRole("button", { name: "Confirm submission" }));
+  await screen.findByText("Submission confirmed. Editing is closed.");
+  expect(localStorage.getItem(`learnable.exam.flag-ui.${data.attemptId}.flags`)).toBeNull();
+});

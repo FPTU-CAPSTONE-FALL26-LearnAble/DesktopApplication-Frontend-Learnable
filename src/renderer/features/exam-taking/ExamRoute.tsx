@@ -126,7 +126,7 @@ function ActiveAttempt({ admission, candidateCode, candidateName, exam, afterSub
     <GestureCamera videoRef={gesture.videoRef} debug={gesture.debug} settings={gesture.settings} cameraOn={gesture.mode === "gesture"} />
     <ExamAssessmentPlayer focusOnMount entryDescription={player.entryDescription} title={input.title}
       candidate={{ id: candidateCode ?? "", name: candidateName ?? "" }}
-      questions={player.questions} answers={essays.answers} flagged={[]} interactionLocked={!player.canEdit}
+      questions={player.questions} answers={essays.answers} flagged={player.flagged} interactionLocked={!player.canEdit}
       scenario={scenario}
       navigation={player.navigation} onNavigationChange={player.setNavigation}
       optionsOpen={player.optionsOpen} onOptionsOpenChange={player.setOptionsOpen}
@@ -149,7 +149,7 @@ function ActiveAttempt({ admission, candidateCode, candidateName, exam, afterSub
       onGoToSubmission={player.goToSubmission}
       onAnswerChange={player.select} onSelectionChange={player.setSelection} onClearAnswer={player.clear}
       onCodeChange={player.setCode} onTextChange={essays.change}
-      onRunCode={player.runCode} onRenderPlantUml={renderPlantUml} onToggleFlag={() => {}} />
+      onRunCode={player.runCode} onRenderPlantUml={renderPlantUml} onToggleFlag={player.toggleFlag} />
     <ProblemDialog problem={player.confirmOpen ? null : player.problem} />
     <SubmitConfirmDialog open={player.confirmOpen} onOpenChange={player.setConfirmOpen} canConfirm={input.answeringAllowed && !player.timeUp}
       onConfirm={player.confirmSubmit} />
