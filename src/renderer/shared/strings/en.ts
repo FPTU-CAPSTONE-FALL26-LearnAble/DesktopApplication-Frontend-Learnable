@@ -489,7 +489,7 @@ export const en = {
       resizeProblem: "Resize problem and code",
     },
     plantUml: {
-      kindTitle: "PlantUML diagram",
+      kindTitle: "Diagram (PlantUML)",
       requirements: "Requirements",
       code: "PlantUML code",
       diagram: "Diagram",
@@ -660,7 +660,8 @@ export const en = {
     timeUp: "Time is up. Your answers are being submitted.",
     questionTypes: {
       Single: "Multiple choice",
-      Multiple: "Multiple response",
+      Multiple: "Multiple choice",
+      Diagram: "Diagram (PlantUML)",
       Essay: "Essay",
       Coding: "Coding",
     },

@@ -627,8 +627,9 @@ export const viVN: Catalog<EnStrings> = {
     remaining: (time: string) => `Còn ${time}`,
     timeUp: "Hết giờ. Câu trả lời của bạn đang được nộp.",
     questionTypes: {
-      Single: "Trắc nghiệm một đáp án",
-      Multiple: "Trắc nghiệm nhiều đáp án",
+      Single: "Trắc nghiệm",
+      Multiple: "Trắc nghiệm",
+      Diagram: "Sơ đồ (PlantUML)",
       Essay: "Tự luận",
       Coding: "Lập trình",
     },
