@@ -33,8 +33,21 @@ export function playerSettingsFrom(preferences: StudentPreferences): A11ySetting
   };
 }
 
-/** Whether the player started from its built-in defaults because the preferences could not be used. */
-export const usePreferencesNotice = create<{ usingDefaults: boolean }>(() => ({ usingDefaults: false }));
+function settingsChanged(prev: A11ySettings, next: A11ySettings): boolean {
+  return (
+    prev.textScale !== next.textScale ||
+    prev.zoom !== next.zoom ||
+    prev.speechRate !== next.speechRate ||
+    prev.theme !== next.theme ||
+    prev.readAloud !== next.readAloud
+  );
+}
+
+/** Whether the player started from defaults (read failed) or applied changed account preferences on sign-in. */
+export const usePreferencesNotice = create<{ usingDefaults: boolean; synced: boolean }>(() => ({
+  usingDefaults: false,
+  synced: false,
+}));
 
 /**
  * Reads the signed-in student's preferences once and makes them the player's starting settings. Called only after a
@@ -42,14 +55,15 @@ export const usePreferencesNotice = create<{ usingDefaults: boolean }>(() => ({ 
  * player from its defaults and raises the notice; it never throws.
  */
 export async function startFromStudentPreferences(): Promise<void> {
+  const previous = a11ySettingsStore.getState();
   let settings: A11ySettings;
   try {
     settings = playerSettingsFrom(await readStudentPreferences(AbortSignal.timeout(READ_TIMEOUT_MS)));
   } catch {
     a11ySettingsStore.getState().set(DEFAULT_A11Y_SETTINGS);
-    usePreferencesNotice.setState({ usingDefaults: true });
+    usePreferencesNotice.setState({ usingDefaults: true, synced: false });
     return;
   }
   a11ySettingsStore.getState().set(settings);
-  usePreferencesNotice.setState({ usingDefaults: false });
+  usePreferencesNotice.setState({ usingDefaults: false, synced: settingsChanged(previous, settings) });
 }

@@ -97,6 +97,17 @@ describe("the player starts from the student's preferences", () => {
     expect(spokenOnFocus()).toEqual([]);
     showNextScreen();
     expect(screen.queryByText(testDay.common.preferencesDefaults)).toBeNull();
+    expect(screen.getByText(testDay.common.preferencesSynced)).toBeInTheDocument();
+  });
+
+  it("does not show the synced banner when account preferences match what was already active", async () => {
+    const body = JSON.parse(preferencesWire("preferences").response);
+    body.data = { ...body.data, fontSize: 16, zoomPercent: 100, speechRate: 1, contrastTheme: "Default", audioFeedbackEnabled: false };
+    replay(new Response(JSON.stringify(body), { status: 200 }));
+    await signIn();
+    showNextScreen();
+    expect(screen.queryByText(testDay.common.preferencesSynced)).toBeNull();
+    expect(screen.queryByText(testDay.common.preferencesDefaults)).toBeNull();
   });
 
   it("clamps values beyond what the player supports to the nearest supported value", async () => {
@@ -121,6 +132,7 @@ describe("the player starts from the student's preferences", () => {
     expect(root.style.getPropertyValue("--text-scale")).toBe("1.5");
     showNextScreen();
     expect(screen.queryByText(testDay.common.preferencesDefaults)).toBeNull();
+    expect(screen.getByText(testDay.common.preferencesSynced)).toBeInTheDocument();
   });
 
   it("keeps the student's changes during the exam on this computer and never writes preferences", async () => {

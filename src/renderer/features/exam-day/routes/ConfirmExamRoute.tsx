@@ -51,10 +51,12 @@ function detailsOf(e: ExamChoice) {
  * `speak` adds it to the entry speech and `banner` shows it.
  */
 function usePreferencesDefaultsNotice() {
-  const shown = usePreferencesNotice((s) => s.usingDefaults);
+  const usingDefaults = usePreferencesNotice((s) => s.usingDefaults);
+  const synced = usePreferencesNotice((s) => s.synced);
+  const text = usingDefaults ? c.preferencesDefaults : synced ? c.preferencesSynced : null;
   return {
-    speak: (entry: string) => (shown ? `${entry} ${c.preferencesDefaults}` : entry),
-    banner: shown ? <StatusBanner tone="info" icon={<Info />}>{c.preferencesDefaults}</StatusBanner> : null,
+    speak: (entry: string) => (text ? `${entry} ${text}` : entry),
+    banner: text ? <StatusBanner tone="info" icon={<Info />}>{text}</StatusBanner> : null,
   };
 }
 
@@ -210,14 +212,14 @@ function ChooseView({
           secondary={
             <>
               {incomplete && !loadFailed ? (
-                <Button variant="outline" size="xl" disabled={confirming}
+                <Button variant="outline" size="exam" disabled={confirming}
                   onFocus={() => { retryFocused.current = true; }}
                   onBlur={event => { if (event.relatedTarget) retryFocused.current = false; }}
                   onClick={() => void testDayController.retryLoad()}>
                   {t.retryAvailability}
                 </Button>
               ) : null}
-              <Button variant="outline" size="xl" disabled={confirming} onClick={() => void testDayController.refreshSchedules()}>
+              <Button variant="outline" size="exam" disabled={confirming} onClick={() => void testDayController.refreshSchedules()}>
                 Refresh schedules
               </Button>
               <LogOutButton />
@@ -271,9 +273,9 @@ function ChooseView({
           <FieldSet ref={choicesRef}
             onFocusCapture={event => { if (event.target instanceof HTMLElement && event.target.getAttribute("role") === "radio") focusedChoice.current = event.target.getAttribute("value"); }}
             onBlurCapture={event => { if (event.relatedTarget) focusedChoice.current = null; }}
-            className="m-0 min-w-[17.5em] flex-[0_1_25em] gap-0 overflow-hidden rounded-lg border border-foreground/40 p-0">
+            className="m-0 min-w-[17.5em] flex-[0_1_25em] gap-0 overflow-hidden rounded-lg border-2 border-input-border p-0">
             <FieldLegend className="sr-only">{t.legend}</FieldLegend>
-            <div aria-hidden className="border-b border-border bg-secondary px-[1.125em] py-[0.75em] text-base font-semibold text-muted-foreground">
+            <div aria-hidden className="border-b-2 border-input-border bg-secondary px-[1.125em] py-[0.75em] text-base font-semibold text-muted-foreground">
               {t.legend}
             </div>
             <RadioGroup
@@ -366,7 +368,7 @@ function NoExamView({
       step="confirmExam"
       identity={identity}
       footer={
-        <TestDayFooter secondary={<Button variant="outline" size="xl" onClick={() => void testDayController.refreshSchedules()}>{testDay.refreshSchedules}</Button>} action={{ label: c.logOut, onPress: signOutAll }} />
+        <TestDayFooter secondary={<Button variant="outline" size="exam" onClick={() => void testDayController.refreshSchedules()}>{testDay.refreshSchedules}</Button>} action={{ label: c.logOut, onPress: signOutAll }} />
       }
     >
       <h1 className="m-0 text-3xl/snug font-semibold outline-none">
@@ -385,7 +387,7 @@ function NoExamView({
 
 export function LogOutButton() {
   return (
-    <Button variant="outline" size="xl" onClick={signOutAll}>
+    <Button variant="outline" size="exam" onClick={signOutAll}>
       {c.logOut}
     </Button>
   );
