@@ -1,7 +1,7 @@
 /* SYNCED FROM learnable-web — do not edit in this repo.
    Edit src/shared/... in learnable-web and run pnpm sync:ui. */
 import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { AssessmentPlayerShell } from "../AssessmentPlayerShell";
 import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
 
@@ -49,6 +49,19 @@ describe("AssessmentPlayerShell", () => {
       </AssessmentPlayerShell>,
     );
     expect(screen.getByText("Connected")).toBeInTheDocument();
+  });
+
+  it("renders a skip link targeting #main that focuses main without hash navigation", () => {
+    render(
+      <AssessmentPlayerShell candidate={{ id: "C1", name: "Candidate" }}>
+        <main id="main">Body</main>
+      </AssessmentPlayerShell>,
+    );
+    const skipLink = screen.getByRole("link", { name: /skip to main/i });
+    expect(skipLink).toHaveAttribute("href", "#main");
+    const clicked = fireEvent.click(skipLink);
+    expect(clicked).toBe(false);
+    expect(screen.getByRole("main")).toHaveFocus();
   });
 
   it("has no axe violations", async () => {

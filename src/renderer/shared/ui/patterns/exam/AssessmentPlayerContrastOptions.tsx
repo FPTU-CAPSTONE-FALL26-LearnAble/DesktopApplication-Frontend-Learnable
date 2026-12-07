@@ -79,7 +79,7 @@ export function AssessmentPlayerContrastOptions({
       <div
         role="radiogroup"
         aria-label={strings.contrast}
-        className="divide-y divide-border overflow-hidden rounded border border-border bg-background"
+        className="divide-y divide-border rounded border border-border bg-background"
       >
         {contrastOptions.map((option) => {
           const selected = value === option.id;

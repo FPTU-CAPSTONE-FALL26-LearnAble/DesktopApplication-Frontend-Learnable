@@ -389,7 +389,12 @@ export function AssessmentPlayer({
             <main
               ref={mainRef}
               id="main"
-              className="flex min-h-0 w-full flex-1 flex-col p-2 pt-0"
+              tabIndex={-1}
+              className={
+                coding
+                  ? "flex min-h-0 w-full flex-1 flex-col p-2 pt-0"
+                  : "mx-2 mb-2 flex min-h-0 flex-1 flex-col overflow-y-auto rounded border border-border bg-background px-4 py-8 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring focus-visible:outline-solid sm:px-8 sm:py-10"
+              }
             >
               {coding ? (
                 <fieldset
@@ -399,50 +404,48 @@ export function AssessmentPlayer({
                   {questionNode}
                 </fieldset>
               ) : (
-                <div className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto rounded border border-border bg-background px-4 py-8 sm:px-8 sm:py-10">
-                  <div className="mx-auto w-full max-w-player">
-                    {view === "question" && current ? (
-                      <fieldset
-                        disabled={interactionLocked}
-                        className="min-w-0"
-                      >
-                        {questionNode}
-                      </fieldset>
-                    ) : (
-                      <section
-                        aria-labelledby={
-                          view === "review"
-                            ? "review-heading"
-                            : "contents-heading"
+                <div className="mx-auto w-full max-w-player">
+                  {view === "question" && current ? (
+                    <fieldset
+                      disabled={interactionLocked}
+                      className="min-w-0"
+                    >
+                      {questionNode}
+                    </fieldset>
+                  ) : (
+                    <section
+                      aria-labelledby={
+                        view === "review"
+                          ? "review-heading"
+                          : "contents-heading"
+                      }
+                    >
+                      <AssessmentPlayerOverview
+                        title={title}
+                        entryDescription={
+                          showEntryDescription ? entryDescription : undefined
                         }
-                      >
-                        <AssessmentPlayerOverview
-                          title={title}
-                          entryDescription={
-                            showEntryDescription ? entryDescription : undefined
-                          }
-                          answeredCount={answeredCount}
-                          flaggedCount={flaggedCount}
-                          questionCount={questions.length}
-                          view={view}
-                          onFinishAndSubmit={onGoToSubmission}
-                          interactionLocked={interactionLocked}
-                        />
-                        {filters.map((tab) => (
-                          <TabsContent key={tab} value={tab} className="mt-5">
-                            <QuestionContentsTable
-                              questions={questions}
-                              visibleQuestions={visibleQuestions}
-                              answers={answers}
-                              flagged={flagged}
-                              showFlagColumn={view === "contents"}
-                              onOpenQuestion={goTo}
-                            />
-                          </TabsContent>
-                        ))}
-                      </section>
-                    )}
-                  </div>
+                        answeredCount={answeredCount}
+                        flaggedCount={flaggedCount}
+                        questionCount={questions.length}
+                        view={view}
+                        onFinishAndSubmit={onGoToSubmission}
+                        interactionLocked={interactionLocked}
+                      />
+                      {filters.map((tab) => (
+                        <TabsContent key={tab} value={tab} className="mt-5">
+                          <QuestionContentsTable
+                            questions={questions}
+                            visibleQuestions={visibleQuestions}
+                            answers={answers}
+                            flagged={flagged}
+                            showFlagColumn={view === "contents"}
+                            onOpenQuestion={goTo}
+                          />
+                        </TabsContent>
+                      ))}
+                    </section>
+                  )}
                 </div>
               )}
             </main>

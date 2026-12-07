@@ -113,4 +113,38 @@ describe("MultipleChoiceQuestion", () => {
     expect(screen.getByRole("radio", { name: "First alternative" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Reset answer" })).toBeDisabled();
   });
+
+  it("shows a visible focus ring on the option label and keeps Flag's accessible name stable when toggled", () => {
+    const { rerender } = render(
+      <MultipleChoiceQuestion
+        questionNumber={1}
+        stem="Choose one answer."
+        options={options}
+        value={null}
+        flagged={false}
+        onValueChange={vi.fn()}
+        onToggleFlag={vi.fn()}
+      />,
+    );
+
+    const radio = screen.getByRole("radio", { name: "First alternative" });
+    expect(radio.closest("label")?.className).toContain("has-[:focus-visible]:outline-3");
+
+    const flagButton = screen.getByRole("button", { name: "Flag" });
+    expect(flagButton).toHaveAttribute("aria-pressed", "false");
+
+    rerender(
+      <MultipleChoiceQuestion
+        questionNumber={1}
+        stem="Choose one answer."
+        options={options}
+        value={null}
+        flagged
+        onValueChange={vi.fn()}
+        onToggleFlag={vi.fn()}
+      />,
+    );
+    const flaggedButton = screen.getByRole("button", { name: "Flag" });
+    expect(flaggedButton).toHaveAttribute("aria-pressed", "true");
+  });
 });

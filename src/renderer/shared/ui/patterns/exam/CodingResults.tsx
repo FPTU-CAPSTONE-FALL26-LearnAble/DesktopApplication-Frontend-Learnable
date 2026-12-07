@@ -1,6 +1,6 @@
 /* SYNCED FROM learnable-web — do not edit in this repo.
    Edit src/shared/... in learnable-web and run pnpm sync:ui. */
-import { Check, LoaderCircle, X } from "lucide-react";
+import { Check, ChevronDown, LoaderCircle, X } from "lucide-react";
 import { Button } from "@/shared/ui/primitives/button";
 import { cn } from "@/shared/ui/cn";
 import { vi } from "@/shared/strings/vi";
@@ -41,7 +41,7 @@ export function runTabSummary(state: CodeRunState) {
   if (state.result.status === "compileError") return s.compileErrorTab;
   const total = state.result.tests.length;
   const passed = state.result.tests.filter((test) => test.outcome === "passed").length;
-  return s.resultsTab(`${passed} of ${total} passed`);
+  return s.resultsTab(s.passedTabCount(passed, total));
 }
 
 function OutputBlock({ label, text, failed }: { label: string; text: string; failed?: boolean }) {
@@ -70,7 +70,7 @@ function TestItem({ test }: { test: CodeTestResult }) {
   return (
     <li className={cn("rounded border", passed ? "border-border" : "border-destructive")}>
       <details open={!passed} className="group">
-        <summary className="flex min-h-11 cursor-pointer items-center gap-2.5 px-3 font-semibold">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2.5 rounded px-3 font-semibold focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring focus-visible:outline-solid [&::-webkit-details-marker]:hidden">
           <span
             aria-hidden
             className={cn(
@@ -83,6 +83,10 @@ function TestItem({ test }: { test: CodeTestResult }) {
           <span>
             {s.testName(test.index)}: {s.outcome[test.outcome]}
           </span>
+          <ChevronDown
+            aria-hidden
+            className="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+          />
         </summary>
         <div className="grid gap-2 px-3 pb-3 md:grid-cols-3">
           <OutputBlock label={s.input} text={test.input} />

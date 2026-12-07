@@ -24,14 +24,12 @@ export function formatClock(ms: number) {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
-/** "1 hour", "1 hour 30 minutes", "45 minutes" — for screen readers. */
+/** Localized duration string (e.g. "1 hour 30 minutes" / "1 giờ 30 phút") for screen readers. */
 export function formatDuration(ms: number) {
   const totalMinutes = Math.max(0, Math.round(ms / 60000));
   const h = Math.floor(totalMinutes / 60);
   const m = totalMinutes % 60;
-  const unit = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-  if (h === 0) return unit(m, "minute");
-  return m === 0 ? unit(h, "hour") : `${unit(h, "hour")} ${unit(m, "minute")}`;
+  return vi.exam.timeBar.duration(h, m);
 }
 
 const CRITICAL_MS = 5 * 60 * 1000;

@@ -1,6 +1,7 @@
 /* SYNCED FROM learnable-web — do not edit in this repo.
    Edit src/shared/... in learnable-web and run pnpm sync:ui. */
 import type { ReactNode } from "react";
+import { SkipLink } from "@/shared/a11y/SkipLink";
 import { cn } from "@/shared/ui/cn";
 import { vi } from "@/shared/strings/vi";
 
@@ -49,6 +50,7 @@ export function AssessmentPlayerShell({
         className,
       )}
     >
+      <SkipLink />
       <header className="relative shrink-0">
         <div className="grid min-h-[60px] grid-cols-[1fr_auto_1fr] items-center gap-4 p-2">
           <div className="flex min-w-0 items-center gap-3 pl-4">
