@@ -1,7 +1,9 @@
 import type { ExamAudioApi } from "@shared/contracts/exam-audio";
 import type { AttemptAudio } from "@shared/domain/attempt";
 
-export interface ClipRequest { attemptId: string; questionId: string; optionId?: string; link: AttemptAudio | null }
+export type ClipRequest =
+  | { attemptId: string; questionId: string; optionId?: string; link: AttemptAudio | null }
+  | { attemptId: string; scenario: true; link: AttemptAudio | null };
 
 /**
  * Object URLs for an attempt's clips. Inside the desktop app main holds every clip of the admitted attempt and hands
@@ -14,7 +16,9 @@ export function createClipLoader(api: ExamAudioApi | undefined = window.learnabl
 
   async function bytesFromMain(request: ClipRequest): Promise<Blob | null> {
     if (!api) return null;
-    const result = await api.get({ attemptId: request.attemptId, questionId: request.questionId, ...(request.optionId ? { optionId: request.optionId } : {}) });
+    const result = "scenario" in request
+      ? await api.get({ attemptId: request.attemptId, scenario: true })
+      : await api.get({ attemptId: request.attemptId, questionId: request.questionId, ...(request.optionId ? { optionId: request.optionId } : {}) });
     return result.ok ? new Blob([result.bytes], { type: result.type }) : null;
   }
   async function bytesFromLink(request: ClipRequest): Promise<Blob | null> {
@@ -25,7 +29,7 @@ export function createClipLoader(api: ExamAudioApi | undefined = window.learnabl
 
   return {
     load(request: ClipRequest): Promise<string | null> {
-      const key = `${request.questionId}/${request.optionId ?? ""}`;
+      const key = "scenario" in request ? "scenario" : `${request.questionId}/${request.optionId ?? ""}`;
       let url = urls.get(key);
       if (!url) {
         url = (async () => {

@@ -117,12 +117,13 @@ export function ResizeHandle({
       aria-orientation={orientation}
       aria-label={label}
       aria-valuenow={value}
+      aria-valuetext={`${value}%`}
       aria-valuemin={min}
       aria-valuemax={max}
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
       className={cn(
-        "flex shrink-0 touch-none items-center justify-center rounded focus-visible:outline-3 focus-visible:outline-ring focus-visible:outline-solid",
+        "relative flex shrink-0 touch-none items-center justify-center rounded after:absolute after:-inset-1.5 focus-visible:outline-3 focus-visible:outline-ring focus-visible:outline-solid",
         vertical ? "w-3 cursor-col-resize" : "h-3 cursor-row-resize",
       )}
     >

@@ -120,7 +120,7 @@ export function TestDayShell({
           {statusFailed ? (
             <Alert variant="destructive">
               <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-                <span>Exam entry could not be verified. Check your connection and try again.</span>
+                <span>{t.entryStatusFailed}</span>
                 <Button variant="outline" size="exam" onClick={() => void testDayController.retryLoad()}>
                   {t.retryEntryStatus}
                 </Button>

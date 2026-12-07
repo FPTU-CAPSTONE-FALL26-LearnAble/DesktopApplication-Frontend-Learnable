@@ -5,12 +5,18 @@ import { z } from "zod";
  * as it is admitted, because the exam service's links expire 10 minutes after each read and the exam window may not
  * reach the storage host while restricted. The renderer names a clip; it never supplies a URL.
  */
-export const examAudioRequestSchema = z.object({
-  attemptId: z.string().uuid(),
-  questionId: z.string().uuid(),
-  /** Absent for the question's own audio. */
-  optionId: z.string().uuid().optional(),
-}).strict();
+export const examAudioRequestSchema = z.union([
+  z.object({
+    attemptId: z.string().uuid(),
+    questionId: z.string().uuid(),
+    /** Absent for the question's own audio. */
+    optionId: z.string().uuid().optional(),
+  }).strict(),
+  z.object({
+    attemptId: z.string().uuid(),
+    scenario: z.literal(true),
+  }).strict(),
+]);
 export type ExamAudioRequest = z.infer<typeof examAudioRequestSchema>;
 
 /** `NONE`: the clip does not exist or could not be downloaded. `DENIED`: not the admitted attempt, or a bad request. */

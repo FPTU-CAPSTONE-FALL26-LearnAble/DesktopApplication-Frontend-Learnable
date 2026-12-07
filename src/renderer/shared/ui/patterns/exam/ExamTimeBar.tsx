@@ -11,6 +11,8 @@ export interface ExamTimeBarProps {
   totalMs: number;
   /** The deadline being counted down to, kept machine-readable on the clock. */
   deadlineAt?: string;
+  /** "bar": full panel bar; "inline": compact header timer with the same role="timer" & critical state. */
+  variant?: "bar" | "inline";
   className?: string;
 }
 
@@ -44,6 +46,7 @@ export function ExamTimeBar({
   remainingMs,
   totalMs,
   deadlineAt,
+  variant = "bar",
   className,
 }: ExamTimeBarProps) {
   const strings = vi.exam.timeBar;
@@ -51,6 +54,26 @@ export function ExamTimeBar({
   const elapsedPercent = totalMs > 0 ? ((totalMs - remaining) / totalMs) * 100 : 100;
   const critical = remaining <= CRITICAL_MS;
   const spokenMinutes = Math.max(1, Math.ceil(remaining / 60000));
+
+  if (variant === "inline") {
+    return (
+      <div
+        role="timer"
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-md tabular-nums",
+          critical && "bg-warning px-2 py-0.5 text-warning-foreground",
+          className,
+        )}
+      >
+        <span className="sr-only">
+          {strings.spoken(spokenMinutes, formatDuration(totalMs))}
+        </span>
+        <time dateTime={deadlineAt} aria-hidden className="text-base font-semibold">
+          {strings.left(formatClock(remaining))}
+        </time>
+      </div>
+    );
+  }
 
   return (
     <div

@@ -26,6 +26,8 @@ export interface ExamAudioPorts {
 const EXPIRY_MARGIN_MS = 15_000;
 const TYPES: Record<string, string> = { wav: "audio/wav", mp3: "audio/mpeg", ogg: "audio/ogg", m4a: "audio/mp4", webm: "audio/webm" };
 
+export const SCENARIO_CLIP_KEY = "scenario";
+
 export const clipKey = (questionId: string, optionId?: string) =>
   (optionId ? `${questionId}/${optionId}` : questionId).toLowerCase();
 
@@ -35,6 +37,7 @@ export function attemptLinks(snapshot: AttemptSnapshot): Map<string, Link> {
   const add = (key: string, audio: { url: string; expiresAt: string } | null) => {
     if (audio) links.set(key, { url: audio.url, expiresAt: Date.parse(audio.expiresAt) });
   };
+  if (snapshot.scenario?.audio) add(SCENARIO_CLIP_KEY, snapshot.scenario.audio);
   for (const question of [...snapshot.questions].sort((a, b) => a.position - b.position)) {
     add(clipKey(question.attemptQuestionId), question.audio);
     for (const option of question.options) add(clipKey(question.attemptQuestionId, option.optionId), option.audio);
@@ -150,9 +153,15 @@ export function createExamAudioCache(ports: ExamAudioPorts) {
     },
     /** A clip of the prepared attempt. A clip that failed earlier is tried again with fresh links. */
     async get(attemptId: string, questionId: string, optionId?: string): Promise<AudioClip | null> {
+      return this.getByKey(attemptId, clipKey(questionId, optionId));
+    },
+    /** The shared scenario clip of the prepared attempt, if present. */
+    async getScenario(attemptId: string): Promise<AudioClip | null> {
+      return this.getByKey(attemptId, SCENARIO_CLIP_KEY);
+    },
+    async getByKey(attemptId: string, key: string): Promise<AudioClip | null> {
       const session = current;
       if (!session || session.attemptId !== attemptId.toLowerCase()) { ports.log?.("get: not the prepared attempt", attemptId, session?.attemptId); return null; }
-      const key = clipKey(questionId, optionId);
       const clip = await load(session, key);
       if (clip || session !== current || session.controller.signal.aborted) return clip;
       // Not one this attempt names, even after a fresh read: nothing to play.

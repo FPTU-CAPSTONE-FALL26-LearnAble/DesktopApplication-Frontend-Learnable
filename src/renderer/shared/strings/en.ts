@@ -614,6 +614,12 @@ export const en = {
       essayLabel: "Write your essay",
       responseLabel: "Write your response",
       wordCount: (count: number) => `${count} ${count === 1 ? "word" : "words"}`,
+      scenario: "Scenario",
+      scenarioHeading: "Shared scenario",
+      scenarioInstructions: "Instructions",
+      openScenario: "Show shared scenario",
+      closeScenario: "Hide shared scenario",
+      scenarioAudioLabel: "Shared scenario audio",
     },
   },
   practice: {

@@ -582,6 +582,12 @@ export const viVN: Catalog<EnStrings> = {
       essayLabel: "Viết bài luận của bạn",
       responseLabel: "Viết câu trả lời của bạn",
       wordCount: (count: number) => `${count} từ`,
+      scenario: "Bối cảnh",
+      scenarioHeading: "Bối cảnh chung",
+      scenarioInstructions: "Hướng dẫn",
+      openScenario: "Hiện bối cảnh chung",
+      closeScenario: "Ẩn bối cảnh chung",
+      scenarioAudioLabel: "Âm thanh bối cảnh chung",
     },
   },
   practice: {

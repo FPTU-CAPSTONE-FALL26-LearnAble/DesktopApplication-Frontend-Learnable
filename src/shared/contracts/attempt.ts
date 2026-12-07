@@ -77,6 +77,12 @@ const coding = z.object({
   cpuSeconds: z.number().positive(), wallSeconds: z.number().positive(), memoryKb: positive,
   examples: z.array(z.object({ input: z.string(), expectedOutput: z.string() })),
 });
+const scenario = z.object({
+  content: z.string().nullable(),
+  instructions: z.string().nullable(),
+  preserveQuestionOrder: z.boolean(),
+  audio,
+});
 export const attemptSnapshotSchema = z.object({
   attemptId: id, enrollmentId: id, examScheduleId: id, examPaperId: id,
   paperVersion: positive, status, startedAt: time, deadlineAt: time, serverNow: time,
@@ -96,6 +102,7 @@ export const attemptSnapshotSchema = z.object({
     revision: positive, lastOperationId: id, serverSavedAt: time,
   })),
   receipt: attemptReceiptSchema.nullable(),
+  scenario: scenario.nullable().optional(),
 }).superRefine((snapshot, ctx) => {
   const fail = () => ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Inconsistent attempt snapshot" });
   if (!unique(snapshot.questions.map(q => q.attemptQuestionId)) || !unique(snapshot.questions.map(q => String(q.position)))

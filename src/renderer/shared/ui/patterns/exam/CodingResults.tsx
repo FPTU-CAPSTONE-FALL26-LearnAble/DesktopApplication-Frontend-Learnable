@@ -155,7 +155,7 @@ export function CodingResults({ state, sampleCount, onRetry, onGoToLine }: Codin
   if (result.status === "compileError") {
     return (
       <div className="flex flex-col gap-3">
-        <p className="m-0 text-xl font-semibold text-destructive">{s.compileFailedTitle}</p>
+        <h3 className="m-0 text-xl font-semibold text-destructive">{s.compileFailedTitle}</h3>
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {result.errors.map((error, index) => (
             <li key={index} className="flex flex-col items-start gap-2 rounded border border-destructive p-3">
@@ -179,9 +179,9 @@ export function CodingResults({ state, sampleCount, onRetry, onGoToLine }: Codin
   const allPassed = failedFirst.every((test) => test.outcome === "passed");
   return (
     <div className="flex flex-col gap-3">
-      <p className={cn("m-0 text-xl font-semibold", !allPassed && "text-destructive")}>
+      <h3 className={cn("m-0 text-xl font-semibold", !allPassed && "text-destructive")}>
         {runSummary(result).split(". ")[0].replace(/\.$/, "")}
-      </p>
+      </h3>
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {failedFirst.map((test) => (
           <TestItem key={test.index} test={test} />

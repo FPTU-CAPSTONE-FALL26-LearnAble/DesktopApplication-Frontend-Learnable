@@ -26,6 +26,13 @@ export interface SubmissionResult {
   serverNow: string;
 }
 export interface AttemptAudio { url: string; expiresAt: string }
+/** Shared exam scenario/context (e.g. an SWR case study) that applies across questions. */
+export interface AttemptScenario {
+  content: string | null;
+  instructions: string | null;
+  preserveQuestionOrder: boolean;
+  audio: AttemptAudio | null;
+}
 export interface AttemptImage {
   imageId: string;
   description: string;
@@ -103,6 +110,7 @@ export interface AttemptSnapshot {
   questions: AttemptQuestion[];
   answers: AttemptAnswer[];
   receipt: AttemptReceipt | null;
+  scenario?: AttemptScenario | null;
 }
 
 /** Why a submission stopped. Screens word it from the string catalog (`examPlayer.submissionErrors`). */
