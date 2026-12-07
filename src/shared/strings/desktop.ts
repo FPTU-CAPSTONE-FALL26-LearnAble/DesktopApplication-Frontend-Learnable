@@ -803,7 +803,7 @@ export const accessibilityPanel = {
   scale: (n: number) => (n === 100 ? "100% (default)" : `${n}%`),
   readAloud: "Read aloud",
   readAloudHint:
-    "Speaks screen messages with the computer voice. Leave this off if you use NVDA or Narrator, or you will hear everything twice.",
+    "Speaks screen messages with the computer voice. Leave this off if you use NVDA or Narrator, or you will hear everything twice. Alt+R turns it on or off on any screen.",
   theme: "Colour theme",
   zoom: "Zoom",
   zoomLevel: (n: number) => (n === 100 ? "100% (default)" : `${n}%`),
@@ -835,6 +835,24 @@ export const readAloud = {
   selected: "Selected",
   notSelected: "Not selected",
   currentStep: "Current step",
+};
+
+/** Turning Read aloud on and off from the keyboard, the start-up hint, and the warning about hearing two voices. */
+export const readAloudControl = {
+  /** As aria-keyshortcuts and as printed. */
+  keys: "Alt+R",
+  turnedOn: "Read aloud on. Press Alt R to turn it off.",
+  turnedOff: "Read aloud off.",
+  /** Spoken once at start-up when no screen reader is running, so a student who cannot see the screen can find it. */
+  startHint: "To hear this app read aloud, press Alt R.",
+  /** Printed on the first screen. */
+  hint: "Press Alt+R to turn Read aloud on or off.",
+  twoVoices: {
+    label: "Read aloud and your screen reader",
+    message: "A screen reader is running and Read aloud is on, so you may hear everything twice.",
+    turnOff: "Turn off Read aloud",
+    keep: "Keep Read aloud on",
+  },
 };
 
 // ── Boot ───────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1059,5 +1077,5 @@ export const deviceProtection = {
 /** Every desktop namespace, merged with the shared catalog by `@/strings`. */
 export const desktop = {
   testDay, deviceCheck, examPlayer, accessibilityPanel, boot, preflight, examEntry, suspension, signInAgain,
-  serviceConnectivity, blockedResource, demoRecovery, readAloud, deviceProtection,
+  serviceConnectivity, blockedResource, demoRecovery, readAloud, readAloudControl, deviceProtection,
 } as const;

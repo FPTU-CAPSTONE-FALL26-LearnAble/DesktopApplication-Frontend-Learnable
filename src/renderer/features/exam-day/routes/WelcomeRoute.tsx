@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { Link, Navigate } from "react-router";
 import { ArrowRight, ExternalLink, Globe, PencilLine } from "lucide-react";
-import { A11ySettingsButton } from "@/features/a11y-profile";
+import { A11ySettingsButton, useReadAloudStartHint } from "@/features/a11y-profile";
 import { cn } from "@/shared/ui/cn";
-import { testDay } from "@/strings";
+import { readAloudControl, testDay } from "@/strings";
 import { TEST_DAY_PATHS, expectedPath } from "../guard";
 import { useTestDayScreen } from "../hooks/useTestDayScreen";
 import { useTestDayState } from "../store/testDayStore";
@@ -21,6 +21,7 @@ export function WelcomeRoute() {
   const path = useTestDayState(expectedPath);
   const entry = `${t.title}. ${t.lead}`;
   useTestDayScreen({ pageTitle: t.pageTitle, entry, status: t.status, repeat: `${entry} ${t.status}` });
+  useReadAloudStartHint();
 
   if (path !== null && path !== TEST_DAY_PATHS.signIn) return <Navigate to={path} replace />;
 
@@ -71,7 +72,8 @@ export function WelcomeRoute() {
         </ul>
       </main>
 
-      <footer className="flex min-h-24 shrink-0 items-center justify-end border-t-2 border-input-border px-8 py-4">
+      <footer className="flex min-h-24 shrink-0 items-center justify-end gap-6 border-t-2 border-input-border px-8 py-4">
+        <p className="m-0 text-base text-muted-foreground">{readAloudControl.hint}</p>
         <A11ySettingsButton />
       </footer>
     </div>

@@ -6,6 +6,7 @@ import type { ResourceApi } from "./resources";
 import type { ExamAudioApi } from "./exam-audio";
 import type { PlantUmlApi } from "./plantuml";
 import type { RecordingUploadApi } from "./recording-upload";
+import type { ScreenReaderApi } from "./screen-reader";
 export const IPC = {
   examStarted: "exam:started",
   cameraState: "camera:state",
@@ -26,6 +27,8 @@ export interface LearnableApi {
   recording: RecordingUploadApi;
   /** Diagram previews of PlantUML answers, drawn by main on the configured server. */
   plantUml: PlantUmlApi;
+  /** Whether a screen reader runs, for Read aloud. */
+  screenReader: ScreenReaderApi;
   preflight: PreflightApi;
   demo: DemoApi;
   /** A currently valid access token from main's sign-in session; main renews it first when little validity remains. */

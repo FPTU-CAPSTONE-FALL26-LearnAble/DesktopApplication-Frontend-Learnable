@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { LiveRegion } from "@/shared/a11y/LiveRegion";
 import { SkipLink } from "@/shared/a11y/SkipLink";
 import { Toaster } from "@/shared/ui/primitives/sonner";
-import { applyA11ySettings, startReadAloud } from "@/features/a11y-profile";
+import { applyA11ySettings, startReadAloud, startReadAloudShortcut, TwoVoicesNotice } from "@/features/a11y-profile";
 import { DemoRecoveryPanel } from "./DemoRecoveryPanel";
 import { BlockedResourceNotice } from "./BlockedResourceNotice";
 
@@ -28,9 +28,11 @@ export function Providers({ children }: { children: ReactNode }) {
   useEffect(() => {
     const stopApply = applyA11ySettings();
     const stopReadAloud = startReadAloud();
+    const stopShortcut = startReadAloudShortcut();
     return () => {
       stopApply();
       stopReadAloud();
+      stopShortcut();
     };
   }, []);
 
@@ -39,6 +41,7 @@ export function Providers({ children }: { children: ReactNode }) {
       <SkipLink />
       <LiveRegion />
       <BlockedResourceNotice />
+      <TwoVoicesNotice />
       {children}
       {/* Floats over the page; after it in the DOM so keyboard focus reaches the page first. */}
       <DemoRecoveryPanel />

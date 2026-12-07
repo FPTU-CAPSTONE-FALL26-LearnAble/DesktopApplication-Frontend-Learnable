@@ -24,7 +24,7 @@ export type ExamAudioResult = { ok: true; type: string; bytes: Uint8Array } | { 
 
 export interface ExamAudioApi {
   get(request: ExamAudioRequest): Promise<ExamAudioResult>;
-  /** Whether Chromium reports assistive technology (NVDA, Narrator) using the app right now. */
+  /** Whether a screen reader (NVDA, Narrator) runs right now, as main's screen reader watch reports it. */
   screenReaderActive(): Promise<boolean>;
 }
 

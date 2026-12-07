@@ -3,3 +3,5 @@ export { applyA11ySettings } from "./store/a11ySettings";
 export { startReadAloud } from "./services/readAloud";
 export { a11ySettingsStore, useA11ySettings } from "./store/a11ySettings";
 export { startFromStudentPreferences, usePreferencesNotice } from "./studentPreferences";
+export { startReadAloudShortcut, useReadAloudStartHint } from "./readAloudControl";
+export { TwoVoicesNotice } from "./TwoVoicesNotice";

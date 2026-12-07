@@ -17,6 +17,8 @@ extraResources:
     to: watchdog
   - from: out/companion
     to: companion
+  - from: out/screen-reader
+    to: screen-reader
   # Window icon at runtime (src/main/desktop-shell/window.ts). Built by brand/app-icon-v2/build_icon.py.
   - from: build/icon.ico
     to: icon.ico
