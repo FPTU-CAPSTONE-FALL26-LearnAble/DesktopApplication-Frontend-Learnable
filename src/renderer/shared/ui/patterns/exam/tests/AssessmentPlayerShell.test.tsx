@@ -22,6 +22,16 @@ describe("AssessmentPlayerShell", () => {
     expect(screen.getByRole("contentinfo")).toHaveTextContent("Steps");
   });
 
+  it("shows only the name while the student code is unknown", () => {
+    render(
+      <AssessmentPlayerShell candidate={{ id: "", name: "Candidate" }}>
+        <main />
+      </AssessmentPlayerShell>,
+    );
+    expect(screen.getByText("Candidate")).toBeInTheDocument();
+    expect(screen.queryByText(/ - Candidate/)).not.toBeInTheDocument();
+  });
+
   it("shows the status line only when given", () => {
     const { rerender } = render(
       <AssessmentPlayerShell candidate={{ id: "C1", name: "Candidate" }}>

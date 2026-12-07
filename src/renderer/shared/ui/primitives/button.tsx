@@ -54,6 +54,7 @@ const buttonVariants = cva(
         xl: "gap-[0.5em] p-[0.75em] text-base has-data-[icon=inline-end]:pr-[0.75em] has-data-[icon=inline-start]:pl-[0.75em]",
         // exam: đúng mức tối thiểu 44×44 CSS px ở 100%, lớn theo --text-scale.
         exam: "min-h-[calc(2.75rem*var(--text-scale))] gap-[0.5em] border-2 p-[0.75em] text-base has-data-[icon=inline-end]:pr-[0.75em] has-data-[icon=inline-start]:pl-[0.75em]",
+        "exam-compact": "min-h-[calc(2.75rem*var(--text-scale))] min-w-[calc(2.75rem*var(--text-scale))] gap-1.5 px-2 py-0 text-sm",
         "icon-exam":
           "size-[calc(2.75rem*var(--text-scale))] [&_svg]:!size-[calc(1.5rem*var(--text-scale))] [&_svg]:stroke-[2]",
         icon: "size-9",
