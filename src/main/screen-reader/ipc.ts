@@ -1,11 +1,11 @@
 import { ipcMain } from "electron";
-import type { AppWindow } from "../desktop-shell/app-window";
+import type { BrowserWindow } from "electron";
 import { SCREEN_READER_IPC } from "@shared/contracts/screen-reader";
 import { createRendererAuthorizer } from "../security/authorize-renderer";
 import type { ScreenReaderWatch } from "./watch";
 
 /** The exam window may ask whether a screen reader runs and hear when that changes. It can tell main nothing. */
-export function registerScreenReaderHandlers(watch: Pick<ScreenReaderWatch, "active" | "onChange">, getWindow: () => AppWindow | null, rendererUrl: string) {
+export function registerScreenReaderHandlers(watch: Pick<ScreenReaderWatch, "active" | "onChange">, getWindow: () => BrowserWindow | null, rendererUrl: string) {
   const authorize = createRendererAuthorizer(getWindow, rendererUrl);
   ipcMain.handle(SCREEN_READER_IPC.state, (event, ...args: unknown[]) => {
     try { authorize(event); return args.length === 0 && watch.active(); } catch { return false; }
