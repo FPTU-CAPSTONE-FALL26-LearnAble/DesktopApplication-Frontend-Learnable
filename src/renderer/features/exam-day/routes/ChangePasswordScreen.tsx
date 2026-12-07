@@ -96,7 +96,7 @@ export function ChangePasswordScreen() {
   });
   const submit = handleSubmit((values) => mutation.mutate(values));
 
-  const passwordField = (name: keyof ChangePasswordForm, label: string, autoComplete: string) => {
+  const passwordField = (name: keyof ChangePasswordForm, label: string, placeholder: string, autoComplete: string) => {
     const error = errors[name];
     const id = `change-${name}`;
     const shown = visible[name];
@@ -105,21 +105,26 @@ export function ChangePasswordScreen() {
         <FieldLabel htmlFor={id} size="exam">
           {label}
         </FieldLabel>
-        <InputGroup className="h-auto">
+        <InputGroup size="exam">
           <InputGroupInput
             id={id}
             size="exam"
             type={shown ? "text" : "password"}
+            placeholder={placeholder}
             autoComplete={autoComplete}
             aria-required="true"
             aria-invalid={Boolean(error)}
             aria-describedby={error ? `${id}-error` : undefined}
             {...register(name)}
           />
-          <InputGroupAddon align="inline-end">
+          <InputGroupAddon
+            align="inline-end"
+            className="self-stretch py-0 pr-0 has-[>button]:mr-0"
+          >
             <InputGroupButton
-              variant="secondary"
+              variant="ghost"
               size="sm"
+              className="h-full rounded-none rounded-r-[calc(var(--radius-md)-2px)] border-0 border-l-2 border-l-input-border px-3 text-base font-medium text-foreground"
               aria-label={`${testDay.signIn.showPassword}: ${label}`}
               aria-pressed={shown}
               aria-controls={id}
@@ -174,9 +179,9 @@ export function ChangePasswordScreen() {
         className="mx-auto mt-4 w-full max-w-[32.5em]"
       >
         <FieldGroup className="gap-4">
-          {passwordField("currentPassword", t.current, "current-password")}
-          {passwordField("newPassword", t.next, "new-password")}
-          {passwordField("confirmPassword", t.confirm, "new-password")}
+          {passwordField("currentPassword", t.current, t.currentPlaceholder, "current-password")}
+          {passwordField("newPassword", t.next, t.nextPlaceholder, "new-password")}
+          {passwordField("confirmPassword", t.confirm, t.confirmPlaceholder, "new-password")}
         </FieldGroup>
       </form>
     </TestDayShell>

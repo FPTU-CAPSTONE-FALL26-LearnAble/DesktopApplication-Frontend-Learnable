@@ -59,7 +59,7 @@ describe("StepTabs", () => {
     const nav = screen.getByRole("navigation", { name: t.stepsLabel });
     const items = within(within(nav).getByRole("list")).getAllByRole("listitem");
     expect(items).toHaveLength(5);
-    const labels = ["Sign in", "Confirm exam", "Check-in", "Check devices", "Exam entry"];
+    const labels = ["Sign in", "Confirm exam", "Check-in", "Check device", "Exam entry"];
     items.forEach((item, index) => {
       expect(item).toHaveTextContent(labels[index]);
       if (index < position - 1) {
@@ -69,8 +69,13 @@ describe("StepTabs", () => {
         expect(item).not.toHaveTextContent(t.stepDone);
         expect(within(item).getByText(String(index + 1))).toBeVisible();
       }
-      if (index === position - 1) expect(item).toHaveAttribute("aria-current", "step");
-      else expect(item).not.toHaveAttribute("aria-current");
+      if (index === position - 1) {
+        expect(item).toHaveAttribute("aria-current", "step");
+        expect(item).toHaveTextContent(`, ${t.stepCurrent}`);
+      } else {
+        expect(item).not.toHaveAttribute("aria-current");
+        expect(item).not.toHaveTextContent(t.stepCurrent);
+      }
     });
   });
 

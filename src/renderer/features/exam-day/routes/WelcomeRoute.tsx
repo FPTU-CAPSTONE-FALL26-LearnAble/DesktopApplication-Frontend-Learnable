@@ -71,7 +71,7 @@ export function WelcomeRoute() {
         </ul>
       </main>
 
-      <footer className="flex min-h-24 shrink-0 items-center justify-end border-t border-border px-12 py-4">
+      <footer className="flex min-h-24 shrink-0 items-center justify-end border-t-2 border-input-border px-8 py-4">
         <A11ySettingsButton />
       </footer>
     </div>
@@ -86,7 +86,7 @@ function choiceClass(tone: "primary" | "secondary") {
     "[&_svg]:size-[1.75em] [&_svg]:shrink-0",
     tone === "primary"
       ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90"
-      : "border-border bg-secondary text-secondary-foreground hover:bg-secondary/80",
+      : "border-input-border bg-secondary text-secondary-foreground hover:bg-secondary/80",
   );
 }
 

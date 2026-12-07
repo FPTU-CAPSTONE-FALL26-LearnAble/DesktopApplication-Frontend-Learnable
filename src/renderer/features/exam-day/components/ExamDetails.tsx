@@ -36,7 +36,7 @@ export function ExamDetails({
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="mx-auto w-full max-w-[53.75em]">
-      <Card size="sm" className="text-base">
+      <Card size="sm" className="border-2 border-input-border text-base ring-0">
         <CardHeader data-readable className="gap-[0.25em]">
           {code ? (
             <CardDescription className="font-mono text-base font-semibold">

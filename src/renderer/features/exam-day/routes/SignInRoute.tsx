@@ -212,6 +212,7 @@ function SignInScreen() {
               id="email"
               size="exam"
               type="text"
+              placeholder={t.emailPlaceholder}
               autoComplete="username"
               aria-required="true"
               aria-invalid={Boolean(errors.email)}
@@ -231,11 +232,12 @@ function SignInScreen() {
             <FieldLabel htmlFor="password" size="exam">
               {t.password}
             </FieldLabel>
-            <InputGroup className="h-auto">
+            <InputGroup size="exam">
               <InputGroupInput
                 id="password"
                 size="exam"
                 type={showPassword ? "text" : "password"}
+                placeholder={t.passwordPlaceholder}
                 autoComplete="current-password"
                 aria-required="true"
                 aria-invalid={Boolean(errors.password) || Boolean(serverError)}
@@ -248,10 +250,14 @@ function SignInScreen() {
                 }
                 {...register("password")}
               />
-              <InputGroupAddon align="inline-end">
+              <InputGroupAddon
+                align="inline-end"
+                className="self-stretch py-0 pr-0 has-[>button]:mr-0"
+              >
                 <InputGroupButton
-                  variant="secondary"
+                  variant="ghost"
                   size="sm"
+                  className="h-full rounded-none rounded-r-[calc(var(--radius-md)-2px)] border-0 border-l-2 border-l-input-border px-3 text-base font-medium text-foreground"
                   // One name with a pressed state, so it never reads "Hide password, pressed".
                   aria-label={t.showPassword}
                   aria-pressed={showPassword}

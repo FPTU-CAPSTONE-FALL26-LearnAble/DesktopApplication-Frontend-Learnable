@@ -62,7 +62,7 @@ export function TestDayFooter({
   }, shortcut);
 
   return (
-    <footer className="min-h-24 flex shrink-0 flex-wrap items-center justify-end gap-x-2 gap-y-3 border-t border-border px-12 py-4">
+    <footer className="min-h-24 flex shrink-0 flex-wrap items-center justify-end gap-x-2 gap-y-3 border-t-2 border-input-border px-8 py-4">
       <span data-readable className="mr-auto inline-flex items-center gap-[0.625em] text-base text-muted-foreground">
         <Kbd size="exam" aria-hidden>{t.footer.repeatKeys}</Kbd>
         <span aria-hidden>{t.footer.repeat}</span>
@@ -73,7 +73,7 @@ export function TestDayFooter({
       <Button
         type={action.form ? "submit" : "button"}
         form={action.form}
-        size="xl"
+        size="exam"
         // Kbd (2em) cao hơn dòng chữ: giữ nút cao 3.5em như khi chỉ có chữ.
         className="max-h-[3.5em]"
         disabled={unavailable}
