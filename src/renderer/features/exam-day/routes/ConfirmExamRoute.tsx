@@ -300,8 +300,7 @@ function ChooseView({
                     <RadioGroupItem
                       id={`exam-choice-${id}`}
                       value={id}
-                      aria-describedby={`availability-${id}`}
-                      aria-label={t.option(orEmpty(e.subjectCode), e.examName, formatTime(e.shiftStart), formatTime(e.shiftEnd), e.room, e.seat)}
+                      aria-describedby={`availability-${id} details-${id}`}
                       className="mt-[0.25em]"
                     />
                     <FieldLabel htmlFor={`exam-choice-${id}`} className="w-full cursor-pointer font-normal">
@@ -313,6 +312,9 @@ function ChooseView({
                         </FieldDescription>
                       </FieldContent>
                     </FieldLabel>
+                    <span id={`details-${id}`} className="sr-only">
+                      {t.option(orEmpty(e.subjectCode), e.examName, formatTime(e.shiftStart), formatTime(e.shiftEnd), known(e.room) ? e.room : c.notAssigned, known(e.seat) ? e.seat : c.notAssigned)}
+                    </span>
                   </Field>
                 );
               })}

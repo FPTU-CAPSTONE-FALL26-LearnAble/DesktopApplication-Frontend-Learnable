@@ -360,7 +360,9 @@ export function PlantUmlWorkspace({
             size="exam"
             aria-disabled={drawingNow || !previewOn}
             aria-keyshortcuts="Control+Enter"
-            onClick={() => void draw(true)}
+            onClick={() => {
+              if (!drawingNow && previewOn) void draw(true);
+            }}
           >
             {drawingNow ? (
               <LoaderCircle aria-hidden className="motion-safe:animate-spin" />
@@ -545,7 +547,15 @@ export function PlantUmlWorkspace({
       >
         {strings.diagram}
       </SectionHeader>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-4 pt-3 pb-4">
+      {/* Focusable so keyboard users can scroll/pan a zoomed diagram (WCAG 2.1.1). */}
+      <div
+        role="group"
+        aria-labelledby={ids.diagram}
+        // A scrollable area must be focusable to be scrolled by keyboard.
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        tabIndex={0}
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-4 pt-3 pb-4 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring focus-visible:outline-solid"
+      >
         {diagramMessage ? (
           <p className="text-base text-muted-foreground">{diagramMessage}</p>
         ) : null}
@@ -675,10 +685,12 @@ export function PlantUmlWorkspace({
               </TabsTrigger>
             </TabsList>
           </div>
-          {/* Panels stay mounted so the editor keeps its undo history across tabs. */}
+          {/* Panels stay mounted so the editor keeps its undo history across tabs.
+              tabIndex={-1} avoids a double Tab stop before the inner scrollable pane / editor. */}
           <TabsContent
             value="requirements"
             forceMount
+            tabIndex={-1}
             className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden"
           >
             {requirements}
@@ -686,6 +698,7 @@ export function PlantUmlWorkspace({
           <TabsContent
             value="code"
             forceMount
+            tabIndex={-1}
             className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden"
           >
             {codeSection}
@@ -693,6 +706,7 @@ export function PlantUmlWorkspace({
           <TabsContent
             value="diagram"
             forceMount
+            tabIndex={-1}
             className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden"
           >
             {diagramSection}

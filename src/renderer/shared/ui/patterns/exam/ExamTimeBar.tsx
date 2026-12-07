@@ -11,6 +11,8 @@ export interface ExamTimeBarProps {
   totalMs: number;
   /** The deadline being counted down to, kept machine-readable on the clock. */
   deadlineAt?: string;
+  /** "bar": full panel bar; "inline": compact header timer with the same role="timer" & critical state. */
+  variant?: "bar" | "inline";
   className?: string;
 }
 
@@ -24,14 +26,12 @@ export function formatClock(ms: number) {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
-/** "1 hour", "1 hour 30 minutes", "45 minutes" — for screen readers. */
+/** Localized duration string (e.g. "1 hour 30 minutes" / "1 giờ 30 phút") for screen readers. */
 export function formatDuration(ms: number) {
   const totalMinutes = Math.max(0, Math.round(ms / 60000));
   const h = Math.floor(totalMinutes / 60);
   const m = totalMinutes % 60;
-  const unit = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-  if (h === 0) return unit(m, "minute");
-  return m === 0 ? unit(h, "hour") : `${unit(h, "hour")} ${unit(m, "minute")}`;
+  return vi.exam.timeBar.duration(h, m);
 }
 
 const CRITICAL_MS = 5 * 60 * 1000;
@@ -46,6 +46,7 @@ export function ExamTimeBar({
   remainingMs,
   totalMs,
   deadlineAt,
+  variant = "bar",
   className,
 }: ExamTimeBarProps) {
   const strings = vi.exam.timeBar;
@@ -53,6 +54,26 @@ export function ExamTimeBar({
   const elapsedPercent = totalMs > 0 ? ((totalMs - remaining) / totalMs) * 100 : 100;
   const critical = remaining <= CRITICAL_MS;
   const spokenMinutes = Math.max(1, Math.ceil(remaining / 60000));
+
+  if (variant === "inline") {
+    return (
+      <div
+        role="timer"
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-md tabular-nums",
+          critical && "bg-warning px-2 py-0.5 text-warning-foreground",
+          className,
+        )}
+      >
+        <span className="sr-only">
+          {strings.spoken(spokenMinutes, formatDuration(totalMs))}
+        </span>
+        <time dateTime={deadlineAt} aria-hidden className="text-base font-semibold">
+          {strings.left(formatClock(remaining))}
+        </time>
+      </div>
+    );
+  }
 
   return (
     <div

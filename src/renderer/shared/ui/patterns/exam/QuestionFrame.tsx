@@ -68,7 +68,6 @@ export function QuestionFrame({
             type="button"
             variant="question-action"
             size="exam"
-            aria-label={flagged ? vi.exam.unflagQuestion : vi.exam.flagQuestion}
             aria-pressed={flagged}
             onClick={onToggleFlag}
           >
@@ -79,9 +78,7 @@ export function QuestionFrame({
                 flagged && "fill-current",
               )}
             />
-            <span>
-              {flagged ? vi.exam.unflagQuestion : vi.exam.flagQuestion}
-            </span>
+            <span>{vi.exam.flagQuestion}</span>
           </Button>
         ) : null}
         <Button

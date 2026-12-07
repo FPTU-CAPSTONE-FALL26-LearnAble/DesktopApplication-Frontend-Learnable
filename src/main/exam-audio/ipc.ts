@@ -18,7 +18,9 @@ export function registerExamAudioHandlers(cache: ExamAudioCache, admittedAttempt
       const request = examAudioRequestSchema.parse(args[0]);
       const admitted = admittedAttemptId();
       if (!admitted || admitted.toLowerCase() !== request.attemptId.toLowerCase()) throw new Error(`Denied: admitted ${admitted}, asked ${request.attemptId}`);
-      const clip = await cache.get(request.attemptId, request.questionId, request.optionId);
+      const clip = "scenario" in request
+        ? await cache.getScenario(request.attemptId)
+        : await cache.get(request.attemptId, request.questionId, request.optionId);
       return clip ? { ok: true, type: clip.type, bytes: clip.bytes } : { ok: false, error: "NONE" };
     } catch (error) { log?.("get denied:", error); return { ok: false, error: "DENIED" }; }
   });

@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { entryMessage } from "../entryMessage";
 import { Clock, LoaderCircle, ShieldCheck, TriangleAlert } from "lucide-react";
-import { Card, CardDescription, CardHeader, CardTitle } from "@/shared/ui/primitives/card";
 import { TestDayShell } from "../components/TestDayShell";
 import { TestDayFooter, type TestDayAction } from "../components/TestDayFooter";
 import { StatusBanner } from "../components/StatusBanner";
@@ -77,13 +76,13 @@ export function StartExamRoute({ review, onReview }: { review?: ReactNode; onRev
           : opening ? <LoaderCircle aria-hidden className="motion-safe:animate-spin" /> : <Clock />}>
         {message}
       </StatusBanner>
-      <div className="m-0 grid w-full grid-cols-[repeat(auto-fit,minmax(12.5em,1fr))] gap-[0.75em] text-base">
+      <dl className="m-0 grid w-full grid-cols-[repeat(auto-fit,minmax(12.5em,1fr))] gap-[0.75em] text-base">
         {enrollment ? <>
           <Tile label={t.scheduledStart} value={formatTime(enrollment.shiftStart)} />
           <Tile label={t.scheduledEnd} value={formatTime(enrollment.shiftEnd)} />
         </> : null}
         <Tile label={t.input} value={input} />
-      </div>
+      </dl>
       {reviewing ? review : null}
     </TestDayShell>
   );
@@ -91,11 +90,9 @@ export function StartExamRoute({ review, onReview }: { review?: ReactNode; onRev
 
 function Tile({ label, value }: { label: string; value: string }) {
   return (
-    <Card size="sm" data-readable className="border-2 border-input-border ring-0">
-      <CardHeader className="gap-2">
-        <CardDescription className="text-base">{label}</CardDescription>
-        <CardTitle className="text-xl font-semibold group-data-[size=sm]/card:text-xl">{value}</CardTitle>
-      </CardHeader>
-    </Card>
+    <div data-readable className="flex flex-col gap-2 rounded-xl border-2 border-input-border bg-card p-4 text-card-foreground">
+      <dt className="text-base text-muted-foreground">{label}</dt>
+      <dd className="m-0 text-xl font-semibold">{value}</dd>
+    </div>
   );
 }

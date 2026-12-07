@@ -32,6 +32,7 @@ export function useQuestionAudio(snapshot: AttemptSnapshot, questionId: string |
   const request = useRef(0);
   const [playing, setPlaying] = useState<Playing>(null);
   const question = questionId ? snapshot.questions.find(q => q.attemptQuestionId === questionId) ?? null : null;
+  const scenarioAudio = snapshot.scenario?.audio ?? null;
 
   const stop = () => {
     request.current++;
@@ -40,16 +41,11 @@ export function useQuestionAudio(snapshot: AttemptSnapshot, questionId: string |
     setPlaying(null);
   };
 
-  /** `quiet`: started by itself, so a missing clip is not reported. */
-  const play = async (optionId?: string, quiet = false) => {
-    if (!question) return;
+  const playClip = async (key: string, load: () => Promise<string | null>, quiet = false) => {
     stop();
     const ticket = request.current;
-    const key = optionId ?? "question";
-    const link = optionId ? question.options.find(o => o.optionId === optionId)?.audio ?? null : question.audio;
     setPlaying({ key, state: "loading" });
-    const clips = clipsRef.current;
-    const url = clips ? await clips.load({ attemptId: snapshot.attemptId, questionId: question.attemptQuestionId, optionId, link }) : null;
+    const url = await load();
     if (ticket !== request.current) return;
     if (!url) {
       setPlaying(null);
@@ -67,6 +63,26 @@ export function useQuestionAudio(snapshot: AttemptSnapshot, questionId: string |
     } catch {
       if (ticket === request.current) { audio.current = null; setPlaying(null); }
     }
+  };
+
+  /** `quiet`: started by itself, so a missing clip is not reported. */
+  const play = async (optionId?: string, quiet = false) => {
+    if (!question) return;
+    const key = optionId ?? "question";
+    const link = optionId ? question.options.find(o => o.optionId === optionId)?.audio ?? null : question.audio;
+    await playClip(
+      key,
+      () => clipsRef.current ? clipsRef.current.load({ attemptId: snapshot.attemptId, questionId: question.attemptQuestionId, optionId, link }) : Promise.resolve(null),
+      quiet,
+    );
+  };
+
+  const playScenario = async () => {
+    if (!scenarioAudio) return;
+    await playClip(
+      "scenario",
+      () => clipsRef.current ? clipsRef.current.load({ attemptId: snapshot.attemptId, scenario: true, link: scenarioAudio }) : Promise.resolve(null),
+    );
   };
 
   const playRef = useRef(play);
@@ -131,7 +147,21 @@ export function useQuestionAudio(snapshot: AttemptSnapshot, questionId: string |
     return () => window.removeEventListener("keydown", onKey);
   }, [question?.attemptQuestionId]);
 
-  return { question, playing, play, stop };
+  return { question, scenarioAudio, playing, play, playScenario, stop };
+}
+
+/** Play/stop button for the shared exam scenario's recorded audio. Renders nothing when none exists. */
+export function ScenarioAudioControl({ player }: { player: ReturnType<typeof useQuestionAudio> }) {
+  const { scenarioAudio, playing, playScenario, stop } = player;
+  if (!scenarioAudio) return null;
+  const active = playing?.key === "scenario";
+  const label = !active ? examPlayer.playScenarioAudio
+    : playing.state === "loading" ? examPlayer.audioLoading : examPlayer.stopAudio;
+  return <div data-question-audio>
+    <Button type="button" variant="outline" size="exam" onClick={() => { if (active) stop(); else void playScenario(); }}>
+      {label}
+    </Button>
+  </div>;
 }
 
 /** Buttons for the open question's recorded audio. Renders nothing when the question has none. */

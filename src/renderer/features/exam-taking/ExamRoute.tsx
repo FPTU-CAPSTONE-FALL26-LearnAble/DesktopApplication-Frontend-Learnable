@@ -17,7 +17,7 @@ import { ProblemDialog, SubmitConfirmDialog } from "./player/AttemptDialogs";
 import { ReceiptDetails, SubmissionReceipt, SubmittedScreen } from "./player/SubmissionReceipt";
 import { GestureIndicator } from "./gestures/GestureIndicator";
 import { GestureCamera } from "./gestures/GestureCamera";
-import { QuestionAudioControls, useQuestionAudio } from "./player/QuestionAudio";
+import { QuestionAudioControls, ScenarioAudioControl, useQuestionAudio } from "./player/QuestionAudio";
 import { usePlantUmlRenderer } from "./player/plantUmlPreview";
 import { useAttemptShortcuts } from "./shortcuts/useAttemptShortcuts";
 import { useControlsKey } from "./shortcuts/useControlsKey";
@@ -114,11 +114,20 @@ function ActiveAttempt({ admission, candidateCode, candidateName, exam, afterSub
   if (player.submitted) return <SubmissionReceipt admission={admission} snapshot={input.snapshot} submission={player.submissionState}
     storageError={player.storageError} onRetryStorage={player.retryStorage} afterSubmission={afterSubmission} />;
 
+  const scenario = input.snapshot.scenario && (input.snapshot.scenario.content?.trim() || input.snapshot.scenario.instructions?.trim())
+    ? {
+        content: input.snapshot.scenario.content,
+        instructions: input.snapshot.scenario.instructions,
+        audio: audio.scenarioAudio ? <ScenarioAudioControl player={audio} /> : undefined,
+      }
+    : null;
+
   return <>
     <GestureCamera videoRef={gesture.videoRef} debug={gesture.debug} settings={gesture.settings} cameraOn={gesture.mode === "gesture"} />
     <ExamAssessmentPlayer focusOnMount entryDescription={player.entryDescription} title={input.title}
       candidate={{ id: candidateCode ?? "", name: candidateName ?? "" }}
       questions={player.questions} answers={essays.answers} flagged={[]} interactionLocked={!player.canEdit}
+      scenario={scenario}
       navigation={player.navigation} onNavigationChange={player.setNavigation}
       optionsOpen={player.optionsOpen} onOptionsOpenChange={player.setOptionsOpen}
       optionsView={player.optionsView} onOptionsViewChange={player.setOptionsView}

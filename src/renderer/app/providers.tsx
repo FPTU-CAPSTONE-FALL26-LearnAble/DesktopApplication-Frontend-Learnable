@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { LiveRegion } from "@/shared/a11y/LiveRegion";
+import { SkipLink } from "@/shared/a11y/SkipLink";
 import { Toaster } from "@/shared/ui/primitives/sonner";
 import { applyA11ySettings, startReadAloud, startReadAloudShortcut, TwoVoicesNotice } from "@/features/a11y-profile";
 import { DemoRecoveryPanel } from "./DemoRecoveryPanel";
@@ -37,6 +38,7 @@ export function Providers({ children }: { children: ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <SkipLink />
       <LiveRegion />
       <BlockedResourceNotice />
       <TwoVoicesNotice />

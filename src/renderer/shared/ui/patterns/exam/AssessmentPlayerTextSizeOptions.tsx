@@ -25,7 +25,7 @@ export function AssessmentPlayerTextSizeOptions({
       <div
         role="radiogroup"
         aria-label={strings.textSize}
-        className="divide-y divide-border overflow-hidden rounded border border-border bg-background"
+        className="divide-y divide-border rounded border border-border bg-background"
       >
         {TEXT_SCALES.map((scale) => {
           const selected = value === scale;

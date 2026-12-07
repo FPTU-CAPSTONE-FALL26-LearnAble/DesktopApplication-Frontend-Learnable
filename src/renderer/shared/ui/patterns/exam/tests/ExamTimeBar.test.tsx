@@ -40,4 +40,16 @@ describe("ExamTimeBar", () => {
     expect(formatDuration(120 * MIN + 60_000)).toBe("2 hours 1 minute");
     expect(formatDuration(45 * MIN)).toBe("45 minutes");
   });
+
+  it("preserves role=timer, spoken duration, and critical warning in inline variant", () => {
+    const { rerender } = render(
+      <ExamTimeBar variant="inline" remainingMs={35 * MIN} totalMs={60 * MIN} />,
+    );
+    const timer = screen.getByRole("timer");
+    expect(timer).toHaveTextContent("Time remaining: about 35 minutes of 1 hour");
+    expect(timer).not.toHaveClass("bg-warning");
+
+    rerender(<ExamTimeBar variant="inline" remainingMs={4 * MIN} totalMs={60 * MIN} />);
+    expect(screen.getByRole("timer")).toHaveClass("bg-warning");
+  });
 });

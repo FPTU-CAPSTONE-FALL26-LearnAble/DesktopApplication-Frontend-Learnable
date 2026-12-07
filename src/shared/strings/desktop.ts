@@ -21,6 +21,7 @@ import type { SubmissionError } from "@shared/domain/attempt";
 const pageTitle = (screen: string) => `${screen} — LearnAble`;
 
 export const testDay = {
+  entryStatusFailed: "Exam entry could not be verified. Check your connection and try again.",
   retryEntryStatus: "Retry entry status",
   refreshSchedules: "Refresh schedules",
   signOutFailed: "Unable to clear secure sign-in storage. Please try signing out again.",
@@ -595,6 +596,7 @@ export const examPlayer = {
   /** The recorded-audio controls above a question. */
   audioGroup: "Question audio",
   playQuestionAudio: "Play question audio (Ctrl+5)",
+  playScenarioAudio: "Play scenario audio",
   playOptionAudio: (letter: string) => `Play option ${letter}`,
   stopAudio: "Stop audio",
   audioLoading: "Loading audio…",

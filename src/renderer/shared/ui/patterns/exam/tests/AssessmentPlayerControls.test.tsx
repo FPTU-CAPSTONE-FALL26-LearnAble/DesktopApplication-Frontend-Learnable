@@ -113,7 +113,33 @@ describe("question contents table", () => {
     );
     for (const header of screen.getAllByRole("columnheader")) {
       expect(header.className).not.toMatch(/text-\[\d+px\]/);
+      expect(header).toHaveAttribute("scope", "col");
     }
+  });
+
+  it("keeps native row semantics and exposes a real button control per row", async () => {
+    const user = userEvent.setup();
+    const onOpenQuestion = vi.fn();
+    const questions = [{ id: "q1", kind: "single" as const, title: "Multiple choice", prompt: "Q1" }];
+    render(
+      <QuestionContentsTable
+        questions={questions}
+        visibleQuestions={questions}
+        answers={{}}
+        flagged={[]}
+        onOpenQuestion={onOpenQuestion}
+      />,
+    );
+
+    const rows = screen.getAllByRole("row");
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).not.toHaveAttribute("role", "button");
+    expect(rows[1]).not.toHaveAttribute("tabindex");
+
+    const openBtn = screen.getByRole("button", { name: "1 Unattempted Multiple choice" });
+    expect(openBtn.tagName).toBe("BUTTON");
+    await user.click(openBtn);
+    expect(onOpenQuestion).toHaveBeenCalledWith(0);
   });
 });
 
@@ -132,6 +158,8 @@ describe("keyboard and gestures view", () => {
     await user.click(row);
 
     expect(screen.getByRole("dialog", { name: "Keyboard and gestures" })).toBeInTheDocument();
+    const helpScroll = screen.getByRole("region", { name: "Keyboard and gestures" });
+    expect(helpScroll).toHaveAttribute("tabindex", "0");
     const keyboard = screen.getByRole("table", { name: "Keyboard shortcuts" });
     expect(within(keyboard).getByRole("row", { name: "Next question Ctrl + Shift + N" })).toBeInTheDocument();
     const gestures = screen.getByRole("table", { name: "Hand gestures" });

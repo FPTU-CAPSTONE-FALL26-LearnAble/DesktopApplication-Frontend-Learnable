@@ -478,6 +478,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
         EditorView.contentAttributes.of({
           "aria-label": label,
           ...(describedBy ? { "aria-describedby": describedBy } : {}),
+          ...(readOnly ? { "aria-readonly": "true" } : {}),
         }),
         EditorState.readOnly.of(readOnly),
         EditorView.editable.of(!readOnly),

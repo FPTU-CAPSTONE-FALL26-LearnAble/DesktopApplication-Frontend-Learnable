@@ -59,7 +59,7 @@ describe("PlantUmlWorkspace", () => {
       "Diagram",
     ]);
     expect(
-      screen.getByRole("heading", { level: 2, name: /Question 2 of 5 · PlantUML diagram Requirements/ }),
+      screen.getByRole("heading", { level: 2, name: /Question 2 of 5 · Diagram \(PlantUML\) Requirements/ }),
     ).toBeInTheDocument();
     expect(screen.getByText("Student").tagName).toBe("STRONG");
     expect(await screen.findByRole("img", { name: "Diagram from your PlantUML code" })).toBeInTheDocument();

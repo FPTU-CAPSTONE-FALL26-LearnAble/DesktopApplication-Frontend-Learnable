@@ -40,7 +40,14 @@ export interface PlayerControls {
 export function AssessmentPlayerControlsHelp({ controls }: { controls: PlayerControls }) {
   const strings = vi.exam.player;
   return (
-    <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-col gap-6 overflow-y-auto pb-6 font-sans text-base text-foreground">
+    <div
+      role="region"
+      aria-label={strings.controls}
+      // A scrollable area with no focusable children must be focusable to be scrolled by keyboard.
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+      tabIndex={0}
+      className="mx-auto flex min-h-0 w-full max-w-2xl flex-col gap-6 overflow-y-auto pb-6 font-sans text-base text-foreground focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring focus-visible:outline-solid"
+    >
       <section aria-labelledby="player-controls-keyboard" className="flex flex-col gap-2">
         <h3 id="player-controls-keyboard" className="m-0 text-lg font-semibold">
           {strings.controlsKeyboard}

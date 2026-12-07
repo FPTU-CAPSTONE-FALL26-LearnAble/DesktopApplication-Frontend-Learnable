@@ -37,7 +37,7 @@ export function SaveStatus({ state }: { state: SaveState }) {
         className,
       )}
     >
-      <Icon aria-hidden className={cn("size-5", state === "saving" && "animate-spin")} />
+      <Icon aria-hidden className={cn("size-5", state === "saving" && "motion-safe:animate-spin")} />
       {text}
     </p>
   );

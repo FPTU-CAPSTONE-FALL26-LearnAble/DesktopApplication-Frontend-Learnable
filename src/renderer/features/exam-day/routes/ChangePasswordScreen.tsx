@@ -130,7 +130,7 @@ export function ChangePasswordScreen() {
               aria-controls={id}
               onClick={() => setVisible((prev) => ({ ...prev, [name]: !prev[name] }))}
             >
-              {shown ? testDay.signIn.hidePassword : testDay.signIn.showPassword}
+              {testDay.signIn.showPassword}
             </InputGroupButton>
           </InputGroupAddon>
         </InputGroup>

@@ -258,13 +258,12 @@ function SignInScreen() {
                   variant="ghost"
                   size="sm"
                   className="h-full rounded-none rounded-r-[calc(var(--radius-md)-2px)] border-0 border-l-2 border-l-input-border px-3 text-base font-medium text-foreground"
-                  // One name with a pressed state, so it never reads "Hide password, pressed".
-                  aria-label={t.showPassword}
+                  // Keep visible text and accessible name identical alongside aria-pressed (WCAG 2.5.3).
                   aria-pressed={showPassword}
                   aria-controls="password"
                   onClick={() => setShowPassword((v) => !v)}
                 >
-                  {showPassword ? t.hidePassword : t.showPassword}
+                  {t.showPassword}
                 </InputGroupButton>
               </InputGroupAddon>
             </InputGroup>
