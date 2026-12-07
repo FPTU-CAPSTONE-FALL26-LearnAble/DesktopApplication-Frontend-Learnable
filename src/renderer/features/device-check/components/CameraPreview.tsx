@@ -34,18 +34,7 @@ export function CameraPreview({ stream }: { stream?: MediaStream | null }) {
           aria-hidden
           className="absolute inset-0 size-full -scale-x-100 object-cover"
         />
-      ) : (
-        <svg
-          aria-hidden
-          width="300"
-          height="270"
-          viewBox="0 0 300 270"
-          className="fill-current text-muted-foreground"
-        >
-          <circle cx="150" cy="92" r="62" />
-          <path d="M20 270c0-76 58-118 130-118s130 42 130 118z" />
-        </svg>
-      )}
+      ) : null}
     </figure>
   );
 }
