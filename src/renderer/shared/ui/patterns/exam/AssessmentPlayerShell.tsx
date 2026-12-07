@@ -5,7 +5,6 @@ import { cn } from "@/shared/ui/cn";
 import { vi } from "@/shared/strings/vi";
 
 export interface AssessmentPlayerShellProps {
-  /** Who is taking the attempt: `id` is the student code (e.g. SE1234), not an internal id. Empty when unknown. */
   candidate: { id: string; name: string };
   /** Line or badge next to the candidate, e.g. the connection state. Omit before connecting. */
   status?: ReactNode;

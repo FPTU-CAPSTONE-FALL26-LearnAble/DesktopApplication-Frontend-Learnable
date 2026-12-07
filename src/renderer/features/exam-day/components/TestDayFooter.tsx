@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { Button } from "@/shared/ui/primitives/button";
 import { Kbd } from "@/shared/ui/primitives/kbd";
 import { useKeymap } from "@/lib/keymap/useKeymap";
-import { A11ySettingsButton } from "@/features/a11y-profile";
 import { testDay as t } from "@/strings";
 
 export interface TestDayAction {
@@ -63,7 +62,7 @@ export function TestDayFooter({
   }, shortcut);
 
   return (
-    <footer aria-label={t.footer.label} className="min-h-24 flex shrink-0 flex-wrap items-center justify-end gap-x-2 gap-y-3 border-t border-border px-12 py-4">
+    <footer className="min-h-24 flex shrink-0 flex-wrap items-center justify-end gap-x-2 gap-y-3 border-t-2 border-input-border px-8 py-4">
       <span data-readable className="mr-auto inline-flex items-center gap-[0.625em] text-base text-muted-foreground">
         <Kbd size="exam" aria-hidden>{t.footer.repeatKeys}</Kbd>
         <span aria-hidden>{t.footer.repeat}</span>
@@ -71,11 +70,10 @@ export function TestDayFooter({
         <span className="sr-only">{t.footer.repeatSpoken}</span>
       </span>
       {leading}
-      <A11ySettingsButton />
       <Button
         type={action.form ? "submit" : "button"}
         form={action.form}
-        size="xl"
+        size="exam"
         // Kbd (2em) cao hơn dòng chữ: giữ nút cao 3.5em như khi chỉ có chữ.
         className="max-h-[3.5em]"
         disabled={unavailable}

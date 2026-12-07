@@ -14,7 +14,7 @@ export function KeyHints({
     <div
       role="group"
       aria-label={t.ui.hints.label}
-      className="flex min-h-[3.25em] flex-wrap items-center justify-center gap-x-8 gap-y-3 border-t border-border bg-background px-6 py-2 text-base text-muted-foreground"
+      className="flex min-h-[3.25em] flex-wrap items-center justify-center gap-x-8 gap-y-3 border-t-2 border-input-border bg-background px-6 py-2 text-base text-muted-foreground"
     >
       {items.map((item) => (
         <span

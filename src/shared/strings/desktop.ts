@@ -28,11 +28,12 @@ export const testDay = {
     signIn: "Sign in",
     confirmExam: "Confirm exam",
     checkIn: "Check-in",
-    devices: "Check devices",
+    devices: "Check device",
     start: "Exam entry",
   },
   stepsLabel: "Exam steps",
   stepDone: "done",
+  stepCurrent: "current step",
   stepOf: (step: number, total: number) => `Step ${step} of ${total}:`,
 
   identity: {
@@ -73,6 +74,8 @@ export const testDay = {
     today: (date: string) => `Today, ${date}`,
     preferencesDefaults:
       "Your saved accessibility preferences could not be loaded, so standard settings are in use. You can change them with the Accessibility button.",
+    preferencesSynced:
+      "Your saved accessibility settings have been applied. You can adjust them any time with the Accessibility button.",
   },
 
   welcome: {
@@ -97,9 +100,11 @@ export const testDay = {
     pageTitle: pageTitle("Sign in"),
     title: "Sign in",
     lead: "To start your exam, enter your student code and password, then press Sign in.",
-    next: "Next you will confirm your exam, get checked in by the lecturer, check your camera and speakers, and start.",
+    next: "Next you will confirm your exam, get checked in, check your device, and start.",
     email: "Student code",
+    emailPlaceholder: "Enter your student code",
     password: "Password",
+    passwordPlaceholder: "Enter your password",
     showPassword: "Show password",
     formLabel: "Sign-in form",
     introLabel: "About signing in",
@@ -136,8 +141,11 @@ export const testDay = {
     formLabel: "Change password form",
     lead: "Your account needs a new password before you can sit an exam. Enter the password you just signed in with, then choose a new password and type it twice.",
     current: "Current password",
+    currentPlaceholder: "Enter your current password",
     next: "New password",
+    nextPlaceholder: "Enter a new password",
     confirm: "Confirm new password",
+    confirmPlaceholder: "Re-enter your new password",
     action: "Change password",
     changing: "Changing password…",
     back: "Back to sign in",
@@ -258,7 +266,7 @@ export const testDay = {
     scheduledEnd: "Scheduled end",
     /** The exam's name; the heading and the status say what is happening. */
     lead: (exam: string) => `${exam}.`,
-    msg29: "Your devices are ready. You will enter automatically when the lecturer opens the exam.",
+    msg29: "Your devices are ready. When the exam is opened, you will review the exam rules and computer checks before entering.",
     msg30: "The exam is open. Opening your exam automatically…",
     msg13: (minutes: number) =>
       `The exam has started. You have ${minutes} minutes.`, // MSG13 (đổi)
@@ -286,7 +294,7 @@ export const testDay = {
     /** One plain-language message per start refusal the exam service gives. */
     refused: {
       EXAM_NOT_OPEN:
-        "The exam has not been opened yet. Please wait here. You will enter automatically when it is opened.",
+        "The exam has not been opened yet. Please wait here. When it is opened, you will review the exam rules and computer checks before entering.",
       ACTIVITY_CONSENT_REQUIRED:
         "The exam service needs you to accept the exam activity record before the exam can start.",
       RECORDING_CONSENT_REQUIRED:
@@ -535,6 +543,10 @@ export const deviceCheck = {
       ok: "We can hear you.",
       quiet: "We can't hear you. Check that the microphone is not muted, or choose another one.",
       none: "No microphone found. You can still take the exam; tell your lecturer.",
+      inputLevel: "Input level",
+      levelQuiet: "Too quiet",
+      levelOk: "OK",
+      levelLoud: "Too loud",
     },
     speaker: {
       label: "Speakers",
@@ -783,7 +795,7 @@ export const examPlayer = {
 
 export const accessibilityPanel = {
   open: "Accessibility",
-  title: "Accessibility",
+  title: "Accessibility settings",
   description: "Changes apply right away and are kept on this computer.",
   textSize: "Text size",
   scale: (n: number) => (n === 100 ? "100% (default)" : `${n}%`),

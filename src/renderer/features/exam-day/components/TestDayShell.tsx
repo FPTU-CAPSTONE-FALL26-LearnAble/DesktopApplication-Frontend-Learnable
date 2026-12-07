@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
 import { ArrowLeft, Video, VideoOff } from "lucide-react";
+import { Alert, AlertDescription } from "@/shared/ui/primitives/alert";
+import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
 import { cn } from "@/shared/ui/cn";
-import { useA11ySettings } from "@/features/a11y-profile";
+import { A11ySettingsButton, useA11ySettings } from "@/features/a11y-profile";
 import { testDay as t } from "@/strings";
 import { StepTabs, type TestDayStep } from "./StepTabs";
 import { useTestDayState } from "../store/testDayStore";
@@ -66,38 +68,39 @@ export function TestDayShell({
         pageScroll ? "min-h-dvh" : "h-dvh overflow-hidden max-sm:h-auto max-sm:min-h-dvh max-sm:overflow-visible",
       )}
     >
-      {/* Always centred. From lg three columns put identity on the right; below it identity moves under the stepper. */}
-      <header className="grid shrink-0 grid-cols-1 justify-items-center border-b border-border lg:grid-cols-[minmax(0,1fr)_minmax(0,46rem)_minmax(0,1fr)] lg:gap-x-6">
-        {import.meta.env.DEV ? <DevStepBack /> : <span aria-hidden className="max-lg:hidden" />}
-        <StepTabs current={step} />
-        <div className="flex min-w-0 max-w-full flex-wrap items-center justify-center gap-4 pr-0.5 lg:justify-self-end lg:justify-end">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b-2 border-input-border px-8 py-4">
+        <div className="flex min-w-0 flex-1 items-center gap-4">
+          {import.meta.env.DEV ? <DevStepBack /> : null}
+          <StepTabs current={step} />
+        </div>
+        <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-3">
           {identity ? (
-            <div role="group" aria-label={t.identity.label} className="flex min-w-0 flex-col items-end justify-center gap-1 px-3 py-3 max-sm:basis-full">
+            <div role="group" aria-label={t.identity.label} className="flex min-w-0 flex-col items-end justify-center gap-1 max-sm:basis-full">
               <span data-readable className="text-right text-base font-medium wrap-anywhere">
                 {identity.name}
               </span>
               {camera ? (
                 <span className="flex flex-wrap justify-end gap-2">
-                  <span
+                  <Badge
+                    variant="secondary"
                     data-readable
                     className={cn(
-                      "inline-flex min-w-0 items-center gap-[0.5em] rounded-full px-[0.75em] py-[0.25em] text-base font-medium wrap-anywhere [&>svg]:shrink-0",
-                      camera.warn
-                        ? "bg-warning text-warning-foreground"
-                        : "bg-secondary text-secondary-foreground",
+                      "h-auto min-w-0 gap-[0.5em] px-[0.75em] py-[0.25em] text-base whitespace-normal wrap-anywhere",
+                      camera.warn && "bg-warning text-warning-foreground",
                     )}
                   >
                     {camera.warn ? (
-                      <VideoOff aria-hidden className="size-[1.125em]" />
+                      <VideoOff aria-hidden data-icon="inline-start" />
                     ) : (
-                      <Video aria-hidden className="size-[1.125em]" />
+                      <Video aria-hidden data-icon="inline-start" />
                     )}
                     {camera.label}
-                  </span>
+                  </Badge>
                 </span>
               ) : null}
             </div>
           ) : null}
+          <A11ySettingsButton />
         </div>
       </header>
 
@@ -109,13 +112,21 @@ export function TestDayShell({
           className={cn(
             "mx-auto flex w-full flex-col gap-4 px-12 py-6",
             "[&>h1]:text-center [&>h1+section]:text-center [&>h1+section_p]:mx-auto",
-            width === "form" ? "max-w-[calc(35rem+6rem)]" : "max-w-[calc(56.25rem+6rem)]",
+            width === "form"
+              ? "max-w-[calc(35rem*var(--text-scale)+6rem)]"
+              : "max-w-[calc(56.25rem*var(--text-scale)+6rem)]",
           )}
         >
-          {statusFailed ? <div role="alert">
-            Exam entry could not be verified. Check your connection and try again.
-            <button type="button" onClick={() => void testDayController.retryLoad()}>{t.retryEntryStatus}</button>
-          </div> : null}
+          {statusFailed ? (
+            <Alert variant="destructive">
+              <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+                <span>Exam entry could not be verified. Check your connection and try again.</span>
+                <Button variant="outline" size="exam" onClick={() => void testDayController.retryLoad()}>
+                  {t.retryEntryStatus}
+                </Button>
+              </AlertDescription>
+            </Alert>
+          ) : null}
           {children}
         </div>
       </main>
@@ -131,14 +142,11 @@ export function TestDayShell({
  */
 function DevStepBack() {
   const available = useTestDayState(canStepBack);
+  if (!available) return null;
   return (
-    <div className="flex items-center px-3 py-3 lg:justify-self-start">
-      {available ? (
-        <Button variant="outline" size="lg" onClick={() => testDayController.chooseAnother(true)}>
-          <ArrowLeft aria-hidden />
-          Back (dev)
-        </Button>
-      ) : null}
-    </div>
+    <Button variant="outline" size="exam" onClick={() => testDayController.chooseAnother(true)}>
+      <ArrowLeft aria-hidden data-icon="inline-start" />
+      Back (dev)
+    </Button>
   );
 }

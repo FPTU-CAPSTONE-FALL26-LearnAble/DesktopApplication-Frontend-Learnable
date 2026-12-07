@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
@@ -8,11 +8,21 @@ import { ApiFailure, STABLE_ERROR_CODE } from "@/api/client";
 import { CURRENT_PASSWORD_INCORRECT } from "@shared/contracts/auth";
 import { changePassword, leavePasswordChange } from "@/features/auth";
 import { Button } from "@/shared/ui/primitives/button";
-import { Input } from "@/shared/ui/primitives/input";
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/shared/ui/primitives/field";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/shared/ui/primitives/input-group";
 import { TestDayShell } from "../components/TestDayShell";
 import { TestDayFooter } from "../components/TestDayFooter";
 import { StatusBanner } from "../components/StatusBanner";
-import { Field, FieldError } from "../components/FormField";
 import { useTestDayScreen } from "../hooks/useTestDayScreen";
 import { testDay } from "@/strings";
 
@@ -40,6 +50,12 @@ function messageFor(error: unknown): string {
   return t.errNetwork;
 }
 
+const hiddenFields: Record<keyof ChangePasswordForm, boolean> = {
+  currentPassword: false,
+  newPassword: false,
+  confirmPassword: false,
+};
+
 /**
  * Change a required password (FR-03). Shown in place of the sign-in form only while the sign-in issued to an account
  * that must change its password is held in memory. Success and an expired sign-in return to the sign-in form, which
@@ -47,10 +63,14 @@ function messageFor(error: unknown): string {
  */
 export function ChangePasswordScreen() {
   const errorSummary = useRef<HTMLSpanElement>(null);
+  const [visible, setVisible] = useState(hiddenFields);
   const { register, handleSubmit, reset, formState: { errors } } = useForm<ChangePasswordForm>({ resolver: zodResolver(schema), defaultValues: empty });
   const mutation = useMutation({
     mutationFn: (values: ChangePasswordForm) => changePassword({ currentPassword: values.currentPassword, newPassword: values.newPassword }),
-    onError: () => reset(empty),
+    onError: () => {
+      reset(empty);
+      setVisible(hiddenFields);
+    },
   });
   const serverError = mutation.isError ? messageFor(mutation.error) : null;
 
@@ -76,22 +96,45 @@ export function ChangePasswordScreen() {
   });
   const submit = handleSubmit((values) => mutation.mutate(values));
 
-  const passwordField = (name: keyof ChangePasswordForm, label: string, autoComplete: string) => {
+  const passwordField = (name: keyof ChangePasswordForm, label: string, placeholder: string, autoComplete: string) => {
     const error = errors[name];
     const id = `change-${name}`;
+    const shown = visible[name];
     return (
-      <Field label={label} htmlFor={id}>
-        <Input
-          id={id}
-          type="password"
-          autoComplete={autoComplete}
-          aria-required="true"
-          aria-invalid={Boolean(error)}
-          aria-describedby={error ? `${id}-error` : undefined}
-          className="h-[2.5em] text-base md:text-base"
-          {...register(name)}
-        />
-        {error ? <FieldError id={`${id}-error`}>{error.message}</FieldError> : null}
+      <Field data-invalid={Boolean(error) || undefined}>
+        <FieldLabel htmlFor={id} size="exam">
+          {label}
+        </FieldLabel>
+        <InputGroup size="exam">
+          <InputGroupInput
+            id={id}
+            size="exam"
+            type={shown ? "text" : "password"}
+            placeholder={placeholder}
+            autoComplete={autoComplete}
+            aria-required="true"
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? `${id}-error` : undefined}
+            {...register(name)}
+          />
+          <InputGroupAddon
+            align="inline-end"
+            className="self-stretch py-0 pr-0 has-[>button]:mr-0"
+          >
+            <InputGroupButton
+              variant="ghost"
+              size="sm"
+              className="h-full rounded-none rounded-r-[calc(var(--radius-md)-2px)] border-0 border-l-2 border-l-input-border px-3 text-base font-medium text-foreground"
+              aria-label={`${testDay.signIn.showPassword}: ${label}`}
+              aria-pressed={shown}
+              aria-controls={id}
+              onClick={() => setVisible((prev) => ({ ...prev, [name]: !prev[name] }))}
+            >
+              {shown ? testDay.signIn.hidePassword : testDay.signIn.showPassword}
+            </InputGroupButton>
+          </InputGroupAddon>
+        </InputGroup>
+        {error ? <FieldError id={`${id}-error`} errors={[error]} /> : null}
       </Field>
     );
   };
@@ -133,11 +176,13 @@ export function ChangePasswordScreen() {
           event.preventDefault();
           if (!busy) void submit();
         }}
-        className="mx-auto mt-4 flex w-full max-w-[32.5em] flex-col gap-2 text-base"
+        className="mx-auto mt-4 w-full max-w-[32.5em]"
       >
-        {passwordField("currentPassword", t.current, "current-password")}
-        {passwordField("newPassword", t.next, "new-password")}
-        {passwordField("confirmPassword", t.confirm, "new-password")}
+        <FieldGroup className="gap-4">
+          {passwordField("currentPassword", t.current, t.currentPlaceholder, "current-password")}
+          {passwordField("newPassword", t.next, t.nextPlaceholder, "new-password")}
+          {passwordField("confirmPassword", t.confirm, t.confirmPlaceholder, "new-password")}
+        </FieldGroup>
       </form>
     </TestDayShell>
   );

@@ -1,4 +1,8 @@
 import { useEffect, useId, useState, type MutableRefObject } from "react";
+import { Check, Info, LoaderCircle, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Button } from "@/shared/ui/primitives/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/primitives/card";
+import { cn } from "@/shared/ui/cn";
 import type { PreflightApi, PreflightResult, ScheduleScope } from "@shared/contracts/preflight";
 import { preflight as t } from "@/strings";
 
@@ -71,51 +75,124 @@ export function PreflightPanel({ scope, api = window.learnable?.preflight, onEnt
   const reduced = result?.checks.filter(c => !c.forbidden && !c.required && c.status !== "pass") ?? [];
   const passed = result ? result.checks.length - blocking.length - reduced.length : 0;
   const canEnter = Boolean(result?.ready) && !busy && !consumed && !expired;
+  const checkFailed = !busy && !result?.ready && Boolean(result || message);
   useEffect(() => {
     if (!entry) return;
     entry.current = canEnter ? () => void enter() : null;
     return () => { entry.current = null; };
   });
 
-  return <section aria-labelledby={headingId}
-    className={embedded ? "max-w-225 space-y-4 border-t border-border pt-6 text-base" : "mx-auto max-w-3xl space-y-4 p-6 text-lg"}>
-    <Title id={headingId} tabIndex={embedded ? -1 : undefined}
-      className={embedded ? "m-0 text-2xl/snug font-semibold outline-none" : "m-0 text-3xl/snug font-semibold"}>{t.title}</Title>
+  return (
+    <section
+      aria-labelledby={headingId}
+      className={cn(
+        "flex w-full flex-col gap-4 text-base",
+        !embedded && "mx-auto max-w-4xl p-6",
+      )}
+    >
+      <div className={cn("grid gap-4", embedded ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : "grid-cols-1")}>
+        <Card size="sm" className="border-2 border-input-border text-base ring-0">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2.5">
+              <ShieldCheck aria-hidden className="size-[1.25em] shrink-0 text-primary" />
+              <Title
+                id={headingId}
+                tabIndex={embedded ? -1 : undefined}
+                className={embedded ? "m-0 text-xl/snug font-semibold outline-none" : "m-0 text-3xl/snug font-semibold"}
+              >
+                {t.title}
+              </Title>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="m-0 flex list-disc flex-col gap-1.5 pl-5">
+              <li>{policy && !policy.clipboard.clearOnEntry ? t.rules.clipboardKept : t.rules.clipboardCleared}</li>
+              <li>{policy?.clipboard.allowCopy || policy?.clipboard.allowPaste ? t.rules.copyPasteArranged : t.rules.copyPasteOff}</li>
+              <li>{t.rules.capture}</li>
+              <li>{t.rules.doNotDisturb}</li>
+              {policy?.forbiddenApplications.length ? <li>{t.rules.closeApps(policy.forbiddenApplications)}</li> : null}
+              {policy?.approvedAssistiveTools.length ? <li>{t.rules.assistiveTools(policy.approvedAssistiveTools)}</li> : null}
+              <li>{t.rules.leaveEarly}</li>
+              {policy?.exit.emergencyExit ? <li>{t.rules.emergencyExit}</li> : null}
+            </ul>
+          </CardContent>
+        </Card>
 
-    <ul className="m-0 max-w-prose list-disc space-y-1 pl-6">
-      <li>{policy && !policy.clipboard.clearOnEntry ? t.rules.clipboardKept : t.rules.clipboardCleared}</li>
-      <li>{policy?.clipboard.allowCopy || policy?.clipboard.allowPaste ? t.rules.copyPasteArranged : t.rules.copyPasteOff}</li>
-      <li>{t.rules.capture}</li>
-      <li>{t.rules.doNotDisturb}</li>
-      {policy?.forbiddenApplications.length ? <li>{t.rules.closeApps(policy.forbiddenApplications)}</li> : null}
-      {policy?.approvedAssistiveTools.length ? <li>{t.rules.assistiveTools(policy.approvedAssistiveTools)}</li> : null}
-      <li>{t.rules.leaveEarly}</li>
-      {policy?.exit.emergencyExit ? <li>{t.rules.emergencyExit}</li> : null}
-    </ul>
+        <Card
+          size="sm"
+          className={cn(
+            "border-2 text-base ring-0",
+            checkFailed ? "border-warning-foreground" : "border-input-border",
+          )}
+        >
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2.5">
+              {busy && !consumed ? (
+                <LoaderCircle aria-hidden className="size-[1.25em] shrink-0 motion-safe:animate-spin" />
+              ) : result?.ready ? (
+                <span aria-hidden className="flex size-[1.4em] shrink-0 items-center justify-center rounded-full bg-green-600 text-white dark:bg-green-500 dark:text-neutral-950">
+                  <Check className="size-[0.85em]" strokeWidth={3} />
+                </span>
+              ) : checkFailed ? (
+                <TriangleAlert aria-hidden className="size-[1.25em] shrink-0 text-warning-foreground" />
+              ) : (
+                <ShieldCheck aria-hidden className="size-[1.25em] shrink-0 text-muted-foreground" />
+              )}
+              <Section className="m-0 text-xl/snug font-semibold">{t.computerCheck}</Section>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <p
+              role="status"
+              aria-live="polite"
+              className={cn(
+                "m-0 font-semibold",
+                result?.ready ? "text-success-foreground" : checkFailed ? "text-warning-foreground" : "text-foreground",
+              )}
+            >
+              {busy && !consumed ? t.checking : message}
+            </p>
+            {result ? (
+              <p className="m-0 text-muted-foreground">{t.passed(passed, result.checks.length)}</p>
+            ) : null}
+            {blocking.length ? (
+              <div className="flex flex-col gap-1.5">
+                <p className="m-0 font-medium">{t.fixThese}</p>
+                <ul className="m-0 flex list-disc flex-col gap-1 pl-5">{blocking.map(c => <li key={c.id}>{line(c)}</li>)}</ul>
+              </div>
+            ) : null}
+            {reduced.length ? (
+              <div className="flex flex-col gap-1.5">
+                <p className="m-0 font-medium">{t.reducedIntro}</p>
+                <ul className="m-0 flex list-disc flex-col gap-1 pl-5">{reduced.map(c => <li key={c.id}>{line(c)}</li>)}</ul>
+              </div>
+            ) : null}
+            {checkFailed ? (
+              <div className="pt-1">
+                <Button type="button" variant="outline" size="exam" disabled={!api} onClick={() => void prepare()}>
+                  {t.checkAgain}
+                </Button>
+              </div>
+            ) : null}
+            {result?.ready && !entry ? (
+              <div className="pt-1">
+                <Button type="button" size="exam" disabled={!canEnter} onClick={() => void enter()}>
+                  {onEntry ? t.enter : t.previewCheckAgain}
+                </Button>
+              </div>
+            ) : null}
+          </CardContent>
+        </Card>
+      </div>
 
-    <Section className="m-0 text-xl font-semibold">{t.computerCheck}</Section>
-    <p role="status" aria-live="polite" className="m-0 font-medium">{busy && !consumed ? t.checking : message}</p>
-    {result ? <p className="m-0">{t.passed(passed, result.checks.length)}</p> : null}
-    {blocking.length ? <>
-      <p className="m-0">{t.fixThese}</p>
-      <ul className="m-0 list-disc space-y-1 pl-6">{blocking.map(c => <li key={c.id}>{line(c)}</li>)}</ul>
-    </> : null}
-    {reduced.length ? <>
-      <p className="m-0">{t.reducedIntro}</p>
-      <ul className="m-0 list-disc space-y-1 pl-6">{reduced.map(c => <li key={c.id}>{line(c)}</li>)}</ul>
-    </> : null}
-    {!busy && !result?.ready && (result || message) ? (
-      <button type="button" className="min-h-10 rounded border px-4 font-medium" disabled={!api} onClick={() => void prepare()}>{t.checkAgain}</button>
-    ) : null}
-
-    {result?.ready ? <>
-      <p className="m-0">{t.agree}</p>
-      {entry ? null : <button type="button"
-        className="min-h-10 rounded border px-4 font-medium disabled:opacity-60" disabled={!canEnter} onClick={() => void enter()}>
-        {onEntry ? t.enter : t.previewCheckAgain}
-      </button>}
-    </> : null}
-  </section>;
+      {result?.ready ? (
+        <p className="m-0 flex items-center justify-center gap-2 text-center text-base text-muted-foreground">
+          <Info aria-hidden className="size-[1.15em] shrink-0" />
+          <span>{t.agree}</span>
+        </p>
+      ) : null}
+    </section>
+  );
 }
 
 /** The one-sentence outcome announced after a check. */

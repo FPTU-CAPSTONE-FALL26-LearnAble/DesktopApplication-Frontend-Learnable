@@ -146,7 +146,7 @@ export function QuestionNavigatorPanel({
                     type="button"
                     variant={toneVariant[toneOf(item, current)]}
                     size="tile"
-                    className="w-full"
+                    className="relative w-full"
                     aria-label={strings.tileLabel(
                       index + 1,
                       item.answered,
@@ -159,10 +159,11 @@ export function QuestionNavigatorPanel({
                     <span className="text-base leading-none font-semibold">
                       {index + 1}
                     </span>
-                    <StatusIcons
-                      answered={item.answered}
-                      flagged={item.flagged}
-                    />
+                    {item.answered || item.flagged ? (
+                      <span className="absolute right-0.5 bottom-0.5">
+                        <StatusIcons answered={item.answered} flagged={item.flagged} />
+                      </span>
+                    ) : null}
                   </Button>
                 </li>
               );

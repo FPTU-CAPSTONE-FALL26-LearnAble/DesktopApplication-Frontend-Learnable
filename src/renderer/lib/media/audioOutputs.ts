@@ -5,8 +5,8 @@ const log = createDebugLogger("audio");
 
 /**
  * FR-37 §5 — audio output port THẬT. Liệt kê `audiooutput` và phát âm thử qua loa
- * chỉ định bằng `HTMLMediaElement.setSinkId`. Âm thử là một sine ngắn sinh tại chỗ
- * (data URI WAV) nên không cần asset kèm theo.
+ * chỉ định bằng `HTMLMediaElement.setSinkId`. Âm thử là một đoạn hợp âm ngắn (chime)
+ * sinh tại chỗ (blob: WAV) nên không cần asset kèm theo.
  */
 
 /** setSinkId thuộc Audio Output Devices API — khai báo tối thiểu cho type. */
@@ -14,20 +14,64 @@ type SinkCapableAudio = HTMLAudioElement & {
   setSinkId?: (sinkId: string) => Promise<void>;
 };
 
-const TONE_FREQ = 440;
-const TONE_SECONDS = 0.6;
 const SAMPLE_RATE = 44_100;
+const TARGET_PEAK = 0.62;
+
+interface ChimeNote {
+  readonly freq: number;
+  readonly start: number;
+  readonly duration: number;
+  readonly gain: number;
+}
 
 /**
- * Sinh WAV PCM 16-bit mono (sine) và trả về `blob:` URL để phát bằng <audio>.
- * Dùng blob: (CSP media-src đã cho phép) thay vì data: — tránh phải nới CSP.
+ * Ascending C-major chime (C5 → E5 → G5 → C6) with overlapping sustain so it sounds
+ * warm and melodic instead of a flat beep. Total length is 1.2 s — comfortably inside
+ * `TONE_GUARD_MS` (1.5 s) in `useDeviceCheck` so the microphone won't mistake it for voice.
  */
-function sineWavBlobUrl(
-  freq = TONE_FREQ,
-  seconds = TONE_SECONDS,
+const MELODY_NOTES: readonly ChimeNote[] = [
+  { freq: 523.25, start: 0.0, duration: 0.55, gain: 0.85 }, // C5
+  { freq: 659.25, start: 0.14, duration: 0.55, gain: 0.9 }, // E5
+  { freq: 783.99, start: 0.28, duration: 0.6, gain: 0.95 }, // G5
+  { freq: 1046.5, start: 0.42, duration: 0.78, gain: 1.0 }, // C6
+];
+
+const MELODY_SECONDS = 1.2;
+
+/**
+ * Synthesizes a 16-bit mono PCM WAV buffer containing the melodic test chime.
+ */
+export function buildMelodicChimeWav(
+  notes: readonly ChimeNote[] = MELODY_NOTES,
+  seconds = MELODY_SECONDS,
   sampleRate = SAMPLE_RATE,
-): string {
+): ArrayBuffer {
   const frames = Math.floor(seconds * sampleRate);
+  const samples = new Float32Array(frames);
+  let peak = 0;
+
+  for (const note of notes) {
+    const startFrame = Math.max(0, Math.floor(note.start * sampleRate));
+    const endFrame = Math.min(frames, Math.floor((note.start + note.duration) * sampleRate));
+    const omega = 2 * Math.PI * note.freq;
+
+    for (let i = startFrame; i < endFrame; i += 1) {
+      const dt = (i - startFrame) / sampleRate;
+      const remaining = note.duration - dt;
+      // Smooth 10 ms attack and 30 ms release prevent clicks.
+      const attack = Math.min(1, dt / 0.01);
+      const release = Math.min(1, remaining / 0.03);
+      // Fundamental + warm decaying overtones for a soft bell/chime timbre.
+      const tone =
+        Math.sin(omega * dt) * Math.exp(-dt * 4.2) +
+        0.26 * Math.sin(2 * omega * dt) * Math.exp(-dt * 7.5) +
+        0.08 * Math.sin(3 * omega * dt) * Math.exp(-dt * 12.0);
+      samples[i] += note.gain * attack * release * tone;
+      const abs = Math.abs(samples[i]);
+      if (abs > peak) peak = abs;
+    }
+  }
+
   const buffer = new ArrayBuffer(44 + frames * 2);
   const view = new DataView(buffer);
   const writeText = (offset: number, text: string): void => {
@@ -47,14 +91,20 @@ function sineWavBlobUrl(
   view.setUint16(34, 16, true); // bits per sample
   writeText(36, "data");
   view.setUint32(40, frames * 2, true);
-  // Bao biên độ (fade in/out) để không có tiếng "cạch" đầu/cuối.
+
+  const scale = peak > 0 ? TARGET_PEAK / peak : 0;
   for (let i = 0; i < frames; i += 1) {
-    const t = i / sampleRate;
-    const envelope = Math.min(1, i / 500, (frames - i) / 500);
-    const value = Math.sin(2 * Math.PI * freq * t) * envelope * 0.5;
-    view.setInt16(44 + i * 2, value * 0x7fff, true);
+    view.setInt16(44 + i * 2, Math.round(samples[i] * scale * 0x7fff), true);
   }
-  return URL.createObjectURL(new Blob([buffer], { type: "audio/wav" }));
+  return buffer;
+}
+
+/**
+ * Trả về `blob:` URL của âm thử melodic để phát bằng `<audio>`.
+ * Dùng blob: (CSP media-src đã cho phép) thay vì data: — tránh phải nới CSP.
+ */
+function melodicChimeBlobUrl(): string {
+  return URL.createObjectURL(new Blob([buildMelodicChimeWav()], { type: "audio/wav" }));
 }
 
 /**
@@ -77,7 +127,7 @@ export function distinctOutputs(devices: Pick<MediaDeviceInfo, "deviceId" | "lab
 }
 
 export function createAudioPort(): Ports["audio"] {
-  const toneUri = sineWavBlobUrl();
+  const toneUri = melodicChimeBlobUrl();
   let current: HTMLAudioElement | null = null;
 
   return {
