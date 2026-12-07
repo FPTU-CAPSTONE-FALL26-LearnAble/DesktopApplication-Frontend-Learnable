@@ -1,6 +1,24 @@
 import { describeElement, enteredAreas } from "@/lib/accessibility/describeElement";
 import { a11ySettingsStore } from "../store/a11ySettings";
 
+const utterance = (text: string, langFrom: Element | null) => {
+  const spoken = new SpeechSynthesisUtterance(text);
+  spoken.rate = a11ySettingsStore.getState().speechRate;
+  spoken.lang = langFrom?.closest("[lang]")?.getAttribute("lang") || document.documentElement.lang || "en";
+  return spoken;
+};
+
+/**
+ * Says `text` once with the computer voice, whether or not Read aloud is on: the confirmation that it went off, and
+ * the start-up hint for a student who has no screen reader yet.
+ */
+export function speakNow(text: string): void {
+  const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
+  if (!synth) return;
+  synth.cancel();
+  synth.speak(utterance(text, null));
+}
+
 /**
  * Explicit alternative for students without an external screen reader.
  * Speaks focused context and changed live messages only after opt-in.
@@ -23,10 +41,7 @@ export function startReadAloud(): () => void {
     const text = [...entered, own].join(". ");
     lastFocus = { target, text: own };
     synth.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = a11ySettingsStore.getState().speechRate;
-    utterance.lang = target.closest("[lang]")?.getAttribute("lang") || document.documentElement.lang || "en";
-    synth.speak(utterance);
+    synth.speak(utterance(text, target));
   };
   const onFocus = (event: FocusEvent) => {
     lastFocus = undefined;
@@ -72,11 +87,7 @@ export function startReadAloud(): () => void {
     // Discard stale queued context; each region contributes its final text once.
     synth.cancel();
     for (const region of messages) {
-      const text = region.textContent!.trim();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.rate = a11ySettingsStore.getState().speechRate;
-      utterance.lang = region.closest("[lang]")?.getAttribute("lang") || document.documentElement.lang || "en";
-      synth.speak(utterance);
+      synth.speak(utterance(region.textContent!.trim(), region));
     }
   });
 

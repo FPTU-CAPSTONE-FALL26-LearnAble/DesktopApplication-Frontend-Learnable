@@ -7,6 +7,7 @@ import { RESOURCE_IPC, type BlockedResource, type ResourceApi } from "@shared/co
 import { EXAM_AUDIO_IPC, type ExamAudioApi } from "@shared/contracts/exam-audio";
 import { RECORDING_UPLOAD_IPC, type RecordingUploadApi } from "@shared/contracts/recording-upload";
 import { PLANTUML_IPC, type PlantUmlApi } from "@shared/contracts/plantuml";
+import { SCREEN_READER_IPC, type ScreenReaderApi } from "@shared/contracts/screen-reader";
 import { LOCKDOWN_IPC, type LockdownApi, type LockdownState } from "@shared/contracts/lockdown";
 import type { ActivitySignal } from "@shared/domain/activity";
 
@@ -60,6 +61,23 @@ const resources: ResourceApi = {
   },
 };
 
+const screenReaderListeners = new Set<(active: boolean) => void>();
+const deliverScreenReader = (_event: unknown, active: unknown) => {
+  if (typeof active !== "boolean") return;
+  for (const listener of screenReaderListeners) { try { listener(active); } catch { /* Isolate UI subscribers. */ } }
+};
+const screenReader: ScreenReaderApi = {
+  active: () => ipcRenderer.invoke(SCREEN_READER_IPC.state),
+  onChange(listener) {
+    if (!screenReaderListeners.size) { ipcRenderer.on(SCREEN_READER_IPC.changed, deliverScreenReader); ipcRenderer.send(SCREEN_READER_IPC.subscribe); }
+    screenReaderListeners.add(listener);
+    return () => {
+      screenReaderListeners.delete(listener);
+      if (!screenReaderListeners.size) { ipcRenderer.removeListener(SCREEN_READER_IPC.changed, deliverScreenReader); ipcRenderer.send(SCREEN_READER_IPC.unsubscribe); }
+    };
+  },
+};
+
 /**
  * MỘT bề mặt API có tên, có kiểu — không bao giờ lộ ipcRenderer (§4).
  * Kênh phải khớp src/main/ipc.ts.
@@ -78,6 +96,7 @@ const learnableApi = {
     enabled: () => ipcRenderer.invoke(PLANTUML_IPC.enabled),
     render: request => ipcRenderer.invoke(PLANTUML_IPC.render, request),
   } satisfies PlantUmlApi,
+  screenReader,
   preflight: {
     prepareSchedule: (scope: ScheduleScope) => ipcRenderer.invoke(PREFLIGHT_IPC.prepareSchedule, scope),
     requestEntry: (id: string) => ipcRenderer.invoke(PREFLIGHT_IPC.entry, id),

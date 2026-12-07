@@ -1,5 +1,5 @@
 import { PersonStanding } from "lucide-react";
-import { accessibilityPanel as t } from "@/strings";
+import { accessibilityPanel as t, readAloudControl } from "@/strings";
 import { CONTRAST_THEMES, toContrastTheme } from "@/shared/a11y/contrastTheme";
 import { vi } from "@/shared/strings/vi";
 import { Button } from "@/shared/ui/primitives/button";
@@ -101,6 +101,7 @@ export function A11ySettingsButton() {
               checked={readAloud}
               onCheckedChange={(checked) => set({ readAloud: checked })}
               aria-describedby="read-aloud-hint"
+              aria-keyshortcuts={readAloudControl.keys}
             />
           </Field>
 

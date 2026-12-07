@@ -34,6 +34,8 @@ import { createVmObserver } from "./vm/observer";
 import { createInputObserver } from "./input/observer";
 import { createExamAudioCache } from "./exam-audio/cache";
 import { registerExamAudioHandlers } from "./exam-audio/ipc";
+import { createScreenReaderWatch } from "./screen-reader/watch";
+import { registerScreenReaderHandlers } from "./screen-reader/ipc";
 import { checkPlantUmlServer, createPlantUmlServerRender } from "./plantuml/render";
 import { registerPlantUmlHandlers } from "./plantuml/ipc";
 import { createBackendClient } from "./preflight/backend-client";
@@ -155,7 +157,18 @@ startDesktopShell(() => {
     if (attemptId) void examAudio.prepare(attemptId);
     else if (["Idle", "Released"].includes(lockdown.state().phase)) examAudio.clear();
   });
-  registerExamAudioHandlers(examAudio, admittedAttempt, () => app.isAccessibilitySupportEnabled(), getMainWindow, getRendererUrl(), examAudioLog);
+  // Fixed install location only, like the companion. Windows' screen reader flag first, Chromium's as the fallback.
+  const screenReader = createScreenReaderWatch({
+    executable: () => process.platform !== "win32" ? null : app.isPackaged
+      ? path.join(process.resourcesPath, "screen-reader/LearnAble.ScreenReaderProbe.exe")
+      : path.join(app.getAppPath(), "out/screen-reader/LearnAble.ScreenReaderProbe.exe"),
+    fallback: () => app.isAccessibilitySupportEnabled(),
+    onFallbackChange: listener => app.on("accessibility-support-changed", listener),
+    log: app.isPackaged ? undefined : (...parts: unknown[]) => console.log("[screen-reader]", ...parts),
+  });
+  app.on("will-quit", () => screenReader.stop());
+  registerScreenReaderHandlers(screenReader, getMainWindow, getRendererUrl());
+  registerExamAudioHandlers(examAudio, admittedAttempt, () => screenReader.active(), getMainWindow, getRendererUrl(), examAudioLog);
   // PlantUML previews: main sends the answer's source to the configured PlantUML server (the restricted exam window
   // cannot reach it). Without a server configured nothing is sent and the workspace shows no preview.
   const plantUmlServer = checkPlantUmlServer(__PLANTUML_URL__, httpHosts);
