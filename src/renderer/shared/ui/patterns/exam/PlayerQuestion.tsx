@@ -112,6 +112,8 @@ export function PlayerQuestion({
             code={typeof answer === "string" ? answer : undefined}
             onCodeChange={(code) => onAnswerChange(code === "" ? undefined : code)}
             onRender={onRenderPlantUml}
+            flagged={flagged}
+            onToggleFlag={onToggleFlag}
             disabled={disabled}
             className={className}
           />
@@ -143,6 +145,8 @@ export function PlayerQuestion({
           onRun={onRunCode}
           lastRun={lastCodeRun}
           runPending={codeRunPending}
+          flagged={flagged}
+          onToggleFlag={onToggleFlag}
           disabled={disabled}
           className={className}
         />

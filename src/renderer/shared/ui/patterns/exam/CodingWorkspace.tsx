@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  Bookmark,
   Code2,
   FileText,
   LoaderCircle,
@@ -66,6 +67,8 @@ export interface CodingWorkspaceProps {
   lastRun?: CodeRunResult;
   /** A run started earlier (before the candidate left and came back) is still going. */
   runPending?: boolean;
+  flagged?: boolean;
+  onToggleFlag?: () => void;
   disabled?: boolean;
   /** "auto" picks split view or tabs from the available width. */
   layout?: SplitLayoutMode;
@@ -161,6 +164,8 @@ export function CodingWorkspace({
   onRun,
   lastRun,
   runPending = false,
+  flagged = false,
+  onToggleFlag,
   disabled = false,
   layout = "auto",
   className,
@@ -355,6 +360,26 @@ export function CodingWorkspace({
     </span>
   );
 
+  const flagButton = onToggleFlag ? (
+    <Button
+      type="button"
+      variant="question-action"
+      size="exam"
+      aria-pressed={flagged}
+      disabled={disabled}
+      onClick={onToggleFlag}
+    >
+      <Bookmark
+        aria-hidden
+        className={cn(
+          "size-[calc(1rem*var(--text-scale))]",
+          flagged && "fill-current",
+        )}
+      />
+      <span>{vi.exam.flagQuestion}</span>
+    </Button>
+  ) : null;
+
   const problem = (
     <section
       aria-labelledby={ids.problem}
@@ -366,7 +391,12 @@ export function CodingWorkspace({
         headingLabelledBy={`${ids.position} ${ids.problem}`}
         hiddenHeading={!split}
         trailing={
-          split ? <div className="ml-auto">{positionLabel}</div> : undefined
+          split ? (
+            <div className="ml-auto flex flex-wrap items-center gap-2 py-1">
+              {positionLabel}
+              {flagButton}
+            </div>
+          ) : undefined
         }
       >
         {strings.problem}
@@ -606,7 +636,10 @@ export function CodingWorkspace({
               expanded && "hidden",
             )}
           >
-            {positionLabel}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {positionLabel}
+              {flagButton}
+            </div>
             <TabsList
               variant="line"
               aria-label={strings.workspaceLabel}

@@ -40,6 +40,18 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
 
   // Controlled so gestures can move through Contents, the questions and Review like the keyboard does.
   const [navigation, setNavigation] = useState<PlayerNavigation>({ questionId: null, view: "contents", filter: "all" });
+  // Remembered per candidate + attempt on this device so flagged questions survive a restart, and cleared on submit.
+  const flagsKey = `learnable.exam.${candidateId}.${snapshot.attemptId}.flags`;
+  const [flagged, setFlagged] = useState<string[]>(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem(flagsKey) ?? "null") as unknown;
+      if (!Array.isArray(stored)) return [];
+      const validIds = new Set(snapshot.questions.map(q => q.attemptQuestionId));
+      return stored.filter((id): id is string => typeof id === "string" && validIds.has(id));
+    } catch {
+      return [];
+    }
+  });
   const [optionsOpen, setOptionsOpen] = useState(false);
   // Controlled so F1 can open Options straight on Keyboard and gestures.
   const [optionsView, setOptionsView] = useState<OptionsView>("menu");
@@ -122,6 +134,12 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
   };
 
   const submitted = submissionState.phase === "submitted";
+  useEffect(() => {
+    try {
+      if (submitted) localStorage.removeItem(flagsKey);
+      else localStorage.setItem(flagsKey, JSON.stringify(flagged));
+    } catch { /* Still works in memory for this session. */ }
+  }, [flagsKey, flagged, submitted]);
   useEffect(() => { if (submitted) activity.end("Submitted"); }, [submitted, activity]);
   // Live Monitoring sees the attempt as connected only while this device can still answer it.
   useMonitoringHeartbeat(snapshot.attemptId, candidateId, !submitted && !timeUp);
@@ -154,10 +172,14 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
 
   return {
     opened: Boolean(attempt), answersStatus: answers.status, submissionState, submitted, storageError, canEdit, problem,
-    questions, essays, gesture, actionTarget, actionsBlocked, entryDescription, lockdownReportsOutage, offline,
+    questions, flagged, essays, gesture, actionTarget, actionsBlocked, entryDescription, lockdownReportsOutage, offline,
     navigation, setNavigation, optionsOpen, setOptionsOpen, optionsView, setOptionsView, confirmOpen, setConfirmOpen,
     playerView, timerVisible, timeLimit, selectSetting, timeUp, runCode,
     retryStorage: () => attempt?.retryStorage(),
+    toggleFlag: (questionId: string) => {
+      if (!canEdit) return;
+      setFlagged(items => items.includes(questionId) ? items.filter(id => id !== questionId) : [...items, questionId]);
+    },
     /**
      * When the student may submit: from anywhere but the review page it goes to that page; from the review page it opens
      * the submit confirmation.
