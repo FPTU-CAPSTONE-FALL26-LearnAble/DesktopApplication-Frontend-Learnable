@@ -117,6 +117,7 @@ pre {
   --focus-ring-offset: var(--focus-ring-offset);
   --color-ring: var(--ring);
   --color-input: var(--input);
+  --color-input-border: var(--input-border);
   --color-checkbox: var(--checkbox);
   --color-kbd: var(--kbd);
   --color-kbd-foreground: var(--kbd-foreground);
