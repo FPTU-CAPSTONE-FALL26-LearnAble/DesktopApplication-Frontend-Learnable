@@ -113,4 +113,27 @@ describe("PlayerQuestion", () => {
     expect(screen.queryByRole("textbox", { name: "PlantUML code editor" })).not.toBeInTheDocument();
     expect(screen.getByRole("textbox")).toBeInTheDocument();
   });
+
+  it.each<[string, PlayerQuestionData]>([
+    ["coding", { ...base, kind: "coding", coding: { language: "c", samples: [] } }],
+    ["PlantUML essay", { ...base, kind: "essay", essay: { format: "PlantUml" } }],
+  ])("forwards flagging to the %s workspace", async (_kind, question) => {
+    const user = userEvent.setup();
+    const onToggleFlag = vi.fn();
+    render(
+      <PlayerQuestion
+        question={question}
+        questionNumber={1}
+        questionCount={1}
+        answer={undefined}
+        flagged
+        onAnswerChange={vi.fn()}
+        onToggleFlag={onToggleFlag}
+      />,
+    );
+    const button = screen.getByRole("button", { name: "Flag" });
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    await user.click(button);
+    expect(onToggleFlag).toHaveBeenCalledTimes(1);
+  });
 });

@@ -205,4 +205,15 @@ describe("PlantUmlWorkspace", () => {
     unmount();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:diagram-1");
   });
+
+  it.each(["split", "tabs"] as const)("shows a Flag toggle button in %s layout when onToggleFlag is provided", async (layout) => {
+    const user = userEvent.setup();
+    const onToggleFlag = vi.fn();
+    setup({ layout, flagged: true, onToggleFlag });
+    const button = screen.getByRole("button", { name: "Flag" });
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    expect(button).toHaveAttribute("data-size", "exam");
+    await user.click(button);
+    expect(onToggleFlag).toHaveBeenCalledTimes(1);
+  });
 });

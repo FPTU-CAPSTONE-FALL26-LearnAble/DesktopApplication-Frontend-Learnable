@@ -10,6 +10,7 @@ import {
   type Ref,
 } from "react";
 import {
+  Bookmark,
   Code2,
   Columns2,
   Eye,
@@ -63,6 +64,8 @@ export interface PlantUmlWorkspaceProps {
   onCodeChange: (code: string) => void;
   /** Draws the diagram. Without it the workspace still takes the answer, with no preview. */
   onRender?: PlantUmlRenderer;
+  flagged?: boolean;
+  onToggleFlag?: () => void;
   disabled?: boolean;
   layout?: SplitLayoutMode;
   defaultArrangement?: PlantUmlArrangement;
@@ -144,6 +147,8 @@ export function PlantUmlWorkspace({
   code,
   onCodeChange,
   onRender,
+  flagged = false,
+  onToggleFlag,
   disabled = false,
   layout = "auto",
   defaultArrangement = "side",
@@ -314,6 +319,26 @@ export function PlantUmlWorkspace({
     </span>
   );
 
+  const flagButton = onToggleFlag ? (
+    <Button
+      type="button"
+      variant="question-action"
+      size="exam"
+      aria-pressed={flagged}
+      disabled={disabled}
+      onClick={onToggleFlag}
+    >
+      <Bookmark
+        aria-hidden
+        className={cn(
+          "size-[calc(1rem*var(--text-scale))]",
+          flagged && "fill-current",
+        )}
+      />
+      <span>{vi.exam.flagQuestion}</span>
+    </Button>
+  ) : null;
+
   const toolbar = (
     <div className="flex flex-wrap items-center gap-2">
       {split ? (
@@ -390,7 +415,12 @@ export function PlantUmlWorkspace({
         headingLabelledBy={`${ids.position} ${ids.requirements}`}
         hiddenHeading={!split}
         trailing={
-          split ? <div className="ml-auto">{positionLabel}</div> : undefined
+          split ? (
+            <div className="ml-auto flex flex-wrap items-center gap-2 py-1">
+              {positionLabel}
+              {flagButton}
+            </div>
+          ) : undefined
         }
       >
         {strings.requirements}
@@ -666,7 +696,10 @@ export function PlantUmlWorkspace({
           className="min-h-0 flex-1"
         >
           <div className="flex flex-col gap-2 rounded border border-border bg-card p-3">
-            {positionLabel}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {positionLabel}
+              {flagButton}
+            </div>
             <TabsList
               variant="line"
               aria-label={strings.workspaceLabel}
