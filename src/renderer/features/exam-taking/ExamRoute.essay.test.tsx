@@ -120,7 +120,7 @@ it("opens a PlantUML question in the PlantUML workspace, shows its line count an
   const user = userEvent.setup();
   try {
     await screen.findByText("Answers saved");
-    expect(screen.getByText("PlantUML")).toBeInTheDocument();
+    expect(screen.getByText(/1 PlantUML/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /^Question 3,/ }));
     expect(screen.queryByRole("textbox", { name: "Write your essay" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "PlantUML code" })).toBeInTheDocument();

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { AssessmentPlayerDemoRoute } from "./AssessmentPlayerDemoRoute";
@@ -17,11 +17,11 @@ describe("AssessmentPlayerDemoRoute", () => {
   afterEach(() => {
     vi.clearAllMocks();
   });
-  it("opens a question from the table of contents and records a response", async () => {
+  it("starts at question 1 from the briefing and records a response", async () => {
     const user = userEvent.setup();
     renderPlayer();
 
-    await user.click(screen.getByRole("button", { name: "1 Unattempted Multiple choice" }));
+    await user.click(screen.getByRole("button", { name: "Start question 1" }));
     expect(screen.getByRole("heading", { name: /single entry point for routing requests/i })).toBeInTheDocument();
 
     const response = screen.getByRole("radio", { name: "API Gateway" });
@@ -29,24 +29,24 @@ describe("AssessmentPlayerDemoRoute", () => {
     expect(response).toHaveAttribute("aria-checked", "true");
   });
 
-  it("can flag a question and filter the table of contents", async () => {
+  it("can flag a question and find it under Flagged on review", async () => {
     const user = userEvent.setup();
     renderPlayer();
 
-    await user.click(screen.getByRole("button", { name: "1 Unattempted Multiple choice" }));
+    await user.click(screen.getByRole("button", { name: "Start question 1" }));
     await user.click(screen.getByRole("button", { name: "Flag" }));
-    await user.click(screen.getByRole("button", { name: "Previous" }));
-    await user.click(screen.getByRole("tab", { name: /Flagged \(1\)/i }));
+    await user.click(screen.getByRole("button", { name: "Review and submit" }));
 
-    expect(screen.getByRole("button", { name: "1 Unattempted Multiple choice Flagged" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "2 Unattempted Multiple response" })).not.toBeInTheDocument();
+    const flaggedGroup = screen.getByRole("region", { name: "Flagged (1)" });
+    expect(within(flaggedGroup).getByRole("button", { name: "Question 1, Multiple choice, Not attempted, Flagged" })).toBeInTheDocument();
+    expect(within(flaggedGroup).getAllByRole("button")).toHaveLength(1);
   });
 
   it("shows the supporting image for the multiple-response question", async () => {
     const user = userEvent.setup();
     renderPlayer();
 
-    await user.click(screen.getByRole("button", { name: "2 Unattempted Multiple response" }));
+    await user.click(screen.getByRole("button", { name: "Question 2, not answered" }));
     expect(screen.getByRole("img", { name: "An 18th-century economist portrait" })).toBeInTheDocument();
   });
 
@@ -74,7 +74,7 @@ describe("AssessmentPlayerDemoRoute", () => {
     expect(screen.getByRole("heading", { name: /single entry point for routing requests/i })).toBeInTheDocument();
 
     await user.click(previous);
-    expect(screen.getByRole("tablist", { name: "Filter questions" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start question 1" })).toBeInTheDocument();
 
     await user.click(next);
     await user.click(next);
@@ -196,14 +196,14 @@ describe("AssessmentPlayerDemoRoute", () => {
     renderPlayer();
 
     await user.click(screen.getByRole("button", { name: "Review and submit" }));
-    await user.click(screen.getByRole("button", { name: "Finish & submit" }));
+    await user.click(screen.getAllByRole("button", { name: "Finish & submit" })[0]);
     expect(screen.getByRole("dialog", { name: "Submit this attempt?" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Continue exam" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Review your answers" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Finish & submit" }));
+    await user.click(screen.getAllByRole("button", { name: "Finish & submit" })[0]);
     await user.click(screen.getByRole("button", { name: "Confirm submission" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });

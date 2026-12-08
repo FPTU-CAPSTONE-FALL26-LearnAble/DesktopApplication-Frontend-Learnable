@@ -38,7 +38,7 @@ describe("AssessmentPlayer shared scenario", () => {
   it("renders no scenario UI when the exam has no scenario", async () => {
     const { user } = renderPlayer();
     expect(screen.queryByRole("heading", { name: "Shared scenario" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /1 Unattempted/ }));
+    await user.click(screen.getByRole("button", { name: "Start question 1" }));
     expect(screen.queryByRole("button", { name: /shared scenario/i })).not.toBeInTheDocument();
   });
 
@@ -56,7 +56,7 @@ describe("AssessmentPlayer shared scenario", () => {
   it("toggles the docked scenario sidebar during questions, keeps it open across questions, and closes on Escape", async () => {
     const { container, user } = renderPlayer({ scenario });
 
-    await user.click(screen.getByRole("button", { name: /1 Unattempted/ }));
+    await user.click(screen.getByRole("button", { name: "Start question 1" }));
     const toggle = screen.getByRole("button", { name: "Show shared scenario" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
 

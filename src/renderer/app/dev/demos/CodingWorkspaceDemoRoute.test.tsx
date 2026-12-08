@@ -101,7 +101,7 @@ describe("CodingWorkspaceDemoRoute", () => {
     renderDemo();
 
     await user.click(screen.getByRole("button", { name: "Review and submit" }));
-    await user.click(screen.getByRole("button", { name: "Finish & submit" }));
+    await user.click(screen.getAllByRole("button", { name: "Finish & submit" })[0]);
     expect(screen.getByRole("dialog", { name: "Submit this attempt?" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Confirm submission" }));
