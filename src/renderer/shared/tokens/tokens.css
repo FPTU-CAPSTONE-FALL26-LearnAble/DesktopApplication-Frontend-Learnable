@@ -48,7 +48,8 @@
   --warning-foreground: var(--color-yellow-900);
   --success: var(--color-green-100);
   --success-foreground: var(--color-green-900);
-  --success-border: var(--color-green-500);
+  /* green-700 keeps the edge at 4.5:1 on the success fill; green-500 was 2.0:1 (WCAG 1.4.11). */
+  --success-border: var(--color-green-700);
   --info: var(--color-blue-100);
   --info-foreground: var(--color-blue-900);
   --destructive: var(--color-red-600);
@@ -58,8 +59,10 @@
   --danger-foreground: var(--color-red-900);
   --border: var(--color-slate-300);
   --input: var(--color-slate-200);
-  --input-border: var(--color-neutral-400);
-  --checkbox: color-mix(in srgb, var(--foreground) 40%, transparent);
+  /* Field outlines need 3:1 against the page (WCAG 1.4.11): neutral-500 is 4.7:1, neutral-400 was 2.6:1. */
+  --input-border: var(--color-neutral-500);
+  /* Empty radio and checkbox outlines: 4.7:1 on the page; 40% of the text colour was 2.8:1 (WCAG 1.4.11). */
+  --checkbox: var(--color-neutral-500);
   --color-focus: var(--color-brand-600);
   --ring: var(--color-brand-600);
   --focus-ring-width: 4px;
@@ -78,15 +81,18 @@
   --sidebar-accent-foreground: var(--color-brand-950);
   --sidebar-border: var(--color-slate-200);
   --sidebar-ring: var(--color-brand-600);
-  --player-accent: #ea580c;
+  /* orange-700: white text on Finish & submit and the current-question tile is 5.2:1; #ea580c was 3.6:1 (WCAG 1.4.3). */
+  --player-accent: var(--color-orange-700);
   --player-accent-foreground: #ffffff;
   --player-accent-soft: #ffede6;
   --player-accent-soft-foreground: #c2410c;
-  --player-accent-soft-border: #fed7aa;
+  /* The selected option's edge needs 3:1 against the page (WCAG 1.4.11): 3.6:1; #fed7aa was 1.4:1. */
+  --player-accent-soft-border: var(--color-orange-600);
   --player-selected-border: transparent;
   --player-flag: #fefce8;
   --player-flag-foreground: #854d0e;
-  --player-flag-border: #fde047;
+  /* yellow-700: the flagged tile's edge is 4.9:1 on the page; #fde047 was 1.3:1 (WCAG 1.4.11). */
+  --player-flag-border: var(--color-yellow-700);
   --player-table-header: #f9fafb;
   --player-neutral-badge: #f3f4f6;
   --player-neutral-badge-foreground: #4b5563;
@@ -133,9 +139,11 @@
   --card-foreground: var(--color-neutral-50);
   --popover: var(--color-neutral-900);
   --popover-foreground: var(--color-neutral-50);
-  --primary: var(--color-brand-600);
-  --primary-foreground: var(--color-white);
-  --primary-hover: var(--color-brand-600);
+  /* Primary is also link and text colour here: brand-400 is 6.3:1 on the page (brand-600 was 4.0:1), with black
+     button labels at 6.7:1 (white on brand-400 would fail). */
+  --primary: var(--color-brand-400);
+  --primary-foreground: var(--color-black);
+  --primary-hover: var(--color-brand-300);
   --secondary: var(--color-neutral-800);
   --secondary-foreground: var(--color-neutral-50);
   --muted: var(--color-neutral-800);
@@ -150,7 +158,8 @@
   --info: var(--color-blue-900);
   --info-foreground: var(--color-blue-100);
   --destructive: var(--color-red-400);
-  --destructive-foreground: var(--color-white);
+  /* Black on red-400 is 7.3:1; white was 2.9:1 (WCAG 1.4.3). */
+  --destructive-foreground: var(--color-black);
   --danger: var(--color-red-950);
   --danger-foreground: var(--color-red-200);
   --border: var(--color-neutral-800);
