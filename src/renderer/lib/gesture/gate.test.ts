@@ -51,9 +51,10 @@ describe("gesture gate", () => {
     expect(run(createGestureGate(settings()), [["THUMB_UP", 0.99, 0], ["Victory", 0.99, 10]])).toEqual([]);
   });
 
-  it("keeps the built-in behaviour: open palm, closed fist and thumb up at 0.7 confidence", () => {
+  it("keeps the built-in behaviour: open palm, thumb down and thumb up at 0.7 confidence; the fist is left for submitting", () => {
     const gate = createGestureGate(DEFAULT_GESTURE_SETTINGS);
-    expect(run(gate, [["OPEN_PALM", 0.7, 0], ["CLOSED_FIST", 0.7, 1200], ["THUMB_UP", 0.7, 2400]])).toEqual(["next", "prev", "confirm"]);
+    expect(run(gate, [["OPEN_PALM", 0.7, 0], ["THUMB_DOWN", 0.7, 1200], ["THUMB_UP", 0.7, 2400], ["CLOSED_FIST", 0.9, 3600]]))
+      .toEqual(["next", "prev", "confirm"]);
   });
 
   it("follows the university's recorded configuration: remapped, added and switched-off bindings", () => {

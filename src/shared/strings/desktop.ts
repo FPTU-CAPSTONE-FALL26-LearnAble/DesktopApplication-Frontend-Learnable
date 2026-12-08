@@ -450,7 +450,9 @@ function gestureNotices(setup: GestureSetup | undefined): string[] {
     return ["Your university's gesture settings could not be loaded, so the built-in gesture settings are in use. The keyboard works as usual."];
   return setup.ignored.map(({ gestureCode, actionCode, reason }) => reason === "gesture"
     ? `${codeName(gestureCode)} is set to ${codeName(actionCode)}, but this computer cannot recognise that gesture. Use the keyboard for it.`
-    : `${codeName(gestureCode)} is set to ${codeName(actionCode)}, which this exam player does not offer. Use the keyboard for it.`);
+    : reason === "reserved"
+      ? `${codeName(gestureCode)} is set to ${codeName(actionCode)}, but a closed fist held for 5 seconds submits the exam, so it does nothing else. Use the keyboard for it.`
+      : `${codeName(gestureCode)} is set to ${codeName(actionCode)}, which this exam player does not offer. Use the keyboard for it.`);
 }
 
 const cameraReasonText: Record<CameraErrorReason, string> = {
@@ -674,6 +676,8 @@ export const examPlayer = {
       optionD: "Choose option D",
       read: "Read what has focus",
     },
+    /** BR-19: listed with the gestures whenever gesture input is offered. */
+    submitHold: { action: "Submit the exam (opens the confirmation)", gesture: "Closed fist held for 5 seconds" },
     gestures: {
       OPEN_PALM: "Open palm",
       CLOSED_FIST: "Closed fist",

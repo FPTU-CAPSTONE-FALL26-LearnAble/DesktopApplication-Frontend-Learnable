@@ -1,6 +1,7 @@
 import { FilesetResolver, GestureRecognizer } from "@mediapipe/tasks-vision";
 import type { GestureAction, GestureSettings, RecognizedGesture } from "@shared/domain/gestures";
 import { createGestureGate } from "./gate";
+import { createSubmitHold, type SubmitHoldEvent } from "./submitHold";
 import { GESTURE_MODEL_URL, MEDIAPIPE_WASM_URL } from "../vision/assets";
 
 /**
@@ -51,6 +52,8 @@ export async function startGestureRecognition(opts: {
   /** Threshold, hold, cooldown, release and bindings: the university's, or the built-in ones. */
   settings: GestureSettings;
   onAction: (action: GestureAction, gesture: string) => void;
+  /** BR-19: the closed fist held to submit began, ended early, or lasted the full five seconds. */
+  onSubmitHold?: (event: SubmitHoldEvent) => void;
   /** Development preview only: called with every recognised frame. */
   onFrame?: (frame: GestureFrame) => void;
 }): Promise<GestureController> {
@@ -74,6 +77,7 @@ export async function startGestureRecognition(opts: {
 
   let stopped = false;
   const gate = createGestureGate(opts.settings);
+  const submitHold = createSubmitHold({ minScore: opts.settings.minScore });
 
   const loop = (): void => {
     if (stopped) return;
@@ -92,6 +96,8 @@ export async function startGestureRecognition(opts: {
       });
       const action = gate(gesture, top?.score ?? 0, now);
       if (action && gesture) opts.onAction(action, gesture);
+      const held = submitHold(gesture, top?.score ?? 0, now);
+      if (held) opts.onSubmitHold?.(held);
     }
     requestAnimationFrame(loop);
   };
