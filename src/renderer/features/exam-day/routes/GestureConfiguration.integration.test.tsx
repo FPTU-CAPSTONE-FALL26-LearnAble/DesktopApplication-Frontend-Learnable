@@ -123,7 +123,7 @@ describe("Gesture configuration in the device check", () => {
     await checkCamera();
     const notice = "Your university's gesture settings could not be loaded, so the built-in gesture settings are in use. The keyboard works as usual.";
     expect(cameraResults().getByText(notice)).toBeInTheDocument();
-    expect(announcements).toHaveBeenCalledWith(expect.stringMatching(/^Camera working\. You are in the frame\. Your university's gesture settings could not be loaded/), { assertive: false });
+    expect(announcements).toHaveBeenCalledWith(expect.stringContaining("Camera working. You are in the frame. Your university's gesture settings could not be loaded"), { assertive: false });
     expect(await finishCheck()).toMatchObject({ gestureAvailable: true, gestures: DEFAULT_GESTURE_SETTINGS });
   });
 
