@@ -645,6 +645,14 @@ export const examPlayer = {
   cannotClear: "Clearing an answer is not supported by this exam yet. Your saved answer has been retained.",
   /** Read with the contents heading when the live exam opens. */
   entryTimeRemaining: (minutes: number) => `Time remaining: about ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`,
+  /**
+   * Spoken once when a restarted exam reopens on the question (or Review) the student was on, where the contents
+   * heading and its time left are not read (UC-18).
+   */
+  resumedAt: (where: string, minutes: number) =>
+    `Exam resumed on ${where}. Your answers are kept. Time remaining: about ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`,
+  resumedQuestion: (number: number) => `question ${number}`,
+  resumedReview: "Review",
   /** Read with the contents heading after the time left: where the list of controls is. */
   controlsHint: "Press F1 for your keyboard shortcuts and hand gestures.",
   /** Options → Keyboard and gestures: the controls in force in this attempt. */

@@ -23,6 +23,7 @@ import { useProctoringRecording, type RecordingNotice } from "./useProctoringRec
 import { useActionCues } from "./useActionCues";
 import { usePresenceMonitor } from "../presence/usePresenceMonitor";
 import { cues } from "@/lib/audio/cues";
+import { announce } from "@/shared/a11y/announcer";
 
 export interface ActivePlayerInput {
   snapshot: AttemptSnapshot;
@@ -85,6 +86,16 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
   // Where the list of keyboard shortcuts and gestures is follows it.
   const [entryDescription] = useState(() =>
     `${examPlayer.entryTimeRemaining(Math.max(1, Math.ceil(remainingMs / 60_000)))} ${examPlayer.controlsHint}`);
+
+  // A restart that reopens past the contents skips the heading that says the time left, so it is said here, once,
+  // with the time left at the moment the exam reopened.
+  const [resumeNotice] = useState(() => {
+    if (navigation.view === "contents") return null;
+    const where = navigation.view === "review" ? examPlayer.resumedReview
+      : examPlayer.resumedQuestion(snapshot.questions.findIndex(q => q.attemptQuestionId === navigation.questionId) + 1);
+    return examPlayer.resumedAt(where, Math.max(1, Math.ceil(remainingMs / 60_000)));
+  });
+  useEffect(() => { if (resumeNotice) announce(resumeNotice); }, [resumeNotice]);
 
   const lockdownReportsOutage = connectivity !== undefined && connectivity !== "connected";
   useOutageAnnouncement(answers.status, lockdownReportsOutage);

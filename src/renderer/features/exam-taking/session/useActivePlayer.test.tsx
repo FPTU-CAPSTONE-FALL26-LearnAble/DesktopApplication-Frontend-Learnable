@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
 import { serverClock } from "@/lib/time/serverClock";
+import { announce } from "@/shared/a11y/announcer";
 import { useActivePlayer, type ActivePlayerInput } from "./useActivePlayer";
 
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string }[] };
@@ -28,6 +29,8 @@ vi.mock("./useProctoringRecording", () => ({
   useProctoringRecording: (...args: unknown[]) => { recording.onNotice = args[5] as typeof recording.onNotice; },
 }));
 
+vi.mock("@/shared/a11y/announcer", () => ({ announce: vi.fn() }));
+
 const data = snapshot();
 const question = data.questions[0]!;
 const input = (overrides: Partial<ActivePlayerInput> = {}): ActivePlayerInput => ({
@@ -37,7 +40,7 @@ beforeEach(() => {
   serverClock.sync(new Date().toISOString(), Date.now(), Date.now());
   engines.deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
 });
-afterEach(() => vi.clearAllMocks());
+afterEach(() => { vi.clearAllMocks(); localStorage.clear(); });
 
 it("passes edits to the answers engine while the student may answer", () => {
   const { result } = renderHook(() => useActivePlayer(input()));
@@ -127,4 +130,18 @@ it("logs the recording camera being lost, blocked and back", () => {
     { type: "CAMERA_RESTORED", metadata: {} },
     { type: "CAMERA_UNAVAILABLE", metadata: { reasonCode: "PermissionDenied" } },
   ]);
+});
+
+it("says where a restarted exam reopened and the time left, once, when it skips the contents", () => {
+  localStorage.setItem(`learnable.exam.c.${data.attemptId}.position`, JSON.stringify({ view: "question", questionId: question.attemptQuestionId }));
+  const { result, rerender } = renderHook(() => useActivePlayer(input()));
+  expect(result.current.navigation).toMatchObject({ view: "question", questionId: question.attemptQuestionId });
+  expect(announce).toHaveBeenCalledWith("Exam resumed on question 1. Your answers are kept. Time remaining: about 30 minutes.");
+  rerender();
+  expect(vi.mocked(announce).mock.calls.filter(([text]) => String(text).startsWith("Exam resumed"))).toHaveLength(1);
+});
+
+it("says nothing extra when the exam opens on the contents, where the heading reads the time left", () => {
+  renderHook(() => useActivePlayer(input()));
+  expect(vi.mocked(announce).mock.calls.some(([text]) => String(text).startsWith("Exam resumed"))).toBe(false);
 });

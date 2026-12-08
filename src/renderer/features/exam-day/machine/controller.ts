@@ -1,4 +1,4 @@
-import type { DeviceResult, Event, MachineState, TestDayPorts } from "./types";
+import type { Event, MachineState, TestDayController, TestDayPorts } from "./types";
 import { examChoiceId } from "@shared/domain/enrollment";
 import { playerAttemptSchema } from "@shared/contracts/exam";
 import { StartRefused } from "@shared/domain/start-refusal";
@@ -13,25 +13,6 @@ const codeOf = (error: unknown) => error instanceof ApiFailure ? error.detail.co
 function isEligibleChoice(status: EntryStatus) {
   return !["Draft", "Closed", "Cancelled"].includes(status.scheduleStatus)
     && (status.state === "NotCheckedIn" || isBlockedEntry(status) || permitsWaiting(status) || permitsAdmission(status));
-}
-
-export interface TestDayController {
-  signedIn(): Promise<void>;
-  /** The student installs the university's new gesture settings on the update screen, then the flow continues. */
-  updateGestureSettings(): Promise<void>;
-  retryLoad(): Promise<void>;
-  refreshSchedules(): Promise<void>;
-  confirmExam(choiceId: string): Promise<void>;
-  chooseAnother(devStepBack?: boolean): void;
-  devicesDone(result: DeviceResult): Promise<void>;
-  /** Read again whichever notice failed to load or to save. */
-  retryConsent(): Promise<void>;
-  /** The student agrees to every notice shown on the consent screen: each is saved in turn, activity first. */
-  acceptConsent(): Promise<void>;
-  /** Recovery only: reconcile an existing attempt before retrying admission. */
-  retryStart(preflightId?: string): Promise<void>;
-  signOut(): void;
-  dispose(): void;
 }
 
 /** Owns admission side effects; views never trigger a normal Start request. */
@@ -84,7 +65,12 @@ export function createTestDayController(opts: {
 
   function send(event: Event) {
     dispatch(event);
-    if (getState().step === "ended") invalidate();
+    if (getState().step === "ended") {
+      // Over (submitted, checked out, cancelled): a saved device check has nothing left to resume.
+      const ended = getState().context.enrollment;
+      if (ended) ports.resume?.clearDevices(ended.scheduleId);
+      invalidate();
+    }
     else if (getState().step === "inExam") stopPolling();
     // Reaching the consent screen with a notice not read yet (first time, after a consent refusal, or after a changed
     // version) reads it. Both are read together so the screen shows once, complete.
@@ -259,6 +245,11 @@ export function createTestDayController(opts: {
     return pending;
   }
 
+  /** Chooses the schedule, with the device check this computer kept for it if its attempt is resumed. */
+  function confirm(scheduleId: string) {
+    send({ type: "SCHEDULE_CONFIRMED", scheduleId, resumeDevices: ports.resume?.savedDevices(scheduleId) ?? null });
+  }
+
   async function loadStatus(): Promise<void> {
     const s = scope();
     if (!s) return;
@@ -310,7 +301,15 @@ export function createTestDayController(opts: {
       }));
       if (statusAbort === abort) statusAbort = null;
       if (!checkingChoices() || abort.signal.aborted) return;
-      send({ type: "AVAILABILITY_LOADED", enrollments: checked.filter(exam => exam !== null), statuses, failed });
+      const available = checked.filter(exam => exam !== null);
+      send({ type: "AVAILABILITY_LOADED", enrollments: available, statuses, failed });
+      // An attempt already started (crash, lost connection) is resumed without asking the student to choose it again.
+      const started = available.find(exam => statuses[exam.scheduleId]?.state === "InProgress" && permitsAdmission(statuses[exam.scheduleId]));
+      if (started && getState().step === "confirmExam") {
+        confirm(started.scheduleId);
+        if (getState().step === "loading") await loadStatus();
+        return;
+      }
       scheduleAvailabilityPoll(epoch);
     } catch {
       if (checkingChoices()) {
@@ -386,7 +385,7 @@ export function createTestDayController(opts: {
         return;
       }
       send({ type: "CONFIRMATION_CANCELLED" });
-      send({ type: "SCHEDULE_CONFIRMED", scheduleId: selected.scheduleId });
+      confirm(selected.scheduleId);
       if (getState().step === "loading") await loadStatus();
     },
     chooseAnother(devStepBack = false) {
@@ -401,6 +400,7 @@ export function createTestDayController(opts: {
       const s = scope();
       if (!s || !active(s) || getState().step !== "devices") return Promise.resolve();
       send({ type: "LOCAL_DEVICES_DONE", result });
+      if (getState().context.deviceResult === result) ports.resume?.saveDevices(s.id, result);
       return scheduleAdmission();
     },
     retryConsent: async () => { await Promise.all([loadActivityPolicy(), loadRecordingPolicy()]); },
