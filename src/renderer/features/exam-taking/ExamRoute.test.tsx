@@ -318,7 +318,7 @@ it("offers the app's colour theme and the player's text size without Language, a
   a11ySettingsStore.getState().set({ theme: "default" });
 });
 
-it("toggles flagged questions, keeps them across a restart, and clears them on submission", async () => {
+it("toggles flagged questions, keeps them and the open question across a restart, and clears both on submission", async () => {
   const start = cases.find(c => c.name === "submission-start")!;
   const accepted = cases.find(c => c.name === "submission-accepted")!;
   const data = JSON.parse(start.response).data;
@@ -343,11 +343,11 @@ it("toggles flagged questions, keeps them across a restart, and clears them on s
   expect(screen.getByText(/1 flagged/)).toBeInTheDocument();
   first.unmount();
 
-  // Reopening the same attempt restores the flagged state.
+  // Reopening the same attempt restores the flagged state, on the question the student was on, not the briefing.
   renderAt(data.attemptId, <ExamRoute candidateId="flag-ui" />);
   await screen.findByText("Answers saved");
   expect(screen.getByText(/1 flagged/)).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Next" }));
+  expect(screen.queryByRole("button", { name: "Start question 1" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: /^Flag/ })).toHaveAttribute("aria-pressed", "true");
 
   // Submitting clears the stored flags for this attempt.
@@ -356,4 +356,5 @@ it("toggles flagged questions, keeps them across a restart, and clears them on s
   await user.click(screen.getByRole("button", { name: "Confirm submission" }));
   await screen.findByText("Submission confirmed. Editing is closed.");
   expect(localStorage.getItem(`learnable.exam.flag-ui.${data.attemptId}.flags`)).toBeNull();
+  expect(localStorage.getItem(`learnable.exam.flag-ui.${data.attemptId}.position`)).toBeNull();
 });

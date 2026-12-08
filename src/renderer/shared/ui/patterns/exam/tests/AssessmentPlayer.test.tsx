@@ -37,12 +37,24 @@ function renderPlayer(props: Partial<AssessmentPlayerProps> = {}) {
 }
 
 describe("AssessmentPlayer", () => {
-  it("opens on the contents table with the candidate and title", () => {
-    renderPlayer();
+  it("opens on a briefing with the candidate and title", () => {
+    renderPlayer({ entryDescription: "You have 60 minutes left." });
     expect(screen.getByText("C1 - Candidate")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Demo assessment" })).toHaveClass("sr-only");
-    expect(screen.getByRole("heading", { level: 2, name: "Demo assessment" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "1 Unattempted Multiple choice" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Demo assessment" })).toHaveAccessibleDescription(
+      "This exam has 2 questions: 1 multiple choice and 1 essay. You have 60 minutes left. " +
+        "You can flag a question to come back to it, and change any answer until you submit.",
+    );
+    expect(within(screen.getByRole("main")).queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+  });
+
+  it("starts at question 1 and goes back to the briefing from it", async () => {
+    const { user } = renderPlayer();
+    await user.click(screen.getByRole("button", { name: "Start question 1" }));
+    expect(screen.getByRole("heading", { level: 2, name: /First stem/ })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Previous" }));
+    expect(screen.getByRole("heading", { level: 2, name: "Demo assessment" })).toHaveFocus();
   });
 
   it("reports answers and flags for the current question", async () => {
@@ -52,13 +64,6 @@ describe("AssessmentPlayer", () => {
     expect(onAnswerChange).toHaveBeenCalledWith("one", "A");
     await user.click(screen.getByRole("button", { name: "Flag" }));
     expect(onToggleFlag).toHaveBeenCalledWith("one");
-  });
-
-  it("filters the contents to unanswered questions", async () => {
-    const { user } = renderPlayer({ answers: { one: "A" } });
-    await user.click(screen.getByRole("tab", { name: /Not attempted \(1\)/ }));
-    expect(screen.queryByRole("button", { name: /^1 Answered/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "2 Unattempted Essay" })).toBeInTheDocument();
   });
 
   it("submits from review and shows answered, flagged, and unattempted status badges", async () => {

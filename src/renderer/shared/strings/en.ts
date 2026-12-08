@@ -8,6 +8,12 @@ function enQuestionRanges(ranges: readonly (readonly [number, number])[]): strin
   return `${single ? "question" : "questions"} ${list}`;
 }
 
+/** "Multiple choice" reads as "multiple choice" mid-sentence; "PlantUML" and "Coding (C)" keep their capitals. */
+function typeName(title: string): string {
+  const rest = title.slice(1);
+  return rest === rest.toLowerCase() ? title.toLowerCase() : title;
+}
+
 /** English-only interface copy shared by the web and desktop clients. */
 export const en = {
   app: {
@@ -585,6 +591,16 @@ export const en = {
       controlsNoKeyboard: "You have no keyboard shortcuts of your own. Tab, Shift+Tab, Enter and Space work as usual.",
       controlsGesturesOff: "Hand gestures are off for this exam.",
       controlsSubmitNote: "Submitting always asks you to confirm first.",
+      /** The briefing on the contents screen; types are question titles with counts, in exam order. */
+      briefingQuestions: (total: number, types: readonly { title: string; count: number }[]) => {
+        const head = `This exam has ${total} ${total === 1 ? "question" : "questions"}`;
+        if (types.length === 0) return `${head}.`;
+        if (types.length === 1) return `${head}, all ${typeName(types[0].title)}.`;
+        const parts = types.map(({ title, count }) => `${count} ${typeName(title)}`);
+        return `${head}: ${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}.`;
+      },
+      briefingRules: "You can flag a question to come back to it, and change any answer until you submit.",
+      startFirstQuestion: "Start question 1",
       reviewHeading: "Review your answers",
       unattemptedSummary: (count: number) => `You have ${count} unattempted questions.`,
       reviewBreakdown: (answered: number, flagged: number, unattempted: number, total: number) =>
