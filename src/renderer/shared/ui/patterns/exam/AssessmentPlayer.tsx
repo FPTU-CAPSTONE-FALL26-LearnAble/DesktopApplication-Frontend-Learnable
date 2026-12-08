@@ -1,16 +1,14 @@
 /* SYNCED FROM learnable-web — do not edit in this repo.
    Edit src/shared/... in learnable-web and run pnpm sync:ui. */
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { BookOpen, Check, Menu } from "lucide-react";
+import { ArrowRight, BookOpen, Check, Menu } from "lucide-react";
 import { Button } from "@/shared/ui/primitives/button";
-import { Tabs, TabsContent } from "@/shared/ui/primitives/tabs";
 import { vi } from "@/shared/strings/vi";
 import {
   answerState,
   type Answer,
   type Answers,
   type CodeRunResult,
-  type PlayerFilter,
   type PlayerNavigation,
   type PlayerQuestion as PlayerQuestionData,
   type PlayerScenario,
@@ -29,7 +27,6 @@ import {
 } from "./AssessmentPlayerOptions";
 import { AssessmentPlayerShell } from "./AssessmentPlayerShell";
 import { PlayerQuestion } from "./PlayerQuestion";
-import { QuestionContentsTable } from "./QuestionContentsTable";
 import { QuestionReviewList } from "./QuestionReviewList";
 import { QuestionNavigatorPanel } from "./QuestionNavigatorPanel";
 import { QuestionStrip, type TestsSummary } from "./QuestionStrip";
@@ -100,8 +97,6 @@ export interface AssessmentPlayerProps {
   scenario?: PlayerScenario | null;
 }
 
-const filters: PlayerFilter[] = ["all", "unanswered", "flagged"];
-
 /**
  * Full-window assessment player: contents, one question at a time, and review.
  * Answers and flags are controlled so the host can persist them.
@@ -153,7 +148,7 @@ export function AssessmentPlayer({
     filter: "all",
   });
   const position = navigation ?? localNavigation;
-  const { view, filter } = position;
+  const { view } = position;
   const [showEntryDescription, setShowEntryDescription] = useState(true);
   useEffect(() => {
     if (view !== "contents") setShowEntryDescription(false);
@@ -262,26 +257,20 @@ export function AssessmentPlayer({
   const answeredCount = questions.filter((question) =>
     answerState(answers[question.id]),
   ).length;
-  const flaggedCount = questions.filter((question) =>
-    flagged.includes(question.id),
-  ).length;
   const unattemptedNumbers = questions.flatMap((question, i) =>
     answerState(answers[question.id]) ? [] : [i + 1],
   );
   const flaggedNumbers = questions.flatMap((question, i) =>
     flagged.includes(question.id) ? [i + 1] : [],
   );
-  const visibleQuestions = useMemo(
-    () =>
-      questions.filter((question) =>
-        filter === "all"
-          ? true
-          : filter === "unanswered"
-            ? !answerState(answers[question.id])
-            : flagged.includes(question.id),
-      ),
-    [answers, filter, flagged, questions],
-  );
+  // "Multiple choice" ×1, "Multiple response" ×1, in the order they first appear.
+  const questionTypes = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const question of questions) {
+      counts.set(question.title, (counts.get(question.title) ?? 0) + 1);
+    }
+    return [...counts].map(([typeTitle, count]) => ({ title: typeTitle, count }));
+  }, [questions]);
 
   const panelTimer =
     timer ?? (timeLimit ? <ExamTimeBar {...timeLimit} /> : remainingTime);
@@ -364,11 +353,7 @@ export function AssessmentPlayer({
   ) : null;
 
   return (
-    <Tabs
-      value={filter}
-      onValueChange={(value) => navigate({ filter: value as PlayerFilter })}
-      className="gap-0"
-    >
+    <div className="flex flex-col">
       <AssessmentPlayerShell
         candidate={candidate}
         status={status}
@@ -500,8 +485,8 @@ export function AssessmentPlayer({
                           showEntryDescription ? entryDescription : undefined
                         }
                         answeredCount={answeredCount}
-                        flaggedCount={flaggedCount}
                         questionCount={questions.length}
+                        questionTypes={questionTypes}
                         unattemptedNumbers={unattemptedNumbers}
                         flaggedNumbers={flaggedNumbers}
                         view={view}
@@ -532,20 +517,16 @@ export function AssessmentPlayer({
                             </div>
                           ) : null}
                         </>
-                      ) : (
-                        filters.map((tab) => (
-                          <TabsContent key={tab} value={tab} className="mt-5">
-                            <QuestionContentsTable
-                              questions={questions}
-                              visibleQuestions={visibleQuestions}
-                              answers={answers}
-                              flagged={flagged}
-                              showFlagColumn
-                              onOpenQuestion={goTo}
-                            />
-                          </TabsContent>
-                        ))
-                      )}
+                      ) : questions.length > 0 ? (
+                        <Button
+                          size="xl"
+                          className="mt-6 rounded bg-player-accent font-semibold text-player-accent-foreground hover:bg-player-accent/90"
+                          onClick={() => goTo(0)}
+                        >
+                          {vi.exam.player.startFirstQuestion}
+                          <ArrowRight aria-hidden />
+                        </Button>
+                      ) : null}
                     </section>
                   )}
                 </div>
@@ -595,6 +576,6 @@ export function AssessmentPlayer({
           )}
         </div>
       </AssessmentPlayerShell>
-    </Tabs>
+    </div>
   );
 }
