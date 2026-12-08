@@ -43,6 +43,7 @@ export function useGestureInput(opts: {
     const wasOn = controllerRef.current !== null;
     controllerRef.current?.stop();
     controllerRef.current = null;
+    debugRef.current = { frame: null, frames: 0, lastAction: null };
     if (mountedRef.current) { setMode("keyboard"); setStarting(false); }
     // Main records camera on/off in its private local audit only; nothing leaves this computer (ADR 0011). Only a
     // camera that was reported on is reported off, and only once no other holder (recording) still uses it.
@@ -61,13 +62,16 @@ export function useGestureInput(opts: {
         video: videoRef.current,
         deviceId: opts.cameraDeviceId ?? undefined,
         settings: opts.settings,
-        // Gesture use is never logged or sent anywhere.
+        // Gesture use is never logged or sent anywhere; the ref only feeds the local camera preview.
         onAction: (action, gestureCode) => {
           if (!mountedRef.current || generation !== generationRef.current) return;
-          if (debug) debugRef.current.lastAction = { action, gesture: gestureCode, at: performance.now() };
+          debugRef.current.lastAction = { action, gesture: gestureCode, at: performance.now() };
           onActionRef.current(action);
         },
-        ...(debug ? { onFrame: (frame: GestureFrame) => { debugRef.current.frame = frame; debugRef.current.frames += 1; } } : {}),
+        onFrame: (frame: GestureFrame) => {
+          debugRef.current.frame = frame;
+          debugRef.current.frames += 1;
+        },
       });
       if (!mountedRef.current || generation !== generationRef.current) { controller.stop(); return; }
       controllerRef.current = controller;
@@ -105,5 +109,5 @@ export function useGestureInput(opts: {
     void start();
   }, [opts.autoStart, start]);
 
-  return { mode, starting, toggle, videoRef, offered: opts.settings.enabled, debug: debug ? debugRef : null };
+  return { mode, starting, toggle, videoRef, offered: opts.settings.enabled, status: debugRef, debug: debug ? debugRef : null };
 }

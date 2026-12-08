@@ -694,6 +694,21 @@ export const examPlayer = {
     gesturesUnavailable: "Hand gestures cannot be used on this computer because the camera check did not pass. Use the keyboard.",
     gesturesSwitchedOff: "Gesture input is switched off. Switch it on with the Gesture button at the top of the screen.",
   },
+  /** Floating webcam preview shown while hand gestures are active during an exam. */
+  gestureCamera: {
+    regionLabel: "Hand gesture camera",
+    title: "Gesture camera",
+    hide: "Hide camera preview",
+    show: "Show camera preview",
+    hideButton: "Hide",
+    showButton: "Show camera",
+    gestureLabel: "Gesture",
+    confidenceLabel: "Confidence",
+    actionLabel: "Action",
+    noHand: "No hand",
+    noGesture: "None",
+    noAction: "—",
+  },
   /** Camera recording during the exam (proctoring). Said once, politely; answering never waits on the camera. */
   recording: {
     started: "Camera recording is on for this exam.",
@@ -853,6 +868,7 @@ export const readAloud = {
 export const readAloudControl = {
   /** As aria-keyshortcuts and as printed. */
   keys: "Alt+R",
+  pauseKeys: "Alt+P",
   turnedOn: "Read aloud on. Press Alt R to turn it off.",
   turnedOff: "Read aloud off.",
   /** Spoken once at start-up when no screen reader is running, so a student who cannot see the screen can find it. */

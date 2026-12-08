@@ -20,8 +20,12 @@ export interface QuestionNavigatorPanelProps {
   currentIndex: number | null;
   onNavigate: (index: number) => void;
   onReview: () => void;
+  /** True while the review screen is open, so "Review and submit" shows as selected/current. */
+  reviewActive?: boolean;
   /** Remaining-time indicator shown at the top of the panel, e.g. the host's exam timer. */
   timer?: ReactNode;
+  /** Optional host content docked below the navigator card in the sidebar column (e.g. gesture camera preview). */
+  footer?: ReactNode;
   className?: string;
 }
 
@@ -79,7 +83,9 @@ export function QuestionNavigatorPanel({
   currentIndex,
   onNavigate,
   onReview,
+  reviewActive = false,
   timer,
+  footer,
   className,
 }: QuestionNavigatorPanelProps) {
   const strings = vi.exam.questionsPanel;
@@ -128,7 +134,23 @@ export function QuestionNavigatorPanel({
         aria-label={strings.heading}
         className="flex min-h-0 flex-col gap-4 rounded border border-border bg-background p-3"
       >
-        <p className="text-base text-muted-foreground">
+        <div className="flex shrink-0 flex-col gap-2 border-b border-border pb-4">
+          <Button
+            variant={reviewActive ? "secondary" : "default"}
+            size="xl"
+            disabled={reviewActive}
+            aria-current={reviewActive ? "page" : undefined}
+            className={cn("w-full", reviewActive && "border-border")}
+            onClick={onReview}
+          >
+            {strings.review}
+          </Button>
+          <p className="text-center text-sm text-muted-foreground">
+            {strings.reviewHint}
+          </p>
+        </div>
+
+        <p className="shrink-0 text-base text-muted-foreground">
           {strings.summary(answeredCount, total, flaggedCount)}
         </p>
 
@@ -173,7 +195,7 @@ export function QuestionNavigatorPanel({
 
         <ul
           aria-label={strings.legendLabel}
-          className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm"
+          className="grid shrink-0 grid-cols-2 gap-x-3 gap-y-2 text-sm"
         >
           {legend.map(({ tone, label, icons }) => (
             <li key={tone} className="flex items-center gap-2">
@@ -190,16 +212,8 @@ export function QuestionNavigatorPanel({
             </li>
           ))}
         </ul>
-
-        <div className="flex flex-col gap-2 border-t border-border pt-4">
-          <Button size="xl" className="w-full" onClick={onReview}>
-            {strings.review}
-          </Button>
-          <p className="text-center text-sm text-muted-foreground">
-            {strings.reviewHint}
-          </p>
-        </div>
       </aside>
+      {footer}
     </div>
   );
 }

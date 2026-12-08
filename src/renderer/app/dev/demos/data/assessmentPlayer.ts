@@ -8,7 +8,7 @@ export const assessmentPlayerCandidate = {
   name: "[CANDIDATE NAME]",
 };
 
-export const assessmentPlayerQuestions: PlayerQuestion[] = [
+const baseQuestions: PlayerQuestion[] = [
   {
     id: "architecture",
     kind: "single",
@@ -33,4 +33,20 @@ export const assessmentPlayerQuestions: PlayerQuestion[] = [
       alt: "An 18th-century economist portrait",
     },
   },
+];
+
+const extraQuestions: PlayerQuestion[] = Array.from({ length: 48 }, (_, index) => {
+  const number = index + 3;
+  return {
+    id: `demo-q-${number}`,
+    kind: "single",
+    title: "Multiple choice",
+    prompt: `Sample exam question ${number}: which option best matches the specification?`,
+    options: ["Option A", "Option B", "Option C", "Option D"],
+  };
+});
+
+export const assessmentPlayerQuestions: PlayerQuestion[] = [
+  ...baseQuestions,
+  ...extraQuestions,
 ];
