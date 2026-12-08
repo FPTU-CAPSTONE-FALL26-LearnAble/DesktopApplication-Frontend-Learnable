@@ -233,9 +233,9 @@ export const testDay = {
     lead: "The lecturer will come to your seat and check you in. You don't need to do anything: the app moves on by itself.",
     blockedLead: "Please contact the invigilator in your room. If they change it, the app will move you on automatically.",
     msg11: "You are not checked in yet.", // MSG11
-    /** Checked in, but the exam service does not let the student on yet: the next step is the device check, not the exam. */
-    checkedIn: "You are checked in. Next you will check your camera, microphone and speakers.",
-    msg12: "You are checked in. Next, check your camera and speakers.", // MSG12 (đổi)
+    /** Checked in, but the exam service does not let the student on yet (MSG12). */
+    checkedIn: "You are checked in. The exam will start when it is opened.",
+    msg12: "You are checked in. The exam will start when it is opened. Next, check your camera and speakers.", // MSG12
     action: "Waiting for check-in",
     blockedAction: "Entry blocked",
     chooseAnother: "Choose another exam",
@@ -267,7 +267,7 @@ export const testDay = {
     scheduledEnd: "Scheduled end",
     /** The exam's name; the heading and the status say what is happening. */
     lead: (exam: string) => `${exam}.`,
-    msg29: "Your devices are ready. When the exam is opened, you will review the exam rules and computer checks before entering.",
+    msg29: "You are checked in. Your devices are ready, and the exam will start when it is opened.",
     msg30: "The exam is open. Opening your exam automatically…",
     msg13: (minutes: number) =>
       `The exam has started. You have ${minutes} minutes.`, // MSG13 (đổi)
@@ -689,9 +689,25 @@ export const examPlayer = {
       PageUp: "Page Up", PageDown: "Page Down", Home: "Home", End: "End", Space: "Space", Enter: "Enter", Escape: "Esc",
     } as Record<string, string>,
     replayAudio: "Play the question's recording again",
+    submitExam: "Submit exam",
     showList: "Show or hide this list",
     gesturesUnavailable: "Hand gestures cannot be used on this computer because the camera check did not pass. Use the keyboard.",
     gesturesSwitchedOff: "Gesture input is switched off. Switch it on with the Gesture button at the top of the screen.",
+  },
+  /** Floating webcam preview shown while hand gestures are active during an exam. */
+  gestureCamera: {
+    regionLabel: "Hand gesture camera",
+    title: "Gesture camera",
+    hide: "Hide camera preview",
+    show: "Show camera preview",
+    hideButton: "Hide",
+    showButton: "Show camera",
+    gestureLabel: "Gesture",
+    confidenceLabel: "Confidence",
+    actionLabel: "Action",
+    noHand: "No hand",
+    noGesture: "None",
+    noAction: "—",
   },
   /** Camera recording during the exam (proctoring). Said once, politely; answering never waits on the camera. */
   recording: {
@@ -771,7 +787,9 @@ export const examPlayer = {
   deadlineLabel: "Deadline",
   submitDialog: {
     title: "Submit this attempt?",
-    description: "Submission closes editing. Pending final answers will be sent with the same durable request until the server confirms their outcome.",
+    /** MSG17: shown and announced when the student requests submission. */
+    description: (answered: number, total: number) =>
+      `You answered ${answered} of ${total} questions. Press Ctrl+Shift+Enter again to submit, or Escape to continue.`,
     continue: "Continue exam",
     confirm: "Confirm submission",
   },
@@ -850,6 +868,7 @@ export const readAloud = {
 export const readAloudControl = {
   /** As aria-keyshortcuts and as printed. */
   keys: "Alt+R",
+  pauseKeys: "Alt+P",
   turnedOn: "Read aloud on. Press Alt R to turn it off.",
   turnedOff: "Read aloud off.",
   /** Spoken once at start-up when no screen reader is running, so a student who cannot see the screen can find it. */

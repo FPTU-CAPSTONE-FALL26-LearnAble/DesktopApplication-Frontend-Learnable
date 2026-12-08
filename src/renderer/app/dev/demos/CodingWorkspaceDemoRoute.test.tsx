@@ -95,4 +95,17 @@ describe("CodingWorkspaceDemoRoute", () => {
     await user.click(within(strip).getAllByRole("button")[1]);
     expect(within(strip).getAllByRole("button")[0]).toHaveClass("bg-player-flag");
   });
+
+  it("asks for confirmation before submitting from the review screen", async () => {
+    const user = userEvent.setup();
+    renderDemo();
+
+    await user.click(screen.getByRole("button", { name: "Review and submit" }));
+    await user.click(screen.getAllByRole("button", { name: "Finish & submit" })[0]);
+    expect(screen.getByRole("dialog", { name: "Submit this attempt?" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Confirm submission" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sum of even numbers" })).toBeInTheDocument();
+  });
 });

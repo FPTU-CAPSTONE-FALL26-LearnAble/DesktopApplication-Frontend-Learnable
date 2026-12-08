@@ -144,5 +144,24 @@ it("does not start the camera without a passed device check", async () => {
   try {
     await screen.findByText("Answers saved");
     expect(startGestureRecognition).not.toHaveBeenCalled();
+    expect(screen.queryByRole("complementary", { name: "Hand gesture camera" })).toBeNull();
+  } finally { client.clear(); }
+});
+
+it("shows the collapsible webcam window only while hand gestures are active", async () => {
+  serve(wire("multiple-created"));
+  const user = userEvent.setup();
+  const { client } = show();
+  try {
+    await screen.findByText("Answers saved");
+    await waitFor(() => expect(startGestureRecognition).toHaveBeenCalledOnce());
+
+    expect(screen.getByRole("complementary", { name: "Hand gesture camera" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Hide camera preview" }));
+    expect(screen.getByRole("button", { name: "Show camera preview" })).toBeInTheDocument();
+
+    // Switching back to keyboard turns gestures off and hides the webcam window.
+    await user.click(screen.getByRole("button", { name: "Gesture input" }));
+    expect(screen.queryByRole("complementary", { name: "Hand gesture camera" })).toBeNull();
   } finally { client.clear(); }
 });

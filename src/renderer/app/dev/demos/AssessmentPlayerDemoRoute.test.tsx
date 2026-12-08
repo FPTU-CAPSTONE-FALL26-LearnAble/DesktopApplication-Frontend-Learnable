@@ -1,15 +1,22 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { AssessmentPlayerDemoRoute } from "./AssessmentPlayerDemoRoute";
 import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
 
+const stopGesture = vi.hoisted(() => vi.fn());
+const startGestureRecognition = vi.hoisted(() => vi.fn(async () => ({ stop: stopGesture })));
+vi.mock("@/lib/gesture/recognizer", () => ({ startGestureRecognition }));
+
 function renderPlayer() {
   return render(<MemoryRouter><AssessmentPlayerDemoRoute /></MemoryRouter>);
 }
 
 describe("AssessmentPlayerDemoRoute", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
   it("starts at question 1 from the briefing and records a response", async () => {
     const user = userEvent.setup();
     renderPlayer();
@@ -73,12 +80,15 @@ describe("AssessmentPlayerDemoRoute", () => {
     await user.click(next);
     expect(screen.getByRole("heading", { name: /special about the year 1776/i })).toBeInTheDocument();
 
+    await user.click(screen.getByRole("button", { name: /Question 50/i }));
+    expect(screen.getByRole("heading", { name: /Sample exam question 50/i })).toBeInTheDocument();
+
     await user.click(next);
     expect(screen.getByRole("heading", { name: "Review your answers" })).toBeInTheDocument();
     expect(next).toBeDisabled();
 
     await user.click(previous);
-    expect(screen.getByRole("heading", { name: /special about the year 1776/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Sample exam question 50/i })).toBeInTheDocument();
   });
 
   it("applies the selected text scale to the document root and cleans up on unmount", async () => {
@@ -160,5 +170,41 @@ describe("AssessmentPlayerDemoRoute", () => {
   it("passes axe accessibility checks", async () => {
     const { container } = renderPlayer();
     await expectNoAxeViolations(container);
+  });
+
+  it("toggles hand gestures with the collapsible student webcam window and passes axe checks", async () => {
+    const user = userEvent.setup();
+    const { container } = renderPlayer();
+
+    expect(screen.queryByRole("complementary", { name: "Hand gesture camera" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Gesture input" }));
+    expect(startGestureRecognition).toHaveBeenCalledOnce();
+    expect(screen.getByRole("complementary", { name: "Hand gesture camera" })).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+
+    await user.click(screen.getByRole("button", { name: "Hide camera preview" }));
+    expect(screen.getByRole("button", { name: "Show camera preview" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Gesture input" }));
+    expect(stopGesture).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("complementary", { name: "Hand gesture camera" })).toBeNull();
+  });
+
+  it("asks for confirmation before submitting from the review screen", async () => {
+    const user = userEvent.setup();
+    renderPlayer();
+
+    await user.click(screen.getByRole("button", { name: "Review and submit" }));
+    await user.click(screen.getAllByRole("button", { name: "Finish & submit" })[0]);
+    expect(screen.getByRole("dialog", { name: "Submit this attempt?" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Continue exam" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Review your answers" })).toBeInTheDocument();
+
+    await user.click(screen.getAllByRole("button", { name: "Finish & submit" })[0]);
+    await user.click(screen.getByRole("button", { name: "Confirm submission" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

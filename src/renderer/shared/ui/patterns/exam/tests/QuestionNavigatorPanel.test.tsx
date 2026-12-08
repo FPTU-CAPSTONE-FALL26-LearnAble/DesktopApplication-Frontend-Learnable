@@ -41,18 +41,19 @@ describe("QuestionNavigatorPanel", () => {
     expect(screen.queryByRole("button", { current: "step" })).not.toBeInTheDocument();
   });
 
-  it("goes to a question and to review from the keyboard, in reading order", async () => {
+  it("goes to review and to a question from the keyboard, in reading order", async () => {
     const user = userEvent.setup();
     const { onNavigate, onReview } = setup();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Review and submit" })).toHaveFocus();
+    await user.keyboard(" ");
+    expect(onReview).toHaveBeenCalledTimes(1);
+
     await user.tab();
     expect(screen.getByRole("button", { name: /^Question 1,/ })).toHaveFocus();
     await user.tab();
     await user.keyboard("{Enter}");
     expect(onNavigate).toHaveBeenCalledWith(1);
-
-    screen.getByRole("button", { name: "Review and submit" }).focus();
-    await user.keyboard(" ");
-    expect(onReview).toHaveBeenCalledTimes(1);
   });
 
   it("lays 50 questions out in five columns without dropping any", () => {
@@ -88,5 +89,21 @@ describe("QuestionNavigatorPanel", () => {
     const timer = screen.getByText("35 minutes left");
     expect(panel).not.toContainElement(timer);
     expect(timer.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("disables and marks Review and submit as secondary when already on the review screen", () => {
+    render(
+      <QuestionNavigatorPanel
+        questions={questions(3)}
+        currentIndex={null}
+        onNavigate={() => {}}
+        onReview={() => {}}
+        reviewActive
+      />,
+    );
+    const review = screen.getByRole("button", { name: "Review and submit" });
+    expect(review).toBeDisabled();
+    expect(review).toHaveAttribute("data-variant", "secondary");
+    expect(review).toHaveAttribute("aria-current", "page");
   });
 });

@@ -54,7 +54,7 @@ function show(shortcuts: UserShortcut[] = SHORTCUTS) {
   return client;
 }
 /** Presses a combination where focus is, as the keyboard would. Returns false when the page took it. */
-const press = (code: string, mods: { altKey?: boolean; ctrlKey?: boolean } = {}) =>
+const press = (code: string, mods: { altKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean } = {}) =>
   fireEvent.keyDown(document.activeElement ?? document.body, { code, key: code, ...mods });
 
 it("moves through the paper and answers with the student's own shortcuts", async () => {
@@ -142,6 +142,56 @@ it("shows and hides the student's keyboard shortcuts and gestures with F1, and p
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
     press("KeyN", { altKey: true });
     expect(screen.getByRole("heading", { name: /^Question 1 of 2/ })).toBeInTheDocument();
+  } finally {
+    client.clear();
+  }
+});
+
+it("opens submit confirmation with MSG17 on Ctrl+Shift+Enter, cancels on Escape, and submits on a second press", async () => {
+  const snapshot = data(), choose = wire("multiple-single-save");
+  vi.spyOn(crypto, "randomUUID").mockReturnValueOnce(choose.request.operationId as ReturnType<typeof crypto.randomUUID>);
+  const fetcher = vi.fn<typeof fetch>(async (url, init) => {
+    if (init?.method === "PUT") return new Response(choose.response, { status: choose.status });
+    if (init?.method === "POST" && String(url).includes("/submit")) {
+      return new Response(JSON.stringify({
+        data: {
+          attemptId: snapshot.attemptId,
+          status: "Submitted",
+          submittedAt: "2026-12-08T10:00:00Z",
+          receiptId: "rcpt-shortcut-1",
+          answers: [],
+        },
+      }), { status: 200 });
+    }
+    return new Response(wire("multiple-created").response);
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const user = userEvent.setup();
+  const client = show();
+  try {
+    await screen.findByText("Answers saved");
+    const singleIndex = ordered(snapshot).findIndex(q => q.questionType === "Single");
+    for (let step = 0; step <= singleIndex; step++) press("KeyN", { altKey: true });
+    const single = ordered(snapshot)[singleIndex];
+    const position = [...single.options].sort((a, b) => a.position - b.position).findIndex(o => o.optionId === choose.request.answer.selectedOptionIds[0]);
+    press(`Digit${position + 1}`, { altKey: true });
+    await screen.findByText("Answers saved");
+    vi.mocked(announce).mockClear();
+
+    const expectedMsg17 = "You answered 1 of 2 questions. Press Ctrl+Shift+Enter again to submit, or Escape to continue.";
+    expect(press("Enter", { ctrlKey: true, shiftKey: true })).toBe(false);
+    const dialog = await screen.findByRole("dialog", { name: "Submit this attempt?" });
+    expect(dialog).toHaveTextContent(expectedMsg17);
+    expect(announce).toHaveBeenCalledWith(expectedMsg17, { assertive: true });
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Submit this attempt?" })).not.toBeInTheDocument());
+    expect(fetcher.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+
+    expect(press("Enter", { ctrlKey: true, shiftKey: true })).toBe(false);
+    await screen.findByRole("dialog", { name: "Submit this attempt?" });
+    expect(press("Enter", { ctrlKey: true, shiftKey: true })).toBe(false);
+    await waitFor(() => expect(fetcher.mock.calls.some(([url, init]) => init?.method === "POST" && String(url).includes("/submit"))).toBe(true));
   } finally {
     client.clear();
   }

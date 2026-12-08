@@ -95,6 +95,8 @@ export interface AssessmentPlayerProps {
   onRenderPlantUml?: PlantUmlRenderer;
   /** Shared exam scenario/context (e.g. an SWR case study) that applies across questions. */
   scenario?: PlayerScenario | null;
+  /** Optional host content docked in the right sidebar below the question navigator. */
+  sidebarFooter?: ReactNode;
 }
 
 /**
@@ -141,6 +143,7 @@ export function AssessmentPlayer({
   onRunCode,
   onRenderPlantUml,
   scenario,
+  sidebarFooter,
 }: AssessmentPlayerProps) {
   const [localNavigation, setLocalNavigation] = useState<PlayerNavigation>({
     questionId: null,
@@ -544,8 +547,11 @@ export function AssessmentPlayer({
                 />
                 <Button
                   type="button"
+                  variant={view === "review" ? "secondary" : "default"}
                   size="exam"
-                  className="h-auto"
+                  disabled={view === "review"}
+                  aria-current={view === "review" ? "page" : undefined}
+                  className={view === "review" ? "h-auto border-border" : "h-auto"}
                   onClick={() => navigate({ view: "review" })}
                 >
                   <Check aria-hidden />
@@ -571,7 +577,9 @@ export function AssessmentPlayer({
               currentIndex={view === "question" ? index : null}
               onNavigate={goTo}
               onReview={() => navigate({ view: "review" })}
+              reviewActive={view === "review"}
               timer={panelTimer}
+              footer={sidebarFooter}
             />
           )}
         </div>

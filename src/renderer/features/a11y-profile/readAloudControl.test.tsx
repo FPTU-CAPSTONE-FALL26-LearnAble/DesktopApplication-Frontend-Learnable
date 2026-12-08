@@ -3,16 +3,27 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readAloudControl as t } from "@/strings";
 import { a11ySettingsStore } from "./store/a11ySettings";
-import { _resetStartHint, isReadAloudShortcut, startReadAloudShortcut, useReadAloudStartHint } from "./readAloudControl";
+import { _resetStartHint, isReadAloudPauseShortcut, isReadAloudShortcut, startReadAloudShortcut, useReadAloudStartHint } from "./readAloudControl";
 import { TwoVoicesNotice } from "./TwoVoicesNotice";
 
 const announce = vi.hoisted(() => vi.fn());
 vi.mock("@/shared/a11y/announcer", () => ({ announce }));
 
 let speak: ReturnType<typeof vi.fn>;
+let synthState: { speaking: boolean; paused: boolean; pause: ReturnType<typeof vi.fn>; resume: ReturnType<typeof vi.fn> };
 beforeEach(() => {
   speak = vi.fn();
-  vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn() });
+  const pause = vi.fn(() => { synthState.paused = true; });
+  const resume = vi.fn(() => { synthState.paused = false; });
+  synthState = { speaking: false, paused: false, pause, resume };
+  vi.stubGlobal("speechSynthesis", {
+    speak,
+    cancel: vi.fn(() => { synthState.speaking = false; synthState.paused = false; }),
+    pause,
+    resume,
+    get speaking() { return synthState.speaking; },
+    get paused() { return synthState.paused; },
+  });
   vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; rate = 1; constructor(public text: string) {} });
   announce.mockClear();
 });
@@ -57,6 +68,47 @@ describe("Alt+R", () => {
     const stop = startReadAloudShortcut();
     await user.keyboard("{Alt>}r{/Alt}");
     expect(a11ySettingsStore.getState().readAloud).toBe(false);
+    stop();
+    window.removeEventListener("keydown", own, true);
+  });
+});
+
+describe("Alt+P", () => {
+  it("is Alt+P by physical key only", () => {
+    const key = { code: "KeyP", altKey: true, ctrlKey: false, shiftKey: false, metaKey: false };
+    expect(isReadAloudPauseShortcut(key)).toBe(true);
+    expect(isReadAloudPauseShortcut({ ...key, shiftKey: true })).toBe(false);
+    expect(isReadAloudPauseShortcut({ ...key, ctrlKey: true })).toBe(false);
+    expect(isReadAloudPauseShortcut({ ...key, altGraph: true })).toBe(false);
+    expect(isReadAloudPauseShortcut({ ...key, altKey: false })).toBe(false);
+  });
+
+  it("pauses and resumes active speech without turning Read aloud off", async () => {
+    const user = userEvent.setup();
+    a11ySettingsStore.setState({ readAloud: true });
+    synthState.speaking = true;
+    const stop = startReadAloudShortcut();
+
+    await user.keyboard("{Alt>}p{/Alt}");
+    expect(synthState.pause).toHaveBeenCalledTimes(1);
+    expect(a11ySettingsStore.getState().readAloud).toBe(true);
+
+    await user.keyboard("{Alt>}p{/Alt}");
+    expect(synthState.resume).toHaveBeenCalledTimes(1);
+    expect(a11ySettingsStore.getState().readAloud).toBe(true);
+    stop();
+  });
+
+  it("leaves the press to a student's own shortcut on Alt+P", async () => {
+    const user = userEvent.setup();
+    a11ySettingsStore.setState({ readAloud: true });
+    synthState.speaking = true;
+    const own = vi.fn((event: KeyboardEvent) => { if (event.code === "KeyP") { event.preventDefault(); event.stopPropagation(); } });
+    window.addEventListener("keydown", own, true);
+    const stop = startReadAloudShortcut();
+
+    await user.keyboard("{Alt>}p{/Alt}");
+    expect(synthState.pause).not.toHaveBeenCalled();
     stop();
     window.removeEventListener("keydown", own, true);
   });
