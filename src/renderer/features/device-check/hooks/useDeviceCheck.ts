@@ -13,6 +13,7 @@ import { useCameraPreview } from "./useCameraPreview";
 import {
   startState,
   type CameraErrorReason,
+  type CameraRule,
   type DeviceCheckResult,
   type Event,
   type MachineState,
@@ -56,9 +57,14 @@ export function useDeviceCheck(opts: {
    * checked, and the camera result tells the student about built-in settings or ignored bindings.
    */
   gestures?: Promise<GestureSetup>;
+  /**
+   * Whether the student may continue without a working camera, from the exam's camera-unavailable policy. Defaults
+   * to `optional`. TD-04 passes `required` until the policy is read, so a camera cannot be skipped too early.
+   */
+  cameraRule?: CameraRule;
 }) {
   const ports = useMemo(() => opts.ports ?? createRealPorts(), [opts.ports]);
-  const [state, setState] = useState<MachineState>(() => startState(Boolean(ports.microphone)));
+  const [state, setState] = useState<MachineState>(() => startState(Boolean(ports.microphone), opts.cameraRule));
   const stateRef = useRef(state);
   /** Microphone level (0–1) for the meter; null when not listening. */
   const [level, setLevel] = useState<number | null>(null);
@@ -188,6 +194,10 @@ export function useDeviceCheck(opts: {
 
   /* ── What is said, and the sound, on each change ──────────────────────────────────────────────────────────── */
 
+  const introPrefixRef = useRef(opts.introPrefix);
+  introPrefixRef.current = opts.introPrefix;
+  const introAnnouncedRef = useRef(false);
+
   const previous = useRef(state);
   useEffect(() => {
     const prev = previous.current;
@@ -195,7 +205,11 @@ export function useDeviceCheck(opts: {
     if (prev === state) return;
     const speech = describeChange(prev, state, gesturesRef.current);
     if (speech?.playSound) playTone();
-    if (speech?.text) announce(speech.text, { assertive: speech.assertive });
+    if (speech?.text) {
+      const prefix = !introAnnouncedRef.current ? introPrefixRef.current : undefined;
+      if (prefix) introAnnouncedRef.current = true;
+      announce(prefix ? `${prefix} ${speech.text}` : speech.text, { assertive: speech.assertive });
+    }
     if (state.finished && !prev.finished) onDoneRef.current(resultOf(state));
   }, [state, playTone]);
 
@@ -218,6 +232,11 @@ export function useDeviceCheck(opts: {
   }, [dispatch, scanCameras]);
 
   const skipCamera = useCallback(() => { dispatch({ type: "SKIP_CAMERA" }); }, [dispatch]);
+
+  const cameraRule = opts.cameraRule ?? "optional";
+  useEffect(() => {
+    if (stateRef.current.camera.rule !== cameraRule) dispatch({ type: "CAMERA_RULE", rule: cameraRule });
+  }, [cameraRule, dispatch]);
 
   /**
    * The one main action (Ctrl+Enter, the main button): whatever the check needs next. Retry a failed camera, look

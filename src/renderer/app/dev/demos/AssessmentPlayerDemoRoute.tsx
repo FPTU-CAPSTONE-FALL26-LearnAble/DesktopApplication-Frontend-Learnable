@@ -1,20 +1,28 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ExamQuestion } from "@shared/domain/exam";
 import { DEFAULT_GESTURE_SETTINGS } from "@shared/domain/gestures";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
+import { announce } from "@/shared/a11y/announcer";
 import { AssessmentPlayer } from "@/shared/ui/patterns/exam/AssessmentPlayer";
 import { applyContrastTheme } from "@/shared/a11y/contrastTheme";
 import type { ContrastOption } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
 import type { TextScaleOption } from "@/shared/ui/patterns/exam/AssessmentPlayerTextSizeOptions";
-import type { Answers, PlayerNavigation } from "@/shared/ui/patterns/exam/assessment-player-types";
+import {
+  answerState,
+  type Answers,
+  type PlayerNavigation,
+} from "@/shared/ui/patterns/exam/assessment-player-types";
 import { a11ySettingsStore } from "@/features/a11y-profile";
+import { examPlayer } from "@/strings";
 import {
   applyGestureAction,
   GestureCamera,
   GestureIndicator,
+  playerControls,
   readFocusedContent,
   SubmitConfirmDialog,
   useGestureInput,
+  useSubmitKey,
 } from "@/features/exam-taking";
 import {
   assessmentPlayerCandidate,
@@ -74,6 +82,40 @@ export function AssessmentPlayerDemoRoute() {
         setSelection: (questionId, optionIds) =>
           setAnswers((previous) => ({ ...previous, [questionId]: optionIds })),
       });
+    },
+  });
+
+  const answeredCount = useMemo(
+    () => assessmentPlayerQuestions.filter((q) => answerState(answers[q.id])).length,
+    [answers],
+  );
+  const controls = useMemo(
+    () =>
+      playerControls({
+        shortcuts: [],
+        gestures: DEFAULT_GESTURE_SETTINGS,
+        gestureMode: gesture.mode,
+        gesturesUsable: gesture.offered,
+      }),
+    [gesture.mode, gesture.offered],
+  );
+
+  const confirmSubmit = () => {
+    setAnswers({});
+    setFlagged([]);
+    setNavigation({ questionId: null, view: "contents", filter: "all" });
+    announce(examPlayer.attemptSubmitted, { assertive: true });
+  };
+
+  useSubmitKey({
+    enabled: true,
+    onPress: () => {
+      if (confirmOpen) {
+        setConfirmOpen(false);
+        confirmSubmit();
+      } else {
+        setConfirmOpen(true);
+      }
     },
   });
 
@@ -146,6 +188,8 @@ export function AssessmentPlayerDemoRoute() {
         onContrastChange={setContrast}
         textScale={textScale}
         onTextScaleChange={setTextScale}
+        controls={controls}
+        controlsShortcut={examPlayer.controls.openKey}
         onAnswerChange={(questionId, value) =>
           setAnswers((previous) => ({ ...previous, [questionId]: value }))
         }
@@ -172,11 +216,9 @@ export function AssessmentPlayerDemoRoute() {
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         canConfirm
-        onConfirm={() => {
-          setAnswers({});
-          setFlagged([]);
-          setNavigation({ questionId: null, view: "contents", filter: "all" });
-        }}
+        answeredCount={answeredCount}
+        totalCount={assessmentPlayerQuestions.length}
+        onConfirm={confirmSubmit}
       />
     </>
   );

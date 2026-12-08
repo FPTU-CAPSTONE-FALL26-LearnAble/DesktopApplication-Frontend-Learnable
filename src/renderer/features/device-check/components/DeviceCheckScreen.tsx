@@ -43,7 +43,12 @@ export function primaryLabel(dc: DeviceCheckApi): string {
  * more than one) and, when something is wrong, what to do about it right there. The status words are not live
  * regions: the hook says each change once through the shared announcer.
  */
-export function DeviceCheckScreen({ dc, title, note }: { dc: DeviceCheckApi; title: string; note?: ReactNode }) {
+export function DeviceCheckScreen({ dc, title, note, banner }: {
+  dc: DeviceCheckApi;
+  title: string;
+  note?: ReactNode;
+  banner?: ReactNode;
+}) {
   const { camera, mic, speaker } = dc.state;
   const embedded = useContext(EmbeddedContext);
   const notices = t.gestureNotices(dc.gestures);
@@ -56,6 +61,7 @@ export function DeviceCheckScreen({ dc, title, note }: { dc: DeviceCheckApi; tit
         <p className="m-0 max-w-prose text-base text-muted-foreground">{t.ui.lead}</p>
         {note ? <p className="m-0 max-w-prose text-base text-muted-foreground">{note}</p> : null}
       </div>
+      {banner}
       {/*
         Device controls on the left (Camera, Microphone, Speakers), live monitors on the right (camera preview
         above the microphone level meter). One column below lg.
@@ -101,12 +107,16 @@ export function DeviceCheckScreen({ dc, title, note }: { dc: DeviceCheckApi; tit
                 <p className="m-0 font-semibold">{t.ui.camera.problem(camera.reason, camera.attempts)}</p>
                 <p className="m-0 text-muted-foreground">{t.ui.camera.fix}</p>
                 {/* "Try camera again" is the main action (Ctrl+Enter) while the camera has a problem. */}
-                <div className="flex flex-wrap gap-3">
-                  <Button variant="outline" size="exam" onClick={dc.skipCamera}>{t.ui.camera.continueWithout}</Button>
-                </div>
+                {camera.rule === "required" ? (
+                  <p className="m-0 font-semibold">{t.ui.camera.required}</p>
+                ) : (
+                  <div className="flex flex-wrap gap-3">
+                    <Button variant="outline" size="exam" onClick={dc.skipCamera}>{t.ui.camera.continueWithout}</Button>
+                  </div>
+                )}
               </>
             ) : null}
-            {camera.status === "skipped" ? <p className="m-0 text-muted-foreground">{t.ui.camera.skipped}</p> : null}
+            {camera.status === "skipped" ? <p className="m-0 text-muted-foreground">{t.ui.camera.skipped(camera.rule)}</p> : null}
           </DeviceRow>
 
           {mic.status === "unchecked" ? null : (

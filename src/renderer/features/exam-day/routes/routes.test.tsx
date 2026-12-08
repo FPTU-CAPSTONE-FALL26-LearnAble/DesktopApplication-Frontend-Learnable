@@ -28,7 +28,8 @@ const controller = vi.hoisted(() => ({
   dispose: vi.fn(),
 }));
 const signOutAll = vi.hoisted(() => vi.fn());
-vi.mock("../runtime", () => ({ testDayController: controller, signOutAll }));
+const readCameraRule = vi.hoisted(() => vi.fn(async (): Promise<"required" | "flag" | "optional"> => "flag"));
+vi.mock("../runtime", () => ({ testDayController: controller, signOutAll, readCameraRule }));
 
 const login = vi.hoisted(() => vi.fn());
 const currentUser = vi.hoisted(() => vi.fn());
@@ -48,7 +49,7 @@ const { SignInRoute } = await import("./SignInRoute");
 const { GestureUpdateRoute } = await import("./GestureUpdateRoute");
 const { ConfirmExamRoute } = await import("./ConfirmExamRoute");
 const { WaitCheckInRoute } = await import("./WaitCheckInRoute");
-const { DevicesRoute } = await import("./DevicesRoute");
+const { DevicesRoute, CAMERA_RULE_RETRY_MS } = await import("./DevicesRoute");
 const { StartExamRoute } = await import("./StartExamRoute");
 const { ConsentRoute } = await import("./ConsentRoute");
 const { EndedRoute } = await import("./EndedRoute");
@@ -73,6 +74,7 @@ const two = schedule("sch-2", { subjectCode: "SWR302", examName: "Midterm", room
 
 beforeEach(() => {
   vi.clearAllMocks();
+  readCameraRule.mockResolvedValue("flag");
   useAuthStore.setState({
     user: { id: "SE180291", fullName: "Student Name", email: "s@fpt.edu.vn", role: "student" },
   });
@@ -330,9 +332,11 @@ describe("TD-04 Check devices", () => {
   it("checks every device on one screen, with one <h1> and the main action in the footer", async () => {
     const { container } = renderScreen(<DevicesRoute ports={fakeDevicePorts(true)} />);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByText(testDay.checkIn.msg12, { selector: ":not([hidden])" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: deviceCheckStrings.ui.camera.label })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: deviceCheckStrings.ui.speaker.label })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: /Yes, I hear it/ })).toBeInTheDocument();
+    expect(announcements).toHaveBeenCalledWith(expect.stringContaining(testDay.checkIn.msg12), { assertive: false });
     expect(screen.getByRole("button", { name: /No, I don't hear it/ })).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });
@@ -368,7 +372,7 @@ describe("TD-04 Check devices", () => {
     await screen.findByRole("button", { name: /Yes, I hear it/ });
     ctrl("Enter");
     await waitFor(() =>
-      expect(controller.devicesDone).toHaveBeenCalledWith({ ...devicesOk, cameraDeviceId: "cam-1", gestureVersion: null, microphoneOk: null }),
+      expect(controller.devicesDone).toHaveBeenCalledWith({ ...devicesOk, cameraDeviceId: "cam-1", cameraProblem: null, gestureVersion: null, microphoneOk: null }),
     );
   });
 
@@ -376,6 +380,8 @@ describe("TD-04 Check devices", () => {
     renderScreen(<DevicesRoute ports={fakeDevicePorts(false)} />);
     fireEvent.click(await screen.findByRole("button", { name: /Continue without camera/ }));
     await screen.findByRole("button", { name: /Yes, I hear it/ });
+    // AllowWithFlag: the student is told the invigilator will know.
+    expect(screen.getByText(deviceCheckStrings.ui.camera.skipped("flag"))).toBeInTheDocument();
     ctrl("Enter");
     await waitFor(() =>
       expect(controller.devicesDone).toHaveBeenCalledWith({
@@ -383,6 +389,7 @@ describe("TD-04 Check devices", () => {
         gestureAvailable: false,
         audioOk: true,
         cameraDeviceId: null,
+        cameraProblem: "no-camera",
         audioOutputDeviceId: "out-1",
         gestures: DEFAULT_GESTURE_SETTINGS,
         // These tests run without a gesture configuration, so the built-in settings (no version) are handed on.
@@ -391,6 +398,29 @@ describe("TD-04 Check devices", () => {
         microphoneOk: null,
       }),
     );
+  });
+
+  it("offers no way on without a camera when the exam requires one (Block)", async () => {
+    readCameraRule.mockResolvedValue("required");
+    renderScreen(<DevicesRoute ports={fakeDevicePorts(false)} />);
+    expect(await screen.findByText(deviceCheckStrings.ui.camera.required)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Continue without camera/ })).not.toBeInTheDocument();
+    expect(announcements).toHaveBeenCalledWith(expect.stringContaining(deviceCheckStrings.cameraError("no-camera", "required")), { assertive: true });
+    expect(controller.devicesDone).not.toHaveBeenCalled();
+  });
+
+  it("offers no way on without a camera until the exam's camera policy is read, and reads it again after a failure", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      readCameraRule.mockRejectedValueOnce(new Error("offline")).mockResolvedValue("optional");
+      renderScreen(<DevicesRoute ports={fakeDevicePorts(false)} />);
+      expect(await screen.findByText(deviceCheckStrings.ui.camera.required)).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(CAMERA_RULE_RETRY_MS); });
+      expect(await screen.findByRole("button", { name: /Continue without camera/ })).toBeInTheDocument();
+      expect(readCameraRule).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

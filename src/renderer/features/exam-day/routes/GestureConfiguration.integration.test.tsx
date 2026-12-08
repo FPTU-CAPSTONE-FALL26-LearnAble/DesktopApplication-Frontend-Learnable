@@ -12,7 +12,7 @@ import { installGestureConfiguration, readLatestGestureConfiguration } from "../
 import { schedule } from "../machine/fixtures";
 
 const controller = vi.hoisted(() => ({ devicesDone: vi.fn(async () => {}) }));
-vi.mock("../runtime", () => ({ testDayController: controller, signOutAll: vi.fn() }));
+vi.mock("../runtime", () => ({ testDayController: controller, signOutAll: vi.fn(), readCameraRule: async () => "optional" }));
 const announcements = vi.hoisted(() => vi.fn());
 vi.mock("@/shared/a11y/announcer", () => ({ announce: announcements }));
 
@@ -123,7 +123,7 @@ describe("Gesture configuration in the device check", () => {
     await checkCamera();
     const notice = "Your university's gesture settings could not be loaded, so the built-in gesture settings are in use. The keyboard works as usual.";
     expect(cameraResults().getByText(notice)).toBeInTheDocument();
-    expect(announcements).toHaveBeenCalledWith(expect.stringMatching(/^Camera working\. You are in the frame\. Your university's gesture settings could not be loaded/), { assertive: false });
+    expect(announcements).toHaveBeenCalledWith(expect.stringContaining("Camera working. You are in the frame. Your university's gesture settings could not be loaded"), { assertive: false });
     expect(await finishCheck()).toMatchObject({ gestureAvailable: true, gestures: DEFAULT_GESTURE_SETTINGS });
   });
 

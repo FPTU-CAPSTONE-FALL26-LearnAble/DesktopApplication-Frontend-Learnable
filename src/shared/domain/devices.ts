@@ -11,9 +11,19 @@ export type CameraErrorReason =
   | "no-person"
   | "multiple-persons";
 
+/**
+ * What the exam asks of a camera that does not work at the device check, from its camera-unavailable policy:
+ * `required` (Block): there is no way on without one. `flag` (AllowWithFlag): the student may continue without a
+ * camera, and the invigilator is told. `optional` (Allow, or an exam that does not record the camera): the student may
+ * continue without one.
+ */
+export type CameraRule = "required" | "flag" | "optional";
+
 /** Kết quả lưu lại để màn thi (SCR-23) dùng đúng thiết bị đã kiểm (spec §3). */
 export interface DeviceCheckResult {
   cameraDeviceId: string | null;
+  /** Why the camera did not pass when the student continued without one; null when it passed. */
+  cameraProblem: CameraErrorReason | null;
   audioOutputDeviceId: string | null;
   gestureAvailable: boolean;
   /** The microphone that picked up the student's voice; null when none did or none was checked. */
@@ -46,6 +56,8 @@ export interface DeviceResult {
   gestureVersion?: number | null;
   audioOk: boolean;
   cameraDeviceId: string | null;
+  /** Why the camera did not pass when the student continued without one; null or absent when it passed. */
+  cameraProblem?: CameraErrorReason | null;
   audioOutputDeviceId: string | null;
   /** From the device check: false flags a microphone that did not work; null or absent when it was not checked. */
   microphoneOk?: boolean | null;

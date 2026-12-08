@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
 import type { LockdownState } from "@shared/contracts/lockdown";
 import type { DeviceResult } from "@shared/domain/devices";
@@ -19,7 +19,7 @@ import { useExamPlayerView } from "../player/useExamPlayerView";
 import { useEssayDraft } from "../player/useEssayDraft";
 import { useActivityLog } from "./useActivityLog";
 import { useMonitoringHeartbeat } from "./useMonitoringHeartbeat";
-import { useProctoringRecording } from "./useProctoringRecording";
+import { useProctoringRecording, type RecordingNotice } from "./useProctoringRecording";
 
 export interface ActivePlayerInput {
   snapshot: AttemptSnapshot;
@@ -144,7 +144,19 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
   // Live Monitoring sees the attempt as connected only while this device can still answer it.
   useMonitoringHeartbeat(snapshot.attemptId, candidateId, !submitted && !timeUp);
   // The proctoring camera records over the same span, when the exam service requires it for this attempt.
-  useProctoringRecording(snapshot, candidateId, deviceResult?.cameraDeviceId ?? null, !submitted && !timeUp);
+  // The camera is logged when it was not working at the device check, and whenever recording loses or regains it.
+  const cameraLogged = useRef(false);
+  useEffect(() => {
+    if (cameraLogged.current || !deviceResult || deviceResult.cameraOk) return;
+    cameraLogged.current = true;
+    activity.record({ type: "CAMERA_UNAVAILABLE", metadata: { reasonCode: deviceResult.cameraProblem === "no-camera" ? "DeviceMissing" : "Unknown" } });
+  }, [deviceResult, activity]);
+  const onRecordingNotice = useCallback((notice: RecordingNotice) => {
+    if (notice === "unavailable") activity.record({ type: "CAMERA_UNAVAILABLE", metadata: { reasonCode: "DeviceDisconnected" } });
+    else if (notice === "denied") activity.record({ type: "CAMERA_UNAVAILABLE", metadata: { reasonCode: "PermissionDenied" } });
+    else if (notice === "resumed") activity.record({ type: "CAMERA_RESTORED", metadata: {} });
+  }, [activity]);
+  useProctoringRecording(snapshot, candidateId, deviceResult?.cameraDeviceId ?? null, !submitted && !timeUp, undefined, onRecordingNotice);
   // What gestures and the student's own shortcuts act on, and when they may not change it (they act only while the
   // student could do the same with the player's own controls).
   const actionTarget: GestureTarget = {
@@ -186,6 +198,11 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
      */
     goToSubmission: submission?.canEdit && answeringAllowed ? () => {
       if (navigation.view !== "review") { setNavigation({ ...navigation, view: "review" }); return; }
+      essays.flush();
+      setConfirmOpen(true);
+    } : undefined,
+    /** Opens the submit confirmation directly (used by Ctrl+Shift+Enter from any view). */
+    openSubmitConfirm: submission?.canEdit && answeringAllowed ? () => {
       essays.flush();
       setConfirmOpen(true);
     } : undefined,

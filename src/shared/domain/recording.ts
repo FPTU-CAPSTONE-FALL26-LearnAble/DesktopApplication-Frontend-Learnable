@@ -5,6 +5,8 @@
  * student has accepted the current recording policy version (`RECORDING_CONSENT_REQUIRED`). The desktop asks before
  * admission instead of failing at it, right after the activity record notice.
  */
+import type { CameraRule } from "./devices";
+
 export type CameraUnavailablePolicy = "Block" | "AllowWithFlag" | "Allow";
 
 export interface RecordingPolicy {
@@ -32,6 +34,12 @@ export interface RecordingConsent {
 
 /** Nothing to accept: this attempt is not recorded, or this version was already accepted. */
 export const recordingConsentSatisfied = (policy: RecordingPolicy) => !policy.recordingRequired || policy.consentAccepted;
+
+/** What the device check asks of the camera: the camera-unavailable policy applies only when the camera is recorded. */
+export function cameraRuleOf(policy: RecordingPolicy): CameraRule {
+  return policy.recordingRequired ? CAMERA_RULES[policy.cameraUnavailablePolicy] : "optional";
+}
+const CAMERA_RULES: Record<CameraUnavailablePolicy, CameraRule> = { Block: "required", AllowWithFlag: "flag", Allow: "optional" };
 
 /**
  * One camera recording session of an attempt (backend `AttemptProctoringRecordingsController`). The desktop opens one per

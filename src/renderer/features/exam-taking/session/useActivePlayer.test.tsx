@@ -20,6 +20,13 @@ vi.mock("./useAttemptSession", () => ({
     submissionState: { phase: "editing" }, deadlineAt: engines.deadlineAt, openFailed: false, retryStorage: vi.fn(),
   }),
 }));
+// The activity log and the camera recorder are faked too: what matters is what the screen tells them.
+const logged = vi.hoisted(() => ({ record: vi.fn(), end: vi.fn() }));
+vi.mock("./useActivityLog", () => ({ useActivityLog: () => logged }));
+const recording = vi.hoisted(() => ({ onNotice: undefined as undefined | ((notice: "started" | "resumed" | "unavailable" | "denied") => void) }));
+vi.mock("./useProctoringRecording", () => ({
+  useProctoringRecording: (...args: unknown[]) => { recording.onNotice = args[5] as typeof recording.onNotice; },
+}));
 
 const data = snapshot();
 const question = data.questions[0]!;
@@ -89,4 +96,35 @@ it("hides and shows the remaining time in place", () => {
 it("leaves an outage to the lockdown banner when the lockdown reports it", () => {
   expect(renderHook(() => useActivePlayer(input({ connectivity: "interrupted" }))).result.current.lockdownReportsOutage).toBe(true);
   expect(renderHook(() => useActivePlayer(input({ connectivity: "connected" }))).result.current.lockdownReportsOutage).toBe(false);
+});
+
+it("logs a camera that was not working at the device check, once", () => {
+  const deviceResult = { cameraOk: false, cameraProblem: "no-camera" as const, gestureAvailable: false, gestures: {} as never,
+    audioOk: true, cameraDeviceId: null, audioOutputDeviceId: "out-1" };
+  const { rerender } = renderHook(() => useActivePlayer(input({ deviceResult })));
+  rerender();
+  const camera = logged.record.mock.calls.filter(([signal]) => signal.type === "CAMERA_UNAVAILABLE");
+  expect(camera).toEqual([[{ type: "CAMERA_UNAVAILABLE", metadata: { reasonCode: "DeviceMissing" } }]]);
+});
+
+it("logs nothing about a camera that passed the device check", () => {
+  const deviceResult = { cameraOk: true, cameraProblem: null, gestureAvailable: false, gestures: {} as never,
+    audioOk: true, cameraDeviceId: "cam-1", audioOutputDeviceId: "out-1" };
+  renderHook(() => useActivePlayer(input({ deviceResult })));
+  expect(logged.record).not.toHaveBeenCalledWith(expect.objectContaining({ type: "CAMERA_UNAVAILABLE" }));
+});
+
+it("logs the recording camera being lost, blocked and back", () => {
+  renderHook(() => useActivePlayer(input()));
+  act(() => {
+    recording.onNotice?.("started");
+    recording.onNotice?.("unavailable");
+    recording.onNotice?.("resumed");
+    recording.onNotice?.("denied");
+  });
+  expect(logged.record.mock.calls.map(([signal]) => signal).filter(s => s.type.startsWith("CAMERA_"))).toEqual([
+    { type: "CAMERA_UNAVAILABLE", metadata: { reasonCode: "DeviceDisconnected" } },
+    { type: "CAMERA_RESTORED", metadata: {} },
+    { type: "CAMERA_UNAVAILABLE", metadata: { reasonCode: "PermissionDenied" } },
+  ]);
 });

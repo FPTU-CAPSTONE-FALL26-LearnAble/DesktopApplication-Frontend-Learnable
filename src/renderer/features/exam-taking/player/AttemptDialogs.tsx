@@ -1,8 +1,10 @@
+import { useEffect, useRef } from "react";
 import { Button } from "@/shared/ui/primitives/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/primitives/dialog";
 import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/shared/ui/primitives/alert-dialog";
+import { announce } from "@/shared/a11y/announcer";
 import type { Problem } from "../session/gates";
 import { examPlayer } from "@/strings";
 
@@ -27,12 +29,21 @@ export function ProblemDialog({ problem }: { problem: Problem | null }) {
   </AlertDialog>;
 }
 
-export function SubmitConfirmDialog({ open, onOpenChange, canConfirm, onConfirm }: {
+export function SubmitConfirmDialog({ open, onOpenChange, canConfirm, onConfirm, answeredCount, totalCount }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   canConfirm: boolean;
   onConfirm: () => void;
+  answeredCount: number;
+  totalCount: number;
 }) {
+  const description = examPlayer.submitDialog.description(answeredCount, totalCount);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open && !wasOpen.current) announce(description, { assertive: true });
+    wasOpen.current = open;
+  }, [open, description]);
+
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent
       closeButtonSize="icon-exam"
@@ -40,7 +51,7 @@ export function SubmitConfirmDialog({ open, onOpenChange, canConfirm, onConfirm 
     >
       <DialogHeader className="min-w-0 gap-3 pr-[calc(3rem*var(--text-scale))]">
         <DialogTitle className="text-xl font-semibold">{examPlayer.submitDialog.title}</DialogTitle>
-        <DialogDescription className="text-base leading-relaxed">{examPlayer.submitDialog.description}</DialogDescription>
+        <DialogDescription className="text-base leading-relaxed">{description}</DialogDescription>
       </DialogHeader>
       <DialogFooter className="flex-wrap gap-3">
         <Button variant="outline" size="exam" className="whitespace-normal" onClick={() => onOpenChange(false)}>{examPlayer.submitDialog.continue}</Button>

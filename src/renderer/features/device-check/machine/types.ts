@@ -1,5 +1,5 @@
-import type { DeviceInfo, CameraErrorReason } from "@shared/domain/devices";
-export type { DeviceInfo, CameraErrorReason, DeviceCheckResult, CameraProbeResult } from "@shared/domain/devices";
+import type { DeviceInfo, CameraErrorReason, CameraRule } from "@shared/domain/devices";
+export type { DeviceInfo, CameraErrorReason, CameraRule, DeviceCheckResult, CameraProbeResult } from "@shared/domain/devices";
 export type { Ports } from "@/types/device-ports";
 
 /**
@@ -11,7 +11,7 @@ export type { Ports } from "@/types/device-ports";
  * with fake devices are deterministic.
  */
 
-/** checking → ok, or failed (try another camera, try again, or continue without one: flagged for review). */
+/** checking → ok, or failed (try another camera, try again, or continue without one when the exam allows it). */
 export type CameraStatus = "checking" | "ok" | "failed" | "skipped";
 
 /**
@@ -37,6 +37,8 @@ export interface MachineState {
     /** Failed checks so far, shown with the problem. */
     attempts: number;
     gestureAvailable: boolean;
+    /** Whether the student may continue without a working camera (the exam's camera-unavailable policy). */
+    rule: CameraRule;
   };
   mic: DeviceList & { status: MicStatus };
   speaker: DeviceList & {
@@ -55,6 +57,7 @@ export type Event =
   | { type: "SELECT_CAMERA"; index: number }
   | { type: "RETRY_CAMERA" }
   | { type: "SKIP_CAMERA" }
+  | { type: "CAMERA_RULE"; rule: CameraRule }
   | { type: "MIC_SCANNED"; mics: DeviceInfo[] }
   | { type: "MIC_VOICE" }
   | { type: "MIC_QUIET" }
@@ -71,9 +74,9 @@ export type Blocker = "camera-checking" | "camera-failed" | "no-output" | "sound
 const emptyList: DeviceList = { devices: [], index: 0 };
 
 /** The starting state; `micCheck` when a microphone port exists. */
-export function startState(micCheck: boolean): MachineState {
+export function startState(micCheck: boolean, cameraRule: CameraRule = "optional"): MachineState {
   return {
-    camera: { ...emptyList, status: "checking", reason: null, attempts: 0, gestureAvailable: false },
+    camera: { ...emptyList, status: "checking", reason: null, attempts: 0, gestureAvailable: false, rule: cameraRule },
     mic: { ...emptyList, status: micCheck ? "waiting" : "unchecked" },
     speaker: { ...emptyList, status: "waiting", tried: [] },
     finished: false,

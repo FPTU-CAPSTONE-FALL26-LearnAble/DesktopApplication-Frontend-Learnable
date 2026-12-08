@@ -18,13 +18,14 @@ describe("playerControls", () => {
       { action: "Next question", keys: ["Ctrl", "Shift", "Right arrow"] },
       { action: "Choose option A", keys: ["Alt", "1"] },
       { action: "Play the question's recording again", keys: ["Ctrl", "5"] },
+      { action: "Submit exam", keys: ["Ctrl", "Shift", "Enter"] },
       { action: "Show or hide this list", keys: ["F1"] },
     ]);
   });
 
   it("leaves out a built-in key the student bound to something else", () => {
     const { keyboard } = playerControls({ ...base, shortcuts: [{ actionCode: "READ_FOCUSED_CONTENT", keyCombination: "Ctrl+Digit5", isEnabled: true }] });
-    expect(keyboard.map(row => row.action)).toEqual(["Read what has focus", "Show or hide this list"]);
+    expect(keyboard.map(row => row.action)).toEqual(["Read what has focus", "Submit exam", "Show or hide this list"]);
   });
 
   it("lists the gestures in force, or none when gesture input is off", () => {

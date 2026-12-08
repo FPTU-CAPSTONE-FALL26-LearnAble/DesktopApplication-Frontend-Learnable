@@ -30,10 +30,10 @@ export function describeChange(prev: MachineState, next: MachineState, gestures:
   }
   if (cameraSettled && camera.status === "ok") said.push(deviceCheck.cameraResult(camera.gestureAvailable, gestures));
   if (cameraSettled && camera.status === "failed" && camera.reason) {
-    said.push(deviceCheck.cameraError(camera.reason));
+    said.push(deviceCheck.cameraError(camera.reason, camera.rule));
     assertive = true;
   }
-  if (prev.camera.status === "failed" && camera.status === "skipped") said.push(deviceCheck.cameraSkipped);
+  if (prev.camera.status === "failed" && camera.status === "skipped") said.push(deviceCheck.cameraSkipped(camera.rule));
 
   const chosenMic = mic.devices[mic.index];
   if (mic.index !== prev.mic.index && mic.status === "listening" && chosenMic) {
@@ -69,8 +69,8 @@ export function describeState({ camera, mic, speaker }: MachineState, gestures: 
   const cameraLine = {
     checking: deviceCheck.checkingCamera,
     ok: deviceCheck.cameraResult(camera.gestureAvailable, gestures),
-    skipped: deviceCheck.cameraSkipped,
-    failed: camera.reason ? deviceCheck.cameraError(camera.reason) : "",
+    skipped: deviceCheck.cameraSkipped(camera.rule),
+    failed: camera.reason ? deviceCheck.cameraError(camera.reason, camera.rule) : "",
   }[camera.status];
   const micLine = {
     listening: deviceCheck.sayName,

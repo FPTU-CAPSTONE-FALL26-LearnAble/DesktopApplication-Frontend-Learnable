@@ -1,12 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { AssessmentPlayer } from "@/shared/ui/patterns/exam/AssessmentPlayer";
 import { applyContrastTheme } from "@/shared/a11y/contrastTheme";
 import type { ContrastOption } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
 import type { TextScaleOption } from "@/shared/ui/patterns/exam/AssessmentPlayerTextSizeOptions";
-import type {
-  Answers,
-  PlayerNavigation,
+import {
+  answerState,
+  type Answers,
+  type PlayerNavigation,
 } from "@/shared/ui/patterns/exam/assessment-player-types";
 import { a11ySettingsStore } from "@/features/a11y-profile";
 import { SubmitConfirmDialog } from "@/features/exam-taking";
@@ -35,6 +36,11 @@ export function PlantUmlWorkspaceDemoRoute() {
   const [contrast, setContrast] = useState<ContrastOption>("default");
   const [remainingMs, setRemainingMs] = useState(DEMO_REMAINING_MS);
   const [confirmOpen, setConfirmOpen] = useState(false);
+
+  const answeredCount = useMemo(
+    () => plantUmlWorkspaceQuestions.filter((q) => answerState(answers[q.id])).length,
+    [answers],
+  );
 
   useEffect(() => {
     const id = window.setInterval(
@@ -114,6 +120,8 @@ export function PlantUmlWorkspaceDemoRoute() {
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         canConfirm
+        answeredCount={answeredCount}
+        totalCount={plantUmlWorkspaceQuestions.length}
         onConfirm={() => {
           setAnswers(plantUmlStarterAnswers);
           setFlagged([]);
