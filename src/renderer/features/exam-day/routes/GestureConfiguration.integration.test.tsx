@@ -12,7 +12,7 @@ import { installGestureConfiguration, readLatestGestureConfiguration } from "../
 import { schedule } from "../machine/fixtures";
 
 const controller = vi.hoisted(() => ({ devicesDone: vi.fn(async () => {}) }));
-vi.mock("../runtime", () => ({ testDayController: controller, signOutAll: vi.fn() }));
+vi.mock("../runtime", () => ({ testDayController: controller, signOutAll: vi.fn(), readCameraRule: async () => "optional" }));
 const announcements = vi.hoisted(() => vi.fn());
 vi.mock("@/shared/a11y/announcer", () => ({ announce: announcements }));
 

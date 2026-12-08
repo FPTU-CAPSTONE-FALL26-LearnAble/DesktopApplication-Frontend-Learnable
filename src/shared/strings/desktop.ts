@@ -9,7 +9,7 @@
  */
 import type { Capability, ScheduleRefusal } from "@shared/contracts/preflight";
 import type { BlockedKind } from "@shared/contracts/resources";
-import type { CameraErrorReason } from "@shared/domain/devices";
+import type { CameraErrorReason, CameraRule } from "@shared/domain/devices";
 import type { GestureSetup } from "@shared/domain/gestures";
 import type { CameraUnavailablePolicy } from "@shared/domain/recording";
 import type { StartRefusal } from "@shared/domain/start-refusal";
@@ -352,7 +352,7 @@ export const testDay = {
     recordingTitle: "Your camera",
     recording: "Your camera, for the whole time the exam is open. Nothing is recorded before the exam starts.",
     camera: {
-      Block: "If the camera stops working, the exam is paused until it works again.",
+      Block: "You need a working camera to take this exam. If it stops during the exam, keep answering: the invigilator is told at once.",
       AllowWithFlag: "If the camera stops working, you can continue, and the invigilator is told.",
       Allow: "If the camera stops working, you can continue.",
     } satisfies Record<CameraUnavailablePolicy, string>,
@@ -470,8 +470,9 @@ export const deviceCheck = {
   checkingCamera: "Checking camera, please wait.",
   cameraOk: "Camera working. You are in the frame.",
   handNotDetected: "Hand not detected. Keyboard input is now active.", // MSG15
-  cameraSkipped:
-    "Continuing without a camera. Keyboard input is now active. Your session will be flagged for review.",
+  /** Said when the student continues without a camera; only an exam that flags it says so. */
+  cameraSkipped: (rule: CameraRule): string =>
+    `Continuing without a camera. Keyboard input is now active.${rule === "flag" ? " Your invigilator will be told." : ""}`,
   gestureNotices,
   /** Spoken on the camera result: hand detection is mentioned only when gesture input is offered. */
   cameraResult: (gestureAvailable: boolean, setup: GestureSetup | undefined): string => [
@@ -479,8 +480,13 @@ export const deviceCheck = {
     ...(gestureAvailable || setup?.settings.enabled === false ? [] : [deviceCheck.handNotDetected]),
     ...gestureNotices(setup),
   ].join(" "),
-  cameraError: (reason: CameraErrorReason): string =>
-    `Camera problem. ${cameraReasonText[reason]}. Check your webcam and sit facing the screen, then press Ctrl+Enter to try again. You can also choose Continue without camera: your session will be flagged for review.`,
+  /** The camera failed. What comes after "try again" depends on whether the exam lets the student go on without one. */
+  cameraError: (reason: CameraErrorReason, rule: CameraRule): string =>
+    `Camera problem. ${cameraReasonText[reason]}. Check your webcam and sit facing the screen, then press Ctrl+Enter to try again. ${{
+      required: "This exam needs a working camera. If it still does not work, raise your hand to call the invigilator.",
+      flag: "You can also choose Continue without camera: your invigilator will be told.",
+      optional: "You can also choose Continue without camera.",
+    }[rule]}`,
   /** Said once the camera has settled: the microphone is listening. */
   sayName: "Now say your full name, so we can check your microphone.",
   micOk: "Microphone working.",
@@ -529,7 +535,10 @@ export const deviceCheck = {
       ok: "You are in the frame.",
       problem: (reason: CameraErrorReason, attempt: number) => `${cameraReasonText[reason]}. Attempt ${attempt}.`,
       fix: "Check the webcam cable and remove any cover, sit in front of the screen alone, then try again.",
-      skipped: "No camera. You answer with the keyboard, and the session is flagged for review.",
+      skipped: (rule: CameraRule) =>
+        rule === "flag" ? "No camera. You answer with the keyboard, and your invigilator is told." : "No camera. You answer with the keyboard.",
+      /** Shown under a camera problem when the exam cannot be taken without a camera. */
+      required: "This exam needs a working camera. If it still does not work, raise your hand to call the invigilator.",
       continueWithout: "Continue without camera",
       gestureSettings: "Gesture settings",
       input: "Answer with:",

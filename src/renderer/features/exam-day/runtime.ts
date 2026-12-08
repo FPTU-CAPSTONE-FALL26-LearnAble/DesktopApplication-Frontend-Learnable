@@ -13,6 +13,9 @@ import { acceptActivityConsent, getActivityPolicy } from "@/api/activity";
 import { acceptRecordingConsent, getRecordingPolicy } from "@/api/recording";
 import { installGestureConfiguration, installedGestureConfiguration, readLatestGestureConfiguration } from "./gestureSetup";
 import { clearUserShortcuts, loadUserShortcuts } from "./userShortcuts";
+import { examChoiceId } from "@shared/domain/enrollment";
+import type { CameraRule } from "@shared/domain/devices";
+import { cameraRuleOf } from "@shared/domain/recording";
 
 /** Real schedule discovery and authoritative status polling; signed admission stays required. */
 export const realTestDayPorts: TestDayPorts = {
@@ -54,6 +57,16 @@ export const checkOutWatcher = createCheckOutWatcher({
   getState: () => testDayStore.getState().state,
 });
 export const retryProtectedEntry = (preflightId: string) => testDayController.retryStart(preflightId);
+
+/**
+ * Whether the selected exam may be taken without a working camera, read from its recording policy for the device
+ * check (TD-04). Rejects when no exam is selected or the policy cannot be read.
+ */
+export async function readCameraRule(signal?: AbortSignal): Promise<CameraRule> {
+  const selected = testDayStore.getState().state.context.enrollment;
+  if (!selected) throw new Error("No exam selected");
+  return cameraRuleOf(await getRecordingPolicy(examChoiceId(selected), signal));
+}
 
 useAuthStore.subscribe((state, previous) => {
   if (previous.user !== null && state.user === null) testDayController.signOut();
