@@ -30,6 +30,7 @@ import {
 import { AssessmentPlayerShell } from "./AssessmentPlayerShell";
 import { PlayerQuestion } from "./PlayerQuestion";
 import { QuestionContentsTable } from "./QuestionContentsTable";
+import { QuestionReviewList } from "./QuestionReviewList";
 import { QuestionNavigatorPanel } from "./QuestionNavigatorPanel";
 import { QuestionStrip, type TestsSummary } from "./QuestionStrip";
 import { QuestionPager } from "./QuestionPager";
@@ -220,6 +221,8 @@ export function AssessmentPlayer({
   const optionsButtonRef = useRef<HTMLButtonElement>(null);
   const previousPosition = useRef({ view, questionId: current?.id });
   const initialFocus = useRef(true);
+  /** The question opened from the review list, to refocus on the way back. */
+  const reviewReturnId = useRef<string | null>(null);
   useEffect(() => {
     const previous = previousPosition.current;
     previousPosition.current = { view, questionId: current?.id };
@@ -231,6 +234,21 @@ export function AssessmentPlayer({
       previous.questionId === current?.id
     ) {
       return;
+    }
+    // Back on review from a question opened there: land on that question's
+    // row, not the top, so the student keeps their place in the list.
+    // Kept while the student moves between questions; dropped once they
+    // reach review or the contents.
+    const returnTo = reviewReturnId.current;
+    if (view !== "question") reviewReturnId.current = null;
+    if (view === "review" && previous.view === "question" && returnTo) {
+      const row = mainRef.current?.querySelector<HTMLElement>(
+        `[data-review-question="${CSS.escape(returnTo)}"]`,
+      );
+      if (row) {
+        row.focus();
+        return;
+      }
     }
     const heading =
       view === "question"
@@ -247,6 +265,12 @@ export function AssessmentPlayer({
   const flaggedCount = questions.filter((question) =>
     flagged.includes(question.id),
   ).length;
+  const unattemptedNumbers = questions.flatMap((question, i) =>
+    answerState(answers[question.id]) ? [] : [i + 1],
+  );
+  const flaggedNumbers = questions.flatMap((question, i) =>
+    flagged.includes(question.id) ? [i + 1] : [],
+  );
   const visibleQuestions = useMemo(
     () =>
       questions.filter((question) =>
@@ -268,6 +292,11 @@ export function AssessmentPlayer({
   const goTo = (nextIndex: number) => {
     const question = questions[nextIndex];
     if (question) navigate({ questionId: question.id, view: "question" });
+  };
+
+  const openFromReview = (nextIndex: number) => {
+    reviewReturnId.current = questions[nextIndex]?.id ?? null;
+    goTo(nextIndex);
   };
 
   const navigatorItems = questions.map((question) => ({
@@ -473,6 +502,8 @@ export function AssessmentPlayer({
                         answeredCount={answeredCount}
                         flaggedCount={flaggedCount}
                         questionCount={questions.length}
+                        unattemptedNumbers={unattemptedNumbers}
+                        flaggedNumbers={flaggedNumbers}
                         view={view}
                         onFinishAndSubmit={onGoToSubmission}
                         interactionLocked={interactionLocked}
@@ -480,18 +511,41 @@ export function AssessmentPlayer({
                       {view === "contents" && activeScenario ? (
                         <ScenarioCard scenario={activeScenario} />
                       ) : null}
-                      {filters.map((tab) => (
-                        <TabsContent key={tab} value={tab} className="mt-5">
-                          <QuestionContentsTable
+                      {view === "review" ? (
+                        <>
+                          <QuestionReviewList
                             questions={questions}
-                            visibleQuestions={visibleQuestions}
                             answers={answers}
                             flagged={flagged}
-                            showFlagColumn={view === "contents"}
-                            onOpenQuestion={goTo}
+                            onOpenQuestion={openFromReview}
                           />
-                        </TabsContent>
-                      ))}
+                          {onGoToSubmission ? (
+                            <div className="mt-8 flex justify-end">
+                              <Button
+                                size="xl"
+                                disabled={interactionLocked}
+                                className="rounded bg-player-accent font-semibold text-player-accent-foreground hover:bg-player-accent/90"
+                                onClick={onGoToSubmission}
+                              >
+                                {vi.exam.player.finishAndSubmit}
+                              </Button>
+                            </div>
+                          ) : null}
+                        </>
+                      ) : (
+                        filters.map((tab) => (
+                          <TabsContent key={tab} value={tab} className="mt-5">
+                            <QuestionContentsTable
+                              questions={questions}
+                              visibleQuestions={visibleQuestions}
+                              answers={answers}
+                              flagged={flagged}
+                              showFlagColumn
+                              onOpenQuestion={goTo}
+                            />
+                          </TabsContent>
+                        ))
+                      )}
                     </section>
                   )}
                 </div>

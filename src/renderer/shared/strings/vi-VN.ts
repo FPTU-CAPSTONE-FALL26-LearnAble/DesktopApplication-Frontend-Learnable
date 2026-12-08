@@ -3,6 +3,13 @@
 import type { Catalog } from "@/shared/strings/catalog";
 import type { EnStrings } from "@/shared/strings/en";
 
+/** "câu 3, 7 và 15 đến 22". */
+function viQuestionRanges(ranges: readonly (readonly [number, number])[]): string {
+  const parts = ranges.map(([first, last]) => (first === last ? `${first}` : last === first + 1 ? `${first}, ${last}` : `${first} đến ${last}`));
+  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} và ${parts[parts.length - 1]}`;
+  return `câu ${list}`;
+}
+
 /** Vietnamese interface copy, shown only after the student chooses Tiếng Việt. Same shape as `en`. */
 export const viVN: Catalog<EnStrings> = {
   app: {
@@ -549,6 +556,23 @@ export const viVN: Catalog<EnStrings> = {
       unattemptedSummary: (count: number) => `Bạn còn ${count} câu chưa làm.`,
       reviewBreakdown: (answered: number, flagged: number, unattempted: number, total: number) =>
         `${answered} đã trả lời · ${flagged} đánh dấu · ${unattempted} chưa làm trên tổng ${total} câu`,
+      reviewProgress: (answered: number, total: number) =>
+        `Bạn đã trả lời ${answered} trên ${total} câu.`,
+      reviewNotAttempted: (ranges: readonly (readonly [number, number])[]) =>
+        ranges.length === 0
+          ? "Câu nào cũng đã có câu trả lời."
+          : `Chưa làm: ${viQuestionRanges(ranges)}.`,
+      reviewFlagged: (ranges: readonly (readonly [number, number])[]) =>
+        ranges.length === 0
+          ? "Chưa có câu nào được đánh dấu."
+          : `Đã đánh dấu: ${viQuestionRanges(ranges)}.`,
+      reviewGroupHeading: (label: string, count: number) => `${label} (${count})`,
+      reviewNoneNotAttempted: "Bạn đã trả lời tất cả các câu.",
+      reviewNoneFlagged: "Bạn chưa đánh dấu câu nào.",
+      reviewNoneAnswered: "Bạn chưa trả lời câu nào.",
+      questionNumber: (index: number) => `Câu ${index}`,
+      reviewItemLabel: (index: number, title: string, answered: boolean, flagged: boolean) =>
+        `Câu ${index}, ${title}, ${answered ? "Đã trả lời" : "Chưa làm"}${flagged ? ", Đã đánh dấu" : ""}`,
       startOver: "Làm lại từ đầu",
       finishAndSubmit: "Hoàn tất và nộp bài",
       filterQuestions: "Lọc câu hỏi",

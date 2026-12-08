@@ -352,7 +352,7 @@ it("toggles flagged questions, keeps them across a restart, and clears them on s
 
   // Submitting clears the stored flags for this attempt.
   await user.click(screen.getByRole("button", { name: "Review and submit" }));
-  await user.click(screen.getByRole("button", { name: "Finish & submit" }));
+  await user.click(screen.getAllByRole("button", { name: "Finish & submit" })[0]);
   await user.click(screen.getByRole("button", { name: "Confirm submission" }));
   await screen.findByText("Submission confirmed. Editing is closed.");
   expect(localStorage.getItem(`learnable.exam.flag-ui.${data.attemptId}.flags`)).toBeNull();

@@ -4,6 +4,7 @@ import { Button } from "@/shared/ui/primitives/button";
 import { TabsList, TabsTrigger } from "@/shared/ui/primitives/tabs";
 import { vi } from "@/shared/strings/vi";
 import type { PlayerFilter, PlayerView } from "./assessment-player-types";
+import { toQuestionRanges } from "./question-ranges";
 
 export interface AssessmentPlayerOverviewProps {
   /** Assessment name shown above the contents table. */
@@ -12,6 +13,9 @@ export interface AssessmentPlayerOverviewProps {
   answeredCount: number;
   flaggedCount: number;
   questionCount: number;
+  /** 1-based numbers, for the review summary. */
+  unattemptedNumbers?: number[];
+  flaggedNumbers?: number[];
   view: PlayerView;
   onFinishAndSubmit?: () => void;
   interactionLocked?: boolean;
@@ -20,8 +24,11 @@ export interface AssessmentPlayerOverviewProps {
 const filters: PlayerFilter[] = ["all", "unanswered", "flagged"];
 
 /**
- * Title or review summary plus the filter tabs, collapsed while a question is
- * open. Must render inside the player's `Tabs` root, which owns the filter value.
+ * The contents title and filter tabs, or the review heading with its summary.
+ * Review has no tabs: it lists every group under its own heading instead, and
+ * the summary says in sentences which questions are left ("Not attempted:
+ * questions 3, 7 and 15 to 22."), read with the heading when it takes focus.
+ * Must render inside the player's `Tabs` root, which owns the filter value.
  */
 export function AssessmentPlayerOverview({
   title,
@@ -29,6 +36,8 @@ export function AssessmentPlayerOverview({
   answeredCount,
   flaggedCount,
   questionCount,
+  unattemptedNumbers = [],
+  flaggedNumbers = [],
   view,
   onFinishAndSubmit,
   interactionLocked = false,
@@ -54,19 +63,26 @@ export function AssessmentPlayerOverview({
             <div className="min-w-0">
               <h2
                 id="review-heading"
+                aria-describedby="review-summary"
                 tabIndex={-1}
                 className="text-xl font-semibold text-foreground"
               >
                 {strings.reviewHeading}
               </h2>
-              <p className="mt-1 text-base text-muted-foreground">
-                {strings.reviewBreakdown(
-                  answeredCount,
-                  flaggedCount,
-                  unattemptedCount,
-                  questionCount,
-                )}
-              </p>
+              <div
+                id="review-summary"
+                className="mt-2 flex flex-col gap-1 text-base text-muted-foreground"
+              >
+                <p className="font-semibold text-foreground">
+                  {strings.reviewProgress(answeredCount, questionCount)}
+                </p>
+                <p>
+                  {strings.reviewNotAttempted(
+                    toQuestionRanges(unattemptedNumbers),
+                  )}
+                </p>
+                <p>{strings.reviewFlagged(toQuestionRanges(flaggedNumbers))}</p>
+              </div>
             </div>
             {onFinishAndSubmit ? (
               <Button
@@ -99,6 +115,7 @@ export function AssessmentPlayerOverview({
           </>
         )}
       </div>
+      {view === "review" ? null : (
       <TabsList
         aria-label={strings.filterQuestions}
         variant="line"
@@ -115,6 +132,7 @@ export function AssessmentPlayerOverview({
           </TabsTrigger>
         ))}
       </TabsList>
+      )}
     </div>
   );
 }

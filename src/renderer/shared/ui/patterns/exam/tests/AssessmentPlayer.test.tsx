@@ -70,13 +70,47 @@ describe("AssessmentPlayer", () => {
     expect(
       screen.getByRole("heading", { name: "Review your answers" }),
     ).toBeInTheDocument();
+    expect(screen.getByText("You have answered 1 of 2 questions.")).toBeInTheDocument();
+    expect(screen.getByText("Not attempted: question 2.")).toBeInTheDocument();
+    expect(screen.getByText("Flagged: question 2.")).toBeInTheDocument();
+    const main = within(screen.getByRole("main"));
     expect(
-      screen.getByText("1 answered · 1 flagged · 1 unattempted out of 2 questions"),
+      main.getByRole("button", { name: "Question 1, Multiple choice, Answered" }),
     ).toBeInTheDocument();
-    expect(within(screen.getByRole("main")).getByText("Answered")).toBeInTheDocument();
-    expect(screen.getByText("Flagged ⚑")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Finish & submit" }));
+    expect(
+      main.getAllByRole("button", { name: "Question 2, Essay, Not attempted, Flagged" }),
+    ).toHaveLength(2);
+    // Two submit buttons: beside the heading and after the lists.
+    const submit = main.getAllByRole("button", { name: "Finish & submit" });
+    expect(submit).toHaveLength(2);
+    await user.click(submit[1]);
     expect(onGoToSubmission).toHaveBeenCalled();
+  });
+
+  it("groups review questions under headings instead of a table or tabs", async () => {
+    const { user } = renderPlayer({ answers: { one: "A" } });
+    await user.click(screen.getByRole("button", { name: "Review and submit" }));
+    const main = within(screen.getByRole("main"));
+    expect(main.queryByRole("table")).not.toBeInTheDocument();
+    expect(main.queryByRole("tablist")).not.toBeInTheDocument();
+    expect(
+      main.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
+    ).toEqual(["Not attempted (1)", "Flagged (0)", "Answered (1)"]);
+    expect(main.getByText("You have not flagged any questions.")).toBeInTheDocument();
+    const unattempted = main.getByRole("region", { name: "Not attempted (1)" });
+    expect(within(unattempted).getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "Review your answers" })).toHaveAccessibleDescription(
+      "You have answered 1 of 2 questions. Not attempted: question 2. No questions are flagged.",
+    );
+  });
+
+  it("returns focus to the question's row when coming back to review", async () => {
+    const { user } = renderPlayer();
+    await user.click(screen.getByRole("button", { name: "Review and submit" }));
+    await user.click(screen.getByRole("button", { name: "Question 2, Essay, Not attempted" }));
+    expect(screen.getByRole("heading", { level: 2, name: /Second stem/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Review and submit" }));
+    expect(screen.getByRole("button", { name: "Question 2, Essay, Not attempted" })).toHaveFocus();
   });
 
   it("forwards the submission action from the options overlay", async () => {

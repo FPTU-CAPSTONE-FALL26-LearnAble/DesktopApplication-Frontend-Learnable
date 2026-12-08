@@ -1,5 +1,13 @@
 /* SYNCED FROM learnable-web — do not edit in this repo.
    Edit src/shared/... in learnable-web and run pnpm sync:ui. */
+/** "question 3", "questions 3, 7 and 15 to 22". */
+function enQuestionRanges(ranges: readonly (readonly [number, number])[]): string {
+  const parts = ranges.map(([first, last]) => (first === last ? `${first}` : last === first + 1 ? `${first}, ${last}` : `${first} to ${last}`));
+  const single = ranges.length === 1 && ranges[0][0] === ranges[0][1];
+  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  return `${single ? "question" : "questions"} ${list}`;
+}
+
 /** English-only interface copy shared by the web and desktop clients. */
 export const en = {
   app: {
@@ -581,6 +589,24 @@ export const en = {
       unattemptedSummary: (count: number) => `You have ${count} unattempted questions.`,
       reviewBreakdown: (answered: number, flagged: number, unattempted: number, total: number) =>
         `${answered} answered · ${flagged} flagged · ${unattempted} unattempted out of ${total} questions`,
+      /** Review summary, read as sentences: ranges are [first, last] question numbers. */
+      reviewProgress: (answered: number, total: number) =>
+        `You have answered ${answered} of ${total} questions.`,
+      reviewNotAttempted: (ranges: readonly (readonly [number, number])[]) =>
+        ranges.length === 0
+          ? "Every question has an answer."
+          : `Not attempted: ${enQuestionRanges(ranges)}.`,
+      reviewFlagged: (ranges: readonly (readonly [number, number])[]) =>
+        ranges.length === 0
+          ? "No questions are flagged."
+          : `Flagged: ${enQuestionRanges(ranges)}.`,
+      reviewGroupHeading: (label: string, count: number) => `${label} (${count})`,
+      reviewNoneNotAttempted: "You have answered every question.",
+      reviewNoneFlagged: "You have not flagged any questions.",
+      reviewNoneAnswered: "You have not answered any questions yet.",
+      questionNumber: (index: number) => `Question ${index}`,
+      reviewItemLabel: (index: number, title: string, answered: boolean, flagged: boolean) =>
+        `Question ${index}, ${title}, ${answered ? "Answered" : "Not attempted"}${flagged ? ", Flagged" : ""}`,
       startOver: "Start over",
       finishAndSubmit: "Finish & submit",
       filterQuestions: "Filter questions",
