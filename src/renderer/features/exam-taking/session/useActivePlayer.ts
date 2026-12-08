@@ -20,6 +20,8 @@ import { useEssayDraft } from "../player/useEssayDraft";
 import { useActivityLog } from "./useActivityLog";
 import { useMonitoringHeartbeat } from "./useMonitoringHeartbeat";
 import { useProctoringRecording, type RecordingNotice } from "./useProctoringRecording";
+import { useActionCues } from "./useActionCues";
+import { cues } from "@/lib/audio/cues";
 
 export interface ActivePlayerInput {
   snapshot: AttemptSnapshot;
@@ -116,11 +118,21 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
     recoverSubmission: () => void submission?.retry(),
     openSubmit: () => setConfirmOpen(true),
   });
-  /** Applies an edit only while the student may answer. */
-  const edit = (questionId: string, apply: (attempt: AttemptAnswers) => void) => {
-    if (!canEdit || !attempt) return;
+  /** Applies an edit only while the student may answer; true when it was applied. */
+  const edit = (questionId: string, apply: (attempt: AttemptAnswers) => void): boolean => {
+    if (!canEdit || !attempt) return false;
     apply(attempt);
     activity.record({ type: "ANSWER_CHANGED", metadata: { attemptQuestionId: questionId } });
+    return true;
+  };
+  // Choosing or unchoosing an option plays its tone at once, before the save; typing (essays, code) plays none.
+  const select = (questionId: string, optionId: string) => {
+    if (edit(questionId, a => a.select(questionId, optionId))) cues.play("select");
+  };
+  const setSelection = (questionId: string, optionIds: string[]) => {
+    const before = answers.answers[questionId];
+    const had = Array.isArray(before) ? before.length : before ? 1 : 0;
+    if (edit(questionId, a => a.setSelection(questionId, optionIds))) cues.play(optionIds.length < had ? "deselect" : "select");
   };
 
   // A run tests the program the exam service has saved, so it saves the editor's program (the untouched starter code
@@ -128,9 +140,17 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
   const runCode = async (questionId: string, code: string) => {
     const coding = snapshot.questions.find(q => q.attemptQuestionId === questionId)?.coding;
     if (!attempt || !coding || !canEdit) throw new CodeNotSaved();
-    if (code !== "") attempt.setCode(questionId, code);
-    const revision = await attempt.savedRevision(questionId, code);
-    return runSavedCode({ attemptId: snapshot.attemptId, questionId }, revision, coding.examples);
+    const done = cues.startLoading();
+    try {
+      if (code !== "") attempt.setCode(questionId, code);
+      const revision = await attempt.savedRevision(questionId, code);
+      const result = await runSavedCode({ attemptId: snapshot.attemptId, questionId }, revision, coding.examples);
+      done("ready");
+      return result;
+    } catch (error) {
+      done("error");
+      throw error;
+    }
   };
 
   const submitted = submissionState.phase === "submitted";
@@ -161,8 +181,8 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
   // student could do the same with the player's own controls).
   const actionTarget: GestureTarget = {
     questions, navigation, navigate: setNavigation, answers: answers.answers,
-    select: (questionId, optionId) => edit(questionId, a => a.select(questionId, optionId)),
-    setSelection: (questionId, optionIds) => edit(questionId, a => a.setSelection(questionId, optionIds)),
+    select,
+    setSelection,
   };
   const actionsBlocked = !canEdit || Boolean(problem) || optionsOpen;
   const gesture = useAttemptGestures({
@@ -171,6 +191,11 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
     blocked: actionsBlocked,
     submitted,
     target: actionTarget,
+  });
+
+  useActionCues({
+    navigation, questionIds: questions.map(q => q.id), flagged, answersStatus: answers.status,
+    submissionPhase: submissionState.phase, audioOutputDeviceId: deviceResult?.audioOutputDeviceId,
   });
 
   const selectSetting = (next: PlayerSetting) => {
@@ -207,10 +232,10 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
       setConfirmOpen(true);
     } : undefined,
     confirmSubmit: () => { essays.flush(); activity.record({ type: "SUBMIT_REQUESTED", metadata: {} }); void submission?.request(); },
-    select: (questionId: string, optionId: string) => edit(questionId, a => a.select(questionId, optionId)),
-    setSelection: (questionId: string, optionIds: string[]) => edit(questionId, a => a.setSelection(questionId, optionIds)),
-    clear: (questionId: string) => edit(questionId, a => a.clear(questionId)),
-    setCode: (questionId: string, code: string | undefined) => edit(questionId, a => a.setCode(questionId, code)),
+    select,
+    setSelection,
+    clear: (questionId: string) => { if (edit(questionId, a => a.clear(questionId))) cues.play("deselect"); },
+    setCode: (questionId: string, code: string | undefined) => { edit(questionId, a => a.setCode(questionId, code)); },
   };
 }
 export type ActivePlayer = ReturnType<typeof useActivePlayer>;

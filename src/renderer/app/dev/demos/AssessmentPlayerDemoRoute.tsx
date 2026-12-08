@@ -24,6 +24,7 @@ import {
   useGestureInput,
   useSubmitKey,
 } from "@/features/exam-taking";
+import { useDemoCues } from "./useDemoCues";
 import {
   assessmentPlayerCandidate,
   assessmentPlayerQuestions,
@@ -85,6 +86,8 @@ export function AssessmentPlayerDemoRoute() {
     },
   });
 
+  const tones = useDemoCues({ questions: assessmentPlayerQuestions, answers, flagged, navigation });
+
   const answeredCount = useMemo(
     () => assessmentPlayerQuestions.filter((q) => answerState(answers[q.id])).length,
     [answers],
@@ -105,6 +108,7 @@ export function AssessmentPlayerDemoRoute() {
     setFlagged([]);
     setNavigation({ questionId: null, view: "contents", filter: "all" });
     announce(examPlayer.attemptSubmitted, { assertive: true });
+    tones.submitted();
   };
 
   useSubmitKey({

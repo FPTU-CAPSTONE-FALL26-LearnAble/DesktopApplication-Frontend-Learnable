@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { announce } from "@/shared/a11y/announcer";
+import { cues } from "@/lib/audio/cues";
 import { strings } from "@/strings";
 import { serverClock } from "@/lib/time/serverClock";
 
@@ -27,6 +28,7 @@ export function useExamTimer(endsAt: string, onExpire: () => void) {
       if (ANNOUNCE_AT_MINUTES.includes(minutes) && !announcedRef.current.has(minutes)) {
         announcedRef.current.add(minutes);
         announce(strings.announce.timeRemaining(minutes), { assertive: minutes <= 5 });
+        cues.play("warning");
       }
 
       if (ms <= 0 && !expiredRef.current) {

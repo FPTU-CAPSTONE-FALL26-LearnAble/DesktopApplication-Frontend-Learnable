@@ -10,3 +10,5 @@ export { GestureCamera } from "./gestures/GestureCamera";
 export { GestureIndicator } from "./gestures/GestureIndicator";
 export { useGestureInput } from "./gestures/useGestureInput";
 export { applyGestureAction, readFocusedContent } from "./gestures/actions";
+/** Action tones, for the demo routes that drive the shared player themselves. */
+export { navigationCue } from "./session/useActionCues";

@@ -836,6 +836,17 @@ export const accessibilityPanel = {
   zoomLevel: (n: number) => (n === 100 ? "100% (default)" : `${n}%`),
   speechRate: "Reading speed",
   speechRateValue: (rate: number) => (rate === 1 ? "Normal speed (default)" : `${rate} times normal speed`),
+  actionSounds: "Action sounds",
+  actionSoundsHint:
+    "Plays a short tone when you choose an answer, move between questions, save, or something needs your attention. The spoken messages stay the same.",
+  actionSoundVolume: "Sound volume",
+  actionSoundVolumeValue: (percent: number) => `${percent}%`,
+  actionSoundStyle: "Sound style",
+  actionSoundStyles: {
+    soft: "Soft",
+    bright: "Bright",
+    square: "Retro",
+  },
 };
 
 // ── Read aloud ─────────────────────────────────────────────────────────────────────────────────────────────────────

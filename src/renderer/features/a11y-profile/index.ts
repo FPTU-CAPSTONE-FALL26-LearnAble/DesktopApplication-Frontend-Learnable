@@ -5,3 +5,4 @@ export { a11ySettingsStore, useA11ySettings } from "./store/a11ySettings";
 export { startFromStudentPreferences, usePreferencesNotice } from "./studentPreferences";
 export { startReadAloudShortcut, useReadAloudStartHint } from "./readAloudControl";
 export { TwoVoicesNotice } from "./TwoVoicesNotice";
+export { actionSoundsStore, startActionSounds, useActionSounds } from "./store/actionSounds";

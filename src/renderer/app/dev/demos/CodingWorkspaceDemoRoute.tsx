@@ -11,6 +11,7 @@ import {
 } from "@/shared/ui/patterns/exam/assessment-player-types";
 import { a11ySettingsStore } from "@/features/a11y-profile";
 import { SubmitConfirmDialog } from "@/features/exam-taking";
+import { useDemoCues, whileLoading } from "./useDemoCues";
 import { assessmentPlayerCandidate } from "@/app/dev/demos/data/assessmentPlayer";
 import {
   codingWorkspaceQuestions,
@@ -18,6 +19,8 @@ import {
   firstCodingQuestionId,
   runDemoCode,
 } from "@/app/dev/demos/data/codingWorkspace";
+
+const runDemoCodeWithTones = whileLoading(runDemoCode);
 
 /** Coding-only exam with a mock sandbox; same player as web /demo/coding-workspace. */
 const DEMO_TOTAL_MS = 60 * 60 * 1000;
@@ -35,6 +38,8 @@ export function CodingWorkspaceDemoRoute() {
   const [contrast, setContrast] = useState<ContrastOption>("default");
   const [remainingMs, setRemainingMs] = useState(DEMO_REMAINING_MS);
   const [confirmOpen, setConfirmOpen] = useState(false);
+
+  const tones = useDemoCues({ questions: codingWorkspaceQuestions, answers, flagged, navigation });
 
   const answeredCount = useMemo(
     () => codingWorkspaceQuestions.filter((q) => answerState(answers[q.id])).length,
@@ -89,7 +94,7 @@ export function CodingWorkspaceDemoRoute() {
         onContrastChange={setContrast}
         textScale={textScale}
         onTextScaleChange={setTextScale}
-        onRunCode={runDemoCode}
+        onRunCode={runDemoCodeWithTones}
         onAnswerChange={(questionId, value) =>
           setAnswers((previous) => ({ ...previous, [questionId]: value }))
         }
@@ -119,6 +124,7 @@ export function CodingWorkspaceDemoRoute() {
         answeredCount={answeredCount}
         totalCount={codingWorkspaceQuestions.length}
         onConfirm={() => {
+          tones.submitted();
           setAnswers({});
           setFlagged([]);
           setNavigation({ questionId: firstCodingQuestionId, view: "question", filter: "all" });

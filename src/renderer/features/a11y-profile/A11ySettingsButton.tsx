@@ -22,6 +22,8 @@ import {
 import { RadioGroup, RadioGroupItem } from "@/shared/ui/primitives/radio-group";
 import { Slider } from "@/shared/ui/primitives/slider";
 import { Switch } from "@/shared/ui/primitives/switch";
+import { cues } from "@/lib/audio/cues";
+import { ACTION_SOUND_STYLES, actionSoundsStore, useActionSounds } from "./store/actionSounds";
 import {
   TEXT_SCALES,
   a11ySettingsStore,
@@ -65,6 +67,10 @@ export function A11ySettingsButton() {
   const minRate = Math.min(MIN_SPEECH_RATE, speechRate);
   const maxRate = Math.max(MAX_SPEECH_RATE, speechRate);
   const set = a11ySettingsStore.getState().set;
+  const soundsOn = useActionSounds((s) => s.enabled);
+  const soundVolume = Math.round(useActionSounds((s) => s.volume) * 100);
+  const soundStyle = useActionSounds((s) => s.style);
+  const setSounds = actionSoundsStore.getState().set;
 
   return (
     <Dialog>
@@ -131,6 +137,69 @@ export function A11ySettingsButton() {
               <span>{`${maxRate.toFixed(1)}x`}</span>
             </div>
           </Field>
+
+          <Field orientation="horizontal" className="min-h-11">
+            <FieldContent>
+              <FieldLabel htmlFor="action-sounds" size="exam" className="font-semibold">
+                {t.actionSounds}
+              </FieldLabel>
+              <FieldDescription id="action-sounds-hint" className="text-base">
+                {t.actionSoundsHint}
+              </FieldDescription>
+            </FieldContent>
+            <Switch
+              id="action-sounds"
+              checked={soundsOn}
+              onCheckedChange={(checked) => {
+                setSounds({ enabled: checked });
+                if (checked) cues.play("select");
+              }}
+              aria-describedby="action-sounds-hint"
+            />
+          </Field>
+
+          {soundsOn && <>
+            <Field className="gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <FieldLabel id="action-sound-volume-label" size="exam" className="font-semibold">
+                  {t.actionSoundVolume}
+                </FieldLabel>
+                <span className="text-base font-medium text-foreground">{t.actionSoundVolumeValue(soundVolume)}</span>
+              </div>
+              <Slider
+                className="min-h-11"
+                min={10}
+                max={100}
+                step={10}
+                value={[soundVolume]}
+                onValueChange={([next]) => {
+                  if (next !== undefined) setSounds({ volume: next / 100 });
+                }}
+                onValueCommit={() => cues.play("select")}
+                aria-labelledby="action-sound-volume-label"
+                aria-valuetext={t.actionSoundVolumeValue(soundVolume)}
+              />
+            </Field>
+
+            <FieldSet className="gap-3">
+              <FieldLegend className="font-semibold">{t.actionSoundStyle}</FieldLegend>
+              <RadioGroup value={soundStyle} onValueChange={(next) => {
+                const style = ACTION_SOUND_STYLES.find((choice) => choice === next);
+                if (!style) return;
+                setSounds({ style });
+                cues.play("flag");
+              }}>
+                {ACTION_SOUND_STYLES.map((choice) => (
+                  <Field key={choice} orientation="horizontal" className="min-h-11">
+                    <RadioGroupItem id={`sound-style-${choice}`} value={choice} />
+                    <FieldLabel htmlFor={`sound-style-${choice}`} size="exam" className="font-normal">
+                      {t.actionSoundStyles[choice]}
+                    </FieldLabel>
+                  </Field>
+                ))}
+              </RadioGroup>
+            </FieldSet>
+          </>}
 
           <FieldSet className="gap-3">
             <FieldLegend className="font-semibold">{t.theme}</FieldLegend>

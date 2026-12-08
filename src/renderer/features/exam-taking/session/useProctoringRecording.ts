@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { announce } from "@/shared/a11y/announcer";
+import { cues } from "@/lib/audio/cues";
 import { examPlayer } from "@/strings";
 import { openProctoringRecorder } from "../recording/recorder";
 import { realRecorderPorts } from "../recording/ports";
@@ -19,6 +20,8 @@ export function notifyRecordingListener(attemptId: string, notice: RecordingNoti
 const realOpen: OpenRecorder = target => openProctoringRecorder(target, realRecorderPorts(target.candidateId, target.attemptId,
   message => {
     announce(examPlayer.recording[message], { assertive: message === "unavailable" || message === "denied" });
+    if (message === "unavailable" || message === "denied") cues.play("warning");
+    else if (message === "resumed") cues.play("online");
     notifyRecordingListener(target.attemptId, message);
   }));
 
