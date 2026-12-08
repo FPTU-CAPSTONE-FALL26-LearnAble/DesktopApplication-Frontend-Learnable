@@ -3,6 +3,7 @@
 import {
   BUILT_IN_VOICES_AND_THEMES,
   allowedDeviceVoices,
+  isNoveltyVoice,
   availableThemes,
   clampSpeed,
   resolveTheme,
@@ -105,5 +106,49 @@ describe("voices", () => {
 
   it("does not report a move when the saved voice is only missing on this device", () => {
     expect(resolveVoice(config(), device, "vi-VN", "not-installed")).toEqual({ voice: device[0], moved: false });
+  });
+});
+
+describe("the voice a student starts with", () => {
+  // The English and Vietnamese voices Chrome lists on a Mac, in its order.
+  const mac = [
+    { voiceURI: "Samantha", name: "Samantha", lang: "en-US", default: true },
+    { voiceURI: "Albert", name: "Albert", lang: "en-US" },
+    { voiceURI: "Bad News", name: "Bad News", lang: "en-US" },
+    { voiceURI: "Cellos", name: "Cellos", lang: "en-US" },
+    { voiceURI: "Daniel", name: "Daniel", lang: "en-GB" },
+    { voiceURI: "Eddy (English (United States))", name: "Eddy (English (United States))", lang: "en-US" },
+    { voiceURI: "Karen", name: "Karen", lang: "en-AU" },
+    { voiceURI: "Linh", name: "Linh", lang: "vi-VN" },
+    { voiceURI: "Zarvox", name: "Zarvox", lang: "en-US" },
+  ];
+
+  it("is the device's reading voice of the language, not a joke voice listed before the others", () => {
+    expect(resolveVoice(config(), mac, "en-US", null).voice?.name).toBe("Samantha");
+    expect(resolveVoice(config(), mac, "vi-VN", null).voice?.name).toBe("Linh");
+    // Without the system's own voice: a natural voice, before an old synthesiser one.
+    expect(resolveVoice(config(), mac.slice(1), "en-US", null).voice?.name).toBe("Daniel");
+  });
+
+  it("prefers a voice LearnAble names, then the language's own region", () => {
+    const windows = [
+      { voiceURI: "hazel", name: "Microsoft Hazel - English (United Kingdom)", lang: "en-GB" },
+      { voiceURI: "zira", name: "Microsoft Zira - English (United States)", lang: "en-US" },
+      { voiceURI: "jenny", name: "Microsoft Jenny Online (Natural) - English (United States)", lang: "en-US" },
+    ];
+    expect(resolveVoice(config(), windows, "en-US", null).voice?.voiceURI).toBe("jenny");
+    expect(resolveVoice(config(), windows.slice(0, 2), "en-US", null).voice?.voiceURI).toBe("zira");
+  });
+
+  it("never offers a joke or singing voice, and moves a student who had saved one", () => {
+    expect(mac.filter(isNoveltyVoice).map((v) => v.name)).toEqual(["Albert", "Bad News", "Cellos", "Zarvox"]);
+    expect(allowedDeviceVoices(config(), mac, "en-US").map((v) => v.name)).toEqual([
+      "Samantha",
+      "Daniel",
+      "Eddy (English (United States))",
+      "Karen",
+    ]);
+    expect(resolveVoice(config(), mac, "en-US", "Albert")).toEqual({ voice: mac[0], moved: true });
+    expect(resolveVoice(config(), mac, "en-US", "Karen")).toEqual({ voice: mac[6], moved: false });
   });
 });
