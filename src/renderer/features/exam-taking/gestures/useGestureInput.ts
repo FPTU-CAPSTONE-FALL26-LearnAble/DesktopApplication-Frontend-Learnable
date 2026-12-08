@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { announce } from "@/shared/a11y/announcer";
 import { cues } from "@/lib/audio/cues";
 import { holdCamera } from "@/lib/media/cameraUse";
-import { strings } from "@/strings";
+import { deviceCheck, strings } from "@/strings";
 import { startGestureRecognition, type GestureAction, type GestureController, type GestureFrame } from "@/lib/gesture/recognizer";
 import type { GestureSettings } from "@shared/domain/gestures";
 import type { GestureDebug, InputMode } from "./model";
@@ -25,6 +25,7 @@ export function useGestureInput(opts: {
 }) {
   const [mode, setMode] = useState<InputMode>("keyboard");
   const [starting, setStarting] = useState(false);
+  const [fallbackNotice, setFallbackNotice] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const controllerRef = useRef<GestureController | null>(null);
   const releaseCameraRef = useRef<(() => void) | null>(null);
@@ -45,7 +46,11 @@ export function useGestureInput(opts: {
     controllerRef.current?.stop();
     controllerRef.current = null;
     debugRef.current = { frame: null, frames: 0, lastAction: null };
-    if (mountedRef.current) { setMode("keyboard"); setStarting(false); }
+    if (mountedRef.current) {
+      setMode("keyboard");
+      setStarting(false);
+      if (announceOff) setFallbackNotice(null);
+    }
     // Main records camera on/off in its private local audit only; nothing leaves this computer (ADR 0011). Only a
     // camera that was reported on is reported off, and only once no other holder (recording) still uses it.
     releaseCameraRef.current?.();
@@ -58,6 +63,7 @@ export function useGestureInput(opts: {
     const generation = ++generationRef.current;
     startingRef.current = true;
     setStarting(true);
+    setFallbackNotice(null);
     // Loading the hand model can take a few seconds; the warning below says when it failed.
     const loaded = cues.startLoading();
     try {
@@ -71,6 +77,13 @@ export function useGestureInput(opts: {
           debugRef.current.lastAction = { action, gesture: gestureCode, at: performance.now() };
           cues.play("gesture");
           onActionRef.current(action);
+        },
+        onHandLost: () => {
+          if (!mountedRef.current || generation !== generationRef.current) return;
+          stop(false);
+          setFallbackNotice(deviceCheck.handNotDetected);
+          announce(deviceCheck.handNotDetected, { assertive: true });
+          cues.play("warning");
         },
         onFrame: (frame: GestureFrame) => {
           debugRef.current.frame = frame;
@@ -97,7 +110,7 @@ export function useGestureInput(opts: {
         if (mountedRef.current) setStarting(false);
       }
     }
-  }, [opts.cameraDeviceId, opts.settings, debug]);
+  }, [opts.cameraDeviceId, opts.settings, debug, stop]);
 
   const toggle = useCallback((): void => {
     if (mode === "gesture") stop(true);
@@ -116,5 +129,5 @@ export function useGestureInput(opts: {
     void start();
   }, [opts.autoStart, start]);
 
-  return { mode, starting, toggle, videoRef, offered: opts.settings.enabled, status: debugRef, debug: debug ? debugRef : null };
+  return { mode, starting, fallbackNotice, toggle, videoRef, offered: opts.settings.enabled, status: debugRef, debug: debug ? debugRef : null };
 }

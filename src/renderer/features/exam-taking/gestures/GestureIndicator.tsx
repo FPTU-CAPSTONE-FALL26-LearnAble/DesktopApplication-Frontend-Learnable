@@ -1,4 +1,4 @@
-import { Camera, CameraOff, Hand, Keyboard } from "lucide-react";
+import { Camera, CameraOff, Hand, Keyboard, TriangleAlert } from "lucide-react";
 import { Button } from "@/shared/ui/primitives/button";
 import { strings } from "@/strings";
 import type { InputMode } from "./model";
@@ -18,16 +18,19 @@ export function GestureIndicator({
   starting,
   onToggle,
   offered = true,
+  notice = null,
 }: {
   mode: InputMode;
   starting: boolean;
   onToggle: () => void;
   /** False when the university disabled gesture input: the keyboard is the only input and no switch is shown. */
   offered?: boolean;
+  /** Visible fallback notice (e.g. MSG15 when hand detection is lost); already announced via the shared announcer. */
+  notice?: string | null;
 }) {
   const gestureOn = mode === "gesture";
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       <p className="flex items-center gap-2 font-medium">
         {gestureOn ? (
           <Hand aria-hidden className="size-5" />
@@ -49,6 +52,12 @@ export function GestureIndicator({
         <Button variant="secondary" onClick={onToggle} disabled={starting} aria-pressed={gestureOn} aria-label={GESTURE_TOGGLE_LABEL}>
           {gestureOn ? strings.exam.gesture.keyboard : strings.exam.gesture.gesture}
         </Button>
+      ) : null}
+      {notice && !gestureOn ? (
+        <p className="flex items-center gap-2 rounded-md border border-border bg-muted px-3 py-1 text-sm font-medium text-foreground">
+          <TriangleAlert aria-hidden className="size-4 shrink-0" />
+          <span>{notice}</span>
+        </p>
       ) : null}
     </div>
   );
