@@ -11,6 +11,7 @@ import {
 } from "@/shared/ui/patterns/exam/assessment-player-types";
 import { a11ySettingsStore } from "@/features/a11y-profile";
 import { SubmitConfirmDialog } from "@/features/exam-taking";
+import { useDemoCues } from "./useDemoCues";
 import { assessmentPlayerCandidate } from "@/app/dev/demos/data/assessmentPlayer";
 import {
   firstPlantUmlQuestionId,
@@ -36,6 +37,8 @@ export function PlantUmlWorkspaceDemoRoute() {
   const [contrast, setContrast] = useState<ContrastOption>("default");
   const [remainingMs, setRemainingMs] = useState(DEMO_REMAINING_MS);
   const [confirmOpen, setConfirmOpen] = useState(false);
+
+  const tones = useDemoCues({ questions: plantUmlWorkspaceQuestions, answers, flagged, navigation });
 
   const answeredCount = useMemo(
     () => plantUmlWorkspaceQuestions.filter((q) => answerState(answers[q.id])).length,
@@ -123,6 +126,7 @@ export function PlantUmlWorkspaceDemoRoute() {
         answeredCount={answeredCount}
         totalCount={plantUmlWorkspaceQuestions.length}
         onConfirm={() => {
+          tones.submitted();
           setAnswers(plantUmlStarterAnswers);
           setFlagged([]);
           setNavigation({ questionId: firstPlantUmlQuestionId, view: "question", filter: "all" });

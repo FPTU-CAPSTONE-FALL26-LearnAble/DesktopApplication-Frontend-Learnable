@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { announce } from "@/shared/a11y/announcer";
+import { cues } from "@/lib/audio/cues";
 import { holdCamera } from "@/lib/media/cameraUse";
 import { strings } from "@/strings";
 import { startGestureRecognition, type GestureAction, type GestureController, type GestureFrame } from "@/lib/gesture/recognizer";
@@ -57,6 +58,8 @@ export function useGestureInput(opts: {
     const generation = ++generationRef.current;
     startingRef.current = true;
     setStarting(true);
+    // Loading the hand model can take a few seconds; the warning below says when it failed.
+    const loaded = cues.startLoading();
     try {
       const controller = await startGestureRecognition({
         video: videoRef.current,
@@ -66,6 +69,7 @@ export function useGestureInput(opts: {
         onAction: (action, gestureCode) => {
           if (!mountedRef.current || generation !== generationRef.current) return;
           debugRef.current.lastAction = { action, gesture: gestureCode, at: performance.now() };
+          cues.play("gesture");
           onActionRef.current(action);
         },
         onFrame: (frame: GestureFrame) => {
@@ -73,16 +77,19 @@ export function useGestureInput(opts: {
           debugRef.current.frames += 1;
         },
       });
-      if (!mountedRef.current || generation !== generationRef.current) { controller.stop(); return; }
+      if (!mountedRef.current || generation !== generationRef.current) { loaded("silent"); controller.stop(); return; }
+      loaded("ready");
       controllerRef.current = controller;
       setMode("gesture");
       releaseCameraRef.current?.();
       releaseCameraRef.current = holdCamera();
       announce(strings.exam.gesture.cameraOn);
     } catch {
+      loaded("silent");
       if (!mountedRef.current || generation !== generationRef.current) return;
       // Không camera / tải model thất bại — nói thẳng, ở lại bàn phím (RULE-02).
       announce(strings.exam.gesture.notAvailable, { assertive: true });
+      cues.play("warning");
       setMode("keyboard");
     } finally {
       if (generation === generationRef.current) {

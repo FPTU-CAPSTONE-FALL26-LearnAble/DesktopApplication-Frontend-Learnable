@@ -12,6 +12,7 @@ import { effectiveDeadline, unsupportedQuestionTypes } from "./session/attemptSn
 import { saveStatusText } from "./session/gates";
 import { useAttemptSnapshot } from "./session/useAttemptSnapshot";
 import { useActivePlayer, type ActivePlayerInput } from "./session/useActivePlayer";
+import { useLoadingCue } from "./session/useActionCues";
 import { ExamAssessmentPlayer } from "./player/ExamAssessmentPlayer";
 import { ProblemDialog, SubmitConfirmDialog } from "./player/AttemptDialogs";
 import { ReceiptDetails, SubmissionReceipt, SubmittedScreen } from "./player/SubmissionReceipt";
@@ -55,6 +56,8 @@ export function ExamRoute({ answeringAllowed = true, deviceResult = null, ...pro
   const loaded = useAttemptSnapshot({
     attemptId, candidateId: props.candidateId, knownAttempt: props.knownAttempt, authoritativeDeadline: props.authoritativeDeadline,
   });
+
+  useLoadingCue(loaded.status);
 
   if (loaded.status === "error") return <main id="main" className="p-6">
     <p role="alert">{examPlayer.attemptLoadFailed}</p>

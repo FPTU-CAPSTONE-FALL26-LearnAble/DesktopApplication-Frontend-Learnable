@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
 import { Button } from "@/shared/ui/primitives/button";
 import { announce } from "@/shared/a11y/announcer";
+import { cues } from "@/lib/audio/cues";
 import { createClipLoader, screenReaderActive, type ClipLoader } from "@/api/examAudio";
 import { examPlayer } from "@/strings";
 
@@ -31,6 +32,12 @@ export function useQuestionAudio(snapshot: AttemptSnapshot, questionId: string |
   const audio = useRef<HTMLAudioElement | null>(null);
   const request = useRef(0);
   const [playing, setPlaying] = useState<Playing>(null);
+  // No "saved" tone or loading ticks over the recording the student is listening to.
+  const listening = playing !== null;
+  useEffect(() => {
+    cues.hush(listening);
+    return () => cues.hush(false);
+  }, [listening]);
   const question = questionId ? snapshot.questions.find(q => q.attemptQuestionId === questionId) ?? null : null;
   const scenarioAudio = snapshot.scenario?.audio ?? null;
 

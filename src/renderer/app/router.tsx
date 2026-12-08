@@ -8,6 +8,7 @@ import { TestDayShellDemoRoute } from "@/app/dev/demos/TestDayShellDemoRoute";
 import { CodingWorkspaceDemoRoute } from "@/app/dev/demos/CodingWorkspaceDemoRoute";
 import { PlantUmlWorkspaceDemoRoute } from "@/app/dev/demos/PlantUmlWorkspaceDemoRoute";
 import { SubmissionReceiptDemoRoute } from "@/app/dev/demos/SubmissionReceiptDemoRoute";
+import { AudioCuesDemoRoute } from "@/app/dev/demos/AudioCuesDemoRoute";
 import { TEST_DAY_PATHS, TestDayGuard } from "@/features/exam-day";
 import { SignInRoute, GestureUpdateRoute, WelcomeRoute } from "@/features/exam-day";
 import { ConfirmExamRoute } from "@/features/exam-day";
@@ -51,4 +52,5 @@ export const router = createHashRouter([
   { path: "/desktop-demos/coding-workspace", element: <CodingWorkspaceDemoRoute /> },
   { path: "/desktop-demos/plantuml-workspace", element: <PlantUmlWorkspaceDemoRoute /> },
   { path: "/desktop-demos/submission-receipt", element: <SubmissionReceiptDemoRoute /> },
+  { path: "/desktop-demos/audio-cues", element: <AudioCuesDemoRoute /> },
 ]);
