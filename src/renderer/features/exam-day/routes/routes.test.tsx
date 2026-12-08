@@ -330,9 +330,11 @@ describe("TD-04 Check devices", () => {
   it("checks every device on one screen, with one <h1> and the main action in the footer", async () => {
     const { container } = renderScreen(<DevicesRoute ports={fakeDevicePorts(true)} />);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByText(testDay.checkIn.msg12, { selector: ":not([hidden])" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: deviceCheckStrings.ui.camera.label })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: deviceCheckStrings.ui.speaker.label })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: /Yes, I hear it/ })).toBeInTheDocument();
+    expect(announcements).toHaveBeenCalledWith(expect.stringContaining(testDay.checkIn.msg12), { assertive: false });
     expect(screen.getByRole("button", { name: /No, I don't hear it/ })).toBeInTheDocument();
     await expectNoAxeViolations(container);
   });

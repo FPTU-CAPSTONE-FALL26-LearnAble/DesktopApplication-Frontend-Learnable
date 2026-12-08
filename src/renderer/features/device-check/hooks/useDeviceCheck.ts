@@ -188,6 +188,10 @@ export function useDeviceCheck(opts: {
 
   /* ── What is said, and the sound, on each change ──────────────────────────────────────────────────────────── */
 
+  const introPrefixRef = useRef(opts.introPrefix);
+  introPrefixRef.current = opts.introPrefix;
+  const introAnnouncedRef = useRef(false);
+
   const previous = useRef(state);
   useEffect(() => {
     const prev = previous.current;
@@ -195,7 +199,11 @@ export function useDeviceCheck(opts: {
     if (prev === state) return;
     const speech = describeChange(prev, state, gesturesRef.current);
     if (speech?.playSound) playTone();
-    if (speech?.text) announce(speech.text, { assertive: speech.assertive });
+    if (speech?.text) {
+      const prefix = !introAnnouncedRef.current ? introPrefixRef.current : undefined;
+      if (prefix) introAnnouncedRef.current = true;
+      announce(prefix ? `${prefix} ${speech.text}` : speech.text, { assertive: speech.assertive });
+    }
     if (state.finished && !prev.finished) onDoneRef.current(resultOf(state));
   }, [state, playTone]);
 

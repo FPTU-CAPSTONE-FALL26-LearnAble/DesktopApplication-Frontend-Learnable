@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { CircleCheck } from "lucide-react";
 import { useDeviceCheck } from "@/features/device-check";
 import type { DeviceCheckResult, Ports } from "@/features/device-check";
 import { DeviceCheckScreen, EmbeddedContext, NotHeardButton, primaryLabel } from "@/features/device-check";
 import { TestDayShell } from "../components/TestDayShell";
 import { TestDayFooter } from "../components/TestDayFooter";
+import { StatusBanner } from "../components/StatusBanner";
 import { useTestDayIdentity } from "../hooks/useTestDayScreen";
 import { testDayController } from "../runtime";
 import type { DeviceResult } from "../machine/types";
@@ -67,10 +69,8 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
     },
   });
 
-  // Device check owns entry focus and its checked-in context.
-  useEffect(() => {
-    document.title = t.pageTitle;
-  }, []);
+  // Device check owns entry focus and prefixes its first status announcement with MSG12 so camera updates don't cut it off.
+  useEffect(() => { document.title = t.pageTitle; }, []);
 
   const asking = dc.state.speaker.status === "asking" && dc.blocker === null;
 
@@ -92,7 +92,11 @@ export function DevicesRoute({ ports }: { ports?: Ports } = {}) {
       }
     >
       <EmbeddedContext.Provider value>
-        <DeviceCheckScreen dc={dc} title={t.title} />
+        <DeviceCheckScreen
+          dc={dc}
+          title={t.title}
+          banner={<StatusBanner tone="success" icon={<CircleCheck />}>{testDay.checkIn.msg12}</StatusBanner>}
+        />
       </EmbeddedContext.Provider>
     </TestDayShell>
   );
