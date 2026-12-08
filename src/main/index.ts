@@ -31,7 +31,7 @@ import { observeSurfaceReadiness } from "./surfaces/readiness";
 import { createProcessObserver } from "./processes/observer";
 import { createCompanionSource } from "./processes/companion";
 import { createVmObserver } from "./vm/observer";
-import { createInputObserver } from "./input/observer";
+import { createInputObserver, nativeWindowHandle } from "./input/observer";
 import { createExamAudioCache } from "./exam-audio/cache";
 import { registerExamAudioHandlers } from "./exam-audio/ipc";
 import { createScreenReaderWatch } from "./screen-reader/watch";
@@ -68,6 +68,8 @@ startDesktopShell(() => {
   const processes = createProcessObserver(companion, { pollMs: 2000 });
   const vm = createVmObserver(companion);
   const input = createInputObserver(companion, { pollMs: 1000 });
+  // Restore any Precision Touchpad gesture backup left behind by a prior power loss or hard kill.
+  if (process.platform === "win32") void input.recover();
   const preflight = createPreflight({
     now: policyNow,
     // Main reads the existing backend itself with the stored sign-in; the renderer cannot supply or alter the result.
@@ -113,7 +115,7 @@ startDesktopShell(() => {
     // Development A/B switch for screen-reader diagnosis: skips the native keyboard hook and its once-a-second probe.
     // Never honoured in a packaged build; the shortcut control then reports as not applied.
     input: (_policy, handlers, lifetimeMs) => !app.isPackaged && process.env.LEARNABLE_DEBUG_NO_INPUT_HOOK === "1"
-      ? Promise.resolve({ applied: false, stop() {} }) : input.start(handlers, lifetimeMs),
+      ? Promise.resolve({ applied: false, stop() {} }) : input.start(handlers, lifetimeMs, nativeWindowHandle(getMainWindow())),
     surfaces: async (policy, onFailure) => {
       const window = getMainWindow();
       if (!window) throw new Error("Exam window unavailable");
