@@ -5,6 +5,7 @@ import { DEMO_IPC } from "@shared/contracts/demo-recovery";
 import { PREFLIGHT_IPC } from "@shared/contracts/preflight";
 import { RESOURCE_IPC } from "@shared/contracts/resources";
 import { EXAM_AUDIO_IPC } from "@shared/contracts/exam-audio";
+import { SHIFT_IMAGE_IPC } from "@shared/contracts/shift-image";
 import { SCREEN_READER_IPC } from "@shared/contracts/screen-reader";
 import { PLANTUML_IPC } from "@shared/contracts/plantuml";
 import { LOCKDOWN_IPC, type LockdownState } from "@shared/contracts/lockdown";
@@ -18,7 +19,7 @@ describe("preload bridge", () => {
     expect(bridge.exposeInMainWorld).toHaveBeenCalledOnce();
     const [name, api] = bridge.exposeInMainWorld.mock.calls[0] as [string, LearnableApi];
     expect(name).toBe("learnable");
-    expect(Object.keys(api).sort()).toEqual(["clearToken", "demo", "examAudio", "examStarted", "lockdown", "plantUml", "preflight", "readToken", "recording", "renewToken", "reportCameraState", "resources", "screenReader", "writeToken"]);
+    expect(Object.keys(api).sort()).toEqual(["clearToken", "demo", "examAudio", "examStarted", "lockdown", "plantUml", "preflight", "readToken", "recording", "renewToken", "reportCameraState", "resources", "screenReader", "shiftImage", "writeToken"]);
     api.examStarted(); api.reportCameraState("off");
     expect(bridge.send.mock.calls).toEqual([[IPC.examStarted], [IPC.cameraState, "off"]]);
     expect(api).not.toHaveProperty("ipcRenderer");
@@ -38,6 +39,8 @@ describe("preload bridge", () => {
     const clip = { attemptId: "11111111-1111-4111-8111-111111111111", questionId: "22222222-2222-4222-8222-222222222222" };
     await api.examAudio.get(clip); await api.examAudio.screenReaderActive();
     expect(bridge.invoke.mock.calls.slice(-2)).toEqual([[EXAM_AUDIO_IPC.get, clip], [EXAM_AUDIO_IPC.screenReader]]);
+    await api.shiftImage.get();
+    expect(bridge.invoke.mock.calls.at(-1)).toEqual([SHIFT_IMAGE_IPC.get]);
     const diagram = { source: "@startuml\nA -> B\n@enduml" };
     await api.plantUml.enabled(); await api.plantUml.render(diagram);
     expect(bridge.invoke.mock.calls.slice(-2)).toEqual([[PLANTUML_IPC.enabled], [PLANTUML_IPC.render, diagram]]);
