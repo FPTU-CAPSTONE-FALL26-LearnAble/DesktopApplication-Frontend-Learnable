@@ -680,6 +680,7 @@ export const examPlayer = {
       PageUp: "Page Up", PageDown: "Page Down", Home: "Home", End: "End", Space: "Space", Enter: "Enter", Escape: "Esc",
     } as Record<string, string>,
     replayAudio: "Play the question's recording again",
+    submitExam: "Submit exam",
     showList: "Show or hide this list",
     gesturesUnavailable: "Hand gestures cannot be used on this computer because the camera check did not pass. Use the keyboard.",
     gesturesSwitchedOff: "Gesture input is switched off. Switch it on with the Gesture button at the top of the screen.",
@@ -762,7 +763,9 @@ export const examPlayer = {
   deadlineLabel: "Deadline",
   submitDialog: {
     title: "Submit this attempt?",
-    description: "Submission closes editing. Pending final answers will be sent with the same durable request until the server confirms their outcome.",
+    /** MSG17: shown and announced when the student requests submission. */
+    description: (answered: number, total: number) =>
+      `You answered ${answered} of ${total} questions. Press Ctrl+Shift+Enter again to submit, or Escape to continue.`,
     continue: "Continue exam",
     confirm: "Confirm submission",
   },

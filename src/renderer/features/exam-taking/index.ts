@@ -1,4 +1,7 @@
 export { ExamRoute } from "./ExamRoute";
-/** The page after a submission, exported for the dev demo route. */
+/** Exported for the dev demo routes. */
 export { SubmissionReceipt } from "./player/SubmissionReceipt";
+export { SubmitConfirmDialog } from "./player/AttemptDialogs";
+export { useSubmitKey } from "./shortcuts/useSubmitKey";
+export { playerControls } from "./shortcuts/playerControls";
 export type { BackendSubmissionState } from "./submission/openBackendSubmission";
