@@ -1,8 +1,10 @@
+import { useEffect, useRef } from "react";
 import { Button } from "@/shared/ui/primitives/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/shared/ui/primitives/dialog";
 import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/shared/ui/primitives/alert-dialog";
+import { announce } from "@/shared/a11y/announcer";
 import type { Problem } from "../session/gates";
 import { examPlayer } from "@/strings";
 
@@ -27,16 +29,25 @@ export function ProblemDialog({ problem }: { problem: Problem | null }) {
   </AlertDialog>;
 }
 
-export function SubmitConfirmDialog({ open, onOpenChange, canConfirm, onConfirm }: {
+export function SubmitConfirmDialog({ open, onOpenChange, canConfirm, onConfirm, answeredCount, totalCount }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   canConfirm: boolean;
   onConfirm: () => void;
+  answeredCount: number;
+  totalCount: number;
 }) {
+  const description = examPlayer.submitDialog.description(answeredCount, totalCount);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open && !wasOpen.current) announce(description, { assertive: true });
+    wasOpen.current = open;
+  }, [open, description]);
+
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent>
       <DialogTitle>{examPlayer.submitDialog.title}</DialogTitle>
-      <DialogDescription>{examPlayer.submitDialog.description}</DialogDescription>
+      <DialogDescription>{description}</DialogDescription>
       <Button onClick={() => onOpenChange(false)}>{examPlayer.submitDialog.continue}</Button>
       <Button disabled={!canConfirm} onClick={() => { onOpenChange(false); onConfirm(); }}>{examPlayer.submitDialog.confirm}</Button>
     </DialogContent>

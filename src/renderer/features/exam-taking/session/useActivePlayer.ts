@@ -201,6 +201,11 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
       essays.flush();
       setConfirmOpen(true);
     } : undefined,
+    /** Opens the submit confirmation directly (used by Ctrl+Shift+Enter from any view). */
+    openSubmitConfirm: submission?.canEdit && answeringAllowed ? () => {
+      essays.flush();
+      setConfirmOpen(true);
+    } : undefined,
     confirmSubmit: () => { essays.flush(); activity.record({ type: "SUBMIT_REQUESTED", metadata: {} }); void submission?.request(); },
     select: (questionId: string, optionId: string) => edit(questionId, a => a.select(questionId, optionId)),
     setSelection: (questionId: string, optionIds: string[]) => edit(questionId, a => a.setSelection(questionId, optionIds)),
