@@ -43,14 +43,15 @@ export function createCompanionSource(options: { executable(): string; spawn?: S
           if (error) { if (ready) onLost(); else reject(error); }
         }
         /** One bounded request for the shortcut hook. Replies are matched by sequence and allowlisted vocabulary. */
-        function inputRequest(kind: "input-ready" | "input-probe", mode?: "check" | "enforce"): Promise<boolean | InputProbe> {
+        function inputRequest(kind: "input-ready" | "input-probe", mode?: "check" | "enforce", windowHandle?: bigint): Promise<boolean | InputProbe> {
           if (closed) return Promise.reject(new Error("Companion closed"));
           if (pending) return Promise.reject(new Error("Scan already running"));
           const n = ++sequence;
+          const hwnd = mode === "enforce" && windowHandle && windowHandle > 0n ? ` ${windowHandle.toString()}` : "";
           return new Promise((res, rej) => {
             const timer = setTimeout(() => finish(new Error("Scan timed out")), INPUT_MS);
             pending = { n, kind, matches: [], indicators: [], events: [], resolve: res as never, reject: rej, timer };
-            send(kind === "input-ready" ? `INPUT ${secret} ${n} ${mode}` : `INPUTPROBE ${secret} ${n}`);
+            send(kind === "input-ready" ? `INPUT ${secret} ${n} ${mode}${hwnd}` : `INPUTPROBE ${secret} ${n}`);
           });
         }
         function handle(text: string) {
@@ -80,7 +81,7 @@ export function createCompanionSource(options: { executable(): string; spawn?: S
                 });
               },
               check: () => inputRequest("input-ready", "check") as Promise<boolean>,
-              enforce: () => inputRequest("input-ready", "enforce") as Promise<boolean>,
+              enforce: (windowHandle?: bigint) => inputRequest("input-ready", "enforce", windowHandle) as Promise<boolean>,
               probe: () => inputRequest("input-probe") as Promise<InputProbe>,
               close() { finish(); },
             });

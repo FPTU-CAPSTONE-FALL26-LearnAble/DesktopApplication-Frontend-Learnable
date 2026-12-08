@@ -18,11 +18,18 @@ export interface InputProbe { healthy: boolean; events: InputEvent[] }
 export interface InputSession {
   /** Installs a pass-through hook that suppresses nothing, proves it receives input, and removes it. */
   check(): Promise<boolean>;
-  /** Installs the enforcing hook and proves it receives input. Repeating it reinstalls the one hook. */
-  enforce(): Promise<boolean>;
+  /** Installs the enforcing hook (and best-effort fullscreen edge-gesture block for `windowHandle`) and proves it receives input. Repeating it reinstalls the one hook. */
+  enforce(windowHandle?: bigint): Promise<boolean>;
   probe(): Promise<InputProbe>;
   /** Releases the hook with the companion. Safe to repeat. */
   close(): void;
+}
+/** Extracts a positive Windows HWND from Electron's `BrowserWindow.getNativeWindowHandle()` buffer. */
+export function nativeWindowHandle(window: { getNativeWindowHandle?(): Buffer } | null | undefined): bigint | undefined {
+  const buffer = window?.getNativeWindowHandle?.();
+  if (!buffer) return undefined;
+  const handle = buffer.length >= 8 ? buffer.readBigUInt64LE(0) : buffer.length >= 4 ? BigInt(buffer.readUInt32LE(0)) : 0n;
+  return handle > 0n ? handle : undefined;
 }
 export interface InputSource {
   /** `lifetimeMs` ties the companion to the recovery lease; `onLost` fires if it dies, is replaced or breaks protocol. */
@@ -36,7 +43,7 @@ export interface InputHandlers {
   blocked(event: InputEvent): void;
 }
 
-export const INPUT_COVERAGE = "Alt+Tab, Alt+Esc, Ctrl+Esc, the Windows key (including Task View) and Alt+F4 are blocked while the exam runs. This is not a complete lock: Ctrl+Alt+Del, the Windows security screen and Task Manager stay available, your screen reader's own commands are not blocked, and the app cannot stop every way of leaving the exam.";
+export const INPUT_COVERAGE = "Alt+Tab, Alt+Esc, Ctrl+Esc, the Windows key (including Task View and touchpad multi-finger shortcuts), Alt+F4 and fullscreen touch edge swipes are restricted while the exam runs. This is not a complete lock: Ctrl+Alt+Del, the Windows security screen and Task Manager stay available, your screen reader's own commands are not blocked, some Windows 11 system gestures cannot be intercepted without changing OS settings, and the app cannot stop every way of leaving the exam.";
 
 /** Verifies and applies ordinary shortcut controls through a bounded companion channel. It never terminates anything. */
 /**
@@ -62,7 +69,7 @@ export function createInputObserver(source: InputSource, options: { pollMs?: num
      * once and reported as failed after PROBE_MISSES_BEFORE_FAILED failures in a row (a lost companion at once); the next
      * healthy probe reports it restored. The result's `stop` releases the companion and may be repeated.
      */
-    async start(handlers: InputHandlers, lifetimeMs: number): Promise<{ applied: boolean; stop(): void }> {
+    async start(handlers: InputHandlers, lifetimeMs: number, windowHandle?: bigint): Promise<{ applied: boolean; stop(): void }> {
       let stopped = false, lost = false, unhealthy = false, generation = 0, misses = 0;
       let timer: ReturnType<typeof setInterval> | undefined;
       const safe = (call: () => void) => { try { call(); } catch { /* An observer cannot stop enforcement. */ } };
@@ -71,7 +78,7 @@ export function createInputObserver(source: InputSource, options: { pollMs?: num
       let session: InputSession | undefined;
       try {
         session = await source.openInput({ lifetimeMs, onLost: () => { if (!stopped) { lost = true; fail(); } } });
-        if (!(await session.enforce())) { stop(); try { session.close(); } catch { /* Best effort. */ } return { applied: false, stop() {} }; }
+        if (!(await session.enforce(windowHandle))) { stop(); try { session.close(); } catch { /* Best effort. */ } return { applied: false, stop() {} }; }
       } catch { stop(); try { session?.close(); } catch { /* Best effort. */ } return { applied: false, stop() {} }; }
       const open = session;
       const check = async () => {
@@ -84,7 +91,7 @@ export function createInputObserver(source: InputSource, options: { pollMs?: num
           if (probe.healthy) { misses = 0; if (unhealthy) { unhealthy = false; safe(() => handlers.restored()); } return; }
           if (++misses >= PROBE_MISSES_BEFORE_FAILED) fail();
           // Try to reinstate; the next healthy probe, not this call, proves it worked.
-          await open.enforce();
+          await open.enforce(windowHandle);
         } catch { if (!stopped && mine === generation) { lost = true; fail(); } }
       };
       timer = setInterval(() => { void check(); }, options.pollMs ?? 1000);

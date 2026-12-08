@@ -28,7 +28,7 @@ Earlier records (Windows demo acceptance on 2026-11-12, the rollout check on 202
 |---|---|---|
 | Full exam day | Sign in, confirm, check-in, devices, notices, automatic entry, answer, submit, release, against a real backend | Automated; no manual run against a real backend has been recorded |
 | Recovery | Emergency shortcut and button, lease expiry, watchdog release when main hangs, with Task Manager and Windows security still usable | `npm run test:recovery` measured, and passed by hand on 2026-11-04 in a dev session |
-| Keyboard controls | Alt+Tab, the Win key, Task View and Alt+F4 are blocked while restricted and restored after release | Companion hook tests on real processes; never tried interactively when packaged |
+| Keyboard & gesture controls | Alt+Tab, the Win key, Task View, Win+D/S/A/N, Ctrl+Win+Left/Right, Alt+F4, touchpad multi-finger shortcuts and fullscreen touch edge swipes are restricted while restricted and restored after release (without modifying OS settings; some Windows 11 DWM gestures may still pass through) | Companion hook tests on real processes; never tried interactively when packaged |
 | Capture and clipboard | Snipping Tool and screenshots are excluded; the clipboard is cleared on entry; copy and paste follow the policy | Automated only |
 | Forbidden apps and VMs | A listed app suspends answering, and closing it resumes; real VM guests on several hypervisors | Real companion tests on one host; VMs not tried |
 | Packaged assets | MediaPipe models load offline from the package; the absolute API root is used | Unpacked build only |

@@ -31,7 +31,7 @@ import { observeSurfaceReadiness } from "./surfaces/readiness";
 import { createProcessObserver } from "./processes/observer";
 import { createCompanionSource } from "./processes/companion";
 import { createVmObserver } from "./vm/observer";
-import { createInputObserver } from "./input/observer";
+import { createInputObserver, nativeWindowHandle } from "./input/observer";
 import { createExamAudioCache } from "./exam-audio/cache";
 import { registerExamAudioHandlers } from "./exam-audio/ipc";
 import { createScreenReaderWatch } from "./screen-reader/watch";
@@ -113,7 +113,7 @@ startDesktopShell(() => {
     // Development A/B switch for screen-reader diagnosis: skips the native keyboard hook and its once-a-second probe.
     // Never honoured in a packaged build; the shortcut control then reports as not applied.
     input: (_policy, handlers, lifetimeMs) => !app.isPackaged && process.env.LEARNABLE_DEBUG_NO_INPUT_HOOK === "1"
-      ? Promise.resolve({ applied: false, stop() {} }) : input.start(handlers, lifetimeMs),
+      ? Promise.resolve({ applied: false, stop() {} }) : input.start(handlers, lifetimeMs, nativeWindowHandle(getMainWindow())),
     surfaces: async (policy, onFailure) => {
       const window = getMainWindow();
       if (!window) throw new Error("Exam window unavailable");
