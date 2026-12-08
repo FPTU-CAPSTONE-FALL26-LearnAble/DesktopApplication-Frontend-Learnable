@@ -99,6 +99,16 @@ export interface AssessmentPlayerProps {
   scenario?: PlayerScenario | null;
   /** Optional host content docked in the right sidebar below the question navigator. */
   sidebarFooter?: ReactNode;
+  /** Host controls placed inside choice questions, such as buttons that play recorded audio. */
+  questionActions?: QuestionActionSlots;
+}
+
+/** Host controls placed inside a choice question; each returns null where it has none. */
+export interface QuestionActionSlots {
+  /** Beside the question text. */
+  stem?: (questionId: string) => ReactNode;
+  /** At the end of an option's row, outside its label, so using it never answers. */
+  option?: (questionId: string, optionId: string) => ReactNode;
 }
 
 /**
@@ -147,6 +157,7 @@ export function AssessmentPlayer({
   onRenderPlantUml,
   scenario,
   sidebarFooter,
+  questionActions,
 }: AssessmentPlayerProps) {
   const [localNavigation, setLocalNavigation] = useState<PlayerNavigation>({
     questionId: null,
@@ -307,6 +318,12 @@ export function AssessmentPlayer({
       question={current}
       questionNumber={index + 1}
       questionCount={questions.length}
+      stemAction={questionActions?.stem?.(current.id)}
+      optionAction={
+        questionActions?.option
+          ? (optionId) => questionActions.option?.(current.id, optionId)
+          : undefined
+      }
       answer={answers[current.id]}
       flagged={flagged.includes(current.id)}
       onAnswerChange={(value) => {

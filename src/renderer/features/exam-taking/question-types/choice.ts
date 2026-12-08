@@ -23,6 +23,7 @@ function choiceRules(type: "Single" | "Multiple"): QuestionTypeRules {
     toPlayerAnswer: value => multiple ? [...(value as readonly string[])] : (value as readonly string[])[0]!,
     cleared: () => [],
     takesCode: false,
+    choosesOptions: true,
     takesText: false,
     payloadFits: (question, answer) => answer.kind === type && ownOptions(question, answer.selectedOptionIds),
   };

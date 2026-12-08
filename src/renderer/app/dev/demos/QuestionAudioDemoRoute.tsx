@@ -116,7 +116,7 @@ export function QuestionAudioDemoRoute() {
   };
   const playAll = () => void player.play(["question", ...QUESTION.options.map((_, i) => optionKey(i))]);
 
-  // Ctrl+5 question (BR-19, unchanged), Alt+1–4 an option without choosing it, Ctrl+Shift+5 question then every
+  // Ctrl+5 question (BR-19, unchanged), Ctrl+1–4 an option without choosing it, Ctrl+Shift+5 question then every
   // option, Esc stops. Esc is only taken while something plays, so it still closes dialogs otherwise.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -128,7 +128,7 @@ export function QuestionAudioDemoRoute() {
         else void play(["question"]);
         return;
       }
-      if (layout === "inline" && event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey) {
+      if (layout === "inline" && event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) {
         const index = ["Digit1", "Digit2", "Digit3", "Digit4"].indexOf(event.code);
         if (index < 0) return;
         event.preventDefault();
@@ -231,7 +231,7 @@ export function QuestionAudioDemoRoute() {
                     <span className={cn("min-w-0 flex-1 text-base leading-snug", selected && "font-medium")}>{text}</span>
                   </Label>
                   {layout === "inline" ? <div className="pr-2">
-                    <Speaker clip={key} name={`Listen to option ${LETTERS[index]}`} shortcut={`Alt+${index + 1}`}
+                    <Speaker clip={key} name={`Listen to option ${LETTERS[index]}`} shortcut={`Ctrl+${index + 1}`}
                       player={player} onToggle={toggle} reveal={reveal} inTabOrder={speakersInTabOrder} />
                   </div> : null}
                 </div>;
@@ -255,7 +255,7 @@ export function QuestionAudioDemoRoute() {
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5">
             <Key keys="Ctrl+5">Question</Key>
             {layout === "inline" ? <>
-              <Key keys="Alt+1–4">Option A–D, without choosing it</Key>
+              <Key keys="Ctrl+1–4">Option A–D, without choosing it</Key>
               <Key keys="Ctrl+Shift+5">Question, then every option</Key>
             </> : null}
             <Key keys="Esc">Stop</Key>

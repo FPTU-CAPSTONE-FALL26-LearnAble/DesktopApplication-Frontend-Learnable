@@ -602,11 +602,13 @@ export const deviceCheck = {
 // ── Exam player ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const examPlayer = {
-  /** The recorded-audio controls above a question. */
+  /** The recorded-audio button above an essay or coding question. */
   audioGroup: "Question audio",
   playQuestionAudio: "Play question audio (Ctrl+5)",
   playScenarioAudio: "Play scenario audio",
-  playOptionAudio: (letter: string) => `Play option ${letter}`,
+  /** Speaker buttons beside a choice question's text and its options; listening never chooses an option. */
+  listenQuestion: "Listen to the question",
+  listenOption: (letter: string) => `Listen to option ${letter}`,
   stopAudio: "Stop audio",
   audioLoading: "Loading audio…",
   audioUnavailable: "Audio for this item is not available. The text on screen is the same.",
@@ -687,8 +689,12 @@ export const examPlayer = {
     keys: {
       ArrowUp: "Up arrow", ArrowDown: "Down arrow", ArrowLeft: "Left arrow", ArrowRight: "Right arrow",
       PageUp: "Page Up", PageDown: "Page Down", Home: "Home", End: "End", Space: "Space", Enter: "Enter", Escape: "Esc",
+      OptionDigits: "1 to 4",
     } as Record<string, string>,
     replayAudio: "Play the question's recording again",
+    playEveryRecording: "Play the question's recording, then each option's",
+    playOptionRecording: "Play an option's recording without choosing it (1 for A to 4 for D)",
+    stopRecording: "Stop the recording",
     submitExam: "Submit exam",
     showList: "Show or hide this list",
     gesturesUnavailable: "Hand gestures cannot be used on this computer because the camera check did not pass. Use the keyboard.",

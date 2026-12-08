@@ -12,12 +12,12 @@ describe("QuestionAudioDemoRoute", () => {
     }
   });
 
-  it("plays an option from its speaker or Alt+number without choosing it", async () => {
+  it("plays an option from its speaker or Ctrl+number without choosing it", async () => {
     const user = userEvent.setup();
     render(<QuestionAudioDemoRoute />);
     await user.click(screen.getByRole("button", { name: "Listen to option C" }));
     expect(await screen.findByRole("button", { name: "Stop option C" })).toBeInTheDocument();
-    await user.keyboard("{Alt>}2{/Alt}");
+    await user.keyboard("{Control>}2{/Control}");
     expect(await screen.findByRole("button", { name: "Stop option B" })).toBeInTheDocument();
     for (const radio of screen.getAllByRole("radio")) expect(radio).not.toBeChecked();
     await user.keyboard("{Escape}");

@@ -108,6 +108,9 @@ describe("saving and showing an answer", () => {
     expect([single, multiple, code, essay].map(q => [rulesFor(q).takesCode, rulesFor(q).takesText]))
       .toEqual([[false, false], [false, false], [true, false], [false, true]]);
   });
+  it("shows options to choose from in single and multiple choice only", () => {
+    expect([single, multiple, code, essay].map(q => rulesFor(q).choosesOptions)).toEqual([true, true, false, false]);
+  });
 });
 
 describe("whether a submitted answer fits its question", () => {

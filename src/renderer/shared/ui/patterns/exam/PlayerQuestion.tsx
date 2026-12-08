@@ -1,5 +1,6 @@
 /* SYNCED FROM learnable-web — do not edit in this repo.
    Edit src/shared/... in learnable-web and run pnpm sync:ui. */
+import type { ReactNode } from "react";
 import { vi } from "@/shared/strings/vi";
 import {
   type Answer,
@@ -33,6 +34,10 @@ export interface PlayerQuestionProps {
   codeRunPending?: boolean;
   /** PlantUML essays: draws the diagram preview. */
   onRenderPlantUml?: PlantUmlRenderer;
+  /** Choice questions: a host control beside the question text. */
+  stemAction?: ReactNode;
+  /** Choice questions: a host control at the end of each option's row. */
+  optionAction?: (optionId: string) => ReactNode;
 }
 
 /** Renders the question pattern that matches `question.kind`. */
@@ -51,6 +56,8 @@ export function PlayerQuestion({
   lastCodeRun,
   codeRunPending,
   onRenderPlantUml,
+  stemAction,
+  optionAction,
 }: PlayerQuestionProps) {
   const strings = vi.exam.player;
   const value = typeof answer === "string" ? answer : "";
@@ -78,6 +85,8 @@ export function PlayerQuestion({
           options={choices}
           value={value || null}
           onValueChange={onAnswerChange}
+          stemAction={stemAction}
+          optionAction={optionAction}
         />
       );
     case "multi": {
@@ -89,6 +98,8 @@ export function PlayerQuestion({
           imageLayout="above"
           options={choices}
           selectedOptionIds={selected}
+          stemAction={stemAction}
+          optionAction={optionAction}
           onSelectionChange={(optionId, isSelected) =>
             onAnswerChange(
               isSelected
