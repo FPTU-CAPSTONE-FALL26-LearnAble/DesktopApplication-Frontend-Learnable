@@ -5,7 +5,7 @@ import { StartRefused } from "@shared/domain/start-refusal";
 import { isBlockedEntry, permitsAdmission, permitsWaiting, type EntryStatus } from "@shared/domain/entry-status";
 import { ApiFailure } from "@/api/client";
 import { EntryReviewRequired } from "./errors";
-import { gestureUpdateNeeded } from "../gestureSetup";
+import { createGestureUpdate } from "./gestureUpdate";
 
 /** The stable code of a refused consent request, when the exam service gave one. */
 const codeOf = (error: unknown) => error instanceof ApiFailure ? error.detail.code : undefined;
@@ -40,9 +40,10 @@ export function createTestDayController(opts: {
   const invalidate = () => {
     generation++; stopPolling(); admission = null; scheduled = null;
     activityAbort?.abort(); activityAbort = null;
-    recordingAbort?.abort(); recordingAbort = null;
+    recordingAbort?.abort(); recordingAbort = null; gestureUpdate?.cancel();
     if (getState().context.confirmingId) dispatch({ type: "CONFIRMATION_CANCELLED" });
   };
+  const gestureUpdate = ports.gestures ? createGestureUpdate({ gestures: ports.gestures, send, getState, proceed: () => loadEnrollments() }) : null;
   const scope = (): Scope | null => {
     const selected = getState().context.enrollment;
     const id = selected ? examChoiceId(selected) : null;
@@ -323,24 +324,10 @@ export function createTestDayController(opts: {
     async signedIn() {
       invalidate(); disposed = false; send({ type: "SIGNED_IN" });
       // First of all, this computer's gesture settings must match the university's latest version.
-      if (ports.gestures) {
-        const epoch = generation;
-        const latest = await ports.gestures.latest();
-        if (disposed || epoch !== generation || getState().step !== "loading") return;
-        if (gestureUpdateNeeded(latest, ports.gestures.installed())) {
-          send({ type: "GESTURE_UPDATE_REQUIRED", configuration: latest! });
-          return;
-        }
-      }
-      await loadEnrollments();
+      await (gestureUpdate ? gestureUpdate.check() : loadEnrollments());
     },
-    async updateGestureSettings() {
-      const configuration = getState().context.gestureUpdate;
-      if (disposed || getState().step !== "gestureUpdate" || !configuration) return;
-      ports.gestures?.install(configuration);
-      send({ type: "GESTURE_UPDATE_INSTALLED" });
-      await loadEnrollments();
-    },
+    updateGestureSettings: async () => { if (!disposed) await gestureUpdate?.done(); },
+    retryGestureUpdate: async () => { if (!disposed) await gestureUpdate?.retry(); },
     async refreshSchedules() {
       if (!["confirmExam", "noExam"].includes(getState().step) && !(getState().step === "loading" && !getState().context.enrollment)) return;
       invalidate();

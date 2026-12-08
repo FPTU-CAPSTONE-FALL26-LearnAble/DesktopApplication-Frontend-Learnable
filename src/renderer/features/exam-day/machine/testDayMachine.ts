@@ -230,15 +230,25 @@ export function reduce(state: MachineState, event: Event): MachineState {
       if (event.type === "SIGNED_IN") return at("loading", { ...context, error: null });
       return keep();
 
-    case "gestureUpdate":
-      if (event.type === "GESTURE_UPDATE_INSTALLED") return at("loading", { ...context, gestureUpdate: null, error: null });
+    case "gestureUpdate": {
+      const phase = context.gestureUpdatePhase;
+      const left = (): MachineState => at("loading", { ...context, gestureUpdate: null, gestureUpdatePhase: null, error: null });
+      if (event.type === "GESTURE_UPDATE_DOWNLOADING" && phase === "failed") return at(step, { ...context, gestureUpdatePhase: "downloading" });
+      if (event.type === "GESTURE_UPDATE_DOWNLOADED" && phase === "downloading")
+        return at(step, { ...context, gestureUpdate: event.configuration, gestureUpdatePhase: "installed" });
+      if (event.type === "GESTURE_UPDATE_FAILED" && phase === "downloading") return at(step, { ...context, gestureUpdatePhase: "failed" });
+      if (event.type === "GESTURE_UPDATE_NOT_NEEDED" && phase === "downloading") return left();
+      // Never on with the old settings: only once the new ones are installed (BR-26).
+      if (event.type === "GESTURE_UPDATE_INSTALLED" && phase === "installed") return left();
       return keep();
+    }
 
     case "loading":
       switch (event.type) {
         case "GESTURE_UPDATE_REQUIRED":
           // Only straight after sign-in, before any exam is chosen.
-          return context.enrollment ? keep() : at("gestureUpdate", { ...context, gestureUpdate: event.configuration });
+          return context.enrollment ? keep() : at("gestureUpdate", { ...context, gestureUpdate: event.configuration,
+            gestureUpdatePhase: event.configuration ? "downloading" : "failed" });
         case "LOAD_RETRIED":
           return at("loading", { ...context, error: null });
         case "ENTRY_UNAVAILABLE":

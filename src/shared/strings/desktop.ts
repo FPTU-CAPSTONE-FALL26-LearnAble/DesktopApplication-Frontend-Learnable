@@ -321,15 +321,29 @@ export const testDay = {
   gestureUpdate: {
     pageTitle: pageTitle("Update hand gesture settings"),
     title: "Update hand gesture settings",
-    leadChanged: "Your university changed the hand gesture settings. Update them on this computer before you continue.",
-    leadFirst: "This computer does not have your university's hand gesture settings yet. Update them before you continue.",
+    lead: "Before an exam, this computer must have your university's current hand gesture settings.",
     summaryTitle: "The new settings",
     version: (version: number) => `Version ${version}`,
     off: "Hand gestures are turned off. You will use the keyboard.",
     on: "Hand gestures are turned on. The keyboard always works too.",
     none: "No gestures are set.",
-    status: "Press Ctrl+Enter to update.",
-    action: "Update",
+    /** Progress bar name, and what is said while the new settings download. */
+    progressLabel: "Download progress",
+    downloading: "Downloading the new settings. Please wait.",
+    /** MSG31 (UC-68): said once the new version is installed on this computer. */
+    installed: (version: number | null) =>
+      `The hand gesture settings on this computer are now up to date${version ? `: version ${version}` : ""}. Press Ctrl+Enter to continue.`,
+    failed: "The new settings could not be downloaded, so the exam cannot start yet. The app keeps trying. If this does not stop, call your lecturer.",
+    retry: "Try again",
+    listen: "Listen to input guide",
+    /** Spoken by "Listen to input guide": the settings in force, every gesture, and that the keyboard always works. */
+    guide: (version: number | null, on: boolean, gestures: string[]) => [
+      `Input guide${version ? `, version ${version}` : ""}.`,
+      on ? "Hand gestures are turned on. The keyboard always works too." : "Hand gestures are turned off. You will use the keyboard.",
+      on ? (gestures.length ? `${gestures.join(". ")}.` : "No gestures are set.") : "",
+      "During the exam, press F1 to hear all keyboard shortcuts and hand gestures.",
+    ].filter(Boolean).join(" "),
+    action: "Continue",
   },
 
   consent: {

@@ -17,6 +17,7 @@ import { testDay } from "@/strings";
 const controller = vi.hoisted(() => ({
   signedIn: vi.fn(async () => {}),
   updateGestureSettings: vi.fn(async () => {}),
+  retryGestureUpdate: vi.fn(async () => {}),
   retryLoad: vi.fn(async () => {}),
   confirmExam: vi.fn(async () => {}),
   chooseAnother: vi.fn(),
@@ -674,12 +675,13 @@ describe("Update hand gesture settings", () => {
   };
   afterEach(() => { localStorage.clear(); });
 
-  it("asks a computer without settings to install them, lists what is on and updates with Ctrl+Enter", async () => {
-    seed("gestureUpdate", { gestureUpdate: configuration });
+  it("installs the new version by itself, says it is up to date, lists what is on and continues with Ctrl+Enter", async () => {
+    seed("gestureUpdate", { gestureUpdate: configuration, gestureUpdatePhase: "installed" });
     const { container } = renderScreen(<GestureUpdateRoute />);
     const heading = screen.getByRole("heading", { level: 1, name: testDay.gestureUpdate.title });
     expect(heading).toHaveFocus();
-    expect(heading).toHaveAccessibleDescription(testDay.gestureUpdate.leadFirst);
+    expect(heading).toHaveAccessibleDescription(`${testDay.gestureUpdate.lead} ${testDay.gestureUpdate.installed(5)}`);
+    expect(screen.getByRole("progressbar", { name: testDay.gestureUpdate.progressLabel })).toHaveAttribute("data-state", "complete");
     expect(screen.getByText("Version 5")).toBeInTheDocument();
     expect(screen.getByText(testDay.gestureUpdate.on)).toBeInTheDocument();
     // Switched-off bindings are not listed.
@@ -690,12 +692,38 @@ describe("Update hand gesture settings", () => {
     await expectNoAxeViolations(container);
   });
 
-  it("says the settings changed when an older version is installed, and that gestures are off", () => {
-    localStorage.setItem("learnable.gestureConfiguration", JSON.stringify({ ...configuration, version: 4 }));
-    seed("gestureUpdate", { gestureUpdate: { ...configuration, isEnabled: false } });
+  it("reads the input guide aloud on request", () => {
+    seed("gestureUpdate", { gestureUpdate: configuration, gestureUpdatePhase: "installed" });
     renderScreen(<GestureUpdateRoute />);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleDescription(testDay.gestureUpdate.leadChanged);
+    fireEvent.click(screen.getByRole("button", { name: testDay.gestureUpdate.listen }));
+    expect(announcements).toHaveBeenCalledWith("Input guide, version 5. Hand gestures are turned on. The keyboard always works too. "
+      + "Open palm: Next item. During the exam, press F1 to hear all keyboard shortcuts and hand gestures.");
+  });
+
+  it("says when gestures are off and lists none", () => {
+    seed("gestureUpdate", { gestureUpdate: { ...configuration, isEnabled: false }, gestureUpdatePhase: "installed" });
+    renderScreen(<GestureUpdateRoute />);
     expect(screen.getByText(testDay.gestureUpdate.off)).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: testDay.gestureUpdate.summaryTitle })).queryByRole("list")).toBeNull();
+  });
+
+  it("keeps the student on the screen while downloading: no way on yet", () => {
+    seed("gestureUpdate", { gestureUpdate: configuration, gestureUpdatePhase: "downloading" });
+    renderScreen(<GestureUpdateRoute />);
+    expect(screen.getByText(testDay.gestureUpdate.downloading)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Continue/ })).toBeDisabled();
+    ctrl("Enter");
+    expect(controller.updateGestureSettings).not.toHaveBeenCalled();
+  });
+
+  it("blocks after a failed download, tells the student to call the lecturer and offers Try again", async () => {
+    seed("gestureUpdate", { gestureUpdate: null, gestureUpdatePhase: "failed" });
+    const { container } = renderScreen(<GestureUpdateRoute />);
+    expect(screen.getByText(testDay.gestureUpdate.failed)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Continue/ })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: testDay.gestureUpdate.listen })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: testDay.gestureUpdate.retry }));
+    expect(controller.retryGestureUpdate).toHaveBeenCalledOnce();
+    await expectNoAxeViolations(container);
   });
 });
