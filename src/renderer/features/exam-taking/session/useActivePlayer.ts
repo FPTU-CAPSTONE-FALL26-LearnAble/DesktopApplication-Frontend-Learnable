@@ -196,7 +196,7 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
     else if (notice === "resumed") activity.record({ type: "CAMERA_RESTORED", metadata: {} });
   }, [activity]);
   useProctoringRecording(snapshot, candidateId, deviceResult?.cameraDeviceId ?? null, !submitted && !timeUp, undefined, onRecordingNotice);
-  // MSG16: the camera the device check passed watches for the student leaving the frame while the attempt is open.
+  // Person presence (MSG16, and another person in frame): the camera the device check passed, while the attempt is open.
   const presence = usePresenceMonitor({
     deviceId: deviceResult?.cameraOk ? deviceResult.cameraDeviceId : null,
     enabled: Boolean(attempt) && !submitted && !timeUp,
@@ -235,7 +235,7 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
     opened: Boolean(attempt), answersStatus: answers.status, submissionState, submitted, storageError, canEdit, problem,
     questions, flagged, essays, gesture, actionTarget, actionsBlocked, entryDescription, lockdownReportsOutage, offline,
     navigation, setNavigation, optionsOpen, setOptionsOpen, optionsView, setOptionsView, confirmOpen, setConfirmOpen,
-    playerView, timerVisible, timeLimit, selectSetting, timeUp, runCode, outOfFrame: presence.away,
+    playerView, timerVisible, timeLimit, selectSetting, timeUp, runCode, presence,
     retryStorage: () => attempt?.retryStorage(),
     toggleFlag: (questionId: string) => {
       if (!canEdit) return;

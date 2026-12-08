@@ -724,6 +724,12 @@ export const examPlayer = {
   outOfFrameDetail: "The camera cannot see you. Your answers are kept and the time keeps running.",
   /** Said once, politely, when the camera sees the student again. */
   backInFrame: "You are back in the camera frame.",
+  /** Said assertively, with the warning tone, when the camera has seen more than one person for a few seconds, and repeated while it stays so. */
+  anotherPerson: "Another person is in the camera frame. Only you may be in the frame during the exam.",
+  /** Shown under the another-person notice. */
+  anotherPersonDetail: "Ask anyone near you to move out of the camera's view. Your answers are kept and the time keeps running.",
+  /** Said once, politely, when the camera sees only the student again. */
+  aloneInFrame: "Only you are in the camera frame now.",
   /** Said once when saving resumes after an outage that only this screen reported. */
   backOnline: "The connection is back. Your answers are being sent.",
   /** The live attempt could not be read, or is not this attempt. */

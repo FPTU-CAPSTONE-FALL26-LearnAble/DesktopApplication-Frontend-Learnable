@@ -3,14 +3,14 @@ import { act, render, renderHook, screen } from "@testing-library/react";
 import type { PresenceWatchOptions } from "@/lib/vision/presenceWatch";
 import { examPlayer } from "@/strings";
 import { usePresenceMonitor } from "./usePresenceMonitor";
-import { OutOfFrameNotice } from "./OutOfFrameNotice";
+import { PresenceNotice } from "./PresenceNotice";
 
 const announce = vi.hoisted(() => vi.fn());
 const play = vi.hoisted(() => vi.fn());
 vi.mock("@/shared/a11y/announcer", () => ({ announce }));
 vi.mock("@/lib/audio/cues", () => ({ cues: { play } }));
 
-const tracker = { awayAfterMs: 2_000, backAfterSamples: 2, remindEveryMs: 10_000 };
+const tracker = { awayAfterMs: 2_000, crowdedAfterMs: 2_000, clearAfterSamples: 2, remindEveryMs: 10_000 };
 
 function fakeWatch() {
   const stop = vi.fn();
@@ -84,11 +84,28 @@ it("stays silent when the camera or the face model cannot be opened", async () =
   expect(announce).not.toHaveBeenCalled();
 });
 
-it("shows the notice without a live region, since the message is already spoken", () => {
-  const { rerender } = render(<OutOfFrameNotice away={false} />);
-  expect(screen.queryByTestId("out-of-frame-notice")).toBeNull();
-  rerender(<OutOfFrameNotice away />);
-  const notice = screen.getByTestId("out-of-frame-notice");
+it("warns about another person in frame, and says when the student is alone again", async () => {
+  const watch = fakeWatch();
+  const { result } = renderHook(() => usePresenceMonitor({ deviceId: "cam", enabled: true, start: watch.start, tracker }));
+  await act(async () => {});
+  watch.feed([1, 2, 2]);
+  expect(result.current.crowded).toBe(false);
+  watch.feed([2], 3_000);
+  expect(result.current).toEqual({ away: false, crowded: true });
+  expect(announce).toHaveBeenCalledWith(examPlayer.anotherPerson, { assertive: true });
+  expect(play).toHaveBeenCalledWith("warning");
+  watch.feed([1, 1], 4_000);
+  expect(result.current.crowded).toBe(false);
+  expect(announce).toHaveBeenLastCalledWith(examPlayer.aloneInFrame);
+});
+
+it("shows the notice for each condition, without a live region, since the message is already spoken", () => {
+  const { rerender } = render(<PresenceNotice state={{ away: false, crowded: false }} />);
+  expect(screen.queryByTestId("presence-notice")).toBeNull();
+  rerender(<PresenceNotice state={{ away: true, crowded: false }} />);
+  const notice = screen.getByTestId("presence-notice");
   expect(notice).toHaveTextContent(examPlayer.outOfFrame);
   expect(notice).toHaveAttribute("role", "note");
+  rerender(<PresenceNotice state={{ away: false, crowded: true }} />);
+  expect(screen.getByTestId("presence-notice")).toHaveTextContent(examPlayer.anotherPerson);
 });

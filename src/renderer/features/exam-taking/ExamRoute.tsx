@@ -18,7 +18,7 @@ import { ProblemDialog, SubmitConfirmDialog } from "./player/AttemptDialogs";
 import { ReceiptDetails, SubmissionReceipt, SubmittedScreen } from "./player/SubmissionReceipt";
 import { GestureIndicator } from "./gestures/GestureIndicator";
 import { GestureCamera } from "./gestures/GestureCamera";
-import { OutOfFrameNotice } from "./presence/OutOfFrameNotice";
+import { PresenceNotice } from "./presence/PresenceNotice";
 import { QuestionAudioControls, ScenarioAudioControl, useQuestionAudio } from "./player/QuestionAudio";
 import { usePlantUmlRenderer } from "./player/plantUmlPreview";
 import { answerState } from "@/shared/ui/patterns/exam/assessment-player-types";
@@ -154,7 +154,7 @@ function ActiveAttempt({ admission, candidateCode, candidateName, exam, afterSub
     settings={gesture.settings} cameraOn={gesture.mode === "gesture"} docked={dockCamera} />;
 
   return <>
-    <OutOfFrameNotice away={player.outOfFrame} />
+    <PresenceNotice state={player.presence} />
     {dockCamera ? null : cameraNode}
     <ExamAssessmentPlayer focusOnMount entryDescription={player.entryDescription} title={input.title}
       candidate={{ id: candidateCode ?? "", name: candidateName ?? "" }}
