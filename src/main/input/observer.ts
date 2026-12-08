@@ -18,8 +18,10 @@ export interface InputProbe { healthy: boolean; events: InputEvent[] }
 export interface InputSession {
   /** Installs a pass-through hook that suppresses nothing, proves it receives input, and removes it. */
   check(): Promise<boolean>;
-  /** Installs the enforcing hook (and best-effort fullscreen edge-gesture block for `windowHandle`) and proves it receives input. Repeating it reinstalls the one hook. */
+  /** Installs the enforcing hook (and best-effort Precision Touchpad 3/4-finger & fullscreen edge-gesture restrictions) and proves it receives input. Repeating it reinstalls the one hook. */
   enforce(windowHandle?: bigint): Promise<boolean>;
+  /** Recovers any leftover Precision Touchpad backup from a prior unclean exit without installing a hook. */
+  restore?(): Promise<boolean>;
   probe(): Promise<InputProbe>;
   /** Releases the hook with the companion. Safe to repeat. */
   close(): void;
@@ -43,7 +45,7 @@ export interface InputHandlers {
   blocked(event: InputEvent): void;
 }
 
-export const INPUT_COVERAGE = "Alt+Tab, Alt+Esc, Ctrl+Esc, the Windows key (including Task View and touchpad multi-finger shortcuts), Alt+F4 and fullscreen touch edge swipes are restricted while the exam runs. This is not a complete lock: Ctrl+Alt+Del, the Windows security screen and Task Manager stay available, your screen reader's own commands are not blocked, some Windows 11 system gestures cannot be intercepted without changing OS settings, and the app cannot stop every way of leaving the exam.";
+export const INPUT_COVERAGE = "Alt+Tab, Alt+Esc, Ctrl+Esc, the Windows key (including Task View), Alt+F4, Windows Precision Touchpad 3- and 4-finger gestures and fullscreen touch edge swipes are restricted while the exam runs, and restored automatically when you leave. This is not a complete lock: Ctrl+Alt+Del, the Windows security screen and Task Manager stay available, your screen reader's own commands are not blocked, and the app cannot stop every way of leaving the exam.";
 
 /** Verifies and applies ordinary shortcut controls through a bounded companion channel. It never terminates anything. */
 /**
@@ -54,6 +56,15 @@ export const PROBE_MISSES_BEFORE_FAILED = 3;
 
 export function createInputObserver(source: InputSource, options: { pollMs?: number; checkLifetimeMs?: number } = {}) {
   return {
+    /** Best-effort startup recovery: restores any Precision Touchpad gesture backup left behind by an unclean exit. */
+    async recover(): Promise<void> {
+      let session: InputSession | undefined;
+      try {
+        session = await source.openInput({ lifetimeMs: options.checkLifetimeMs ?? 10_000, onLost() {} });
+        await session.restore?.();
+      } catch { /* Startup recovery is best-effort and never blocks launch. */ }
+      finally { try { session?.close(); } catch { /* Best effort. */ } }
+    },
     /** Side-effect-free readiness for pre-flight and the rechecks that precede admission. */
     async assess(): Promise<{ observation: Observation }> {
       let session: InputSession | undefined;

@@ -16,13 +16,15 @@ using System.Threading;
 // changes or arbitrary commands.
 // Protocol (ASCII lines on inherited pipes, each <= 256 chars, authenticated by a per-launch secret):
 //   ARM <secret> <mainPid> <lifetimeMs>   FORBID <secret> <n> <name.exe>   SCAN <secret> <n>   RELEASE <secret> 0
-//   VM <secret> <n>   INPUT <secret> <n> <check|enforce> [hwnd]   INPUTPROBE <secret> <n>
+//   VM <secret> <n>   INPUT <secret> <n> <check|enforce|restore> [hwnd]   INPUTPROBE <secret> <n>
 // Replies: READY <secret> | MATCH <n> <name.exe> <verified|unverified> | DONE <n>
 //          INPUTREADY <n> <ok|failed> | INPUTEVENT <n> <blocked|observed> <kind> <count> | INPUTDONE <n> <healthy|unhealthy>
 //          VMSIGNAL <n> <firmware-vendor|system-model|guest-driver> | VMDONE <n> <complete|incomplete>
-// Hook: `check` installs a pass-through hook, proves it receives input and removes it. `enforce` keeps an enforcing hook and,
-// when given the owning process's HWND, sets System.EdgeGesture.DisableTouchWhenFullscreen on that window (best-effort). Either
-// proves itself by injecting an unused key (F24) that only that hook swallows. The hook and window property are removed by RELEASE,
+// Hook: `check` installs a pass-through hook, proves it receives input and removes it. `enforce` keeps an enforcing hook,
+// temporarily disables HKCU Precision Touchpad 3/4-finger gestures (with a crash-safe backup key) and, when given the owning
+// process's HWND, sets System.EdgeGesture.DisableTouchWhenFullscreen on that window (best-effort). `restore` recovers any
+// leftover touchpad backup from a prior unclean exit without installing a hook. Either check/enforce proves itself by injecting
+// an unused key (F24) that only that hook swallows. The hook, touchpad settings and window property are restored by RELEASE,
 // by the lease, by loss of the pipe, by process death, and by a dead-man timer if main stops probing for 5 seconds. Callbacks do no
 // I/O; they only classify and count.
 // Blocked (physical or injected): Alt+Tab, Alt+Esc, Ctrl+Esc, the Windows key, Win+Tab, Win+D/S/Q/A/N, Ctrl+Win+Left/Right, Alt+F4.
@@ -54,8 +56,22 @@ class Companion {
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
     [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint count, Input[] inputs, int size);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll", SetLastError = true)] static extern bool SystemParametersInfo(uint action, uint param, ref TouchpadParameters value, uint winIni);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint msg, IntPtr wParam, string lParam, uint flags, uint timeout, out IntPtr result);
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct TouchpadParameters {
+        public uint VersionNumber, MaxSupportedContacts, LegacyFeatures, Flags1, Flags2, Sensitivity, CursorSpeed, FeedbackIntensity, ClickForce, RightClickWidth, RightClickHeight;
+    }
+    const uint SpiGetTouchpadParameters = 0x00AE, SpiSetTouchpadParameters = 0x00AF, SpifUpdateAndSend = 0x0003;
+    const uint WmSettingChange = 0x001A, SmtoAbortIfHung = 0x0002;
+    const string TouchpadKeyPath = @"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad";
+    const string TouchpadBackupPath = @"Software\LearnAble\ExamLockdown\TouchpadBackup";
+    const string AbsentSentinel = "__ABSENT__";
+    static readonly string[] TouchpadGestureValues = { "ThreeFingerSlideEnabled", "ThreeFingerTapEnabled", "FourFingerSlideEnabled", "FourFingerTapEnabled", "EnableEdgy" };
 
     [StructLayout(LayoutKind.Sequential, Pack = 4)]
     struct PropertyKey { public Guid FmtId; public uint Pid; }
@@ -188,9 +204,120 @@ class Companion {
     static volatile int markerSeen;
     static volatile bool winSwallowed;   // a Windows key press this hook swallowed; GetAsyncKeyState cannot see it
     static IntPtr edgeHwnd = IntPtr.Zero;
+    static bool touchpadDisabled;
     static long lastPing;
 
     static bool Down(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
+    static bool IsOwnedWindow(IntPtr hwnd) {
+        if (hwnd == IntPtr.Zero) return false;
+        uint pid;
+        return GetWindowThreadProcessId(hwnd, out pid) != 0 && (int)pid == ownerPid;
+    }
+    static bool HasSessionExplorer(int sessionId) {
+        foreach (Process p in Process.GetProcessesByName("explorer")) {
+            try { if (p.SessionId == sessionId && !p.HasExited) return true; }
+            catch { }
+            finally { p.Dispose(); }
+        }
+        return false;
+    }
+    // Restarts explorer.exe once in the current session so Windows 11 reloads HKCU PrecisionTouchPad 3/4-finger gesture flags.
+    // Ensures explorer.exe is running again before returning (even if AutoRestartShell is disabled).
+    static void RestartExplorer() {
+        try {
+            int sessionId;
+            using (Process me = Process.GetCurrentProcess()) sessionId = me.SessionId;
+            bool killedAny = false;
+            foreach (Process p in Process.GetProcessesByName("explorer")) {
+                try {
+                    if (p.SessionId != sessionId) continue;
+                    p.Kill();
+                    p.WaitForExit(1500);
+                    killedAny = true;
+                } catch { }
+                finally { p.Dispose(); }
+            }
+            if (!killedAny) return;
+            for (int waited = 0; waited < 1000; waited += 100) {
+                if (HasSessionExplorer(sessionId)) break;
+                Thread.Sleep(100);
+            }
+            if (!HasSessionExplorer(sessionId)) {
+                string explorerPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+                Process.Start(new ProcessStartInfo { FileName = explorerPath, UseShellExecute = false });
+                for (int waited = 0; waited < 1000; waited += 100) {
+                    if (HasSessionExplorer(sessionId)) break;
+                    Thread.Sleep(100);
+                }
+            }
+        } catch { }
+        finally { Interlocked.Exchange(ref lastPing, Environment.TickCount); }
+    }
+    // Notifies Windows Precision Touchpad & Shell to reload HKCU touchpad settings, restarting explorer.exe once so 3/4-finger
+    // gesture changes take effect immediately on Windows 11.
+    static void NotifyTouchpadSettingsChanged(bool restartShell) {
+        try {
+            var p = new TouchpadParameters { VersionNumber = 1 };
+            uint size = (uint)Marshal.SizeOf(typeof(TouchpadParameters));
+            if (SystemParametersInfo(SpiGetTouchpadParameters, size, ref p, 0))
+                SystemParametersInfo(SpiSetTouchpadParameters, size, ref p, SpifUpdateAndSend);
+        } catch { }
+        try {
+            IntPtr result;
+            SendMessageTimeout(new IntPtr(0xFFFF), WmSettingChange, IntPtr.Zero, "PrecisionTouchPad", SmtoAbortIfHung, 500, out result);
+        } catch { }
+        if (restartShell) RestartExplorer();
+    }
+    // Best-effort: backs up and disables Windows Precision Touchpad 3- and 4-finger gestures under HKCU (standard user).
+    // Only runs when enforcing on a real window owned by mainPid; preserves any existing backup from a prior unclean exit.
+    static void DisableTouchpadGestures(IntPtr hwnd) {
+        if (touchpadDisabled || !IsOwnedWindow(hwnd)) return;
+        try {
+            using (RegistryKey ptp = Registry.CurrentUser.OpenSubKey(TouchpadKeyPath, true)) {
+                if (ptp == null) return;
+                bool hasBackup;
+                using (RegistryKey existing = Registry.CurrentUser.OpenSubKey(TouchpadBackupPath, false)) { hasBackup = existing != null; }
+                if (!hasBackup) {
+                    using (RegistryKey backup = Registry.CurrentUser.CreateSubKey(TouchpadBackupPath)) {
+                        if (backup == null) return;
+                        foreach (string name in TouchpadGestureValues) {
+                            object current = ptp.GetValue(name);
+                            if (current is int) backup.SetValue(name, (int)current, RegistryValueKind.DWord);
+                            else backup.SetValue(name, AbsentSentinel, RegistryValueKind.String);
+                        }
+                    }
+                }
+                foreach (string name in TouchpadGestureValues) ptp.SetValue(name, 0, RegistryValueKind.DWord);
+                touchpadDisabled = true;
+            }
+            NotifyTouchpadSettingsChanged(true);
+            try { SetForegroundWindow(hwnd); } catch { }
+        } catch { }
+    }
+    // Restores Precision Touchpad 3- and 4-finger gesture values from the backup key and removes the backup.
+    // Safe to call repeatedly and on startup recovery after a crash or power loss.
+    static void RestoreTouchpadGestures(bool forceCheckBackup) {
+        if (!touchpadDisabled && !forceCheckBackup) return;
+        touchpadDisabled = false;
+        bool restored = false;
+        try {
+            using (RegistryKey backup = Registry.CurrentUser.OpenSubKey(TouchpadBackupPath, false)) {
+                if (backup == null) return;
+                using (RegistryKey ptp = Registry.CurrentUser.OpenSubKey(TouchpadKeyPath, true)) {
+                    if (ptp != null) {
+                        foreach (string name in TouchpadGestureValues) {
+                            object saved = backup.GetValue(name);
+                            if (saved is int) ptp.SetValue(name, (int)saved, RegistryValueKind.DWord);
+                            else if ((saved as string) == AbsentSentinel) ptp.DeleteValue(name, false);
+                        }
+                        restored = true;
+                    }
+                }
+            }
+            Registry.CurrentUser.DeleteSubKeyTree(TouchpadBackupPath, false);
+        } catch { }
+        if (restored) NotifyTouchpadSettingsChanged(true);
+    }
     // Best-effort: sets or clears System.EdgeGesture.DisableTouchWhenFullscreen on a window owned by mainPid.
     // Never fails enforcement or throws; only affects the exam window while fullscreen and never modifies OS settings.
     static void SetEdgeGesture(IntPtr hwnd, bool disable) {
@@ -261,11 +388,10 @@ class Companion {
         } catch { }
         return CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
     }
-    static void Uninstall() {
+    static void UnhookOnly() {
         lock (HookGate) {
             hookMode = 0;
             winSwallowed = false;
-            ClearEdgeGesture();
             Thread worker = hookWorker; uint thread = hookThread;
             hookWorker = null; hookThread = 0;
             if (worker != null) {
@@ -274,10 +400,17 @@ class Companion {
             }
         }
     }
+    static void Uninstall() {
+        lock (HookGate) {
+            UnhookOnly();
+            ClearEdgeGesture();
+            RestoreTouchpadGestures(false);
+        }
+    }
     // The hook runs on its own thread with its own pump so the stdin loop can never delay it.
     static bool Install(int mode) {
         lock (HookGate) {
-            Uninstall();
+            UnhookOnly();
             for (int i = 0; i < InputCounts.Length; i++) Interlocked.Exchange(ref InputCounts[i], 0);
             markerSeen = 0;
             hookMode = mode;
@@ -317,10 +450,18 @@ class Companion {
         return markerSeen == 1;
     }
     static void InputInstall(int n, string mode, IntPtr hwnd) {
+        if (mode == "restore") {
+            lock (HookGate) { RestoreTouchpadGestures(true); }
+            Write("INPUTREADY " + n + " ok");
+            return;
+        }
         bool ok = Install(mode == "enforce" ? 2 : 1) && SelfTest();
         if (mode == "check" || !ok) Uninstall();
-        else if (hwnd != IntPtr.Zero) {
-            lock (HookGate) { edgeHwnd = hwnd; SetEdgeGesture(hwnd, true); }
+        else {
+            lock (HookGate) {
+                if (hwnd != IntPtr.Zero) { edgeHwnd = hwnd; SetEdgeGesture(hwnd, true); }
+                DisableTouchpadGestures(hwnd);
+            }
         }
         Write("INPUTREADY " + n + " " + (ok ? "ok" : "failed"));
     }
@@ -373,7 +514,7 @@ class Companion {
                     Scan(n);
                 } else if (message[0] == "VM" && message.Length == 3) {
                     VmCheck(n);
-                } else if (message[0] == "INPUT" && (message.Length == 4 || (message.Length == 5 && message[3] == "enforce")) && (message[3] == "check" || message[3] == "enforce")) {
+                } else if (message[0] == "INPUT" && (message.Length == 4 || (message.Length == 5 && message[3] == "enforce")) && (message[3] == "check" || message[3] == "enforce" || message[3] == "restore")) {
                     IntPtr hwnd = IntPtr.Zero;
                     if (message.Length == 5) {
                         long rawHwnd = long.Parse(message[4]);

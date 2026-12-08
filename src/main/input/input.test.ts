@@ -282,4 +282,25 @@ describe("window handle forwarding", () => {
     expect(handles.length).toBeGreaterThanOrEqual(2);
     expect(handles.every(h => h === 987654n)).toBe(true);
   });
+
+  it("recovers any leftover touchpad backup on startup without throwing when unavailable", async () => {
+    let restored = 0, closed = 0;
+    const source: InputSource = {
+      async openInput() {
+        return {
+          async check() { return true; },
+          async enforce() { return true; },
+          async restore() { restored++; return true; },
+          async probe() { return { healthy: true, events: [] }; },
+          close() { closed++; },
+        };
+      },
+    };
+    await createInputObserver(source).recover();
+    expect(restored).toBe(1);
+    expect(closed).toBe(1);
+
+    const failing: InputSource = { async openInput() { throw new Error("unavailable"); } };
+    await expect(createInputObserver(failing).recover()).resolves.toBeUndefined();
+  });
 });

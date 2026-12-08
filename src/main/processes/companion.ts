@@ -36,14 +36,14 @@ export function createCompanionSource(options: { executable(): string; spawn?: S
           clearTimeout(readyTimer);
           if (pending) { clearTimeout(pending.timer); pending.reject(error ?? new Error("Companion closed")); pending = undefined; }
           try { if (child.stdin.writable) child.stdin.end(`RELEASE ${secret} 0\n`); } catch { /* Already gone. */ }
-          // The companion also ends by itself with its lease; this handle is the one process main owns.
-          const kill = setTimeout(() => { try { child.kill(); } catch { /* Already exited. */ } }, 1000);
+          // The companion also ends by itself with its lease; allow enough time for RELEASE cleanup (including explorer reload) before force-killing.
+          const kill = setTimeout(() => { try { child.kill(); } catch { /* Already exited. */ } }, 5000);
           kill.unref?.();
           child.once("exit", () => clearTimeout(kill));
           if (error) { if (ready) onLost(); else reject(error); }
         }
         /** One bounded request for the shortcut hook. Replies are matched by sequence and allowlisted vocabulary. */
-        function inputRequest(kind: "input-ready" | "input-probe", mode?: "check" | "enforce", windowHandle?: bigint): Promise<boolean | InputProbe> {
+        function inputRequest(kind: "input-ready" | "input-probe", mode?: "check" | "enforce" | "restore", windowHandle?: bigint): Promise<boolean | InputProbe> {
           if (closed) return Promise.reject(new Error("Companion closed"));
           if (pending) return Promise.reject(new Error("Scan already running"));
           const n = ++sequence;
@@ -82,6 +82,7 @@ export function createCompanionSource(options: { executable(): string; spawn?: S
               },
               check: () => inputRequest("input-ready", "check") as Promise<boolean>,
               enforce: (windowHandle?: bigint) => inputRequest("input-ready", "enforce", windowHandle) as Promise<boolean>,
+              restore: () => inputRequest("input-ready", "restore") as Promise<boolean>,
               probe: () => inputRequest("input-probe") as Promise<InputProbe>,
               close() { finish(); },
             });
@@ -152,7 +153,7 @@ export function createCompanionSource(options: { executable(): string; spawn?: S
     /** A companion dedicated to the shortcut hook. The hook exists only while this channel does. */
     async openInput(opened) {
       const session = await connect([], opened);
-      return { check: session.check, enforce: session.enforce, probe: session.probe, close: session.close };
+      return { check: session.check, enforce: session.enforce, restore: session.restore, probe: session.probe, close: session.close };
     },
     open(names, opened) {
       if (names.length === 0 || names.length > 64 || !names.every(n => NAME.test(n))) return Promise.reject(new Error("Invalid inspection request"));

@@ -151,9 +151,13 @@ it("asks the companion to check, enforce and probe the shortcut hook with bounde
   expect(s.received.at(-1)).toBe(`INPUT ${secret} 3 enforce 1193046`);
   s.say("INPUTREADY 3 ok");
   expect(await enforceWithHwnd).toBe(true);
+  const restore = session.restore!(); await tick();
+  expect(s.received.at(-1)).toBe(`INPUT ${secret} 4 restore`);
+  s.say("INPUTREADY 4 ok");
+  expect(await restore).toBe(true);
   const probe = session.probe(); await tick();
-  expect(s.received.at(-1)).toBe(`INPUTPROBE ${secret} 4`);
-  s.say("INPUTEVENT 4 blocked alt-tab 2"); s.say("INPUTEVENT 4 observed task-manager 1"); s.say("INPUTDONE 4 healthy");
+  expect(s.received.at(-1)).toBe(`INPUTPROBE ${secret} 5`);
+  s.say("INPUTEVENT 5 blocked alt-tab 2"); s.say("INPUTEVENT 5 observed task-manager 1"); s.say("INPUTDONE 5 healthy");
   expect(await probe).toEqual({ healthy: true, events: [{ disposition: "blocked", kind: "alt-tab", count: 2 }, { disposition: "observed", kind: "task-manager", count: 1 }] });
   s.say("INPUTREADY 9 ok");
 });

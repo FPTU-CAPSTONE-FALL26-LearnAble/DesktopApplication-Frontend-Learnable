@@ -130,11 +130,19 @@ it.skipIf(!runnable)("ends an enforcing companion with its lease", async () => {
 });
 
 it.skipIf(!runnable)("rejects malformed HWND arguments on INPUT commands", async () => {
-  for (const command of ["INPUT {s} 1 enforce 0", "INPUT {s} 1 enforce -5", "INPUT {s} 1 check 12345"]) {
+  for (const command of ["INPUT {s} 1 enforce 0", "INPUT {s} 1 enforce -5", "INPUT {s} 1 check 12345", "INPUT {s} 1 restore 12345"]) {
     const c = raw();
     c.send(`ARM ${c.secret} ${process.pid} 10000`);
     expect(await c.until(() => c.lines.includes(`READY ${c.secret}`))).toBe(true);
     c.send(command.replace("{s}", c.secret));
     expect(await Promise.race([c.exited, wait(3000).then(() => "still-running")])).toBe(70);
   }
+});
+
+it.skipIf(!runnable)("completes touchpad restore command cleanly without installing a hook", async () => {
+  const session = await source().openInput({ lifetimeMs: 10000, onLost() {} });
+  try {
+    expect(await session.restore!()).toBe(true);
+    expect((await session.probe()).healthy).toBe(false);
+  } finally { session.close(); }
 });
