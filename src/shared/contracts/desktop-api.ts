@@ -4,6 +4,7 @@ import type { PreflightApi } from "./preflight";
 import type { LockdownApi } from "./lockdown";
 import type { ResourceApi } from "./resources";
 import type { ExamAudioApi } from "./exam-audio";
+import type { ShiftImageApi } from "./shift-image";
 import type { PlantUmlApi } from "./plantuml";
 import type { RecordingUploadApi } from "./recording-upload";
 import type { ScreenReaderApi } from "./screen-reader";
@@ -23,6 +24,8 @@ export interface LearnableApi {
   resources: ResourceApi;
   /** The admitted attempt's question and option audio, held by main. */
   examAudio: ExamAudioApi;
+  /** The admitted schedule's shift image for the player header, held by main. */
+  shiftImage: ShiftImageApi;
   /** Proctoring camera segments sent by main to presigned storage, which the restricted exam window cannot reach. */
   recording: RecordingUploadApi;
   /** Diagram previews of PlantUML answers, drawn by main on the configured server. */

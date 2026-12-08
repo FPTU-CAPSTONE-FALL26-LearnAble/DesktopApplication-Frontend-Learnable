@@ -34,6 +34,8 @@ import { createVmObserver } from "./vm/observer";
 import { createInputObserver } from "./input/observer";
 import { createExamAudioCache } from "./exam-audio/cache";
 import { registerExamAudioHandlers } from "./exam-audio/ipc";
+import { createShiftImageCache } from "./shift-image/cache";
+import { registerShiftImageHandlers } from "./shift-image/ipc";
 import { createScreenReaderWatch } from "./screen-reader/watch";
 import { registerScreenReaderHandlers } from "./screen-reader/ipc";
 import { checkPlantUmlServer, createPlantUmlServerRender } from "./plantuml/render";
@@ -152,10 +154,28 @@ startDesktopShell(() => {
     const { phase, admission } = lockdown.state();
     return admission && ["Active", "Suspended"].includes(phase) ? admission.attemptId : null;
   };
+  // The examiner's shift image for the player header, downloaded by main for the same reason as the audio.
+  const shiftImageLog = app.isPackaged ? undefined : (...parts: unknown[]) => console.log("[shift-image]", ...parts);
+  const shiftImage = createShiftImageCache({
+    httpHosts,
+    log: shiftImageLog,
+    download: (url, signal) => audioSession.fetch(url, { signal, redirect: "error", credentials: "omit" }),
+    read: async (scheduleId, signal) => {
+      const token = await audioClient.token();
+      if (!token) throw new Error("Signed out");
+      return audioClient.call("GET", `/me/exam-schedules/${encodeURIComponent(scheduleId)}/shift-image`, token, 64 * 1024, signal);
+    },
+  });
+  const admittedSchedule = () => {
+    const { phase, admission } = lockdown.state();
+    return admission && ["Active", "Suspended"].includes(phase) ? admission.scheduleId : null;
+  };
   lockdown.onState(() => {
     const attemptId = admittedAttempt();
+    const scheduleId = admittedSchedule();
     if (attemptId) void examAudio.prepare(attemptId);
-    else if (["Idle", "Released"].includes(lockdown.state().phase)) examAudio.clear();
+    if (scheduleId) void shiftImage.get(scheduleId);
+    if (!attemptId && ["Idle", "Released"].includes(lockdown.state().phase)) { examAudio.clear(); shiftImage.clear(); }
   });
   // Fixed install location only, like the companion. Windows' screen reader flag first, Chromium's as the fallback.
   const screenReader = createScreenReaderWatch({
@@ -169,6 +189,7 @@ startDesktopShell(() => {
   app.on("will-quit", () => screenReader.stop());
   registerScreenReaderHandlers(screenReader, getMainWindow, getRendererUrl());
   registerExamAudioHandlers(examAudio, admittedAttempt, () => screenReader.active(), getMainWindow, getRendererUrl(), examAudioLog);
+  registerShiftImageHandlers(shiftImage, admittedSchedule, getMainWindow, getRendererUrl(), shiftImageLog);
   // PlantUML previews: main sends the answer's source to the configured PlantUML server (the restricted exam window
   // cannot reach it). Without a server configured nothing is sent and the workspace shows no preview.
   const plantUmlServer = checkPlantUmlServer(__PLANTUML_URL__, httpHosts);
