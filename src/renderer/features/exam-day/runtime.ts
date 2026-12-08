@@ -13,6 +13,7 @@ import { acceptActivityConsent, getActivityPolicy } from "@/api/activity";
 import { acceptRecordingConsent, getRecordingPolicy } from "@/api/recording";
 import { installGestureConfiguration, installedGestureConfiguration, readLatestGestureConfiguration } from "./gestureSetup";
 import { clearUserShortcuts, loadUserShortcuts } from "./userShortcuts";
+import { clearResumeDevices, saveResumeDevices, savedResumeDevices } from "./resumeDevices";
 import { examChoiceId } from "@shared/domain/enrollment";
 import type { CameraRule } from "@shared/domain/devices";
 import { cameraRuleOf } from "@shared/domain/recording";
@@ -42,6 +43,11 @@ export const realTestDayPorts: TestDayPorts = {
   },
   api: { listTodaySchedules, getScheduleStatus, getActivityPolicy, acceptActivityConsent, getRecordingPolicy, acceptRecordingConsent },
   gestures: { latest: readLatestGestureConfiguration, installed: installedGestureConfiguration, install: installGestureConfiguration },
+  resume: {
+    savedDevices: scheduleId => savedResumeDevices(useAuthStore.getState().user?.id, scheduleId),
+    saveDevices: (scheduleId, result) => saveResumeDevices(useAuthStore.getState().user?.id, scheduleId, result),
+    clearDevices: scheduleId => clearResumeDevices(useAuthStore.getState().user?.id, scheduleId),
+  },
 };
 
 /** Controller dùng chung của app, gắn với `testDayStore`. */

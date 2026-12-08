@@ -30,8 +30,16 @@ export interface GestureSettings {
 export interface IgnoredGestureBinding {
   gestureCode: string;
   actionCode: string;
-  reason: "gesture" | "action";
+  /** "reserved": the gesture already has a fixed job (the closed fist held to submit the exam). */
+  reason: "gesture" | "action" | "reserved";
 }
+
+/**
+ * BR-19: a closed fist held steadily for five seconds asks to submit the whole exam (it opens the submit confirmation,
+ * MSG17). The fist is reserved for this, so no binding may give it another action.
+ */
+export const SUBMIT_HOLD_GESTURE: RecognizedGesture = "CLOSED_FIST";
+export const SUBMIT_HOLD_MS = 5_000;
 
 /** The gesture settings in force for an exam and what the device check tells the student about them. */
 export interface GestureSetup {
@@ -50,5 +58,5 @@ export const DEFAULT_GESTURE_SETTINGS: GestureSettings = {
   holdMs: 0,
   cooldownMs: 1200,
   requireRelease: false,
-  bindings: { OPEN_PALM: "next", CLOSED_FIST: "prev", THUMB_UP: "confirm" },
+  bindings: { OPEN_PALM: "next", THUMB_DOWN: "prev", THUMB_UP: "confirm" },
 };

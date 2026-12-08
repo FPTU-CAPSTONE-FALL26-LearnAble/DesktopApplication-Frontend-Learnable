@@ -5,7 +5,7 @@ import type { IpcMainInvokeEvent } from "electron";
 import { PREFLIGHT_IPC } from "@shared/contracts/preflight";
 import { LOCKDOWN_IPC } from "@shared/contracts/lockdown";
 import { admissionSource, admittedAttempt, attemptId, createBridge } from "../lockdown/test-bridge";
-import { createInputObserver, PROBE_MISSES_BEFORE_FAILED, type InputEvent, type InputSource } from "./observer";
+import { createInputObserver, nativeWindowHandle, PROBE_MISSES_BEFORE_FAILED, type InputEvent, type InputSource } from "./observer";
 
 const handlers = vi.hoisted(() => new Map<string, (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown>());
 vi.mock("electron", () => ({ ipcMain: { handle: (n: string, h: (e: IpcMainInvokeEvent, ...a: unknown[]) => unknown) => handlers.set(n, h), on() {} } }));
@@ -62,6 +62,8 @@ it("verifies shortcut-control readiness before entry without restricting anythin
   expect(check.status).toBe("pass");
   // Coverage is stated honestly, including what cannot be intercepted.
   expect(check.detail).toMatch(/Alt\+Tab/);
+  expect(check.detail).toMatch(/touchpad/i);
+  expect(check.detail).toMatch(/edge swipe/i);
   expect(check.detail).toMatch(/Ctrl\+Alt\+Del/);
   expect(check.detail).toMatch(/Task Manager/);
 });
@@ -245,4 +247,60 @@ it("does not extend or replace the lease when entry is requested again", async (
   await b.enter();
   expect(b.h.state.lifetimes.length).toBe(before);
   expect(b.h.state.active).toBe(1);
+});
+
+describe("window handle forwarding", () => {
+  it("extracts a positive HWND from 64-bit and 32-bit native handle buffers", () => {
+    const buf64 = Buffer.alloc(8);
+    buf64.writeBigUInt64LE(0x0000000100230456n, 0);
+    expect(nativeWindowHandle({ getNativeWindowHandle: () => buf64 })).toBe(0x0000000100230456n);
+
+    const buf32 = Buffer.alloc(4);
+    buf32.writeUInt32LE(0x123456, 0);
+    expect(nativeWindowHandle({ getNativeWindowHandle: () => buf32 })).toBe(0x123456n);
+
+    expect(nativeWindowHandle({ getNativeWindowHandle: () => Buffer.alloc(8) })).toBeUndefined();
+    expect(nativeWindowHandle(null)).toBeUndefined();
+  });
+
+  it("forwards the exam window handle on enforce and on probe-failure reinstatement", async () => {
+    const handles: (bigint | undefined)[] = [];
+    let probeCount = 0;
+    const source: InputSource = {
+      async openInput() {
+        return {
+          async check() { return true; },
+          async enforce(hwnd) { handles.push(hwnd); return true; },
+          async probe() { return { healthy: ++probeCount > 1, events: [] }; },
+          close() {},
+        };
+      },
+    };
+    const started = await createInputObserver(source, { pollMs: 5 }).start({ failed() {}, restored() {}, blocked() {} }, 10_000, 987654n);
+    await new Promise(resolve => setTimeout(resolve, 40));
+    started.stop();
+    expect(handles.length).toBeGreaterThanOrEqual(2);
+    expect(handles.every(h => h === 987654n)).toBe(true);
+  });
+
+  it("recovers any leftover touchpad backup on startup without throwing when unavailable", async () => {
+    let restored = 0, closed = 0;
+    const source: InputSource = {
+      async openInput() {
+        return {
+          async check() { return true; },
+          async enforce() { return true; },
+          async restore() { restored++; return true; },
+          async probe() { return { healthy: true, events: [] }; },
+          close() { closed++; },
+        };
+      },
+    };
+    await createInputObserver(source).recover();
+    expect(restored).toBe(1);
+    expect(closed).toBe(1);
+
+    const failing: InputSource = { async openInput() { throw new Error("unavailable"); } };
+    await expect(createInputObserver(failing).recover()).resolves.toBeUndefined();
+  });
 });

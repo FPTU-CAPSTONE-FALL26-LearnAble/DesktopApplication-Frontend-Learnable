@@ -28,8 +28,17 @@ describe("gestureSetupFrom", () => {
     ]));
     expect(setup.settings.bindings).toEqual({ THUMB_UP: "read" });
     expect(setup.ignored.map(({ actionCode, reason }) => [actionCode, reason])).toEqual([
-      ["ACTIVATE_FOCUSED_ITEM", "action"], ["TOGGLE_AUDIO_PLAYBACK", "action"],
+      ["ACTIVATE_FOCUSED_ITEM", "action"], ["TOGGLE_AUDIO_PLAYBACK", "reserved"],
     ]);
+  });
+
+  it("reserves the closed fist for holding to submit, whatever it is bound to", () => {
+    const setup = gestureSetupFrom(configuration([
+      { gestureCode: "CLOSED_FIST", actionCode: "PREVIOUS_ITEM", isEnabled: true },
+      { gestureCode: "OPEN_PALM", actionCode: "NEXT_ITEM", isEnabled: true },
+    ]));
+    expect(setup.settings.bindings).toEqual({ OPEN_PALM: "next" });
+    expect(setup.ignored).toEqual([{ gestureCode: "CLOSED_FIST", actionCode: "PREVIOUS_ITEM", reason: "reserved" }]);
   });
 
   it("reports the catalog gestures the recognizer cannot produce yet", () => {

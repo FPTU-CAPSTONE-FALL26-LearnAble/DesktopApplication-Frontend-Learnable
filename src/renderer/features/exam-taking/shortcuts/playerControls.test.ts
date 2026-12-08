@@ -35,8 +35,9 @@ describe("playerControls", () => {
   it("lists the gestures in force, or none when gesture input is off", () => {
     expect(playerControls({ ...base, gestures: DEFAULT_GESTURE_SETTINGS }).gestures).toEqual([
       { action: "Next question", gesture: "Open palm" },
-      { action: "Previous question", gesture: "Closed fist" },
+      { action: "Previous question", gesture: "Thumb down" },
       { action: "Choose the next option", gesture: "Thumb up" },
+      { action: "Submit the exam (opens the confirmation)", gesture: "Closed fist held for 5 seconds" },
     ]);
     expect(playerControls(base)).toMatchObject({ gestures: null, notes: [] });
   });

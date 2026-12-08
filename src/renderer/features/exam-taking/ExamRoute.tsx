@@ -18,6 +18,7 @@ import { ProblemDialog, SubmitConfirmDialog } from "./player/AttemptDialogs";
 import { ReceiptDetails, SubmissionReceipt, SubmittedScreen } from "./player/SubmissionReceipt";
 import { GestureIndicator } from "./gestures/GestureIndicator";
 import { GestureCamera } from "./gestures/GestureCamera";
+import { PresenceNotice } from "./presence/PresenceNotice";
 import { QuestionAudioControls, ScenarioAudioControl, questionAudioActions, useQuestionAudio } from "./player/QuestionAudio";
 import { usePlantUmlRenderer } from "./player/plantUmlPreview";
 import { answerState } from "@/shared/ui/patterns/exam/assessment-player-types";
@@ -153,6 +154,7 @@ function ActiveAttempt({ admission, candidateCode, candidateName, exam, afterSub
     settings={gesture.settings} cameraOn={gesture.mode === "gesture"} docked={dockCamera} />;
 
   return <>
+    <PresenceNotice state={player.presence} />
     {dockCamera ? null : cameraNode}
     <ExamAssessmentPlayer focusOnMount entryDescription={player.entryDescription} title={input.title}
       candidate={{ id: candidateCode ?? "", name: candidateName ?? "" }}
@@ -164,7 +166,7 @@ function ActiveAttempt({ admission, candidateCode, candidateName, exam, afterSub
       optionsOpen={player.optionsOpen} onOptionsOpenChange={player.setOptionsOpen}
       optionsView={player.optionsView} onOptionsViewChange={player.setOptionsView}
       controls={controls} controlsShortcut={examPlayer.controls.openKey}
-      inputModeIndicator={<GestureIndicator mode={gesture.mode} starting={gesture.starting} onToggle={gesture.toggle} offered={gesture.offered} />}
+      inputModeIndicator={<GestureIndicator mode={gesture.mode} starting={gesture.starting} onToggle={gesture.toggle} offered={gesture.offered} notice={gesture.fallbackNotice} />}
       timeLimit={player.timeLimit} exam={exam}
       selectedSetting={player.timerVisible ? undefined : "remainingTime"} onSelectSetting={player.selectSetting} {...player.playerView}
       // The save state sits under the student code, in place of the player's default "Connected".
