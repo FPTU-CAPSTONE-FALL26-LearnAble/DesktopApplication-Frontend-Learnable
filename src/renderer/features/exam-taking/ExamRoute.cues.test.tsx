@@ -52,7 +52,7 @@ it("plays no tone while the exam opens, then one for moving, flagging and submit
   expect(play).toHaveBeenLastCalledWith("flag");
 
   await user.click(screen.getByRole("button", { name: "Review and submit" }));
-  await user.click(screen.getByRole("button", { name: "Finish & submit" }));
+  await user.click(screen.getAllByRole("button", { name: "Finish & submit" })[0]!);
   await user.click(screen.getByRole("button", { name: "Confirm submission" }));
   await screen.findByText("Submission confirmed. Editing is closed.");
   expect(play).toHaveBeenCalledWith("submitted");
