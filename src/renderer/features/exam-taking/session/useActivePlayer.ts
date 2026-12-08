@@ -220,12 +220,18 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
     setSelection,
   };
   const actionsBlocked = !canEdit || Boolean(problem) || optionsOpen;
+  /** Opens the submit confirmation directly (Ctrl+Shift+Enter, or the closed fist held for five seconds). */
+  const openSubmitConfirm = submission?.canEdit && answeringAllowed ? () => {
+    essays.flush();
+    setConfirmOpen(true);
+  } : undefined;
   const gesture = useAttemptGestures({
     deviceResult,
     canStart: Boolean(attempt) && canEdit,
     blocked: actionsBlocked,
     submitted,
     target: actionTarget,
+    openSubmitConfirm: confirmOpen ? undefined : openSubmitConfirm,
   });
 
   useActionCues({
@@ -261,11 +267,7 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
       essays.flush();
       setConfirmOpen(true);
     } : undefined,
-    /** Opens the submit confirmation directly (used by Ctrl+Shift+Enter from any view). */
-    openSubmitConfirm: submission?.canEdit && answeringAllowed ? () => {
-      essays.flush();
-      setConfirmOpen(true);
-    } : undefined,
+    openSubmitConfirm,
     confirmSubmit: () => { essays.flush(); activity.record({ type: "SUBMIT_REQUESTED", metadata: {} }); void submission?.request(); },
     select,
     setSelection,

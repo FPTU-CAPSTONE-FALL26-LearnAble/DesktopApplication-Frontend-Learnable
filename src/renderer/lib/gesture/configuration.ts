@@ -1,6 +1,6 @@
 import type { GestureConfiguration } from "@shared/contracts/gestureConfiguration";
 import {
-  DEFAULT_GESTURE_SETTINGS, type GestureAction, type GestureSettings, type GestureSetup, type IgnoredGestureBinding,
+  DEFAULT_GESTURE_SETTINGS, SUBMIT_HOLD_GESTURE, type GestureAction, type GestureSettings, type GestureSetup, type IgnoredGestureBinding,
   type RecognizedGesture,
 } from "@shared/domain/gestures";
 
@@ -35,6 +35,7 @@ export function gestureSetupFrom(configuration: GestureConfiguration): GestureSe
       if (!isEnabled) continue;
       const action = ACTIONS[actionCode];
       if (!RECOGNIZED.includes(gestureCode)) ignored.push({ gestureCode, actionCode, reason: "gesture" });
+      else if (gestureCode === SUBMIT_HOLD_GESTURE) ignored.push({ gestureCode, actionCode, reason: "reserved" });
       else if (!action) ignored.push({ gestureCode, actionCode, reason: "action" });
       else bindings[gestureCode as RecognizedGesture] = action;
     }

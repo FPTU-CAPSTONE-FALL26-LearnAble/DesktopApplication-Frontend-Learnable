@@ -4,7 +4,8 @@ import { cues } from "@/lib/audio/cues";
 import { holdCamera } from "@/lib/media/cameraUse";
 import { deviceCheck, strings } from "@/strings";
 import { startGestureRecognition, type GestureAction, type GestureController, type GestureFrame } from "@/lib/gesture/recognizer";
-import type { GestureSettings } from "@shared/domain/gestures";
+import { SUBMIT_HOLD_MS, type GestureSettings } from "@shared/domain/gestures";
+import type { SubmitHoldEvent } from "@/lib/gesture/submitHold";
 import type { GestureDebug, InputMode } from "./model";
 
 /**
@@ -14,6 +15,11 @@ import type { GestureDebug, InputMode } from "./model";
  */
 export function useGestureInput(opts: {
   onAction: (action: GestureAction) => void;
+  /**
+   * BR-19: called when a closed fist has been held for five seconds. Undefined while the student may not submit; a hold
+   * then plays no tone and does nothing.
+   */
+  onSubmitHold?: () => void;
   /** The university's gesture settings, or the built-in ones. When disabled, gesture input never starts. */
   settings: GestureSettings;
   /** Camera đã đạt ở TD-04 — mở đúng thiết bị đó; null = mặc định của OS. */
@@ -35,6 +41,10 @@ export function useGestureInput(opts: {
   const autoStarted = useRef(false);
   const onActionRef = useRef(opts.onAction);
   onActionRef.current = opts.onAction;
+  const onSubmitHoldRef = useRef(opts.onSubmitHold);
+  onSubmitHoldRef.current = opts.onSubmitHold;
+  /** Cuts the rising tone of a hold in progress short; null when no hold is sounding. */
+  const holdToneRef = useRef<(() => void) | null>(null);
   const debugRef = useRef<GestureDebug>({ frame: null, frames: 0, lastAction: null });
   const debug = opts.debug === true;
 
@@ -45,6 +55,8 @@ export function useGestureInput(opts: {
     const wasOn = controllerRef.current !== null;
     controllerRef.current?.stop();
     controllerRef.current = null;
+    holdToneRef.current?.();
+    holdToneRef.current = null;
     debugRef.current = { frame: null, frames: 0, lastAction: null };
     if (mountedRef.current) {
       setMode("keyboard");
@@ -77,6 +89,20 @@ export function useGestureInput(opts: {
           debugRef.current.lastAction = { action, gesture: gestureCode, at: performance.now() };
           cues.play("gesture");
           onActionRef.current(action);
+        },
+        // The rising tone tells the student the hold is counting; letting go early cuts it and nothing happens.
+        onSubmitHold: (event: SubmitHoldEvent) => {
+          if (!mountedRef.current || generation !== generationRef.current) return;
+          if (event === "start") {
+            holdToneRef.current?.();
+            holdToneRef.current = onSubmitHoldRef.current ? cues.startHold(SUBMIT_HOLD_MS) : null;
+            return;
+          }
+          const sounding = holdToneRef.current !== null;
+          holdToneRef.current?.();
+          holdToneRef.current = null;
+          // Only a hold that began while submitting was allowed counts, so the student always heard it count.
+          if (event === "complete" && sounding) onSubmitHoldRef.current?.();
         },
         onHandLost: () => {
           if (!mountedRef.current || generation !== generationRef.current) return;

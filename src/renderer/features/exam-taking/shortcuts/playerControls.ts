@@ -54,7 +54,7 @@ export function playerControls({ shortcuts, gestures, gesturesUsable, gestureMod
   return {
     keyboard,
     gestures: gestures.enabled && bound.length
-      ? bound.map(([gesture, action]) => ({ action: t.gestureActions[action], gesture: t.gestures[gesture] }))
+      ? [...bound.map(([gesture, action]) => ({ action: t.gestureActions[action], gesture: t.gestures[gesture] })), t.submitHold]
       : null,
     notes,
   };
