@@ -45,8 +45,9 @@ export function WaitCheckInRoute() {
     // Once per state change: a reworded announcement for the same state on a later poll is not spoken again.
     announceWhenChanged: entryStatus ? `${entryStatus.state}:${entryStatus.messageCode}` : undefined,
     repeat: `${message} ${lead}`,
-    // Becoming blocked is urgent; the ordinary wait for check-in stays quiet as before.
+    // Becoming blocked is urgent; becoming checked in (MSG12) is announced politely; ordinary waiting stays quiet.
     urgent: blocked,
+    announceChanges: !blocked && entryStatus?.state === "WaitingForOpen",
   });
 
   return (

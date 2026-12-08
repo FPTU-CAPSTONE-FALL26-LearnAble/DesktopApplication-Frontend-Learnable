@@ -233,9 +233,9 @@ export const testDay = {
     lead: "The lecturer will come to your seat and check you in. You don't need to do anything: the app moves on by itself.",
     blockedLead: "Please contact the invigilator in your room. If they change it, the app will move you on automatically.",
     msg11: "You are not checked in yet.", // MSG11
-    /** Checked in, but the exam service does not let the student on yet: the next step is the device check, not the exam. */
-    checkedIn: "You are checked in. Next you will check your camera, microphone and speakers.",
-    msg12: "You are checked in. Next, check your camera and speakers.", // MSG12 (đổi)
+    /** Checked in, but the exam service does not let the student on yet (MSG12). */
+    checkedIn: "You are checked in. The exam will start when it is opened.",
+    msg12: "You are checked in. The exam will start when it is opened. Next, check your camera and speakers.", // MSG12
     action: "Waiting for check-in",
     blockedAction: "Entry blocked",
     chooseAnother: "Choose another exam",
@@ -267,7 +267,7 @@ export const testDay = {
     scheduledEnd: "Scheduled end",
     /** The exam's name; the heading and the status say what is happening. */
     lead: (exam: string) => `${exam}.`,
-    msg29: "Your devices are ready. When the exam is opened, you will review the exam rules and computer checks before entering.",
+    msg29: "You are checked in. Your devices are ready, and the exam will start when it is opened.",
     msg30: "The exam is open. Opening your exam automatically…",
     msg13: (minutes: number) =>
       `The exam has started. You have ${minutes} minutes.`, // MSG13 (đổi)
