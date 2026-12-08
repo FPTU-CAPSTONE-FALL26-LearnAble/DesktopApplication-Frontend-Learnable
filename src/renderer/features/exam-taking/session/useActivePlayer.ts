@@ -39,19 +39,7 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
   useEffect(() => { document.title = strings.exam.pageTitle(title); }, [title]);
 
   // Controlled so gestures can move through Contents, the questions and Review like the keyboard does.
-  // Remembered on this device like the flags, so a restart reopens the question (or review) the student was on: the
-  // briefing on Contents is for the first time in, and the clock keeps running while it is read again.
-  const positionKey = `learnable.exam.${candidateId}.${snapshot.attemptId}.position`;
-  const [navigation, setNavigation] = useState<PlayerNavigation>(() => {
-    try {
-      const stored = JSON.parse(localStorage.getItem(positionKey) ?? "null") as { view?: unknown; questionId?: unknown } | null;
-      const questionId = typeof stored?.questionId === "string"
-        && snapshot.questions.some(q => q.attemptQuestionId === stored.questionId) ? stored.questionId : null;
-      if (stored?.view === "question" && questionId) return { questionId, view: "question", filter: "all" };
-      if (stored?.view === "review") return { questionId, view: "review", filter: "all" };
-    } catch { /* Fall back to the briefing. */ }
-    return { questionId: null, view: "contents", filter: "all" };
-  });
+  const [navigation, setNavigation] = useState<PlayerNavigation>({ questionId: null, view: "contents", filter: "all" });
   // Remembered per candidate + attempt on this device so flagged questions survive a restart, and cleared on submit.
   const flagsKey = `learnable.exam.${candidateId}.${snapshot.attemptId}.flags`;
   const [flagged, setFlagged] = useState<string[]>(() => {
@@ -152,12 +140,6 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
       else localStorage.setItem(flagsKey, JSON.stringify(flagged));
     } catch { /* Still works in memory for this session. */ }
   }, [flagsKey, flagged, submitted]);
-  useEffect(() => {
-    try {
-      if (submitted || navigation.view === "contents") localStorage.removeItem(positionKey);
-      else localStorage.setItem(positionKey, JSON.stringify({ view: navigation.view, questionId: navigation.questionId }));
-    } catch { /* A restart opens on the briefing instead. */ }
-  }, [positionKey, navigation.view, navigation.questionId, submitted]);
   useEffect(() => { if (submitted) activity.end("Submitted"); }, [submitted, activity]);
   // Live Monitoring sees the attempt as connected only while this device can still answer it.
   useMonitoringHeartbeat(snapshot.attemptId, candidateId, !submitted && !timeUp);

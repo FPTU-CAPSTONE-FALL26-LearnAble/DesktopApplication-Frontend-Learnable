@@ -10,12 +10,6 @@ function viQuestionRanges(ranges: readonly (readonly [number, number])[]): strin
   return `câu ${list}`;
 }
 
-/** Same rule as en.ts: "Multiple choice" reads as "multiple choice" mid-sentence; "PlantUML" and "Coding (C)" keep their capitals. */
-function typeName(title: string): string {
-  const rest = title.slice(1);
-  return rest === rest.toLowerCase() ? title.toLowerCase() : title;
-}
-
 /** Vietnamese interface copy, shown only after the student chooses Tiếng Việt. Same shape as `en`. */
 export const viVN: Catalog<EnStrings> = {
   app: {
@@ -558,15 +552,6 @@ export const viVN: Catalog<EnStrings> = {
       controlsNoKeyboard: "Bạn chưa đặt phím tắt riêng. Tab, Shift+Tab, Enter và Space vẫn hoạt động như bình thường.",
       controlsGesturesOff: "Cử chỉ tay đã tắt cho bài thi này.",
       controlsSubmitNote: "Khi nộp bài, bạn luôn được hỏi xác nhận trước.",
-      briefingQuestions: (total: number, types: readonly { title: string; count: number }[]) => {
-        const head = `Bài thi có ${total} câu`;
-        if (types.length === 0) return `${head}.`;
-        if (types.length === 1) return `${head}, tất cả là ${typeName(types[0].title)}.`;
-        const parts = types.map(({ title, count }) => `${count} câu ${typeName(title)}`);
-        return `${head}: ${parts.slice(0, -1).join(", ")} và ${parts[parts.length - 1]}.`;
-      },
-      briefingRules: "Bạn có thể đánh dấu câu hỏi để quay lại sau, và sửa mọi câu trả lời cho đến khi nộp bài.",
-      startFirstQuestion: "Bắt đầu câu 1",
       reviewHeading: "Xem lại câu trả lời",
       unattemptedSummary: (count: number) => `Bạn còn ${count} câu chưa làm.`,
       reviewBreakdown: (answered: number, flagged: number, unattempted: number, total: number) =>

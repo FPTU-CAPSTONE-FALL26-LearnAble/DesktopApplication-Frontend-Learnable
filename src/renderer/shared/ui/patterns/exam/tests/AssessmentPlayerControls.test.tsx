@@ -8,6 +8,7 @@ import { AssessmentPlayerContrastOptions, type ContrastOption } from "../Assessm
 import { AssessmentPlayerTextSizeOptions, type TextScaleOption } from "../AssessmentPlayerTextSizeOptions";
 import { AssessmentPlayerOptions } from "../AssessmentPlayerOptions";
 import { QuestionPager } from "../QuestionPager";
+import { QuestionContentsTable } from "../QuestionContentsTable";
 
 function Contrast() {
   const [value, setValue] = useState<ContrastOption>("default");
@@ -96,6 +97,49 @@ describe("question pager", () => {
       expect(button.className).toContain("focus-visible:ring-3");
       expect(button.className).not.toContain("focus-visible:ring-0");
     }
+  });
+});
+
+describe("question contents table", () => {
+  it("sizes its column headers from the text scale, not fixed pixels", () => {
+    render(
+      <QuestionContentsTable
+        questions={[]}
+        visibleQuestions={[]}
+        answers={{}}
+        flagged={[]}
+        onOpenQuestion={() => {}}
+      />,
+    );
+    for (const header of screen.getAllByRole("columnheader")) {
+      expect(header.className).not.toMatch(/text-\[\d+px\]/);
+      expect(header).toHaveAttribute("scope", "col");
+    }
+  });
+
+  it("keeps native row semantics and exposes a real button control per row", async () => {
+    const user = userEvent.setup();
+    const onOpenQuestion = vi.fn();
+    const questions = [{ id: "q1", kind: "single" as const, title: "Multiple choice", prompt: "Q1" }];
+    render(
+      <QuestionContentsTable
+        questions={questions}
+        visibleQuestions={questions}
+        answers={{}}
+        flagged={[]}
+        onOpenQuestion={onOpenQuestion}
+      />,
+    );
+
+    const rows = screen.getAllByRole("row");
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).not.toHaveAttribute("role", "button");
+    expect(rows[1]).not.toHaveAttribute("tabindex");
+
+    const openBtn = screen.getByRole("button", { name: "1 Unattempted Multiple choice" });
+    expect(openBtn.tagName).toBe("BUTTON");
+    await user.click(openBtn);
+    expect(onOpenQuestion).toHaveBeenCalledWith(0);
   });
 });
 
