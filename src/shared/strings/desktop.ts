@@ -647,6 +647,14 @@ export const examPlayer = {
   cannotClear: "Clearing an answer is not supported by this exam yet. Your saved answer has been retained.",
   /** Read with the contents heading when the live exam opens. */
   entryTimeRemaining: (minutes: number) => `Time remaining: about ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`,
+  /**
+   * Spoken once when a restarted exam reopens on the question (or Review) the student was on, where the contents
+   * heading and its time left are not read (UC-18).
+   */
+  resumedAt: (where: string, minutes: number) =>
+    `Exam resumed on ${where}. Your answers are kept. Time remaining: about ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`,
+  resumedQuestion: (number: number) => `question ${number}`,
+  resumedReview: "Review",
   /** Read with the contents heading after the time left: where the list of controls is. */
   controlsHint: "Press F1 for your keyboard shortcuts and hand gestures.",
   /** Options → Keyboard and gestures: the controls in force in this attempt. */
@@ -722,6 +730,18 @@ export const examPlayer = {
   },
   /** Said once, politely, when answers can no longer reach the service and no lockdown banner already says so. */
   offlineNotice: "The exam service cannot be reached. You can keep answering. Your answers are saved on this device and will be sent when the service is reachable.",
+  /** MSG16. Said assertively, with the warning tone, when the camera has seen no one for a few seconds, and repeated while it stays so. */
+  outOfFrame: "Please return to the camera frame.",
+  /** Shown under the MSG16 notice. */
+  outOfFrameDetail: "The camera cannot see you. Your answers are kept and the time keeps running.",
+  /** Said once, politely, when the camera sees the student again. */
+  backInFrame: "You are back in the camera frame.",
+  /** Said assertively, with the warning tone, when the camera has seen more than one person for a few seconds, and repeated while it stays so. */
+  anotherPerson: "Another person is in the camera frame. Only you may be in the frame during the exam.",
+  /** Shown under the another-person notice. */
+  anotherPersonDetail: "Ask anyone near you to move out of the camera's view. Your answers are kept and the time keeps running.",
+  /** Said once, politely, when the camera sees only the student again. */
+  aloneInFrame: "Only you are in the camera frame now.",
   /** Said once when saving resumes after an outage that only this screen reported. */
   backOnline: "The connection is back. Your answers are being sent.",
   /** The live attempt could not be read, or is not this attempt. */

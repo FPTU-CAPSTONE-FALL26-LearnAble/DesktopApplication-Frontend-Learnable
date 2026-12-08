@@ -4,7 +4,8 @@
  * Không gọi mạng, không nói, không hẹn giờ: controller lo tác dụng phụ. Bất biến:
  * - không nhảy bước (BR-11): chỉ chuyển theo bảng dưới, sự kiện sai bước bị bỏ;
  * - admission only after the authoritative entry status permits it and devices were checked IN THIS RUN;
- * - vào lại sau crash: kiểm thiết bị luôn chạy lại (spec §5).
+ * - vào lại sau crash TRƯỚC khi bắt đầu: kiểm thiết bị chạy lại; SAU khi bắt đầu (InProgress) dùng lại kết quả đã kiểm
+ *   trên máy này và vào thẳng bài thi (spec §5, UC-18).
  */
 import { isHeldEntry, permitsAdmission, permitsWaiting, type EntryStatus } from "@shared/domain/entry-status";
 import { examChoiceId } from "@shared/domain/enrollment";
@@ -120,10 +121,15 @@ function fromEntryStatus(context: Context, status: EntryStatus): MachineState {
     case "Submitted": return at("ended", { ...base, endedReason: "submitted" });
     case "CheckedOut": return at("ended", { ...base, endedReason: "checkedOut" });
     case "WaitingForOpen": return at(permitsWaiting(status) ? afterDevices(context, "waitOpen") : "waitCheckIn", base);
-    case "ReadyToStart":
+    case "ReadyToStart": {
+      if (!permitsAdmission(status)) return at("ended", { ...base, endedReason: "unavailable" });
+      return at(afterDevices(base, "ready"), base);
+    }
     case "InProgress": {
       if (!permitsAdmission(status)) return at("ended", { ...base, endedReason: "unavailable" });
-      return at(afterDevices(context, "ready"), base);
+      // Started before a crash or a lost connection: the device check this computer already passed still holds.
+      const resumed = base.deviceResult || !base.resumeDevices ? base : { ...base, deviceResult: base.resumeDevices };
+      return at(afterDevices(resumed, "ready"), resumed);
     }
     // NotCheckedIn, Absent and any state the desktop does not recognise: wait on the check-in screen and keep polling.
     default:
@@ -149,16 +155,16 @@ export function stepBack(state: MachineState): MachineState {
   const { step, context } = state;
   switch (step) {
     case "waitCheckIn":
-      return at("confirmExam", { ...context, enrollment: null, entryStatus: null, deviceResult: null, activity: unchecked,
-        recording: unchecked, error: null, startRefusal: null });
+      return at("confirmExam", { ...context, enrollment: null, entryStatus: null, deviceResult: null, resumeDevices: null,
+        activity: unchecked, recording: unchecked, error: null, startRefusal: null });
     case "devices":
       return at("waitCheckIn", { ...context, deviceResult: null, error: null });
     case "consent":
     case "waitOpen":
     case "ready":
     case "startError":
-      return at("devices", { ...context, deviceResult: null, activity: unchecked, recording: unchecked, error: null,
-        startRefusal: null });
+      return at("devices", { ...context, deviceResult: null, resumeDevices: null, activity: unchecked, recording: unchecked,
+        error: null, startRefusal: null });
     default:
       return state;
   }
@@ -248,7 +254,8 @@ export function reduce(state: MachineState, event: Event): MachineState {
         if (!context.availableIds.includes(id)) return keep();
         const enrollment = context.enrollments.find((e) => examChoiceId(e) === id);
         if (!enrollment) return keep();
-        return at("loading", { ...context, enrollment, entryStatus: null, deviceResult: null, attempt: null, error: null, activity: unchecked, recording: unchecked });
+        return at("loading", { ...context, enrollment, entryStatus: null, deviceResult: null, resumeDevices: event.resumeDevices ?? null,
+          attempt: null, error: null, activity: unchecked, recording: unchecked });
       }
       return keep();
 
@@ -259,7 +266,8 @@ export function reduce(state: MachineState, event: Event): MachineState {
     case "waitCheckIn":
       // Đổi ca chỉ có nghĩa khi có nhiều ca chọn được (spec TD-03).
       if (event.type === "CHOOSE_ANOTHER" && context.availableIds.length > 1) {
-        return at("confirmExam", { ...context, enrollment: null, entryStatus: null, deviceResult: null, activity: unchecked, recording: unchecked });
+        return at("confirmExam", { ...context, enrollment: null, entryStatus: null, deviceResult: null, resumeDevices: null,
+          activity: unchecked, recording: unchecked });
       }
       return keep();
 

@@ -55,6 +55,11 @@ export interface Context {
   availabilityStatuses?: Record<string, EntryStatus>;
   confirmingId?: string | null;
   deviceResult: DeviceResult | null;
+  /**
+   * The device check this computer passed before the attempt started, kept for a crash or a lost connection: an
+   * attempt already in progress resumes straight into the exam with it instead of checking the devices again (UC-18).
+   */
+  resumeDevices?: DeviceResult | null;
   attempt: PlayerAttempt | null;
   error: TestDayError | null;
   endedReason: EndedReason | null;
@@ -99,7 +104,7 @@ export type Event =
   | { type: "CONFIRMATION_CANCELLED" }
   | { type: "AVAILABILITY_LOADED"; enrollments: ExamChoice[]; statuses: Record<string, EntryStatus>; failed: boolean }
   | { type: "LOAD_RETRIED" }
-  | { type: "SCHEDULE_CONFIRMED"; scheduleId: string }
+  | { type: "SCHEDULE_CONFIRMED"; scheduleId: string; resumeDevices?: DeviceResult | null }
   | { type: "ENTRY_UNAVAILABLE" }
   | { type: "ENTRY_STATUS_LOADED"; status: EntryStatus }
   | { type: "ENTRY_STATUS_FAILED" }
@@ -150,6 +155,32 @@ export interface TestDayPorts {
     installed(): GestureConfiguration | null;
     install(configuration: GestureConfiguration): void;
   };
+  /** Absent: nothing is kept on this computer, so an attempt in progress checks the devices again before resuming. */
+  resume?: {
+    /** The device check saved on this computer for the signed-in student and this schedule, or null. */
+    savedDevices(scheduleId: string): DeviceResult | null;
+    saveDevices(scheduleId: string, result: DeviceResult): void;
+    clearDevices(scheduleId: string): void;
+  };
+}
+
+export interface TestDayController {
+  signedIn(): Promise<void>;
+  /** The student installs the university's new gesture settings on the update screen, then the flow continues. */
+  updateGestureSettings(): Promise<void>;
+  retryLoad(): Promise<void>;
+  refreshSchedules(): Promise<void>;
+  confirmExam(choiceId: string): Promise<void>;
+  chooseAnother(devStepBack?: boolean): void;
+  devicesDone(result: DeviceResult): Promise<void>;
+  /** Read again whichever notice failed to load or to save. */
+  retryConsent(): Promise<void>;
+  /** The student agrees to every notice shown on the consent screen: each is saved in turn, activity first. */
+  acceptConsent(): Promise<void>;
+  /** Recovery only: reconcile an existing attempt before retrying admission. */
+  retryStart(preflightId?: string): Promise<void>;
+  signOut(): void;
+  dispose(): void;
 }
 
 export const initialContext: Context = {
