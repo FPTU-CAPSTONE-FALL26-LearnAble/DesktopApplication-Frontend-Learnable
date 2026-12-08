@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { StrictMode } from "react";
-import { useProctoringRecording } from "./useProctoringRecording";
+import { notifyRecordingListener, useProctoringRecording } from "./useProctoringRecording";
 import { recordingCameraStatus, resetRecorders } from "../recording/registry";
 import type { ProctoringRecorder } from "../recording/recorder";
 
@@ -40,4 +40,16 @@ it("finishes at once when answering ends, and soon after the screen goes", async
   expect(second.recorder.finish).not.toHaveBeenCalled();
   await act(async () => { vi.runAllTimers(); });
   expect(second.recorder.finish).toHaveBeenCalled();
+});
+
+it("tells the attempt's screen what the recorder says while the screen is there", () => {
+  const { open } = fakeOpen();
+  const onNotice = vi.fn();
+  const { unmount } = renderHook(() => useProctoringRecording(attempt, "candidate", null, true, open, onNotice));
+  notifyRecordingListener("attempt", "unavailable");
+  notifyRecordingListener("other", "denied");
+  expect(onNotice.mock.calls).toEqual([["unavailable"]]);
+  unmount();
+  notifyRecordingListener("attempt", "resumed");
+  expect(onNotice).toHaveBeenCalledTimes(1);
 });

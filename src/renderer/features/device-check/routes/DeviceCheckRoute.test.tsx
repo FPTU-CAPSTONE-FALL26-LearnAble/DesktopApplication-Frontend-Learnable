@@ -100,7 +100,7 @@ describe("DeviceCheckRoute (one screen)", () => {
     const { ports, probe } = fakePorts({ probe: () => ({ ok: false, reason: "no-person" }) });
     const { container } = renderRoute(ports);
     expect(await row(t.ui.camera.label).findByText(t.ui.camera.problem("no-person", 1))).toBeInTheDocument();
-    expect(announcements).toHaveBeenCalledWith(expect.stringContaining(t.cameraError("no-person")), { assertive: true });
+    expect(announcements).toHaveBeenCalledWith(expect.stringContaining(t.cameraError("no-person", "optional")), { assertive: true });
     await expectNoAxeViolations(container);
     // The sound question still comes, but answering cannot finish the check while the camera has a problem.
     expect(screen.getByRole("button", { name: new RegExp(t.ui.actions.retryCamera) })).toBeInTheDocument();
@@ -108,7 +108,7 @@ describe("DeviceCheckRoute (one screen)", () => {
     await waitFor(() => expect(probe).toHaveBeenCalledTimes(2));
     expect(await row(t.ui.camera.label).findByText(t.ui.camera.problem("no-person", 2))).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: t.ui.camera.continueWithout }));
-    expect(row(t.ui.camera.label).getByText(t.ui.camera.skipped)).toBeInTheDocument();
+    expect(row(t.ui.camera.label).getByText(t.ui.camera.skipped("optional"))).toBeInTheDocument();
     ctrl("Enter");
     expect(await screen.findByText("WAITING SCREEN")).toBeInTheDocument();
   });

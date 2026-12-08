@@ -37,9 +37,15 @@ function apply(state: MachineState, event: Event): MachineState {
       if (camera.status !== "failed" && camera.status !== "skipped") return state;
       return { ...state, camera: { ...camera, index: 0, status: "checking", reason: null } };
     case "SKIP_CAMERA":
-      // Without a camera the exam is answered with the keyboard and the session is flagged for review (TD-04).
-      if (camera.status !== "failed") return state;
+      // Without a camera the exam is answered with the keyboard (TD-04). An exam that requires one offers no way on.
+      if (camera.status !== "failed" || camera.rule === "required") return state;
       return settleMic({ ...state, camera: { ...camera, status: "skipped", gestureAvailable: false } });
+
+    case "CAMERA_RULE":
+      // A camera skipped under a rule that no longer allows it has its problem back.
+      if (event.rule === "required" && camera.status === "skipped")
+        return { ...state, camera: { ...camera, rule: event.rule, status: "failed" } };
+      return { ...state, camera: { ...camera, rule: event.rule } };
 
     case "MIC_SCANNED":
       if (mic.status === "unchecked") return state;
@@ -120,6 +126,7 @@ export function resultOf(state: MachineState): DeviceCheckResult {
   const cameraOk = camera.status === "ok";
   return {
     cameraDeviceId: cameraOk ? (camera.devices[camera.index]?.deviceId ?? null) : null,
+    cameraProblem: cameraOk ? null : camera.reason,
     gestureAvailable: cameraOk && camera.gestureAvailable,
     audioOutputDeviceId: speaker.devices[speaker.index]?.deviceId ?? null,
     microphoneDeviceId: mic.status === "ok" ? (mic.devices[mic.index]?.deviceId ?? null) : null,

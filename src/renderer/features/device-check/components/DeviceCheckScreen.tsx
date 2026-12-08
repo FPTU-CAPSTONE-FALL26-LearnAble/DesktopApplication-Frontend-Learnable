@@ -101,12 +101,16 @@ export function DeviceCheckScreen({ dc, title, note }: { dc: DeviceCheckApi; tit
                 <p className="m-0 font-semibold">{t.ui.camera.problem(camera.reason, camera.attempts)}</p>
                 <p className="m-0 text-muted-foreground">{t.ui.camera.fix}</p>
                 {/* "Try camera again" is the main action (Ctrl+Enter) while the camera has a problem. */}
-                <div className="flex flex-wrap gap-3">
-                  <Button variant="outline" size="exam" onClick={dc.skipCamera}>{t.ui.camera.continueWithout}</Button>
-                </div>
+                {camera.rule === "required" ? (
+                  <p className="m-0 font-semibold">{t.ui.camera.required}</p>
+                ) : (
+                  <div className="flex flex-wrap gap-3">
+                    <Button variant="outline" size="exam" onClick={dc.skipCamera}>{t.ui.camera.continueWithout}</Button>
+                  </div>
+                )}
               </>
             ) : null}
-            {camera.status === "skipped" ? <p className="m-0 text-muted-foreground">{t.ui.camera.skipped}</p> : null}
+            {camera.status === "skipped" ? <p className="m-0 text-muted-foreground">{t.ui.camera.skipped(camera.rule)}</p> : null}
           </DeviceRow>
 
           {mic.status === "unchecked" ? null : (

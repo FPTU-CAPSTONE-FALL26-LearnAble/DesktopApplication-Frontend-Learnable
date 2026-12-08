@@ -40,6 +40,7 @@ describe("one-screen device check", () => {
     expect(s.finished).toBe(true);
     expect(resultOf(s)).toEqual({
       cameraDeviceId: "cam-1",
+      cameraProblem: null,
       gestureAvailable: true,
       audioOutputDeviceId: "out-1",
       microphoneDeviceId: "mic-1",
@@ -83,7 +84,20 @@ describe("one-screen device check", () => {
     expect(reduce(s, { type: "HEARD" }).finished).toBe(false);
     s = reduce(s, { type: "SKIP_CAMERA" });
     expect(blocker(s)).toBeNull();
-    expect(resultOf(reduce(s, { type: "HEARD" }))).toMatchObject({ cameraDeviceId: null, gestureAvailable: false });
+    expect(resultOf(reduce(s, { type: "HEARD" }))).toMatchObject({ cameraDeviceId: null, cameraProblem: "no-person", gestureAvailable: false });
+  });
+
+  it("offers no way on without a camera when the exam requires one", () => {
+    let s = run(scanned(), { type: "CAMERA_RULE", rule: "required" }, { type: "CAMERA_FAILED", reason: "no-camera" }, { type: "MIC_VOICE" });
+    expect(reduce(s, { type: "SKIP_CAMERA" })).toBe(s);
+    expect(blocker(s)).toBe("camera-failed");
+    // Once the rule allows it (the policy was read), the camera can be skipped.
+    s = run(s, { type: "CAMERA_RULE", rule: "flag" }, { type: "SKIP_CAMERA" });
+    expect(s.camera.status).toBe("skipped");
+    // A rule that no longer allows it brings the problem back.
+    s = reduce(s, { type: "CAMERA_RULE", rule: "required" });
+    expect(s.camera).toMatchObject({ status: "failed", reason: "no-camera", rule: "required" });
+    expect(blocker(s)).toBe("camera-failed");
   });
 
   it("checks a newly chosen camera and retries from the system default", () => {
