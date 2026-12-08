@@ -3,6 +3,19 @@
 import type { Catalog } from "@/shared/strings/catalog";
 import type { EnStrings } from "@/shared/strings/en";
 
+/** "câu 3, 7 và 15 đến 22". */
+function viQuestionRanges(ranges: readonly (readonly [number, number])[]): string {
+  const parts = ranges.map(([first, last]) => (first === last ? `${first}` : last === first + 1 ? `${first}, ${last}` : `${first} đến ${last}`));
+  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} và ${parts[parts.length - 1]}`;
+  return `câu ${list}`;
+}
+
+/** Same rule as en.ts: "Multiple choice" reads as "multiple choice" mid-sentence; "PlantUML" and "Coding (C)" keep their capitals. */
+function typeName(title: string): string {
+  const rest = title.slice(1);
+  return rest === rest.toLowerCase() ? title.toLowerCase() : title;
+}
+
 /** Vietnamese interface copy, shown only after the student chooses Tiếng Việt. Same shape as `en`. */
 export const viVN: Catalog<EnStrings> = {
   app: {
@@ -545,10 +558,36 @@ export const viVN: Catalog<EnStrings> = {
       controlsNoKeyboard: "Bạn chưa đặt phím tắt riêng. Tab, Shift+Tab, Enter và Space vẫn hoạt động như bình thường.",
       controlsGesturesOff: "Cử chỉ tay đã tắt cho bài thi này.",
       controlsSubmitNote: "Khi nộp bài, bạn luôn được hỏi xác nhận trước.",
+      briefingQuestions: (total: number, types: readonly { title: string; count: number }[]) => {
+        const head = `Bài thi có ${total} câu`;
+        if (types.length === 0) return `${head}.`;
+        if (types.length === 1) return `${head}, tất cả là ${typeName(types[0].title)}.`;
+        const parts = types.map(({ title, count }) => `${count} câu ${typeName(title)}`);
+        return `${head}: ${parts.slice(0, -1).join(", ")} và ${parts[parts.length - 1]}.`;
+      },
+      briefingRules: "Bạn có thể đánh dấu câu hỏi để quay lại sau, và sửa mọi câu trả lời cho đến khi nộp bài.",
+      startFirstQuestion: "Bắt đầu câu 1",
       reviewHeading: "Xem lại câu trả lời",
       unattemptedSummary: (count: number) => `Bạn còn ${count} câu chưa làm.`,
       reviewBreakdown: (answered: number, flagged: number, unattempted: number, total: number) =>
         `${answered} đã trả lời · ${flagged} đánh dấu · ${unattempted} chưa làm trên tổng ${total} câu`,
+      reviewProgress: (answered: number, total: number) =>
+        `Bạn đã trả lời ${answered} trên ${total} câu.`,
+      reviewNotAttempted: (ranges: readonly (readonly [number, number])[]) =>
+        ranges.length === 0
+          ? "Câu nào cũng đã có câu trả lời."
+          : `Chưa làm: ${viQuestionRanges(ranges)}.`,
+      reviewFlagged: (ranges: readonly (readonly [number, number])[]) =>
+        ranges.length === 0
+          ? "Chưa có câu nào được đánh dấu."
+          : `Đã đánh dấu: ${viQuestionRanges(ranges)}.`,
+      reviewGroupHeading: (label: string, count: number) => `${label} (${count})`,
+      reviewNoneNotAttempted: "Bạn đã trả lời tất cả các câu.",
+      reviewNoneFlagged: "Bạn chưa đánh dấu câu nào.",
+      reviewNoneAnswered: "Bạn chưa trả lời câu nào.",
+      questionNumber: (index: number) => `Câu ${index}`,
+      reviewItemLabel: (index: number, title: string, answered: boolean, flagged: boolean) =>
+        `Câu ${index}, ${title}, ${answered ? "Đã trả lời" : "Chưa làm"}${flagged ? ", Đã đánh dấu" : ""}`,
       startOver: "Làm lại từ đầu",
       finishAndSubmit: "Hoàn tất và nộp bài",
       filterQuestions: "Lọc câu hỏi",
