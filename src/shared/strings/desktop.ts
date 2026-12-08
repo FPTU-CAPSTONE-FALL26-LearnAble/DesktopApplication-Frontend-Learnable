@@ -718,6 +718,12 @@ export const examPlayer = {
   },
   /** Said once, politely, when answers can no longer reach the service and no lockdown banner already says so. */
   offlineNotice: "The exam service cannot be reached. You can keep answering. Your answers are saved on this device and will be sent when the service is reachable.",
+  /** MSG16. Said assertively, with the warning tone, when the camera has seen no one for a few seconds, and repeated while it stays so. */
+  outOfFrame: "Please return to the camera frame.",
+  /** Shown under the MSG16 notice. */
+  outOfFrameDetail: "The camera cannot see you. Your answers are kept and the time keeps running.",
+  /** Said once, politely, when the camera sees the student again. */
+  backInFrame: "You are back in the camera frame.",
   /** Said once when saving resumes after an outage that only this screen reported. */
   backOnline: "The connection is back. Your answers are being sent.",
   /** The live attempt could not be read, or is not this attempt. */

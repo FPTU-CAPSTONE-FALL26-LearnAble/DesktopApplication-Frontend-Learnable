@@ -21,6 +21,7 @@ import { useActivityLog } from "./useActivityLog";
 import { useMonitoringHeartbeat } from "./useMonitoringHeartbeat";
 import { useProctoringRecording, type RecordingNotice } from "./useProctoringRecording";
 import { useActionCues } from "./useActionCues";
+import { usePresenceMonitor } from "../presence/usePresenceMonitor";
 import { cues } from "@/lib/audio/cues";
 
 export interface ActivePlayerInput {
@@ -195,6 +196,11 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
     else if (notice === "resumed") activity.record({ type: "CAMERA_RESTORED", metadata: {} });
   }, [activity]);
   useProctoringRecording(snapshot, candidateId, deviceResult?.cameraDeviceId ?? null, !submitted && !timeUp, undefined, onRecordingNotice);
+  // MSG16: the camera the device check passed watches for the student leaving the frame while the attempt is open.
+  const presence = usePresenceMonitor({
+    deviceId: deviceResult?.cameraOk ? deviceResult.cameraDeviceId : null,
+    enabled: Boolean(attempt) && !submitted && !timeUp,
+  });
   // What gestures and the student's own shortcuts act on, and when they may not change it (they act only while the
   // student could do the same with the player's own controls).
   const actionTarget: GestureTarget = {
@@ -229,7 +235,7 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
     opened: Boolean(attempt), answersStatus: answers.status, submissionState, submitted, storageError, canEdit, problem,
     questions, flagged, essays, gesture, actionTarget, actionsBlocked, entryDescription, lockdownReportsOutage, offline,
     navigation, setNavigation, optionsOpen, setOptionsOpen, optionsView, setOptionsView, confirmOpen, setConfirmOpen,
-    playerView, timerVisible, timeLimit, selectSetting, timeUp, runCode,
+    playerView, timerVisible, timeLimit, selectSetting, timeUp, runCode, outOfFrame: presence.away,
     retryStorage: () => attempt?.retryStorage(),
     toggleFlag: (questionId: string) => {
       if (!canEdit) return;
