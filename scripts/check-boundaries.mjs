@@ -105,8 +105,8 @@ function retiredUses(source, file) {
  */
 const EXAM_TAKING = "src/renderer/features/exam-taking/";
 const examTakingDeps = {
-  route: ["session", "player", "gestures", "shortcuts", "answers", "submission", "activity", "question-types", "shared"],
-  session: ["answers", "submission", "activity", "monitoring", "recording", "player", "gestures", "question-types", "shared"],
+  route: ["session", "player", "gestures", "shortcuts", "answers", "submission", "activity", "presence", "question-types", "shared"],
+  session: ["answers", "submission", "activity", "monitoring", "recording", "presence", "player", "gestures", "question-types", "shared"],
   submission: ["answers", "question-types", "shared"],
   answers: ["question-types", "shared"],
   /** Activity logging: numbers, stores and uploads what the session observes; knows nothing of answers. */
@@ -115,6 +115,8 @@ const examTakingDeps = {
   monitoring: ["shared"],
   /** Proctoring camera recording: records and uploads 60 s camera segments; knows nothing of answers. */
   recording: ["shared"],
+  /** MSG16: tells the student when the camera no longer sees them; knows nothing of answers. */
+  presence: ["shared"],
   player: ["question-types", "shared"],
   gestures: ["player", "question-types", "shared"],
   /** The student's own keyboard shortcuts: they do what the matching gesture does. */

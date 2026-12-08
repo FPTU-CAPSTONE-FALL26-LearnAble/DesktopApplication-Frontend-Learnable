@@ -12,3 +12,6 @@ export { useGestureInput } from "./gestures/useGestureInput";
 export { applyGestureAction, readFocusedContent } from "./gestures/actions";
 /** Action tones, for the demo routes that drive the shared player themselves. */
 export { navigationCue } from "./session/useActionCues";
+/** The presence warnings (MSG16, another person in frame), for their demo route. */
+export { usePresenceMonitor } from "./presence/usePresenceMonitor";
+export { PresenceNotice } from "./presence/PresenceNotice";
