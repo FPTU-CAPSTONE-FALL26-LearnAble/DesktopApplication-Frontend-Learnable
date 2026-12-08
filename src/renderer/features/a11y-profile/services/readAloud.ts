@@ -8,6 +8,13 @@ const utterance = (text: string, langFrom: Element | null) => {
   return spoken;
 };
 
+/** Starts fresh speech, clearing any paused state so Chromium does not leave the new utterance paused. */
+function speakFresh(synth: SpeechSynthesis, utterances: SpeechSynthesisUtterance[]): void {
+  synth.cancel();
+  if (synth.paused) synth.resume();
+  for (const item of utterances) synth.speak(item);
+}
+
 /**
  * Says `text` once with the computer voice, whether or not Read aloud is on: the confirmation that it went off, and
  * the start-up hint for a student who has no screen reader yet.
@@ -15,8 +22,25 @@ const utterance = (text: string, langFrom: Element | null) => {
 export function speakNow(text: string): void {
   const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
   if (!synth) return;
-  synth.cancel();
-  synth.speak(utterance(text, null));
+  speakFresh(synth, [utterance(text, null)]);
+}
+
+/**
+ * Pauses or resumes the active computer voice speech without turning Read aloud off.
+ * Returns true if speech was paused or resumed, false when nothing is speaking.
+ */
+export function toggleReadAloudPause(): boolean {
+  const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
+  if (!synth) return false;
+  if (synth.paused) {
+    synth.resume();
+    return true;
+  }
+  if (synth.speaking) {
+    synth.pause();
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -40,8 +64,7 @@ export function startReadAloud(): () => void {
     previousTarget = target;
     const text = [...entered, own].join(". ");
     lastFocus = { target, text: own };
-    synth.cancel();
-    synth.speak(utterance(text, target));
+    speakFresh(synth, [utterance(text, target)]);
   };
   const onFocus = (event: FocusEvent) => {
     lastFocus = undefined;
@@ -85,10 +108,7 @@ export function startReadAloud(): () => void {
     const messages = [...regions].filter((region) => region.isConnected && region.getAttribute("aria-live") !== "off" && region.textContent?.trim());
     if (!messages.length) return;
     // Discard stale queued context; each region contributes its final text once.
-    synth.cancel();
-    for (const region of messages) {
-      synth.speak(utterance(region.textContent!.trim(), region));
-    }
+    speakFresh(synth, messages.map((region) => utterance(region.textContent!.trim(), region)));
   });
 
   observer.observe(document.body, { childList: true, characterData: true, subtree: true,

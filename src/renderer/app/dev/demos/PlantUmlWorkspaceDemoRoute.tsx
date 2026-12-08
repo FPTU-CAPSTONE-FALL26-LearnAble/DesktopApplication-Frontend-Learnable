@@ -9,6 +9,7 @@ import type {
   PlayerNavigation,
 } from "@/shared/ui/patterns/exam/assessment-player-types";
 import { a11ySettingsStore } from "@/features/a11y-profile";
+import { SubmitConfirmDialog } from "@/features/exam-taking";
 import { assessmentPlayerCandidate } from "@/app/dev/demos/data/assessmentPlayer";
 import {
   firstPlantUmlQuestionId,
@@ -33,6 +34,7 @@ export function PlantUmlWorkspaceDemoRoute() {
   const [textScale, setTextScale] = useState<TextScaleOption>(100);
   const [contrast, setContrast] = useState<ContrastOption>("default");
   const [remainingMs, setRemainingMs] = useState(DEMO_REMAINING_MS);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   useEffect(() => {
     const id = window.setInterval(
@@ -70,39 +72,54 @@ export function PlantUmlWorkspaceDemoRoute() {
   }, [contrast]);
 
   return (
-    <AssessmentPlayer
-      title={plantUmlWorkspaceTitle}
-      candidate={assessmentPlayerCandidate}
-      exam={{ name: "SWR302 - Practice", id: "07342" }}
-      timeLimit={{ remainingMs, totalMs: DEMO_TOTAL_MS }}
-      questions={plantUmlWorkspaceQuestions}
-      answers={answers}
-      flagged={flagged}
-      navigation={navigation}
-      onNavigationChange={setNavigation}
-      contrast={contrast}
-      onContrastChange={setContrast}
-      textScale={textScale}
-      onTextScaleChange={setTextScale}
-      onRenderPlantUml={renderDemoPlantUml}
-      onAnswerChange={(questionId, value) =>
-        setAnswers((previous) => ({ ...previous, [questionId]: value }))
-      }
-      onToggleFlag={(questionId) =>
-        setFlagged((items) =>
-          items.includes(questionId)
-            ? items.filter((id) => id !== questionId)
-            : [...items, questionId],
-        )
-      }
-      onGoToSubmission={() => {
-        setAnswers({});
-        setFlagged([]);
-      }}
-      onStartOver={() => {
-        setAnswers({});
-        setFlagged([]);
-      }}
-    />
+    <>
+      <AssessmentPlayer
+        title={plantUmlWorkspaceTitle}
+        candidate={assessmentPlayerCandidate}
+        exam={{ name: "SWR302 - Practice", id: "07342" }}
+        timeLimit={{ remainingMs, totalMs: DEMO_TOTAL_MS }}
+        questions={plantUmlWorkspaceQuestions}
+        answers={answers}
+        flagged={flagged}
+        navigation={navigation}
+        onNavigationChange={setNavigation}
+        contrast={contrast}
+        onContrastChange={setContrast}
+        textScale={textScale}
+        onTextScaleChange={setTextScale}
+        onRenderPlantUml={renderDemoPlantUml}
+        onAnswerChange={(questionId, value) =>
+          setAnswers((previous) => ({ ...previous, [questionId]: value }))
+        }
+        onToggleFlag={(questionId) =>
+          setFlagged((items) =>
+            items.includes(questionId)
+              ? items.filter((id) => id !== questionId)
+              : [...items, questionId],
+          )
+        }
+        onGoToSubmission={() => {
+          if (navigation.view !== "review") {
+            setNavigation((current) => ({ ...current, view: "review" }));
+            return;
+          }
+          setConfirmOpen(true);
+        }}
+        onStartOver={() => {
+          setAnswers({});
+          setFlagged([]);
+        }}
+      />
+      <SubmitConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        canConfirm
+        onConfirm={() => {
+          setAnswers(plantUmlStarterAnswers);
+          setFlagged([]);
+          setNavigation({ questionId: firstPlantUmlQuestionId, view: "question", filter: "all" });
+        }}
+      />
+    </>
   );
 }

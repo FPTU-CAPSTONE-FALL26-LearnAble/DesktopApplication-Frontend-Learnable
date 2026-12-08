@@ -22,6 +22,7 @@ import { usePlantUmlRenderer } from "./player/plantUmlPreview";
 import { useAttemptShortcuts } from "./shortcuts/useAttemptShortcuts";
 import { useControlsKey } from "./shortcuts/useControlsKey";
 import { playerControls } from "./shortcuts/playerControls";
+import { playerRulesFor } from "./question-types/player";
 
 interface AttemptRouteProps {
   admission?: Admission;
@@ -122,12 +123,20 @@ function ActiveAttempt({ admission, candidateCode, candidateName, exam, afterSub
       }
     : null;
 
+  // Dock the webcam preview inside the right sidebar whenever the sidebar stays mounted for the whole attempt
+  // (papers without coding questions). Papers with coding questions switch to the bottom strip, so keep the
+  // camera floating there to avoid unmounting the <video> node MediaPipe reads from.
+  const dockCamera = !player.questions.some(q => playerRulesFor(q).typed === "code");
+  const cameraNode = <GestureCamera videoRef={gesture.videoRef} status={gesture.status} debug={gesture.debug}
+    settings={gesture.settings} cameraOn={gesture.mode === "gesture"} docked={dockCamera} />;
+
   return <>
-    <GestureCamera videoRef={gesture.videoRef} debug={gesture.debug} settings={gesture.settings} cameraOn={gesture.mode === "gesture"} />
+    {dockCamera ? null : cameraNode}
     <ExamAssessmentPlayer focusOnMount entryDescription={player.entryDescription} title={input.title}
       candidate={{ id: candidateCode ?? "", name: candidateName ?? "" }}
       questions={player.questions} answers={essays.answers} flagged={player.flagged} interactionLocked={!player.canEdit}
       scenario={scenario}
+      sidebarFooter={dockCamera ? cameraNode : undefined}
       navigation={player.navigation} onNavigationChange={player.setNavigation}
       optionsOpen={player.optionsOpen} onOptionsOpenChange={player.setOptionsOpen}
       optionsView={player.optionsView} onOptionsViewChange={player.setOptionsView}
