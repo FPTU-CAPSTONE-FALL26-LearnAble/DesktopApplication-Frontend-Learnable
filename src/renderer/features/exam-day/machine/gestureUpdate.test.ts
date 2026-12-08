@@ -24,43 +24,92 @@ function setup(latest: GestureConfiguration | null, installed: GestureConfigurat
   return { controller, gestures, listTodaySchedules, state: () => state, stored: () => stored };
 }
 
-describe("gesture settings checked first after sign-in", () => {
-  it("requires an update when the university saved another version, and continues once it is installed", async () => {
+describe("gesture settings checked first after sign-in (UC-68)", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("installs another version by itself, then continues only when the student does", async () => {
     const t = setup(configuration(5, false), configuration(4));
     try {
       await t.controller.signedIn();
       expect(t.state().step).toBe("gestureUpdate");
-      expect(t.state().context.gestureUpdate).toEqual(configuration(5, false));
-      // Nothing else happens until the student updates.
+      expect(t.stored()).toEqual(configuration(5, false));
+      expect(t.state().context).toMatchObject({ gestureUpdate: configuration(5, false), gestureUpdatePhase: "installed" });
+      // Nothing else happens until the student continues.
       expect(t.listTodaySchedules).not.toHaveBeenCalled();
       await t.controller.updateGestureSettings();
-      expect(t.stored()).toEqual(configuration(5, false));
       expect(t.state().context.gestureUpdate).toBeNull();
       expect(t.listTodaySchedules).toHaveBeenCalledOnce();
       expect(t.state().step).toBe("noExam");
     } finally { t.controller.dispose(); }
   });
 
-  it("requires an update on a computer that has no settings yet", async () => {
+  it("installs on a computer that has no settings yet", async () => {
     const t = setup(configuration(1), null);
     try {
       await t.controller.signedIn();
       expect(t.state().step).toBe("gestureUpdate");
+      expect(t.stored()).toEqual(configuration(1));
     } finally { t.controller.dispose(); }
   });
 
-  it("goes straight on when the installed version is current or the settings cannot be read", async () => {
-    const cases: [GestureConfiguration | null, GestureConfiguration | null][] = [
-      [configuration(4), configuration(4)], [null, configuration(4)], [null, null],
-    ];
-    for (const [latest, installed] of cases) {
-      const t = setup(latest, installed);
-      try {
-        await t.controller.signedIn();
-        expect(t.state().step).toBe("noExam");
-        expect(t.gestures.install).not.toHaveBeenCalled();
-      } finally { t.controller.dispose(); }
-    }
+  it("goes straight on when the installed version is current", async () => {
+    const t = setup(configuration(4), configuration(4));
+    try {
+      await t.controller.signedIn();
+      expect(t.state().step).toBe("noExam");
+      expect(t.gestures.install).not.toHaveBeenCalled();
+    } finally { t.controller.dispose(); }
+  });
+
+  it("blocks when the settings cannot be read, retries by itself and installs once the read works", async () => {
+    vi.useFakeTimers();
+    const t = setup(null, configuration(4));
+    try {
+      await t.controller.signedIn();
+      expect(t.state()).toMatchObject({ step: "gestureUpdate", context: { gestureUpdatePhase: "failed" } });
+      // Continue does nothing with the old settings.
+      await t.controller.updateGestureSettings();
+      expect(t.listTodaySchedules).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(t.gestures.latest).toHaveBeenCalledTimes(2);
+      expect(t.state().context.gestureUpdatePhase).toBe("failed");
+      t.gestures.latest.mockResolvedValue(configuration(5));
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(t.stored()).toEqual(configuration(5));
+      expect(t.state().context.gestureUpdatePhase).toBe("installed");
+    } finally { t.controller.dispose(); }
+  });
+
+  it("goes on after a retry finds this computer already current", async () => {
+    const t = setup(null, configuration(4));
+    try {
+      await t.controller.signedIn();
+      t.gestures.latest.mockResolvedValue(configuration(4));
+      await t.controller.retryGestureUpdate();
+      expect(t.state().step).toBe("noExam");
+      expect(t.gestures.install).not.toHaveBeenCalled();
+    } finally { t.controller.dispose(); }
+  });
+
+  it("marks the download failed when this computer cannot store the new settings", async () => {
+    const t = setup(configuration(5), configuration(4));
+    t.gestures.install.mockImplementation(() => { throw new Error("storage full"); });
+    try {
+      await t.controller.signedIn();
+      expect(t.state().context.gestureUpdatePhase).toBe("failed");
+    } finally { t.controller.dispose(); }
+  });
+
+  it("stops retrying after sign-out", async () => {
+    vi.useFakeTimers();
+    const t = setup(null, null);
+    try {
+      await t.controller.signedIn();
+      t.controller.signOut();
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(t.gestures.latest).toHaveBeenCalledOnce();
+      expect(t.state().step).toBe("signIn");
+    } finally { t.controller.dispose(); }
   });
 
   it("drops the check when the student signs out while it is read", async () => {
@@ -77,7 +126,7 @@ describe("gesture settings checked first after sign-in", () => {
     } finally { t.controller.dispose(); }
   });
 
-  it("ignores Update anywhere but the update step", async () => {
+  it("ignores Continue anywhere but the update step", async () => {
     const t = setup(configuration(4), configuration(4));
     try {
       await t.controller.signedIn();

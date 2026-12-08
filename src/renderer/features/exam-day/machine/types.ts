@@ -43,6 +43,9 @@ export type TestDayError =
   | "review" // admission waits for the student to review the exam rules (pre-flight); expected, not a failure
   | "refused"; // the exam service refused to start the attempt for a stable reason
 
+/** Downloading the university's settings, installed on this computer, or the download failed (retried by itself). */
+export type GestureUpdatePhase = "downloading" | "installed" | "failed";
+
 /** What the flow keeps across steps (the TD-04 result is handed to the exam screen). */
 export interface Context {
   /** Verified eligible schedule choices. */
@@ -69,8 +72,12 @@ export interface Context {
   activity: ActivityConsentState;
   /** Camera recording consent for the selected schedule. Asked on the same screen; admission waits for both. */
   recording: RecordingConsentState;
-  /** The gesture configuration this computer must install before the flow continues (step `gestureUpdate`). */
+  /**
+   * Step `gestureUpdate`: the university's configuration being installed on this computer (null while it could not be
+   * read), and where the update stands. The student cannot continue with the old settings (UC-68, BR-26).
+   */
   gestureUpdate?: GestureConfiguration | null;
+  gestureUpdatePhase?: GestureUpdatePhase | null;
 }
 
 /**
@@ -98,7 +105,14 @@ export interface MachineState {
 export type Event =
   | { type: "SIGNED_IN" }
   | { type: "SIGNED_OUT" }
-  | { type: "GESTURE_UPDATE_REQUIRED"; configuration: GestureConfiguration }
+  /** The installed settings differ from the university's, or the university's could not be read (null). */
+  | { type: "GESTURE_UPDATE_REQUIRED"; configuration: GestureConfiguration | null }
+  | { type: "GESTURE_UPDATE_DOWNLOADING" }
+  | { type: "GESTURE_UPDATE_DOWNLOADED"; configuration: GestureConfiguration }
+  | { type: "GESTURE_UPDATE_FAILED" }
+  /** A retried read found this computer already current: nothing to install. */
+  | { type: "GESTURE_UPDATE_NOT_NEEDED" }
+  /** The student continues after the update was installed. */
   | { type: "GESTURE_UPDATE_INSTALLED" }
   | { type: "CONFIRMATION_CHECKING"; id: string }
   | { type: "CONFIRMATION_CANCELLED" }
@@ -166,8 +180,10 @@ export interface TestDayPorts {
 
 export interface TestDayController {
   signedIn(): Promise<void>;
-  /** The student installs the university's new gesture settings on the update screen, then the flow continues. */
+  /** The student continues once the university's new gesture settings are installed on this computer. */
   updateGestureSettings(): Promise<void>;
+  /** Downloads the university's gesture settings again after a failed download (it is also retried by itself). */
+  retryGestureUpdate(): Promise<void>;
   retryLoad(): Promise<void>;
   refreshSchedules(): Promise<void>;
   confirmExam(choiceId: string): Promise<void>;
