@@ -263,7 +263,8 @@ it.each(["not-checked-in", "absent", "absent-reversed", "waiting-for-open", "rea
   expect(state.context.entryStatus?.attemptId).toBe(before.attemptId);
   expect(state.context.enrollment).toMatchObject({ scheduleId: choices[0].scheduleId });
   expect(state.context.enrollment).not.toHaveProperty("enrollmentId");
-  expect(fetcher).toHaveBeenCalledTimes(3);
+  // A started attempt is chosen as soon as the availability read shows it (UC-18): no separate confirmation read.
+  expect(fetcher).toHaveBeenCalledTimes(name === "in-progress" ? 2 : 3);
   expect(state.context.attempt).toBeNull();
   controller.dispose();
 });
@@ -581,7 +582,8 @@ it("waits five seconds after a slow cycle finishes before polling again", async 
   let slow = false;
   const fetcher = vi.fn(async (_url: string, _options?: RequestInit) => {
     if (slow) await held;
-    return entryResponse("in-progress", choices[0].scheduleId);
+    // Not started: a started attempt is resumed at once instead of staying on the choice screen.
+    return entryResponse("waiting-for-open", choices[0].scheduleId);
   });
   vi.stubGlobal("fetch", fetcher);
   await act(async () => { await controller.signedIn(); });
