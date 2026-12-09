@@ -24,8 +24,15 @@ import { recordingCameraStatus } from "../recording/registry";
 import type { CameraBannerNotice } from "../player/CameraRecordingBanner";
 import { useActionCues } from "./useActionCues";
 import { usePresenceMonitor } from "../presence/usePresenceMonitor";
+import type { PresenceChange } from "../presence/presenceTracker";
 import { cues } from "@/lib/audio/cues";
 import { announce } from "@/shared/a11y/announcer";
+
+/** The activity event logged when each presence condition starts and ends. */
+const PRESENCE_EVENTS = {
+  away: { start: "PERSON_NOT_DETECTED", clear: "PERSON_DETECTED" },
+  crowded: { start: "MULTIPLE_PERSONS_DETECTED", clear: "MULTIPLE_PERSONS_CLEARED" },
+} as const satisfies Record<PresenceChange["condition"], Record<"start" | "clear", string>>;
 
 /** How long the recovery banner stays visible after the proctoring camera comes back. */
 export const CAMERA_RESUMED_BANNER_MS = 6_000;
@@ -234,9 +241,17 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
     return () => clearTimeout(timer);
   }, [cameraNotice, submitted, timeUp]);
   // Person presence (MSG16, and another person in frame): the camera the device check passed, while the attempt is open.
+  // Each episode is logged once when it starts and once when it ends (reminders are not); another person in frame
+  // makes the exam service flag the session for the examiner.
+  const onPresenceChange = useCallback(({ condition, change }: PresenceChange) => {
+    if (change === "remind") return;
+    const type = PRESENCE_EVENTS[condition][change];
+    activity.record({ type, metadata: {} });
+  }, [activity]);
   const presence = usePresenceMonitor({
     deviceId: deviceResult?.cameraOk ? deviceResult.cameraDeviceId : null,
     enabled: Boolean(attempt) && !submitted && !timeUp,
+    onChange: onPresenceChange,
   });
   // What gestures and the student's own shortcuts act on, and when they may not change it (they act only while the
   // student could do the same with the player's own controls).
