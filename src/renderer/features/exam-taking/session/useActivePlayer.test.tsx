@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
 import { serverClock } from "@/lib/time/serverClock";
 import { announce } from "@/shared/a11y/announcer";
-import { useActivePlayer, type ActivePlayerInput } from "./useActivePlayer";
+import { CAMERA_RESUMED_BANNER_MS, useActivePlayer, type ActivePlayerInput } from "./useActivePlayer";
 
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string }[] };
 const snapshot = () => JSON.parse(__ATTEMPT_PROVIDER_CASES__.cases.find(c => c.name === "single-created")!.response).data as AttemptSnapshot;
@@ -130,6 +130,31 @@ it("logs the recording camera being lost, blocked and back", () => {
     { type: "CAMERA_RESTORED", metadata: {} },
     { type: "CAMERA_UNAVAILABLE", metadata: { reasonCode: "PermissionDenied" } },
   ]);
+});
+
+it("tracks camera failure and recovery for the visible banner, auto-clearing the recovery notice", () => {
+  vi.useFakeTimers();
+  try {
+    const { result } = renderHook(() => useActivePlayer(input()));
+    expect(result.current.cameraNotice).toBeNull();
+
+    act(() => recording.onNotice?.("started"));
+    expect(result.current.cameraNotice).toBeNull();
+
+    act(() => recording.onNotice?.("unavailable"));
+    expect(result.current.cameraNotice).toBe("unavailable");
+
+    act(() => recording.onNotice?.("denied"));
+    expect(result.current.cameraNotice).toBe("denied");
+
+    act(() => recording.onNotice?.("resumed"));
+    expect(result.current.cameraNotice).toBe("resumed");
+
+    act(() => { vi.advanceTimersByTime(CAMERA_RESUMED_BANNER_MS); });
+    expect(result.current.cameraNotice).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("says where a restarted exam reopened and the time left, once, when it skips the contents", () => {

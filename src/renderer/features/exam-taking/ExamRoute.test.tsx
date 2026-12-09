@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, expect, it, vi } from "vitest";
 import { a11ySettingsStore } from "@/features/a11y-profile";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { openScheduleAttempt } from "@/api/attempt";
@@ -17,7 +17,10 @@ vi.mock("./session/useActivityLog", () => ({ useActivityLog: () => ({ record() {
 // The monitoring heartbeat has its own tests (monitoring/heartbeat.test.ts); here it would add requests these tests count.
 vi.mock("./session/useMonitoringHeartbeat", () => ({ useMonitoringHeartbeat: () => {} }));
 // Proctoring recording has its own tests (recording/recorder.test.ts); here it would add requests these tests count.
-vi.mock("./session/useProctoringRecording", () => ({ useProctoringRecording: () => {} }));
+const recordingNotice = vi.hoisted(() => ({ current: undefined as undefined | ((notice: "started" | "resumed" | "unavailable" | "denied") => void) }));
+vi.mock("./session/useProctoringRecording", () => ({
+  useProctoringRecording: (...args: unknown[]) => { recordingNotice.current = args[5] as typeof recordingNotice.current; },
+}));
 declare const __ATTEMPT_PROVIDER_CASES__: { cases: { name: string; response: string; request: SubmissionRequest<SelectionAnswer> }[] };
 const cases = __ATTEMPT_PROVIDER_CASES__.cases;
 const clients: QueryClient[] = [];
@@ -357,4 +360,24 @@ it("toggles flagged questions, keeps them and the open question across a restart
   await screen.findByText("Submission confirmed. Editing is closed.");
   expect(localStorage.getItem(`learnable.exam.flag-ui.${data.attemptId}.flags`)).toBeNull();
   expect(localStorage.getItem(`learnable.exam.flag-ui.${data.attemptId}.position`)).toBeNull();
+});
+
+it("shows a non-blocking banner when the proctoring camera fails during the exam and updates when it recovers", async () => {
+  const wire = cases.find(c => c.name === "single-created")!;
+  const data = JSON.parse(wire.response).data;
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(wire.response)));
+  renderAt(data.attemptId, <ExamRoute candidateId="camera-banner" authoritativeDeadline={Date.parse(data.deadlineAt)} />);
+  await screen.findByText("Answers saved");
+
+  expect(screen.queryByRole("group", { name: "Attention" })).not.toBeInTheDocument();
+
+  act(() => recordingNotice.current?.("unavailable"));
+  const warning = screen.getByRole("group", { name: "Attention" });
+  expect(warning).toHaveTextContent(/Camera recording has stopped because the camera is not available/);
+  // Editing stays open while the camera banner is shown.
+  expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+
+  act(() => recordingNotice.current?.("resumed"));
+  expect(screen.queryByRole("group", { name: "Attention" })).not.toBeInTheDocument();
+  expect(screen.getByRole("group", { name: "Done" })).toHaveTextContent(/The camera is working again/);
 });

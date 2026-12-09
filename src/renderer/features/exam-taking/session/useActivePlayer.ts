@@ -20,6 +20,8 @@ import { useEssayDraft } from "../player/useEssayDraft";
 import { useActivityLog } from "./useActivityLog";
 import { useMonitoringHeartbeat } from "./useMonitoringHeartbeat";
 import { useProctoringRecording, type RecordingNotice } from "./useProctoringRecording";
+import { recordingCameraStatus } from "../recording/registry";
+import type { CameraBannerNotice } from "../player/CameraRecordingBanner";
 import { useActionCues } from "./useActionCues";
 import { usePresenceMonitor } from "../presence/usePresenceMonitor";
 import type { PresenceChange } from "../presence/presenceTracker";
@@ -31,6 +33,9 @@ const PRESENCE_EVENTS = {
   away: { start: "PERSON_NOT_DETECTED", clear: "PERSON_DETECTED" },
   crowded: { start: "MULTIPLE_PERSONS_DETECTED", clear: "MULTIPLE_PERSONS_CLEARED" },
 } as const satisfies Record<PresenceChange["condition"], Record<"start" | "clear", string>>;
+
+/** How long the recovery banner stays visible after the proctoring camera comes back. */
+export const CAMERA_RESUMED_BANNER_MS = 6_000;
 
 export interface ActivePlayerInput {
   snapshot: AttemptSnapshot;
@@ -208,12 +213,33 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
     cameraLogged.current = true;
     activity.record({ type: "CAMERA_UNAVAILABLE", metadata: { reasonCode: deviceResult.cameraProblem === "no-camera" ? "DeviceMissing" : "Unknown" } });
   }, [deviceResult, activity]);
+  const [cameraNotice, setCameraNotice] = useState<CameraBannerNotice | null>(() => {
+    const status = recordingCameraStatus(snapshot.attemptId);
+    if (status === "PermissionDenied") return "denied";
+    if (status === "DeviceUnavailable") return "unavailable";
+    return null;
+  });
   const onRecordingNotice = useCallback((notice: RecordingNotice) => {
-    if (notice === "unavailable") activity.record({ type: "CAMERA_UNAVAILABLE", metadata: { reasonCode: "DeviceDisconnected" } });
-    else if (notice === "denied") activity.record({ type: "CAMERA_UNAVAILABLE", metadata: { reasonCode: "PermissionDenied" } });
-    else if (notice === "resumed") activity.record({ type: "CAMERA_RESTORED", metadata: {} });
+    if (notice === "unavailable") {
+      setCameraNotice("unavailable");
+      activity.record({ type: "CAMERA_UNAVAILABLE", metadata: { reasonCode: "DeviceDisconnected" } });
+    } else if (notice === "denied") {
+      setCameraNotice("denied");
+      activity.record({ type: "CAMERA_UNAVAILABLE", metadata: { reasonCode: "PermissionDenied" } });
+    } else if (notice === "resumed") {
+      setCameraNotice("resumed");
+      activity.record({ type: "CAMERA_RESTORED", metadata: {} });
+    } else {
+      setCameraNotice(null);
+    }
   }, [activity]);
   useProctoringRecording(snapshot, candidateId, deviceResult?.cameraDeviceId ?? null, !submitted && !timeUp, undefined, onRecordingNotice);
+  useEffect(() => {
+    if (submitted || timeUp) { setCameraNotice(null); return; }
+    if (cameraNotice !== "resumed") return;
+    const timer = setTimeout(() => setCameraNotice(null), CAMERA_RESUMED_BANNER_MS);
+    return () => clearTimeout(timer);
+  }, [cameraNotice, submitted, timeUp]);
   // Person presence (MSG16, and another person in frame): the camera the device check passed, while the attempt is open.
   // Each episode is logged once when it starts and once when it ends (reminders are not); another person in frame
   // makes the exam service flag the session for the examiner.
@@ -265,7 +291,7 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
 
   return {
     opened: Boolean(attempt), answersStatus: answers.status, submissionState, submitted, storageError, canEdit, problem,
-    questions, flagged, essays, gesture, actionTarget, actionsBlocked, entryDescription, lockdownReportsOutage, offline,
+    cameraNotice, questions, flagged, essays, gesture, actionTarget, actionsBlocked, entryDescription, lockdownReportsOutage, offline,
     navigation, setNavigation, optionsOpen, setOptionsOpen, optionsView, setOptionsView, confirmOpen, setConfirmOpen,
     playerView, timerVisible, timeLimit, selectSetting, timeUp, runCode, presence,
     retryStorage: () => attempt?.retryStorage(),
