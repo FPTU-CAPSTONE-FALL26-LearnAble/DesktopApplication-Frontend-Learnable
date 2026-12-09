@@ -63,6 +63,10 @@ export async function acquireWindowControls(win: BrowserWindow, failed: (how: Wi
     change(() => win.setMaximizable(false), () => win.setMaximizable(maximizable));
     change(() => win.setResizable(false), () => win.setResizable(resizable));
     if (released || win.isDestroyed() || !win.isFullScreen() || win.isResizable() || win.isMinimizable() || win.isMaximizable() || win.isClosable() || !win.isAlwaysOnTop()) throw new Error("Window controls unavailable");
+    // Entering full screen can leave focus on the previous window or on nothing; without it the keyboard does not
+    // reach the page. Focus the window, then the page itself so Tab and shortcuts work immediately.
+    win.focus();
+    win.webContents.focus();
     entering = false;
     return undo;
   } catch (error) { undo(); throw error; }

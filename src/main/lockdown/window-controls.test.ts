@@ -18,7 +18,7 @@ function fakeWindow() {
     on: (n: string, f: (...a: unknown[]) => void) => { events.on(n, f); return w; },
     once: (n: string, f: (...a: unknown[]) => void) => { events.once(n, f); return w; },
     removeListener: (n: string, f: (...a: unknown[]) => void) => { events.removeListener(n, f); return w; },
-    isDestroyed: () => false, destroy: vi.fn(), restore: vi.fn(), show: vi.fn(),
+    isDestroyed: () => false, destroy: vi.fn(), restore: vi.fn(), show: vi.fn(), focus: vi.fn(), webContents: { focus: vi.fn() },
     isResizable: () => w.resizable, setResizable: (v: boolean) => { w.resizable = v; },
     isMinimizable: () => w.minimizable, setMinimizable: (v: boolean) => { w.minimizable = v; },
     isMaximizable: () => w.maximizable, setMaximizable: (v: boolean) => { w.maximizable = v; },
@@ -49,6 +49,13 @@ describe("acquireWindowControls", () => {
     expect(w.bounds).toEqual({ x: 100, y: 100, width: 1280, height: 800 });
     expect(w.min).toEqual([1024, 700]);
     expect(w.resizable).toBe(true);
+  });
+
+  it("focuses the window and its page once full screen, so the keyboard works", async () => {
+    const w = fakeWindow();
+    await acquireWindowControls(w as never, () => {}, () => {});
+    expect(w.focus).toHaveBeenCalled();
+    expect(w.webContents.focus).toHaveBeenCalled();
   });
 
   it("stretches a window the platform reports as full screen but left at its old size", async () => {
