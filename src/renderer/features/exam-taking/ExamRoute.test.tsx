@@ -63,7 +63,9 @@ it.each([false, true])("reconciles the provider receipt and only asks main to co
     return new Response(start.response);
   });
   vi.stubGlobal("fetch", fetcher);
-  renderAt(data.attemptId, <ExamRoute candidateId="submit-ui" admission={admission} afterSubmission={<p>Wait for check-out</p>} />);
+  renderAt(data.attemptId, <ExamRoute candidateId="submit-ui" candidateName="Nguyen Minh Anh" candidateCode="SE182345"
+    exam={{ name: "CSD201 Final Exam", id: "CSD201" }} room="AL-R302" seat="A12"
+    admission={admission} afterSubmission={<p>Wait for check-out</p>} />);
   await screen.findByText("Answers saved");
   await userEvent.click(screen.getByRole("button", { name: "Next" }));
   const option = data.questions[0].options.find((o: { optionId: string }) => o.optionId === request.finalAnswers[0].answer.selectedOptionIds[0]);
@@ -73,7 +75,8 @@ it.each([false, true])("reconciles the provider receipt and only asks main to co
   await userEvent.click(screen.getByRole("button", { name: "Confirm submission" }));
   if (protectedAttempt) {
     expect(await screen.findByRole("alert")).toHaveTextContent("Submission receipt could not be verified");
-    expect(screen.queryByText(result.receipt.receiptId)).not.toBeInTheDocument();
+    expect(screen.queryByText("Submitted at")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nguyen Minh Anh")).not.toBeInTheDocument();
     // The next step waits for the release: a student still locked down cannot be told to leave.
     expect(screen.queryByText("Wait for check-out")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Retry verification" }));
@@ -87,7 +90,14 @@ it.each([false, true])("reconciles the provider receipt and only asks main to co
   // after a retried verification, focus stays on its outcome rather than dropping to the page.
   if (protectedAttempt) expect(screen.getByText("Submission receipt verified. Exam restrictions released.").parentElement).toHaveFocus();
   else expect(screen.getByRole("heading", { level: 1, name: "Exam submitted" })).toHaveFocus();
-  expect(screen.getByText(result.receipt.receiptId)).toBeInTheDocument();
+  expect(screen.queryByText(result.receipt.receiptId)).not.toBeInTheDocument();
+  expect(screen.getByText("Nguyen Minh Anh")).toBeInTheDocument();
+  expect(screen.getByText("SE182345")).toBeInTheDocument();
+  expect(screen.getByText("CSD201 Final Exam")).toBeInTheDocument();
+  expect(screen.getByText("CSD201")).toBeInTheDocument();
+  expect(screen.getByText("AL-R302")).toBeInTheDocument();
+  expect(screen.getByText("A12")).toBeInTheDocument();
+  expect(screen.getByText("Submitted at")).toBeInTheDocument();
   expect(screen.getByText("Wait for check-out")).toBeInTheDocument();
   expect(screen.queryByRole("radio")).not.toBeInTheDocument();
   const sent = fetcher.mock.calls.find(([url]) => String(url).endsWith("/submit"))!;
@@ -213,7 +223,8 @@ it("recovers the receipt at expiry without submitting or granting normal unlock 
   vi.stubGlobal("fetch", fetcher);
   renderAt(data.attemptId, <ExamRoute candidateId="expiry" />);
   await screen.findByText("Submission confirmed. Editing is closed.");
-  expect(screen.getByText(JSON.parse(finalized.response).data.receipt.receiptId)).toBeInTheDocument();
+  expect(screen.queryByText(JSON.parse(finalized.response).data.receipt.receiptId)).not.toBeInTheDocument();
+  expect(screen.getByText("Submitted at")).toBeInTheDocument();
   expect(fetcher).toHaveBeenCalledTimes(2);
   expect(fetcher.mock.calls.every(([, init]) => !init?.method || init.method === "GET")).toBe(true);
   expect(presentSubmission).not.toHaveBeenCalled();

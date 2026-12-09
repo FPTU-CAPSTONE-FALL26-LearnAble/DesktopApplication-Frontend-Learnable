@@ -21,9 +21,11 @@ import {
   playerControls,
   readFocusedContent,
   SubmitConfirmDialog,
+  SubmittedScreen,
   useGestureInput,
   useSubmitKey,
 } from "@/features/exam-taking";
+import { CheckOutPanel } from "@/features/exam-day";
 import { useDemoCues } from "./useDemoCues";
 import {
   assessmentPlayerCandidate,
@@ -60,6 +62,8 @@ export function AssessmentPlayerDemoRoute() {
   const [contrast, setContrast] = useState<ContrastOption>("default");
   const [remainingMs, setRemainingMs] = useState(DEMO_REMAINING_MS);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [submittedAt, setSubmittedAt] = useState<string | null>(null);
+  const [checkedOut, setCheckedOut] = useState(false);
 
   const gestureAnswers: Record<string, string | string[]> = {};
   for (const [id, value] of Object.entries(answers)) {
@@ -104,15 +108,22 @@ export function AssessmentPlayerDemoRoute() {
   );
 
   const confirmSubmit = () => {
-    setAnswers({});
-    setFlagged([]);
-    setNavigation({ questionId: null, view: "contents", filter: "all" });
+    setSubmittedAt(new Date().toISOString());
+    setCheckedOut(false);
     announce(examPlayer.attemptSubmitted, { assertive: true });
     tones.submitted();
   };
 
+  const resetDemo = () => {
+    setSubmittedAt(null);
+    setCheckedOut(false);
+    setAnswers({});
+    setFlagged([]);
+    setNavigation({ questionId: null, view: "contents", filter: "all" });
+  };
+
   useSubmitKey({
-    enabled: true,
+    enabled: !submittedAt,
     onPress: () => {
       if (confirmOpen) {
         setConfirmOpen(false);
@@ -157,6 +168,34 @@ export function AssessmentPlayerDemoRoute() {
     // Give the app's own theme back on leaving.
     return () => applyContrastTheme(a11ySettingsStore.getState().theme);
   }, [contrast]);
+
+  if (submittedAt) {
+    return (
+      <>
+        <div className="flex flex-wrap items-center gap-4 border-b border-dashed border-border bg-secondary px-6 py-3 text-sm">
+          <strong>Demo</strong>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={checkedOut} onChange={e => setCheckedOut(e.target.checked)} />
+            Checked out
+          </label>
+          <button type="button" className="underline" onClick={resetDemo}>Back to exam</button>
+        </div>
+        <SubmittedScreen
+          receipt={{ receiptId: "demo-receipt", submittedAt }}
+          summary={{
+            studentName: assessmentPlayerCandidate.name,
+            studentCode: assessmentPlayerCandidate.id,
+            examName: "PRO192 - Final Exam",
+            subjectCode: "PRO192",
+            room: "AL-R302",
+            seat: "A12",
+          }}
+        >
+          <CheckOutPanel checkedOut={checkedOut} onSignOut={resetDemo} />
+        </SubmittedScreen>
+      </>
+    );
+  }
 
   return (
     <>

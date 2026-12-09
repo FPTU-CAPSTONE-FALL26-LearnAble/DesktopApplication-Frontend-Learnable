@@ -206,5 +206,9 @@ describe("AssessmentPlayerDemoRoute", () => {
     await user.click(screen.getAllByRole("button", { name: "Finish & submit" })[0]);
     await user.click(screen.getByRole("button", { name: "Confirm submission" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Exam submitted" })).toBeInTheDocument();
+    expect(screen.getByText("PRO192 - Final Exam")).toBeInTheDocument();
+    expect(screen.getByText("[CANDIDATE NAME]")).toBeInTheDocument();
+    expect(screen.queryByText("demo-receipt")).not.toBeInTheDocument();
   });
 });
