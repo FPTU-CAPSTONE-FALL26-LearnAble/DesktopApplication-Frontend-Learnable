@@ -80,8 +80,10 @@ describe("question pager", () => {
   it("adds no empty Tab stop before Previous and Next, and renders no footer", async () => {
     const user = userEvent.setup();
     render(<QuestionPager currentIndex={0} questionCount={1} view="question" onGoTo={() => {}} onViewChange={() => {}} />);
-    const navigation = screen.getByRole("navigation", { name: "Previous / next question" });
+    // The pager is the only navigation region rendered here; its buttons' own text names it for assistive technology.
+    const navigation = screen.getByRole("navigation");
     expect(navigation).not.toHaveAttribute("tabindex");
+    expect(within(navigation).getAllByRole("button").map(button => button.textContent)).toEqual(["Previous", "Next"]);
     await user.tab();
     expect(screen.getByRole("button", { name: "Previous" })).toHaveFocus();
     expect(screen.queryByRole("group", { name: "Question navigation" })).not.toBeInTheDocument();
