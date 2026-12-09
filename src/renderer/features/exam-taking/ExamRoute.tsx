@@ -14,6 +14,7 @@ import { useAttemptSnapshot } from "./session/useAttemptSnapshot";
 import { useActivePlayer, type ActivePlayerInput } from "./session/useActivePlayer";
 import { useLoadingCue } from "./session/useActionCues";
 import { ExamAssessmentPlayer } from "./player/ExamAssessmentPlayer";
+import { CameraRecordingBanner } from "./player/CameraRecordingBanner";
 import { ProblemDialog, SubmitConfirmDialog } from "./player/AttemptDialogs";
 import { ReceiptDetails, SubmissionReceipt, SubmittedScreen } from "./player/SubmissionReceipt";
 import { GestureIndicator } from "./gestures/GestureIndicator";
@@ -154,6 +155,7 @@ function ActiveAttempt({ admission, candidateCode, candidateName, exam, afterSub
     settings={gesture.settings} cameraOn={gesture.mode === "gesture"} docked={dockCamera} />;
 
   return <>
+    <CameraRecordingBanner notice={player.cameraNotice} />
     <PresenceNotice state={player.presence} />
     {dockCamera ? null : cameraNode}
     <ExamAssessmentPlayer focusOnMount entryDescription={player.entryDescription} title={input.title}
