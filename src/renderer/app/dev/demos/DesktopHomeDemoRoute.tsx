@@ -105,6 +105,17 @@ export function DesktopHomeDemoRoute() {
       actionText: "Start diagram exam",
       targetUrl: "/desktop-demos/plantuml-workspace",
     },
+    {
+      id: "demo-checkout-01",
+      title: "Sample screen: Exam submitted & check-out",
+      statusText: "Post-submission check-out preview",
+      statusType: "not-taken",
+      startDate: "Any time",
+      endDate: "Deadline: 31/12/2026",
+      timeLimit: "Lockdown & check-out controls",
+      actionText: "Open check-out screen",
+      targetUrl: "/desktop-demos/submission-receipt",
+    },
   ];
 
   return (

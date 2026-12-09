@@ -17,7 +17,7 @@ import { useLoadingCue } from "./session/useActionCues";
 import { ExamAssessmentPlayer } from "./player/ExamAssessmentPlayer";
 import { CameraRecordingBanner } from "./player/CameraRecordingBanner";
 import { ProblemDialog, SubmitConfirmDialog } from "./player/AttemptDialogs";
-import { ReceiptDetails, SubmissionReceipt, SubmittedScreen } from "./player/SubmissionReceipt";
+import { ReceiptDetails, SubmissionReceipt, SubmittedScreen, type SubmissionSummary } from "./player/SubmissionReceipt";
 import { GestureIndicator } from "./gestures/GestureIndicator";
 import { GestureCamera } from "./gestures/GestureCamera";
 import { PresenceNotice } from "./presence/PresenceNotice";
@@ -41,6 +41,8 @@ interface AttemptRouteProps {
   authoritativeDeadline?: number;
   answeringAllowed?: boolean;
   exam?: ExamInfoProps;
+  room?: string;
+  seat?: string;
   /** The device check's result: gesture settings, and whether the camera and gesture input can be used. */
   deviceResult?: DeviceResult | null;
   /** The signed-in student's own keyboard shortcuts, set on the web. */
@@ -70,21 +72,30 @@ export function ExamRoute({ answeringAllowed = true, deviceResult = null, ...pro
   if (loaded.status === "loading") return <main id="main" className="p-6"><p role="status">{examPlayer.attemptLoading}</p></main>;
 
   const { snapshot, candidateId } = loaded;
+  const title = props.knownAttempt?.examName ?? "Unknown";
+  const summary: SubmissionSummary = {
+    studentName: props.candidateName,
+    studentCode: props.candidateCode,
+    examName: props.exam?.name ?? title,
+    subjectCode: props.exam?.id,
+    room: props.room,
+    seat: props.seat,
+  };
   const unsupported = unsupportedQuestionTypes(snapshot);
   if (unsupported.length || snapshot.status === "Cancelled") {
-    return <ClosedAttempt admission={props.admission} snapshot={snapshot} unsupported={unsupported} authoritativeDeadline={props.authoritativeDeadline}
+    return <ClosedAttempt admission={props.admission} snapshot={snapshot} summary={summary} unsupported={unsupported} authoritativeDeadline={props.authoritativeDeadline}
       afterSubmission={props.afterSubmission} />;
   }
   // An active attempt shows only the exam: time, save state and problems live inside the player.
   return <ActiveAttempt key={JSON.stringify([candidateId, snapshot.attemptId])} {...props} snapshot={snapshot} candidateId={candidateId}
-    title={props.knownAttempt?.examName ?? "Unknown"} answeringAllowed={answeringAllowed} deviceResult={deviceResult} />;
+    title={title} summary={summary} answeringAllowed={answeringAllowed} deviceResult={deviceResult} />;
 }
 
 /** A cancelled attempt, or a paper the player cannot answer. Editing is closed. */
-function ClosedAttempt({ admission, snapshot, unsupported, authoritativeDeadline, afterSubmission }: {
-  admission?: Admission; snapshot: AttemptSnapshot; unsupported: string[]; authoritativeDeadline?: number; afterSubmission?: ReactNode;
+function ClosedAttempt({ admission, snapshot, summary, unsupported, authoritativeDeadline, afterSubmission }: {
+  admission?: Admission; snapshot: AttemptSnapshot; summary?: SubmissionSummary; unsupported: string[]; authoritativeDeadline?: number; afterSubmission?: ReactNode;
 }) {
-  if (admission && snapshot.receipt) return <SubmittedScreen admission={admission} receipt={snapshot.receipt}>{afterSubmission}</SubmittedScreen>;
+  if (admission && snapshot.receipt) return <SubmittedScreen admission={admission} receipt={snapshot.receipt} summary={summary}>{afterSubmission}</SubmittedScreen>;
   const message = snapshot.status === "Submitted" ? admission ? examPlayer.checkingSubmission : examPlayer.attemptSubmitted
     : snapshot.status === "Cancelled" ? examPlayer.attemptCancelled
     : examPlayer.unsupportedPaper(unsupported);
@@ -96,11 +107,11 @@ function ClosedAttempt({ admission, snapshot, unsupported, authoritativeDeadline
       <dt>{examPlayer.attemptLabel}</dt><dd>{snapshot.attemptId}</dd>
       <dt>{examPlayer.deadlineLabel}</dt><dd><time dateTime={deadlineAt}>{deadlineAt}</time></dd>
     </dl> : null}
-    {snapshot.receipt && !admission ? <ReceiptDetails receipt={snapshot.receipt} /> : null}
+    {snapshot.receipt && !admission ? <ReceiptDetails receipt={snapshot.receipt} summary={summary} /> : null}
   </main>;
 }
 
-function ActiveAttempt({ admission, candidateCode, candidateName, exam, afterSubmission, shortcuts = NO_SHORTCUTS, ...input }: Omit<AttemptRouteProps, "knownAttempt"> & ActivePlayerInput) {
+function ActiveAttempt({ admission, candidateCode, candidateName, exam, summary, afterSubmission, shortcuts = NO_SHORTCUTS, ...input }: Omit<AttemptRouteProps, "knownAttempt"> & ActivePlayerInput & { summary?: SubmissionSummary }) {
   const player = useActivePlayer(input);
   const { gesture, essays } = player;
   // Diagram preview for PlantUML essays; undefined (code only, no preview) when main has no PlantUML server.
@@ -146,7 +157,7 @@ function ActiveAttempt({ admission, candidateCode, candidateName, exam, afterSub
     gesturesUsable: Boolean(input.deviceResult?.cameraOk && input.deviceResult.gestureAvailable),
   }), [shortcuts, gesture.settings, gesture.mode, input.deviceResult]);
 
-  if (player.submitted) return <SubmissionReceipt admission={admission} snapshot={input.snapshot} submission={player.submissionState}
+  if (player.submitted) return <SubmissionReceipt admission={admission} snapshot={input.snapshot} submission={player.submissionState} summary={summary}
     storageError={player.storageError} onRetryStorage={player.retryStorage} afterSubmission={afterSubmission} />;
 
   const scenario = input.snapshot.scenario && (input.snapshot.scenario.content?.trim() || input.snapshot.scenario.instructions?.trim())

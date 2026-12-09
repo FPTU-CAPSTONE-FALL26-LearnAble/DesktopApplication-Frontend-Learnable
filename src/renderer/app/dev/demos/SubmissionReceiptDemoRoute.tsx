@@ -14,6 +14,15 @@ const admission = { lockdownId: "demo-lockdown", attemptId: "demo-attempt" } as 
 
 const receipt = { receiptId: "rcpt_7f3a9c21-4b8e-4d1a-9f02-6c5e8b1d3a70", submittedAt: "2026-11-30T07:42:15.000Z" } as AttemptReceipt;
 
+const summary = {
+  studentName: "Nguyen Minh Anh",
+  studentCode: "SE182345",
+  examName: "CSD201 Final Exam",
+  subjectCode: "CSD201",
+  room: "AL-R302",
+  seat: "A12",
+};
+
 function submission(pending: boolean, outcomes: boolean): BackendSubmissionState {
   const results = outcomes ? [
     { operationId: "op1", questionId: "q3", outcome: "Accepted" as const },
@@ -58,7 +67,7 @@ export function SubmissionReceiptDemoRoute() {
       <button type="button" className="underline" onClick={() => setRun(v => v + 1)}>Replay</button>
     </div>
     <SubmissionReceipt key={`${lockdown}-${run}`} admission={lockdown === "none" ? undefined : admission} verify={verify} snapshot={snapshot}
-      submission={submission(pending, outcomes)} storageError={storageError} onRetryStorage={() => setStorageError(false)}
+      submission={submission(pending, outcomes)} summary={summary} storageError={storageError} onRetryStorage={() => setStorageError(false)}
       afterSubmission={<CheckOutPanel checkedOut={checkedOut} onSignOut={() => setCheckedOut(false)} />} />
   </>;
 }

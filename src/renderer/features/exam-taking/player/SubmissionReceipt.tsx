@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ComponentProps, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
 import type { Admission } from "@shared/contracts/lockdown";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
@@ -14,6 +14,21 @@ type Receipt = { receiptId: string; submittedAt: string };
 type VerifyRelease = ComponentProps<typeof VerifiedRelease>["verify"];
 type Outcome = BackendSubmissionState["outcomes"][number]["outcome"];
 
+export interface SubmissionSummary {
+  studentName?: string;
+  studentCode?: string;
+  examName?: string;
+  subjectCode?: string;
+  room?: string;
+  seat?: string;
+}
+
+const UNKNOWN = "Unknown";
+function visible(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed && trimmed !== UNKNOWN ? trimmed : undefined;
+}
+
 /** SRS §5.2: dd/MM/yyyy, 24-hour, Vietnam time whatever the room machine's zone. A value that is not a date is shown as sent. */
 const receiptTime = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric",
@@ -24,14 +39,27 @@ function formatSubmittedAt(value: string): string {
   return Number.isNaN(date.getTime()) ? value : receiptTime.format(date);
 }
 
-export function ReceiptDetails({ receipt }: { receipt: Receipt | null | undefined }) {
-  if (!receipt) return null;
+export function ReceiptDetails({ receipt, summary }: { receipt: Receipt | null | undefined; summary?: SubmissionSummary }) {
+  const candidates: Array<{ label: string; value: string | undefined; mono?: boolean }> = [
+    { label: t.student, value: visible(summary?.studentName) },
+    { label: t.studentCode, value: visible(summary?.studentCode), mono: true },
+    { label: t.exam, value: visible(summary?.examName) },
+    { label: t.subject, value: visible(summary?.subjectCode), mono: true },
+    { label: t.room, value: visible(summary?.room), mono: true },
+    { label: t.seat, value: visible(summary?.seat), mono: true },
+  ];
+  const rows = candidates.filter((row): row is { label: string; value: string; mono?: boolean } => Boolean(row.value));
+  if (!receipt && rows.length === 0) return null;
   return <dl aria-label={t.detailsLabel}
     className="m-0 grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 rounded-lg border border-border bg-card px-5 py-4 text-base">
-    <dt className="font-semibold text-muted-foreground">{t.receiptId}</dt>
-    <dd className="m-0 break-all font-mono">{receipt.receiptId}</dd>
-    <dt className="font-semibold text-muted-foreground">{t.submittedAt}</dt>
-    <dd className="m-0 tabular-nums"><time dateTime={receipt.submittedAt}>{formatSubmittedAt(receipt.submittedAt)}</time></dd>
+    {rows.map(row => <Fragment key={row.label}>
+      <dt className="font-semibold text-muted-foreground">{row.label}</dt>
+      <dd className={cn("m-0 break-words", row.mono && "font-mono")}>{row.value}</dd>
+    </Fragment>)}
+    {receipt ? <>
+      <dt className="font-semibold text-muted-foreground">{t.submittedAt}</dt>
+      <dd className="m-0 tabular-nums"><time dateTime={receipt.submittedAt}>{formatSubmittedAt(receipt.submittedAt)}</time></dd>
+    </> : null}
   </dl>;
 }
 
@@ -42,12 +70,13 @@ export function ReleaseAfterReceipt({ admission, verify, children }: { admission
 
 /**
  * The page after a submission: a heading that takes focus, so a screen reader lands on the result rather than on
- * the player that just closed, then the receipt behind the lockdown release.
+ * the player that just closed, then the submission summary behind the lockdown release.
  */
-export function SubmittedScreen({ admission, verify, receipt, notices, children }: {
+export function SubmittedScreen({ admission, verify, receipt, summary, notices, children }: {
   admission?: Admission;
   verify?: VerifyRelease;
   receipt: Receipt | null | undefined;
+  summary?: SubmissionSummary;
   /** Shown whatever the release check says: local storage problems the student can act on now. */
   notices?: ReactNode;
   children?: ReactNode;
@@ -65,7 +94,7 @@ export function SubmittedScreen({ admission, verify, receipt, notices, children 
     {notices}
     <ReleaseAfterReceipt admission={admission} verify={verify}>
       <div className="flex flex-col gap-6">
-        <ReceiptDetails receipt={receipt} />
+        <ReceiptDetails receipt={receipt} summary={summary} />
         {children}
       </div>
     </ReleaseAfterReceipt>
@@ -79,13 +108,14 @@ const outcomeTone: Record<Outcome, { icon: ReactNode; className: string }> = {
 };
 
 /** The confirmed submission, with what happened to each answer that was still pending. */
-export function SubmissionReceipt({ admission, verify, snapshot, submission, storageError, onRetryStorage, afterSubmission }: {
+export function SubmissionReceipt({ admission, verify, snapshot, submission, summary, storageError, onRetryStorage, afterSubmission }: {
   admission?: Admission;
   /** What the student does next (the room's check-out); shown last, once the receipt is released. */
   afterSubmission?: ReactNode;
   verify?: VerifyRelease;
   snapshot: AttemptSnapshot;
   submission: BackendSubmissionState;
+  summary?: SubmissionSummary;
   storageError: boolean;
   onRetryStorage: () => void;
 }) {
@@ -103,7 +133,7 @@ export function SubmissionReceipt({ admission, verify, snapshot, submission, sto
     </div> : null}
   </>;
   const outcomes = submission.outcomes;
-  return <SubmittedScreen admission={admission} verify={verify} receipt={submission.receipt} notices={notices}>
+  return <SubmittedScreen admission={admission} verify={verify} receipt={submission.receipt} summary={summary} notices={notices}>
     {outcomes.length ? <section aria-labelledby="receipt-outcomes" className="space-y-3">
       <h2 id="receipt-outcomes" className="m-0 text-xl font-semibold">{t.outcomesHeading}</h2>
       <ul className="m-0 flex list-none flex-col gap-2 p-0">

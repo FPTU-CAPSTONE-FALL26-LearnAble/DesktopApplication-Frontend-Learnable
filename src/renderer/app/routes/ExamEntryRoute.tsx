@@ -27,5 +27,6 @@ export function ExamEntryRoute() {
   const matches = attempt?.attemptId === attemptId;
   return <><ServiceConnectivity state={restriction} /><SuspensionPanel state={restriction} /><SignInAgainPanel state={restriction} /><ExamRoute admission={restriction.admission} candidateId={user?.id} candidateCode={user?.userCode} candidateName={user?.fullName} knownAttempt={matches ? attempt ?? undefined : undefined} deviceResult={matches ? deviceResult : null} shortcuts={shortcuts} answeringAllowed={restriction.canAnswer} authoritativeDeadline={restriction.admission.deadline} connectivity={restriction.connectivity}
     exam={enrollment ? { name: enrollment.examName, id: enrollment.subjectCode, ...(shiftImage ? { image: { src: shiftImage } } : {}) } : undefined}
+    room={enrollment?.room} seat={enrollment?.seat}
     afterSubmission={enrollment ? <CheckOutStatus /> : undefined} /></>;
 }
