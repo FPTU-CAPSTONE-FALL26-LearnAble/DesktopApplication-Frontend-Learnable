@@ -12,6 +12,21 @@ const options = [
 ];
 
 describe("MultipleResponseQuestion", () => {
+  it("places host actions beside the stem and options without ticking them", async () => {
+    const onSelectionChange = vi.fn(); const played = vi.fn();
+    const { container } = render(
+      <MultipleResponseQuestion questionNumber={2} stem="With audio" options={options} selectedOptionIds={[]}
+        onSelectionChange={onSelectionChange}
+        stemAction={<button type="button">Listen to the question</button>}
+        optionAction={(id) => <button type="button" tabIndex={-1} onClick={() => played(id)}>Listen to {id}</button>} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Listen to c" }));
+    expect(played).toHaveBeenCalledWith("c");
+    expect(onSelectionChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Listen to the question" })).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
   it("renders a labelled checkbox group and reports selection changes", async () => {
     const onSelectionChange = vi.fn();
     const { container } = render(

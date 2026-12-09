@@ -36,6 +36,8 @@ import { ExamInfo, type ExamInfoProps } from "./ExamInfo";
 import { hasScenarioContent, ScenarioCard, ScenarioSidebar } from "./ScenarioPanel";
 
 export interface AssessmentPlayerProps {
+  /** Embedded previews must not add a second main landmark inside their host page. */
+  embedded?: boolean;
   /** Assessment name shown above the contents table. */
   title: string;
   candidate: { id: string; name: string };
@@ -97,6 +99,16 @@ export interface AssessmentPlayerProps {
   scenario?: PlayerScenario | null;
   /** Optional host content docked in the right sidebar below the question navigator. */
   sidebarFooter?: ReactNode;
+  /** Host controls placed inside choice questions, such as buttons that play recorded audio. */
+  questionActions?: QuestionActionSlots;
+}
+
+/** Host controls placed inside a choice question; each returns null where it has none. */
+export interface QuestionActionSlots {
+  /** Beside the question text. */
+  stem?: (questionId: string) => ReactNode;
+  /** At the end of an option's row, outside its label, so using it never answers. */
+  option?: (questionId: string, optionId: string) => ReactNode;
 }
 
 /**
@@ -104,6 +116,7 @@ export interface AssessmentPlayerProps {
  * Answers and flags are controlled so the host can persist them.
  */
 export function AssessmentPlayer({
+  embedded = false,
   title,
   candidate,
   examCode,
@@ -144,6 +157,7 @@ export function AssessmentPlayer({
   onRenderPlantUml,
   scenario,
   sidebarFooter,
+  questionActions,
 }: AssessmentPlayerProps) {
   const [localNavigation, setLocalNavigation] = useState<PlayerNavigation>({
     questionId: null,
@@ -216,6 +230,7 @@ export function AssessmentPlayer({
     return summaries;
   }, [questions, runResults]);
   const mainRef = useRef<HTMLElement>(null);
+  const ContentRegion = embedded ? "section" : "main";
   const optionsButtonRef = useRef<HTMLButtonElement>(null);
   const previousPosition = useRef({ view, questionId: current?.id });
   const initialFocus = useRef(true);
@@ -303,6 +318,12 @@ export function AssessmentPlayer({
       question={current}
       questionNumber={index + 1}
       questionCount={questions.length}
+      stemAction={questionActions?.stem?.(current.id)}
+      optionAction={
+        questionActions?.option
+          ? (optionId) => questionActions.option?.(current.id, optionId)
+          : undefined
+      }
       answer={answers[current.id]}
       flagged={flagged.includes(current.id)}
       onAnswerChange={(value) => {
@@ -448,9 +469,9 @@ export function AssessmentPlayer({
             />
           ) : null}
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <main
+            <ContentRegion
               ref={mainRef}
-              id="main"
+              id={embedded ? undefined : "main"}
               tabIndex={-1}
               className={
                 coding
@@ -534,7 +555,7 @@ export function AssessmentPlayer({
                   )}
                 </div>
               )}
-            </main>
+            </ContentRegion>
             {useStrip ? (
               <div className="mx-2 mb-2 flex shrink-0 items-stretch gap-1 rounded border border-border bg-background p-1 shadow-xs">
                 <QuestionStrip

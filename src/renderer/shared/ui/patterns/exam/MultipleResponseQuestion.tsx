@@ -34,6 +34,13 @@ export interface MultipleResponseQuestionProps {
   disabled?: boolean;
   supportingContent?: ReactNode;
   className?: string;
+  /** Host control beside the question text, such as a button that plays its recorded audio. */
+  stemAction?: ReactNode;
+  /**
+   * Host control at the end of an option's row, outside the option's label, so using it never
+   * ticks the option. Return null for options without one.
+   */
+  optionAction?: (optionId: string) => ReactNode;
 }
 
 /**
@@ -55,6 +62,8 @@ export function MultipleResponseQuestion({
   onToggleFlag,
   disabled = false,
   className,
+  stemAction,
+  optionAction,
 }: MultipleResponseQuestionProps) {
   const questionId = `multiple-response-question-${questionNumber}`;
   const hasSelection = selectedOptionIds.length > 0;
@@ -88,17 +97,20 @@ export function MultipleResponseQuestion({
               "sm:grid-cols-[minmax(0,1fr)_10rem]",
           )}
         >
-          <h2
-            id={questionId}
-            aria-labelledby={
-              questionCount ? `${questionId}-position ${questionId}` : undefined
-            }
-            lang={stemLang}
-            tabIndex={-1}
-            className="text-lg font-medium leading-snug text-foreground"
-          >
-            {stem}
-          </h2>
+          <div className="flex min-w-0 items-start gap-2">
+            <h2
+              id={questionId}
+              aria-labelledby={
+                questionCount ? `${questionId}-position ${questionId}` : undefined
+              }
+              lang={stemLang}
+              tabIndex={-1}
+              className="min-w-0 flex-1 text-lg font-medium leading-snug text-foreground"
+            >
+              {stem}
+            </h2>
+            {stemAction}
+          </div>
           {image && imageLayout === "inline" ? (
             <img
               src={image.src}
@@ -117,18 +129,23 @@ export function MultipleResponseQuestion({
               const optionId = `${questionId}-option-${option.id}`;
               const selected = selectedOptionIds.includes(option.id);
               const optionDisabled = disabled || option.disabled === true;
+              const action = optionAction?.(option.id);
+              const row = cn(
+                "rounded border transition-colors",
+                selected
+                  ? "border-player-selected-border bg-player-accent-soft"
+                  : "border-border bg-background",
+                !optionDisabled && !selected && "hover:bg-muted/50",
+              );
 
-              return (
+              const label = (
                 <Label
                   key={option.id}
                   htmlFor={optionId}
                   lang={stemLang}
                   className={cn(
-                    "relative flex min-h-[54px] w-full cursor-pointer items-center gap-3 rounded border p-4 transition-colors",
-                    selected
-                      ? "border-player-selected-border bg-player-accent-soft"
-                      : "border-border bg-background",
-                    !optionDisabled && !selected && "hover:bg-muted/50",
+                    "relative flex min-h-[54px] w-full cursor-pointer items-center gap-3 p-4",
+                    action ? "min-w-0 flex-1" : row,
                     optionDisabled && "cursor-not-allowed opacity-50",
                   )}
                 >
@@ -156,6 +173,14 @@ export function MultipleResponseQuestion({
                     {option.text}
                   </p>
                 </Label>
+              );
+              return action ? (
+                <div key={option.id} className={cn("flex items-center pr-2", row)}>
+                  {label}
+                  {action}
+                </div>
+              ) : (
+                label
               );
             })}
           </div>

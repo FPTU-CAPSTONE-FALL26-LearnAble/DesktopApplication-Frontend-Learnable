@@ -450,7 +450,9 @@ function gestureNotices(setup: GestureSetup | undefined): string[] {
     return ["Your university's gesture settings could not be loaded, so the built-in gesture settings are in use. The keyboard works as usual."];
   return setup.ignored.map(({ gestureCode, actionCode, reason }) => reason === "gesture"
     ? `${codeName(gestureCode)} is set to ${codeName(actionCode)}, but this computer cannot recognise that gesture. Use the keyboard for it.`
-    : `${codeName(gestureCode)} is set to ${codeName(actionCode)}, which this exam player does not offer. Use the keyboard for it.`);
+    : reason === "reserved"
+      ? `${codeName(gestureCode)} is set to ${codeName(actionCode)}, but a closed fist held for 5 seconds submits the exam, so it does nothing else. Use the keyboard for it.`
+      : `${codeName(gestureCode)} is set to ${codeName(actionCode)}, which this exam player does not offer. Use the keyboard for it.`);
 }
 
 const cameraReasonText: Record<CameraErrorReason, string> = {
@@ -602,11 +604,13 @@ export const deviceCheck = {
 // ── Exam player ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const examPlayer = {
-  /** The recorded-audio controls above a question. */
+  /** The recorded-audio button above an essay or coding question. */
   audioGroup: "Question audio",
   playQuestionAudio: "Play question audio (Ctrl+5)",
   playScenarioAudio: "Play scenario audio",
-  playOptionAudio: (letter: string) => `Play option ${letter}`,
+  /** Speaker buttons beside a choice question's text and its options; listening never chooses an option. */
+  listenQuestion: "Listen to the question",
+  listenOption: (letter: string) => `Listen to option ${letter}`,
   stopAudio: "Stop audio",
   audioLoading: "Loading audio…",
   audioUnavailable: "Audio for this item is not available. The text on screen is the same.",
@@ -645,6 +649,14 @@ export const examPlayer = {
   cannotClear: "Clearing an answer is not supported by this exam yet. Your saved answer has been retained.",
   /** Read with the contents heading when the live exam opens. */
   entryTimeRemaining: (minutes: number) => `Time remaining: about ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`,
+  /**
+   * Spoken once when a restarted exam reopens on the question (or Review) the student was on, where the contents
+   * heading and its time left are not read (UC-18).
+   */
+  resumedAt: (where: string, minutes: number) =>
+    `Exam resumed on ${where}. Your answers are kept. Time remaining: about ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`,
+  resumedQuestion: (number: number) => `question ${number}`,
+  resumedReview: "Review",
   /** Read with the contents heading after the time left: where the list of controls is. */
   controlsHint: "Press F1 for your keyboard shortcuts and hand gestures.",
   /** Options → Keyboard and gestures: the controls in force in this attempt. */
@@ -674,6 +686,8 @@ export const examPlayer = {
       optionD: "Choose option D",
       read: "Read what has focus",
     },
+    /** BR-19: listed with the gestures whenever gesture input is offered. */
+    submitHold: { action: "Submit the exam (opens the confirmation)", gesture: "Closed fist held for 5 seconds" },
     gestures: {
       OPEN_PALM: "Open palm",
       CLOSED_FIST: "Closed fist",
@@ -687,8 +701,12 @@ export const examPlayer = {
     keys: {
       ArrowUp: "Up arrow", ArrowDown: "Down arrow", ArrowLeft: "Left arrow", ArrowRight: "Right arrow",
       PageUp: "Page Up", PageDown: "Page Down", Home: "Home", End: "End", Space: "Space", Enter: "Enter", Escape: "Esc",
+      OptionDigits: "1 to 4",
     } as Record<string, string>,
     replayAudio: "Play the question's recording again",
+    playEveryRecording: "Play the question's recording, then each option's",
+    playOptionRecording: "Play an option's recording without choosing it (1 for A to 4 for D)",
+    stopRecording: "Stop the recording",
     submitExam: "Submit exam",
     showList: "Show or hide this list",
     gesturesUnavailable: "Hand gestures cannot be used on this computer because the camera check did not pass. Use the keyboard.",
@@ -718,6 +736,18 @@ export const examPlayer = {
   },
   /** Said once, politely, when answers can no longer reach the service and no lockdown banner already says so. */
   offlineNotice: "The exam service cannot be reached. You can keep answering. Your answers are saved on this device and will be sent when the service is reachable.",
+  /** MSG16. Said assertively, with the warning tone, when the camera has seen no one for a few seconds, and repeated while it stays so. */
+  outOfFrame: "Please return to the camera frame.",
+  /** Shown under the MSG16 notice. */
+  outOfFrameDetail: "The camera cannot see you. Your answers are kept and the time keeps running.",
+  /** Said once, politely, when the camera sees the student again. */
+  backInFrame: "You are back in the camera frame.",
+  /** Said assertively, with the warning tone, when the camera has seen more than one person for a few seconds, and repeated while it stays so. */
+  anotherPerson: "Another person is in the camera frame. Only you may be in the frame during the exam.",
+  /** Shown under the another-person notice. */
+  anotherPersonDetail: "Ask anyone near you to move out of the camera's view. Your answers are kept and the time keeps running.",
+  /** Said once, politely, when the camera sees only the student again. */
+  aloneInFrame: "Only you are in the camera frame now.",
   /** Said once when saving resumes after an outage that only this screen reported. */
   backOnline: "The connection is back. Your answers are being sent.",
   /** The live attempt could not be read, or is not this attempt. */

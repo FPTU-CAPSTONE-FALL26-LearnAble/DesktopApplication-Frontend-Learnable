@@ -20,6 +20,7 @@ export const essayRules: QuestionTypeRules = {
   // A cleared essay is saved as an empty text, like an emptied program.
   cleared: () => ({ text: "" }),
   takesCode: false,
+  choosesOptions: false,
   takesText: true,
   payloadFits: (_question, answer) => answer.kind === "Essay",
 };

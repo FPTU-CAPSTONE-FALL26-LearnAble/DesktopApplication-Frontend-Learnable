@@ -46,6 +46,7 @@ export const codingRules: QuestionTypeRules = {
   // An emptied program, in the runtime it last used, else the question's own.
   cleared: (question, newest) => ({ sourceCode: "", languageCode: isCode(newest) ? newest.languageCode : question.coding?.languageCode ?? "" }),
   takesCode: true,
+  choosesOptions: false,
   takesText: false,
   payloadFits: (question, answer) =>
     answer.kind === "Coding" && question.coding !== undefined && Object.hasOwn(question.coding.starterCodes, answer.languageCode),

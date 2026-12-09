@@ -1,6 +1,8 @@
 import { FilesetResolver, GestureRecognizer } from "@mediapipe/tasks-vision";
 import type { GestureAction, GestureSettings, RecognizedGesture } from "@shared/domain/gestures";
 import { createGestureGate } from "./gate";
+import { createSubmitHold, type SubmitHoldEvent } from "./submitHold";
+import { createHandPresenceTracker, createOcclusionSampler } from "./handPresence";
 import { GESTURE_MODEL_URL, MEDIAPIPE_WASM_URL } from "../vision/assets";
 
 /**
@@ -51,6 +53,12 @@ export async function startGestureRecognition(opts: {
   /** Threshold, hold, cooldown, release and bindings: the university's, or the built-in ones. */
   settings: GestureSettings;
   onAction: (action: GestureAction, gesture: string) => void;
+  /** BR-19: the closed fist held to submit began, ended early, or lasted the full five seconds. */
+  onSubmitHold?: (event: SubmitHoldEvent) => void;
+  /** Called once when the camera is covered/ended or no hand is detected for the fallback timeout (MSG15). */
+  onHandLost?: () => void;
+  noHandTimeoutMs?: number;
+  occludedTimeoutMs?: number;
   /** Development preview only: called with every recognised frame. */
   onFrame?: (frame: GestureFrame) => void;
 }): Promise<GestureController> {
@@ -73,7 +81,23 @@ export async function startGestureRecognition(opts: {
   });
 
   let stopped = false;
+  let handLostNotified = false;
   const gate = createGestureGate(opts.settings);
+  const submitHold = createSubmitHold({ minScore: opts.settings.minScore });
+  const trackPresence = opts.onHandLost
+    ? createHandPresenceTracker({ noHandTimeoutMs: opts.noHandTimeoutMs, occludedTimeoutMs: opts.occludedTimeoutMs })
+    : null;
+  const sampleOccluded = opts.onHandLost ? createOcclusionSampler() : null;
+  let lastOcclusionCheck = -Infinity;
+  let lastOccluded = false;
+
+  const notifyHandLost = () => {
+    if (stopped || handLostNotified) return;
+    handLostNotified = true;
+    opts.onHandLost?.();
+  };
+  const videoTracks = stream.getVideoTracks();
+  for (const track of videoTracks) track.addEventListener("ended", notifyHandLost);
 
   const loop = (): void => {
     if (stopped) return;
@@ -81,6 +105,7 @@ export async function startGestureRecognition(opts: {
       const now = performance.now();
       const result = recognizer.recognizeForVideo(opts.video, now);
       const top = result.gestures[0]?.[0];
+      const handVisible = Boolean(result.landmarks?.length || top);
       const gesture = !top ? null : Object.hasOwn(GESTURE_CODES, top.categoryName) ? GESTURE_CODES[top.categoryName] : top.categoryName;
       opts.onFrame?.({
         category: top?.categoryName ?? null,
@@ -90,8 +115,20 @@ export async function startGestureRecognition(opts: {
         inferenceMs: performance.now() - now,
         at: now,
       });
+      if (trackPresence && sampleOccluded) {
+        if (now - lastOcclusionCheck >= 250) {
+          lastOcclusionCheck = now;
+          lastOccluded = sampleOccluded(opts.video);
+        }
+        if (trackPresence({ handVisible, occluded: lastOccluded, now })) {
+          notifyHandLost();
+          return;
+        }
+      }
       const action = gate(gesture, top?.score ?? 0, now);
       if (action && gesture) opts.onAction(action, gesture);
+      const held = submitHold(gesture, top?.score ?? 0, now);
+      if (held) opts.onSubmitHold?.(held);
     }
     requestAnimationFrame(loop);
   };
@@ -100,6 +137,7 @@ export async function startGestureRecognition(opts: {
   return {
     stop() {
       stopped = true;
+      for (const track of videoTracks) track.removeEventListener("ended", notifyHandLost);
       recognizer.close();
       for (const track of stream.getTracks()) track.stop();
       opts.video.srcObject = null;

@@ -573,6 +573,18 @@ const server = createServer(async (req, res) => {
     // ------------------------------------------------------------------------
     // 0. Health Check
     // ------------------------------------------------------------------------
+    // The examiner's shift image, behind a link that expires like the exam service's storage links.
+    if (pathname === "/media/images/shift.png" && method === "GET") {
+      if (!(Number(url.searchParams.get("expires")) > Date.now())) {
+        res.writeHead(403);
+        res.end();
+        return;
+      }
+      const bytes = await readFile(new URL("./images/shift.png", import.meta.url));
+      res.writeHead(200, { "Content-Type": "image/png", "Content-Length": bytes.length, "Cache-Control": "no-store" });
+      res.end(bytes);
+      return;
+    }
     const mediaMatch = pathname.match(/^\/media\/audio\/([a-z0-9-]+\.wav)$/);
     if (mediaMatch && method === "GET") {
       const expires = Number(url.searchParams.get("expires"));
@@ -841,6 +853,7 @@ const server = createServer(async (req, res) => {
             },
             seatCode: "A-01",
             invigilatorRole: null,
+            hasShiftImage: true,
           },
         ],
         pageNumber: 1,
@@ -864,6 +877,18 @@ const server = createServer(async (req, res) => {
         return;
       }
       ok(res, entryStatusView());
+      return;
+    }
+
+    // 4a. Shift image (MyExamSchedulesController): a signed link, valid 10 minutes, for the student's own schedule.
+    const shiftImageMatch = pathname.match(new RegExp(`^${BASE}/me/exam-schedules/([^/]+)/shift-image$`));
+    if (shiftImageMatch && method === "GET") {
+      if (shiftImageMatch[1].toLowerCase() !== SCHEDULE_ID.toLowerCase()) {
+        fail(res, 404, "Shift image not found.");
+        return;
+      }
+      const expiresAt = Date.now() + 10 * 60 * 1000;
+      ok(res, { url: `http://127.0.0.1:${PORT}/media/images/shift.png?expires=${expiresAt}`, expiresAt: iso(expiresAt) });
       return;
     }
 

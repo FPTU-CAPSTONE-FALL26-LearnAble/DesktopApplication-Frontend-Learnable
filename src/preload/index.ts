@@ -5,6 +5,7 @@ import { DEMO_IPC } from "@shared/contracts/demo-recovery";
 import { PREFLIGHT_IPC, type ScheduleScope } from "@shared/contracts/preflight";
 import { RESOURCE_IPC, type BlockedResource, type ResourceApi } from "@shared/contracts/resources";
 import { EXAM_AUDIO_IPC, type ExamAudioApi } from "@shared/contracts/exam-audio";
+import { SHIFT_IMAGE_IPC, type ShiftImageApi } from "@shared/contracts/shift-image";
 import { RECORDING_UPLOAD_IPC, type RecordingUploadApi } from "@shared/contracts/recording-upload";
 import { PLANTUML_IPC, type PlantUmlApi } from "@shared/contracts/plantuml";
 import { SCREEN_READER_IPC, type ScreenReaderApi } from "@shared/contracts/screen-reader";
@@ -89,6 +90,9 @@ const learnableApi = {
     get: request => ipcRenderer.invoke(EXAM_AUDIO_IPC.get, request),
     screenReaderActive: () => ipcRenderer.invoke(EXAM_AUDIO_IPC.screenReader),
   } satisfies ExamAudioApi,
+  shiftImage: {
+    get: () => ipcRenderer.invoke(SHIFT_IMAGE_IPC.get),
+  } satisfies ShiftImageApi,
   recording: {
     uploadSegment: request => ipcRenderer.invoke(RECORDING_UPLOAD_IPC.upload, request),
   } satisfies RecordingUploadApi,

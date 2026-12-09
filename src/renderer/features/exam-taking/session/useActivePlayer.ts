@@ -23,7 +23,9 @@ import { useProctoringRecording, type RecordingNotice } from "./useProctoringRec
 import { recordingCameraStatus } from "../recording/registry";
 import type { CameraBannerNotice } from "../player/CameraRecordingBanner";
 import { useActionCues } from "./useActionCues";
+import { usePresenceMonitor } from "../presence/usePresenceMonitor";
 import { cues } from "@/lib/audio/cues";
+import { announce } from "@/shared/a11y/announcer";
 
 /** How long the recovery banner stays visible after the proctoring camera comes back. */
 export const CAMERA_RESUMED_BANNER_MS = 6_000;
@@ -89,6 +91,16 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
   // Where the list of keyboard shortcuts and gestures is follows it.
   const [entryDescription] = useState(() =>
     `${examPlayer.entryTimeRemaining(Math.max(1, Math.ceil(remainingMs / 60_000)))} ${examPlayer.controlsHint}`);
+
+  // A restart that reopens past the contents skips the heading that says the time left, so it is said here, once,
+  // with the time left at the moment the exam reopened.
+  const [resumeNotice] = useState(() => {
+    if (navigation.view === "contents") return null;
+    const where = navigation.view === "review" ? examPlayer.resumedReview
+      : examPlayer.resumedQuestion(snapshot.questions.findIndex(q => q.attemptQuestionId === navigation.questionId) + 1);
+    return examPlayer.resumedAt(where, Math.max(1, Math.ceil(remainingMs / 60_000)));
+  });
+  useEffect(() => { if (resumeNotice) announce(resumeNotice); }, [resumeNotice]);
 
   const lockdownReportsOutage = connectivity !== undefined && connectivity !== "connected";
   useOutageAnnouncement(answers.status, lockdownReportsOutage);
@@ -221,6 +233,11 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
     const timer = setTimeout(() => setCameraNotice(null), CAMERA_RESUMED_BANNER_MS);
     return () => clearTimeout(timer);
   }, [cameraNotice, submitted, timeUp]);
+  // Person presence (MSG16, and another person in frame): the camera the device check passed, while the attempt is open.
+  const presence = usePresenceMonitor({
+    deviceId: deviceResult?.cameraOk ? deviceResult.cameraDeviceId : null,
+    enabled: Boolean(attempt) && !submitted && !timeUp,
+  });
   // What gestures and the student's own shortcuts act on, and when they may not change it (they act only while the
   // student could do the same with the player's own controls).
   const actionTarget: GestureTarget = {
@@ -229,12 +246,18 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
     setSelection,
   };
   const actionsBlocked = !canEdit || Boolean(problem) || optionsOpen;
+  /** Opens the submit confirmation directly (Ctrl+Shift+Enter, or the closed fist held for five seconds). */
+  const openSubmitConfirm = submission?.canEdit && answeringAllowed ? () => {
+    essays.flush();
+    setConfirmOpen(true);
+  } : undefined;
   const gesture = useAttemptGestures({
     deviceResult,
     canStart: Boolean(attempt) && canEdit,
     blocked: actionsBlocked,
     submitted,
     target: actionTarget,
+    openSubmitConfirm: confirmOpen ? undefined : openSubmitConfirm,
   });
 
   useActionCues({
@@ -255,7 +278,7 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
     opened: Boolean(attempt), answersStatus: answers.status, submissionState, submitted, storageError, canEdit, problem,
     cameraNotice, questions, flagged, essays, gesture, actionTarget, actionsBlocked, entryDescription, lockdownReportsOutage, offline,
     navigation, setNavigation, optionsOpen, setOptionsOpen, optionsView, setOptionsView, confirmOpen, setConfirmOpen,
-    playerView, timerVisible, timeLimit, selectSetting, timeUp, runCode,
+    playerView, timerVisible, timeLimit, selectSetting, timeUp, runCode, presence,
     retryStorage: () => attempt?.retryStorage(),
     toggleFlag: (questionId: string) => {
       if (!canEdit) return;
@@ -270,11 +293,7 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
       essays.flush();
       setConfirmOpen(true);
     } : undefined,
-    /** Opens the submit confirmation directly (used by Ctrl+Shift+Enter from any view). */
-    openSubmitConfirm: submission?.canEdit && answeringAllowed ? () => {
-      essays.flush();
-      setConfirmOpen(true);
-    } : undefined,
+    openSubmitConfirm,
     confirmSubmit: () => { essays.flush(); activity.record({ type: "SUBMIT_REQUESTED", metadata: {} }); void submission?.request(); },
     select,
     setSelection,

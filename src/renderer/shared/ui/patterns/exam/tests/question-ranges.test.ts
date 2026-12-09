@@ -43,3 +43,10 @@ describe("briefing copy", () => {
     expect(viVN.exam.player.briefingQuestions(2, [{ title: "Trắc nghiệm", count: 2 }])).toBe("Bài thi có 2 câu, tất cả là trắc nghiệm.");
   });
 });
+
+describe("briefing type names", () => {
+  it("keeps names with inner capitals as written", () => {
+    expect(en.exam.player.briefingQuestions(2, [{ title: "Multiple choice", count: 1 }, { title: "PlantUML", count: 1 }]))
+      .toBe("This exam has 2 questions: 1 multiple choice and 1 PlantUML.");
+  });
+});
