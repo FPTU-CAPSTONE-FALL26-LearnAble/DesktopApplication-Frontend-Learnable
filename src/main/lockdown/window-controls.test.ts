@@ -18,7 +18,7 @@ function fakeWindow() {
     on: (n: string, f: (...a: unknown[]) => void) => { events.on(n, f); return w; },
     once: (n: string, f: (...a: unknown[]) => void) => { events.once(n, f); return w; },
     removeListener: (n: string, f: (...a: unknown[]) => void) => { events.removeListener(n, f); return w; },
-    isDestroyed: () => false, destroy: vi.fn(), restore: vi.fn(), show: vi.fn(), focus: vi.fn(), webContents: { focus: vi.fn() },
+    isDestroyed: () => false, destroy: vi.fn(), restore: vi.fn(), show: vi.fn(), focused: true, focus: vi.fn(), moveTop: vi.fn(), isFocused: () => w.focused, webContents: { focus: vi.fn(), isFocused: () => w.focused },
     isResizable: () => w.resizable, setResizable: (v: boolean) => { w.resizable = v; },
     isMinimizable: () => w.minimizable, setMinimizable: (v: boolean) => { w.minimizable = v; },
     isMaximizable: () => w.maximizable, setMaximizable: (v: boolean) => { w.maximizable = v; },
@@ -56,6 +56,26 @@ describe("acquireWindowControls", () => {
     await acquireWindowControls(w as never, () => {}, () => {});
     expect(w.focus).toHaveBeenCalled();
     expect(w.webContents.focus).toHaveBeenCalled();
+  });
+
+  it("keeps taking focus back while the shell holds it, then stops, and stops on release", async () => {
+    vi.useFakeTimers();
+    try {
+      const w = fakeWindow();
+      w.focused = false; // Explorer has focus
+      const release = await acquireWindowControls(w as never, () => {}, () => {});
+      const first = w.focus.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(450);
+      expect(w.focus.mock.calls.length).toBeGreaterThan(first);
+      w.focused = true;
+      await vi.advanceTimersByTimeAsync(300);
+      const settled = w.focus.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(w.focus.mock.calls.length).toBe(settled);
+      w.focused = false; release();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(w.focus.mock.calls.length).toBe(settled);
+    } finally { vi.useRealTimers(); }
   });
 
   it("stretches a window the platform reports as full screen but left at its old size", async () => {

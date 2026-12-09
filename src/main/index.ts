@@ -19,7 +19,7 @@ import { createAuditStore } from "./audit/store";
 import { createNodeAuditFiles } from "./audit/node-files";
 import { registerCameraAudit } from "./audit/camera";
 import { registerLockdownHandlers } from "./lockdown/ipc";
-import { acquireWindowControls } from "./lockdown/window-controls";
+import { acquireWindowControls, claimFocus } from "./lockdown/window-controls";
 import { guardSession } from "./navigation/enforcement";
 import { createResourcePolicy, type NavigationRules } from "./navigation/resource-policy";
 import { createResourceViews, closeViewsWithRestriction } from "./navigation/resource-views";
@@ -116,8 +116,14 @@ startDesktopShell(() => {
     processes: (policy, report, lifetimeMs) => processes.start(policy, report, lifetimeMs),
     // Development A/B switch for screen-reader diagnosis: skips the native keyboard hook and its once-a-second probe.
     // Never honoured in a packaged build; the shortcut control then reports as not applied.
-    input: (_policy, handlers, lifetimeMs) => !app.isPackaged && process.env.LEARNABLE_DEBUG_NO_INPUT_HOOK === "1"
-      ? Promise.resolve({ applied: false, stop() {} }) : input.start(handlers, lifetimeMs, nativeWindowHandle(getMainWindow())),
+    input: async (_policy, handlers, lifetimeMs) => {
+      if (!app.isPackaged && process.env.LEARNABLE_DEBUG_NO_INPUT_HOOK === "1") return { applied: false, stop() {} };
+      const started = await input.start(handlers, lifetimeMs, nativeWindowHandle(getMainWindow()));
+      // Applying the input restrictions restarts Explorer, which takes focus and draws the taskbar over the exam window.
+      const window = getMainWindow();
+      if (window) claimFocus(window);
+      return started;
+    },
     surfaces: async (policy, onFailure) => {
       const window = getMainWindow();
       if (!window) throw new Error("Exam window unavailable");
