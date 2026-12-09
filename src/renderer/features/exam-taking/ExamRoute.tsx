@@ -4,6 +4,7 @@ import type { PlayerAttempt } from "@shared/domain/exam";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
 import type { Admission, LockdownState } from "@shared/contracts/lockdown";
 import type { DeviceResult } from "@shared/domain/devices";
+import { userShortcutBindings } from "@/lib/keymap/userShortcuts";
 import type { UserShortcut } from "@shared/contracts/userShortcuts";
 import { Button } from "@/shared/ui/primitives/button";
 import type { ExamInfoProps } from "@/shared/ui/patterns/exam/ExamInfo";
@@ -25,8 +26,9 @@ import { usePlantUmlRenderer } from "./player/plantUmlPreview";
 import { answerState } from "@/shared/ui/patterns/exam/assessment-player-types";
 import { useAttemptShortcuts } from "./shortcuts/useAttemptShortcuts";
 import { useControlsKey } from "./shortcuts/useControlsKey";
+import { useGestureKey } from "./shortcuts/useGestureKey";
 import { useSubmitKey } from "./shortcuts/useSubmitKey";
-import { playerControls } from "./shortcuts/playerControls";
+import { GESTURE_KEY_CHORD, playerControls } from "./shortcuts/playerControls";
 import { playerRulesFor } from "./question-types/player";
 
 interface AttemptRouteProps {
@@ -113,6 +115,14 @@ function ActiveAttempt({ admission, candidateCode, candidateName, exam, afterSub
       player.setOptionsView(showing ? "menu" : "controls");
       player.setOptionsOpen(!showing);
     },
+  });
+  // Alt+G switches gesture input on or off (UC-13: back to gestures after a keyboard fallback). Not while the camera is
+  // starting, over the submit confirmation, or where the student bound Alt+G to something of their own.
+  useGestureKey({
+    enabled: !player.submitted && !player.confirmOpen && gesture.offered && !gesture.starting
+      && Boolean(input.deviceResult?.cameraOk && input.deviceResult.gestureAvailable),
+    onPress: gesture.toggle,
+    yieldsTo: () => userShortcutBindings(shortcuts).some(({ chord }) => chord.code === GESTURE_KEY_CHORD.code && chord.alt && !chord.ctrl && !chord.shift && !chord.meta),
   });
   const canConfirmSubmit = input.answeringAllowed && !player.timeUp;
   // Ctrl+Shift+Enter opens the submit confirmation from any view; pressing it again while open submits the attempt.

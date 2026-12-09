@@ -29,6 +29,7 @@ export function QuestionPager({
   return (
     <div className="relative shrink-0">
       <nav
+        aria-label={strings.previousNext}
         className="absolute bottom-[calc(100%+2rem)] right-10 z-30 flex gap-1.5 [&_[data-slot=button]]:rounded!"
       >
         <Button

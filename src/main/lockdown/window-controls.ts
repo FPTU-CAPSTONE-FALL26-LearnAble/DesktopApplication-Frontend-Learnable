@@ -1,6 +1,27 @@
 import { Menu, screen, type BrowserWindow } from "electron";
 import type { WindowControlFailure } from "@shared/contracts/lockdown";
 
+const FOCUS_RETRIES = 40, FOCUS_RETRY_MS = 150;
+
+/**
+ * Puts the exam window above the taskbar and gives it, and its page, the keyboard: now, and again every 150 ms for up to
+ * 6 s until both hold focus. Windows moves focus to Explorer when full screen starts and again when the companion
+ * restarts it (touchpad gesture settings), so this runs after each. Stops by itself once the lockdown no longer holds
+ * the window on top. Returns a function that stops it earlier.
+ */
+export function claimFocus(win: BrowserWindow, cancelled: () => boolean = () => false): () => void {
+  const grab = () => {
+    if (cancelled() || win.isDestroyed() || !win.isAlwaysOnTop()) return true;
+    win.setAlwaysOnTop(true, "screen-saver");
+    win.show(); win.moveTop(); win.focus(); win.webContents.focus();
+    return win.isFocused() && win.webContents.isFocused();
+  };
+  if (grab()) return () => {};
+  let tries = 0;
+  const timer = setInterval(() => { if (grab() || ++tries >= FOCUS_RETRIES) clearInterval(timer); }, FOCUS_RETRY_MS);
+  return () => clearInterval(timer);
+}
+
 /** Fullscreen supplies a frameless presentation; leaving it restores the ordinary frame.
  * Every mutation registers its inverse first, including partially failing acquisitions. */
 export async function acquireWindowControls(win: BrowserWindow, failed: (how: WindowControlFailure) => void, focus: (focused: boolean) => void, signal?: AbortSignal): Promise<() => void> {
@@ -63,6 +84,10 @@ export async function acquireWindowControls(win: BrowserWindow, failed: (how: Wi
     change(() => win.setMaximizable(false), () => win.setMaximizable(maximizable));
     change(() => win.setResizable(false), () => win.setResizable(resizable));
     if (released || win.isDestroyed() || !win.isFullScreen() || win.isResizable() || win.isMinimizable() || win.isMaximizable() || win.isClosable() || !win.isAlwaysOnTop()) throw new Error("Window controls unavailable");
+    // Entering full screen hands focus to the shell (Explorer / taskbar) on Windows, often after the window already
+    // reports full screen, so one call is too early and the keyboard never reaches the page.
+    const stopClaiming = claimFocus(win, () => released);
+    rollback.push(stopClaiming);
     entering = false;
     return undo;
   } catch (error) { undo(); throw error; }

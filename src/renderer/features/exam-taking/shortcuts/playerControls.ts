@@ -17,6 +17,10 @@ const BUILT_IN: { chord: KeyChord; label: string }[] = [
   { chord: { ctrl: false, alt: false, shift: false, meta: false, code: "F1" }, label: t.showList },
 ];
 
+/** Listed only where gesture input can be used at all, so it never names a key that does nothing. */
+export const GESTURE_KEY_CHORD: KeyChord = { ctrl: false, alt: true, shift: false, meta: false, code: "KeyG" };
+const GESTURE_KEY = { chord: GESTURE_KEY_CHORD, label: t.toggleGestures };
+
 /** "Ctrl+Shift+KeyN" as the keys the student holds: ["Ctrl", "Shift", "N"]. */
 export function keyNames(chord: KeyChord): string[] {
   const keys: string[] = [];
@@ -44,9 +48,10 @@ export function playerControls({ shortcuts, gestures, gesturesUsable, gestureMod
   gestureMode: "keyboard" | "gesture";
 }): PlayerControls {
   const own = userShortcutBindings(shortcuts);
+  const gestureKey = gestures.enabled && gesturesUsable ? [GESTURE_KEY] : [];
   const keyboard = [
     ...own.map(({ chord, action }) => ({ action: t.shortcutActions[action], keys: keyNames(chord) })),
-    ...BUILT_IN.filter(({ chord }) => !own.some(binding => sameChord(binding.chord, chord)))
+    ...[...BUILT_IN, ...gestureKey].filter(({ chord }) => !own.some(binding => sameChord(binding.chord, chord)))
       .map(({ chord, label }) => ({ action: label, keys: keyNames(chord) })),
   ];
   const bound = Object.entries(gestures.bindings).filter(([, action]) => action !== undefined) as [keyof typeof t.gestures, keyof typeof t.gestureActions][];

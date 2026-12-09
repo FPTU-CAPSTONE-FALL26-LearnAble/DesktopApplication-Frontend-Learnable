@@ -57,6 +57,11 @@ class Companion {
     [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint count, Input[] inputs, int size);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint from, uint to, bool attach);
+    [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
     [DllImport("user32.dll", SetLastError = true)] static extern bool SystemParametersInfo(uint action, uint param, ref TouchpadParameters value, uint winIni);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint msg, IntPtr wParam, string lParam, uint flags, uint timeout, out IntPtr result);
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
@@ -221,6 +226,31 @@ class Companion {
         }
         return false;
     }
+    // Restarting explorer.exe hands it the foreground and draws a new taskbar over the exam window, and Windows refuses a plain
+    // SetForegroundWindow from a process that is not in front. Attaching to the foreground thread's input queue lets the
+    // request through. Waits for the new taskbar first (it appears after the process does), then keeps the exam window in
+    // front for a short settling period. Bounded, best effort, and only ever for a window owned by the exam process.
+    static void ReclaimForeground(IntPtr hwnd) {
+        if (!IsOwnedWindow(hwnd)) return;
+        try {
+            for (int waited = 0; waited < 2000 && FindWindow("Shell_TrayWnd", null) == IntPtr.Zero; waited += 100) Thread.Sleep(100);
+            uint me = GetCurrentThreadId();
+            for (int attempt = 0; attempt < 12; attempt++) {
+                IntPtr front = GetForegroundWindow();
+                if (front == hwnd && attempt >= 3) break;
+                uint pid;
+                uint frontThread = front == IntPtr.Zero ? 0 : GetWindowThreadProcessId(front, out pid);
+                bool attached = frontThread != 0 && frontThread != me && AttachThreadInput(me, frontThread, true);
+                try {
+                    SetWindowPos(hwnd, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040); // topmost, no move/size, show
+                    BringWindowToTop(hwnd);
+                    SetForegroundWindow(hwnd);
+                } finally { if (attached) AttachThreadInput(me, frontThread, false); }
+                Thread.Sleep(150);
+            }
+        } catch { }
+        finally { Interlocked.Exchange(ref lastPing, Environment.TickCount); }
+    }
     // Restarts explorer.exe once in the current session so Windows 11 reloads HKCU PrecisionTouchPad 3/4-finger gesture flags.
     // Ensures explorer.exe is running again before returning (even if AutoRestartShell is disabled).
     static void RestartExplorer() {
@@ -291,7 +321,7 @@ class Companion {
                 touchpadDisabled = true;
             }
             NotifyTouchpadSettingsChanged(true);
-            try { SetForegroundWindow(hwnd); } catch { }
+            ReclaimForeground(hwnd);
         } catch { }
     }
     // Restores Precision Touchpad 3- and 4-finger gesture values from the backup key and removes the backup.
