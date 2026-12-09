@@ -18,6 +18,9 @@ describe("playerControls", () => {
       { action: "Next question", keys: ["Ctrl", "Shift", "Right arrow"] },
       { action: "Choose option A", keys: ["Alt", "1"] },
       { action: "Play the question's recording again", keys: ["Ctrl", "5"] },
+      { action: "Play the question's recording, then each option's", keys: ["Ctrl", "Shift", "5"] },
+      { action: "Play an option's recording without choosing it (1 for A to 4 for D)", keys: ["Ctrl", "1 to 4"] },
+      { action: "Stop the recording", keys: ["Esc"] },
       { action: "Submit exam", keys: ["Ctrl", "Shift", "Enter"] },
       { action: "Show or hide this list", keys: ["F1"] },
     ]);
@@ -25,7 +28,8 @@ describe("playerControls", () => {
 
   it("leaves out a built-in key the student bound to something else", () => {
     const { keyboard } = playerControls({ ...base, shortcuts: [{ actionCode: "READ_FOCUSED_CONTENT", keyCombination: "Ctrl+Digit5", isEnabled: true }] });
-    expect(keyboard.map(row => row.action)).toEqual(["Read what has focus", "Submit exam", "Show or hide this list"]);
+    expect(keyboard.map(row => row.action)).toEqual(["Read what has focus", "Play the question's recording, then each option's",
+      "Play an option's recording without choosing it (1 for A to 4 for D)", "Stop the recording", "Submit exam", "Show or hide this list"]);
   });
 
   it("lists the gestures in force, or none when gesture input is off", () => {

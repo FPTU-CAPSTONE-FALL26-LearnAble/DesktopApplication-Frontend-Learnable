@@ -26,6 +26,8 @@ export interface QuestionTypeRules {
   cleared(question: AttemptQuestion, newest: AnswerValue): AnswerValue;
   /** A program can be typed into this question (`setCode`). */
   readonly takesCode: boolean;
+  /** The answer is chosen from options shown in the question, each with its own row (and its own recording). */
+  readonly choosesOptions: boolean;
   /** A text can be typed into this question (`setText`). */
   readonly takesText: boolean;
   /** A submitted answer fits this question: the same type, and its options or runtime belong to it. */

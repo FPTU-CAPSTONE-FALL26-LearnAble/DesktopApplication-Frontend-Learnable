@@ -13,6 +13,22 @@ const options = [
 ];
 
 describe("MultipleChoiceQuestion", () => {
+  it("places host actions beside the stem and options without answering", async () => {
+    const user = userEvent.setup(); const changed = vi.fn(); const played = vi.fn();
+    const { container } = render(<MultipleChoiceQuestion questionNumber={1} stem="With audio" value={null}
+      options={options} onValueChange={changed}
+      stemAction={<button type="button" onClick={() => played("stem")}>Listen to the question</button>}
+      optionAction={(id) => id === "b"
+        ? <button type="button" tabIndex={-1} onClick={() => played(id)}>Listen to option B</button>
+        : null} />);
+    await user.click(screen.getByRole("button", { name: "Listen to option B" }));
+    await user.click(screen.getByRole("button", { name: "Listen to the question" }));
+    expect(played.mock.calls).toEqual([["b"], ["stem"]]);
+    expect(changed).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /option A/ })).not.toBeInTheDocument();
+    await expectNoAxeViolations(container);
+  });
+
   it("selects the stable ID once on a short arrow press while moving focus", async () => {
     const user = userEvent.setup(); const changed = vi.fn();
     function Question() {
