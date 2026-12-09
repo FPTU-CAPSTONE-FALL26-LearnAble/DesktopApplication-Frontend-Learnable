@@ -115,7 +115,7 @@ export function ScenarioSidebar({
         }
       }}
       className={cn(
-        "mx-2 mb-2 flex max-h-[42vh] shrink-0 flex-col overflow-hidden rounded border border-border bg-background lg:mr-0 lg:max-h-none lg:w-[min(28rem,38vw)]",
+        "mx-2 mb-2 flex max-h-[42vh] shrink-0 flex-col overflow-hidden rounded border border-border-strong bg-background lg:mr-0 lg:max-h-none lg:w-[min(28rem,38vw)]",
         className,
       )}
     >

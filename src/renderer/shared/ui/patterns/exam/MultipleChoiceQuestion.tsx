@@ -182,7 +182,7 @@ export function MultipleChoiceQuestion({
                 "rounded border transition-colors",
                 selected
                   ? "border-player-selected-border bg-player-accent-soft"
-                  : "border-border bg-background",
+                  : "border-border-strong bg-background",
                 !optionDisabled && !selected && "hover:bg-muted/50",
               );
 
@@ -202,8 +202,8 @@ export function MultipleChoiceQuestion({
                     id={optionId}
                     lang={stemLang}
                     value={option.id}
+                    variant="exam"
                     disabled={optionDisabled}
-                    className="sr-only"
                   />
                   <span
                     aria-hidden

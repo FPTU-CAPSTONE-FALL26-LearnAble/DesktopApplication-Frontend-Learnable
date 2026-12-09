@@ -224,6 +224,7 @@ export const viVN: Catalog<EnStrings> = {
   },
   forgotPassword: {
     title: "Quên mật khẩu?",
+    intro: "Chọn loại tài khoản và nhập email trường cấp cho bạn.",
     pageTitle: "Khôi phục mật khẩu — LearnAble",
     backToLogin: "Quay lại đăng nhập",
     roleLabel: "Loại tài khoản của bạn",
@@ -946,11 +947,9 @@ export const viVN: Catalog<EnStrings> = {
     inputLabel: "Câu hỏi của bạn",
     inputPlaceholder: "Hỏi về tài liệu môn học…",
     emptyQuestion: "Hãy nhập câu hỏi trước.",
-    webTopicLabel: "Chủ đề tìm trên web (không bắt buộc)",
-    webTopicHint:
-      "Vài từ khoá công khai, ví dụ: cấu trúc dữ liệu cây. Để trống nếu chỉ dùng tài liệu môn học. Không nhập tên hoặc thông tin cá nhân.",
-    webTopicInvalid:
-      "Dùng 3 đến 240 ký tự: chỉ chữ, số và dấu cách, không có dãy số dài.",
+    searchWebLabel: "Tìm thêm trên web khi tài liệu môn học chưa đủ",
+    searchWebHint:
+      "Trợ lý luôn tìm trong tài liệu môn học trước. Chỉ khi tài liệu không có nguồn, trợ lý mới tìm trên web bằng các từ khoá công khai lấy từ câu hỏi của bạn.",
     startPrompt: (course: string) => `Hỏi bất cứ điều gì về ${course}.`,
     questionSuffix: (n: number) => ` — câu hỏi ${n}`,
     answerSuffix: (n: number, sources: number) => ` — câu trả lời ${n}, ${sources} nguồn`,
@@ -1023,6 +1022,13 @@ export const viVN: Catalog<EnStrings> = {
     deleteConfirm: "Xoá cuộc trò chuyện",
     deleted: "Đã xoá cuộc trò chuyện",
     deleteError: "Không xoá được cuộc trò chuyện. Hãy thử lại.",
+    deleteAll: "Xoá tất cả cuộc trò chuyện",
+    deleteAllTitle: "Xoá tất cả cuộc trò chuyện của bạn?",
+    deleteAllDescription:
+      "Mọi cuộc trò chuyện với trợ lý, ở tất cả các môn của bạn, sẽ bị xoá cùng các tin nhắn. Không thể hoàn tác.",
+    deleteAllConfirm: "Xoá tất cả",
+    deletedAll: "Đã xoá tất cả cuộc trò chuyện",
+    deleteAllError: "Không xoá được các cuộc trò chuyện. Hãy thử lại.",
     newTitle: "Cuộc trò chuyện mới",
     newDescription: "Mỗi cuộc trò chuyện thuộc một môn học. Hãy chọn môn trước khi hỏi.",
     courseLabel: "Môn học",
@@ -1063,12 +1069,6 @@ export const viVN: Catalog<EnStrings> = {
     sourceSlide: (slide: number) => `slide ${slide}`,
     untitledSource: "Nguồn không có tên",
     opensInNewTab: "mở trong thẻ mới",
-    listen: "Nghe",
-    listenTo: (index: number) => `Nghe câu trả lời ${index}`,
-    stopAudio: "Dừng",
-    stopAudioFor: (index: number) => `Dừng phát câu trả lời ${index}`,
-    audioLoading: "Đang chuẩn bị âm thanh…",
-    audioError: "Không phát được âm thanh. Câu trả lời vẫn hiện dạng chữ.",
     askError: "Không trả lời được câu hỏi.",
     retry: "Thử lại",
     voice: {

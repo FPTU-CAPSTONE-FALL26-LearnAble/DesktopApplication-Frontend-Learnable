@@ -407,7 +407,7 @@ export function PlantUmlWorkspace({
   const requirements = (
     <section
       aria-labelledby={ids.requirements}
-      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded border border-border bg-card"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded border border-border-strong bg-card"
     >
       <SectionHeader
         icon={<FileText className="size-4" />}
@@ -453,7 +453,7 @@ export function PlantUmlWorkspace({
   const codeSection = (
     <section
       aria-labelledby={ids.code}
-      className="flex min-h-[12rem] flex-1 flex-col overflow-hidden rounded border border-border bg-card"
+      className="flex min-h-[12rem] flex-1 flex-col overflow-hidden rounded border border-border-strong bg-card"
     >
       <SectionHeader
         icon={<Code2 className="size-4" />}
@@ -526,7 +526,7 @@ export function PlantUmlWorkspace({
     <section
       aria-labelledby={ids.diagram}
       aria-busy={drawingNow}
-      className="flex min-h-[10rem] flex-1 flex-col overflow-hidden rounded border border-border bg-card"
+      className="flex min-h-[10rem] flex-1 flex-col overflow-hidden rounded border border-border-strong bg-card"
     >
       <SectionHeader
         icon={<Network className="size-4" />}
@@ -646,18 +646,22 @@ export function PlantUmlWorkspace({
       className={cn("flex min-h-0 min-w-0", stacked ? "flex-row" : "flex-col")}
       style={{ flex: `${100 - requirementsShare} 1 0` }}
     >
-      {pane(100 - diagramShare, codeSection)}
-      <ResizeHandle
-        orientation={stacked ? "vertical" : "horizontal"}
-        label={strings.resizeDiagram}
-        // Vertical: left (code) share. Horizontal: bottom (diagram) share.
-        value={stacked ? 100 - diagramShare : diagramShare}
-        min={stacked ? 35 : 20}
-        max={stacked ? 80 : 65}
-        onChange={(value) => setDiagramShare(stacked ? 100 - value : value)}
-        areaRef={answerRef}
-      />
-      {pane(diagramShare, diagramSection)}
+      {pane(previewOn ? 100 - diagramShare : 100, codeSection)}
+      {previewOn ? (
+        <>
+          <ResizeHandle
+            orientation={stacked ? "vertical" : "horizontal"}
+            label={strings.resizeDiagram}
+            // Vertical: left (code) share. Horizontal: bottom (diagram) share.
+            value={stacked ? 100 - diagramShare : diagramShare}
+            min={stacked ? 35 : 20}
+            max={stacked ? 80 : 65}
+            onChange={(value) => setDiagramShare(stacked ? 100 - value : value)}
+            areaRef={answerRef}
+          />
+          {pane(diagramShare, diagramSection)}
+        </>
+      ) : null}
     </div>
   );
 
@@ -695,7 +699,7 @@ export function PlantUmlWorkspace({
           onValueChange={(value) => setTab(value as Tab)}
           className="min-h-0 flex-1"
         >
-          <div className="flex flex-col gap-2 rounded border border-border bg-card p-3">
+          <div className="flex flex-col gap-2 rounded border border-border-strong bg-card p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               {positionLabel}
               {flagButton}

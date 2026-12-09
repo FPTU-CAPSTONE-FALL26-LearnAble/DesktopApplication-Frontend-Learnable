@@ -12,7 +12,7 @@ const buttonVariants = cva(
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/80",
         outline:
-          "border-border bg-background shadow-xs hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
+          "border-border bg-background text-foreground shadow-xs hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50 aria-pressed:border-player-accent dark:aria-pressed:border-player-accent aria-pressed:bg-player-accent-soft aria-pressed:text-player-accent-soft-foreground aria-pressed:hover:bg-[color-mix(in_oklch,var(--player-accent-soft),var(--player-accent)_15%)]",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
@@ -28,12 +28,12 @@ const buttonVariants = cva(
           "border-player-accent bg-player-accent-soft text-player-accent-soft-foreground hover:bg-[color-mix(in_oklch,var(--player-accent-soft),var(--player-accent)_15%)]",
         flag: "border-player-flag-foreground bg-player-flag text-player-flag-foreground hover:bg-[color-mix(in_oklch,var(--player-flag),var(--player-flag-foreground)_12%)]",
         "outline-strong":
-          "border-border shadow-xs bg-background text-foreground hover:bg-muted",
+          "border-border-strong bg-background text-foreground shadow-xs hover:bg-muted dark:border-border-strong",
         // Flag and Reset under an exam question. Use with size="exam". Outline
         // look; the flagged look follows aria-pressed, so it always matches
         // what assistive technology announces.
         "question-action":
-          "rounded border-border bg-background font-normal shadow-xs hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50 aria-pressed:border-player-flag-border aria-pressed:bg-player-flag aria-pressed:font-medium aria-pressed:text-player-flag-foreground aria-pressed:hover:bg-player-flag/80",
+          "rounded border-border bg-background font-normal text-foreground shadow-xs hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50 aria-pressed:border-player-flag-border dark:aria-pressed:border-player-flag-border aria-pressed:bg-player-flag aria-pressed:font-medium aria-pressed:text-player-flag-foreground aria-pressed:hover:bg-player-flag/80",
         // Settings rows (exam player options). Use with size="row". The selected
         // look follows the row's state: aria-checked (radio rows), aria-pressed
         // (toggle rows) or data-selected (navigation rows), so it cannot drift
@@ -53,7 +53,7 @@ const buttonVariants = cva(
         // em: lớn theo cỡ chữ (desktop phóng thang chữ bằng --text-scale); 100% = 8px/16px/12px như cũ.
         xl: "gap-[0.5em] p-[0.75em] text-base has-data-[icon=inline-end]:pr-[0.75em] has-data-[icon=inline-start]:pl-[0.75em]",
         // exam: đúng mức tối thiểu 44×44 CSS px ở 100%, lớn theo --text-scale.
-        exam: "min-h-[calc(2.75rem*var(--text-scale))] gap-[0.5em] border-2 p-[0.75em] text-base has-data-[icon=inline-end]:pr-[0.75em] has-data-[icon=inline-start]:pl-[0.75em]",
+        exam: "min-h-[calc(2.75rem*var(--text-scale))] gap-[0.5em] border-[1.5px] p-[0.75em] text-base has-data-[icon=inline-end]:pr-[0.75em] has-data-[icon=inline-start]:pl-[0.75em]",
         "exam-compact": "min-h-[calc(2.75rem*var(--text-scale))] min-w-[calc(2.75rem*var(--text-scale))] gap-1.5 px-2 py-0 text-sm",
         "icon-exam":
           "size-[calc(2.75rem*var(--text-scale))] [&_svg]:!size-[calc(1.5rem*var(--text-scale))] [&_svg]:stroke-[2]",
@@ -72,9 +72,9 @@ const buttonVariants = cva(
     },
     compoundVariants: [
       {
-        variant: ["outline", "outline-strong"],
+        variant: ["outline", "outline-strong", "question-action"],
         size: ["exam", "icon-exam"],
-        class: "border-2 border-input-border dark:border-input-border",
+        class: "border-[1.5px] border-input-border dark:border-input-border",
       },
     ],
     defaultVariants: {

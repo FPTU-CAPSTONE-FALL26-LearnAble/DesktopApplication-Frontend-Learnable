@@ -29,14 +29,12 @@ export function QuestionPager({
   return (
     <div className="relative shrink-0">
       <nav
-        aria-label={strings.previousNext}
         className="absolute bottom-[calc(100%+2rem)] right-10 z-30 flex gap-1.5 [&_[data-slot=button]]:rounded!"
       >
         <Button
-          variant="ghost"
-          size="icon-xl"
-          className="rounded border border-border bg-muted text-muted-foreground hover:bg-player-accent hover:text-player-accent-foreground"
-          aria-label={strings.previous}
+          variant="outline-strong"
+          size="xl"
+          className="rounded"
           disabled={view === "contents"}
           onClick={() => {
             if (view === "review") {
@@ -49,12 +47,12 @@ export function QuestionPager({
           }}
         >
           <ChevronLeft aria-hidden />
+          <span>{strings.previous}</span>
         </Button>
         <Button
-          variant="ghost"
-          size="icon-xl"
-          className="rounded border border-border bg-muted text-muted-foreground hover:bg-player-accent hover:text-player-accent-foreground"
-          aria-label={strings.next}
+          variant="outline-strong"
+          size="xl"
+          className="rounded"
           disabled={view === "review"}
           onClick={() => {
             if (view === "contents") {
@@ -66,6 +64,7 @@ export function QuestionPager({
             }
           }}
         >
+          <span>{strings.next}</span>
           <ChevronRight aria-hidden />
         </Button>
       </nav>

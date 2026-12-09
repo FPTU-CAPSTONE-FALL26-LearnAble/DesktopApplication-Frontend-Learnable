@@ -239,6 +239,7 @@ export const en = {
   },
   forgotPassword: {
     title: "Forgot your password?",
+    intro: "Choose your account type and enter your university email.",
     pageTitle: "Password recovery — LearnAble",
     backToLogin: "Back to sign in",
     roleLabel: "Your account type",
@@ -994,11 +995,9 @@ export const en = {
     inputLabel: "Your question",
     inputPlaceholder: "Ask about your course material…",
     emptyQuestion: "Type your question first.",
-    webTopicLabel: "Web search topic (optional)",
-    webTopicHint:
-      "A few public keywords, for example: tree data structure. Leave it empty to use your course materials only. Do not type names or personal details.",
-    webTopicInvalid:
-      "Use 3 to 240 characters: letters, numbers and spaces only, and no long numbers.",
+    searchWebLabel: "Also search the web when the course materials are not enough",
+    searchWebHint:
+      "Your course materials are always searched first. Only when they have no source does the assistant search the web, using public keywords from your question.",
     startPrompt: (course: string) => `Ask anything about ${course}.`,
     /** Read after the visible "You" / "Assistant" label of a message heading. */
     questionSuffix: (n: number) => ` — question ${n}`,
@@ -1075,6 +1074,13 @@ export const en = {
     deleteConfirm: "Delete conversation",
     deleted: "Conversation deleted",
     deleteError: "The conversation could not be deleted. Try again.",
+    deleteAll: "Delete all conversations",
+    deleteAllTitle: "Delete all your conversations?",
+    deleteAllDescription:
+      "Every conversation with the assistant, in all of your courses, will be removed with its messages. This cannot be undone.",
+    deleteAllConfirm: "Delete all",
+    deletedAll: "All conversations deleted",
+    deleteAllError: "The conversations could not be deleted. Try again.",
     newTitle: "New conversation",
     newDescription: "A conversation covers one course. Choose it before you ask.",
     courseLabel: "Course",
@@ -1120,12 +1126,6 @@ export const en = {
     sourceSlide: (slide: number) => `slide ${slide}`,
     untitledSource: "Untitled source",
     opensInNewTab: "opens in a new tab",
-    listen: "Listen",
-    listenTo: (index: number) => `Listen to answer ${index}`,
-    stopAudio: "Stop",
-    stopAudioFor: (index: number) => `Stop playing answer ${index}`,
-    audioLoading: "Preparing audio…",
-    audioError: "The audio could not be played. The answer is still shown as text.",
     askError: "The question could not be answered.",
     retry: "Try again",
     voice: {

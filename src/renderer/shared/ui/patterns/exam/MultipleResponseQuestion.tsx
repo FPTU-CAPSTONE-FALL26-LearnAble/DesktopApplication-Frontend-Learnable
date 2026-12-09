@@ -134,7 +134,7 @@ export function MultipleResponseQuestion({
                 "rounded border transition-colors",
                 selected
                   ? "border-player-selected-border bg-player-accent-soft"
-                  : "border-border bg-background",
+                  : "border-border-strong bg-background",
                 !optionDisabled && !selected && "hover:bg-muted/50",
               );
 

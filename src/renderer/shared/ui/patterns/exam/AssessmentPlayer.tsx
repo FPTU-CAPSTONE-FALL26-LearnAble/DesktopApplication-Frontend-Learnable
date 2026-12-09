@@ -402,7 +402,7 @@ export function AssessmentPlayer({
                 ref={scenarioButtonRef}
                 data-player-scenario
                 type="button"
-                variant={scenarioOpen ? "default" : "outline"}
+                variant={scenarioOpen ? "default" : "outline-strong"}
                 size="xl"
                 className="rounded"
                 aria-expanded={scenarioOpen}
@@ -424,7 +424,7 @@ export function AssessmentPlayer({
             <Button
               ref={optionsButtonRef}
               data-player-options
-              variant="outline"
+              variant="outline-strong"
               size="xl"
               className="rounded"
               aria-label={vi.exam.player.openOptions}
@@ -476,7 +476,7 @@ export function AssessmentPlayer({
               className={
                 coding
                   ? "flex min-h-0 w-full flex-1 flex-col p-2 pt-0"
-                  : "mx-2 mb-2 flex min-h-0 flex-1 flex-col overflow-y-auto rounded border border-border bg-background px-4 py-8 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring focus-visible:outline-solid sm:px-8 sm:py-10"
+                  : "mx-2 mb-2 flex min-h-0 flex-1 flex-col overflow-y-auto rounded border border-border-strong bg-background px-4 py-8 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-ring focus-visible:outline-solid sm:px-8 sm:py-10"
               }
             >
               {coding ? (
@@ -557,7 +557,7 @@ export function AssessmentPlayer({
               )}
             </ContentRegion>
             {useStrip ? (
-              <div className="mx-2 mb-2 flex shrink-0 items-stretch gap-1 rounded border border-border bg-background p-1 shadow-xs">
+              <div className="mx-2 mb-2 flex shrink-0 items-stretch gap-1 rounded border border-border-strong bg-background p-1 shadow-xs">
                 <QuestionStrip
                   className="flex-1"
                   questions={navigatorItems}

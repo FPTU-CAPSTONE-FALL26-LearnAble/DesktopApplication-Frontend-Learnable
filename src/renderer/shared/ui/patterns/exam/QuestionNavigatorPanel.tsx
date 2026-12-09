@@ -126,13 +126,13 @@ export function QuestionNavigatorPanel({
   return (
     <div className={cn("flex min-h-0 flex-col gap-2", className)}>
       {timer ? (
-        <div className="shrink-0 rounded border border-border bg-background p-3">
+        <div className="shrink-0 rounded border border-border-strong bg-background p-3">
           {timer}
         </div>
       ) : null}
       <aside
         aria-label={strings.heading}
-        className="flex min-h-0 flex-col gap-4 rounded border border-border bg-background p-3"
+        className="flex min-h-0 flex-col gap-4 rounded border border-border-strong bg-background p-3"
       >
         <div className="flex shrink-0 flex-col gap-2 border-b border-border pb-4">
           <Button

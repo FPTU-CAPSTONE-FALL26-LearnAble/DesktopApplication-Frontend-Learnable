@@ -130,7 +130,8 @@ describe("PlantUmlWorkspace", () => {
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
-    expect(screen.getByText(/The diagram preview is off/)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Diagram" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("separator", { name: "Resize code and diagram" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Draw diagram/ }));
     expect(onRender).toHaveBeenCalledTimes(1);
   });

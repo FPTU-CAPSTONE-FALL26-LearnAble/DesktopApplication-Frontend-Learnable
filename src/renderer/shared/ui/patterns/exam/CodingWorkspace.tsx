@@ -383,7 +383,7 @@ export function CodingWorkspace({
   const problem = (
     <section
       aria-labelledby={ids.problem}
-      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded border border-border bg-card"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded border border-border-strong bg-card"
     >
       <SectionHeader
         icon={<FileText className="size-4" />}
@@ -463,7 +463,7 @@ export function CodingWorkspace({
   const codeSection = (
     <section
       aria-labelledby={ids.code}
-      className="flex min-h-[16rem] flex-1 flex-col overflow-hidden rounded border border-border bg-card"
+      className="flex min-h-[16rem] flex-1 flex-col overflow-hidden rounded border border-border-strong bg-card"
     >
       <SectionHeader
         icon={<Code2 className="size-4" />}
@@ -536,7 +536,7 @@ export function CodingWorkspace({
     <section
       aria-labelledby={ids.results}
       aria-busy={running}
-      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded border border-border bg-card"
+      className="flex min-h-0 flex-1 flex-col overflow-hidden rounded border border-border-strong bg-card"
     >
       <SectionHeader
         icon={<SquareTerminal className="size-4" />}
@@ -632,7 +632,7 @@ export function CodingWorkspace({
         >
           <div
             className={cn(
-              "flex flex-col gap-2 rounded border border-border bg-card p-3",
+              "flex flex-col gap-2 rounded border border-border-strong bg-card p-3",
               expanded && "hidden",
             )}
           >

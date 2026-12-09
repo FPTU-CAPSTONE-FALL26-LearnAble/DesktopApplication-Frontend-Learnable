@@ -59,7 +59,13 @@ describe("Button primitive", () => {
       </Button>,
     );
     const flag = screen.getByRole("button", { name: "Flagged" });
-    expect(flag).toHaveClass("aria-pressed:bg-player-flag", "aria-pressed:border-player-flag-border");
+    expect(flag).toHaveClass(
+      "border-[1.5px]",
+      "border-input-border",
+      "text-foreground",
+      "aria-pressed:bg-player-flag",
+      "aria-pressed:border-player-flag-border",
+    );
     expect(flag).not.toHaveClass("bg-player-flag");
     expect(flag).toHaveAttribute("data-variant", "question-action");
   });
