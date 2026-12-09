@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { announce } from "@/shared/a11y/announcer";
 import { cues } from "@/lib/audio/cues";
 import { createDebugLogger } from "@/lib/debug";
@@ -30,17 +30,21 @@ const SPEECH: Record<PresenceChange["condition"], { warn: string; clear: string 
  * announce(), so a screen reader and the app's own read-aloud both say it, with the warning tone; the state drives the
  * on-screen notice.
  *
- * Neither is logged or flagged to the exam service: its activity log accepts only its own event codes and has none
- * for presence, and only staff can file an integrity report. When the face model or the camera cannot be opened, this
- * stays silent; the exam goes on.
+ * `onChange` hears every change so the session can log it (PERSON_NOT_DETECTED, MULTIPLE_PERSONS_DETECTED, …); this
+ * hook knows nothing of the activity log. When the face model or the camera cannot be opened, this stays silent; the
+ * exam goes on.
  */
-export function usePresenceMonitor({ deviceId, enabled, start = startPresenceWatch, tracker: trackerOptions }: {
+export function usePresenceMonitor({ deviceId, enabled, start = startPresenceWatch, tracker: trackerOptions, onChange }: {
   deviceId: string | null;
   enabled: boolean;
+  /** Hears each change as it is said (start, remind, clear), e.g. to log it. */
+  onChange?: (change: PresenceChange) => void;
   start?: (options: PresenceWatchOptions) => Promise<PresenceWatch>;
   tracker?: PresenceTrackerOptions;
 }): PresenceState {
   const [state, setState] = useState<PresenceState>(CLEAR);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
   const active = enabled && deviceId !== null;
 
   useEffect(() => {
@@ -59,6 +63,7 @@ export function usePresenceMonitor({ deviceId, enabled, start = startPresenceWat
         if (changes.length === 0) return;
         setState({ away: tracker.away, crowded: tracker.crowded });
         for (const { condition, change } of changes) {
+          onChangeRef.current?.({ condition, change });
           if (change === "clear") {
             announce(SPEECH[condition].clear);
           } else {

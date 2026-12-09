@@ -99,6 +99,19 @@ it("warns about another person in frame, and says when the student is alone agai
   expect(announce).toHaveBeenLastCalledWith(examPlayer.aloneInFrame);
 });
 
+it("tells the caller each change in the order it is said", async () => {
+  const watch = fakeWatch();
+  const onChange = vi.fn();
+  renderHook(() => usePresenceMonitor({ deviceId: "cam", enabled: true, start: watch.start, tracker, onChange }));
+  await act(async () => {});
+  watch.feed([0, 0, 0, 2, 2, 2]);
+  expect(onChange.mock.calls.map(([change]) => change)).toEqual([
+    { condition: "away", change: "start" },
+    { condition: "away", change: "clear" },
+    { condition: "crowded", change: "start" },
+  ]);
+});
+
 it("shows the notice for each condition, without a live region, since the message is already spoken", () => {
   const { rerender } = render(<PresenceNotice state={{ away: false, crowded: false }} />);
   expect(screen.queryByTestId("presence-notice")).toBeNull();

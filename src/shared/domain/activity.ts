@@ -68,6 +68,14 @@ export interface ActivityEventMap {
   CAMERA_RESTORED: Record<string, never>;
   RECORDING_INTERRUPTED: { reasonCode: "EncoderError" | "StorageFull" | "DeviceLost" | "AppSuspended" | "Unknown" };
   RECORDING_RESUMED: Record<string, never>;
+  /** No one has been in the camera frame for a while (the moment MSG16 is said). */
+  PERSON_NOT_DETECTED: Record<string, never>;
+  /** The student is back in frame after PERSON_NOT_DETECTED. */
+  PERSON_DETECTED: Record<string, never>;
+  /** More than one person has been in frame for a while; the exam service flags the session. */
+  MULTIPLE_PERSONS_DETECTED: Record<string, never>;
+  /** Only one person is in frame again. */
+  MULTIPLE_PERSONS_CLEARED: Record<string, never>;
 }
 export type ActivityEventType = keyof ActivityEventMap;
 /** One observation, before the recorder numbers and times it. */
