@@ -6,22 +6,33 @@ import { desktopVi } from "@shared/strings/desktop.vi";
  * Namespaces whose Vietnamese copy is written. Add one here when it is translated: from then on it may no longer
  * point at the English object, and none of its words may still be the English ones (except the names below).
  */
-const TRANSLATED: readonly (keyof typeof desktop)[] = [];
+const TRANSLATED: readonly (keyof typeof desktop)[] = [
+  "boot", "suspension", "signInAgain", "serviceConnectivity", "blockedResource", "demoRecovery",
+];
 
 /** Words that are the same in both languages. */
 const SAME_IN_BOTH = new Set(["LearnAble", "NVDA", "OK", "F1", "Esc", "Ctrl", "Alt", "Shift", "Enter", "Tab"]);
 
-/** Sample arguments for a catalog function: numbers, then strings, as the English function's arity asks. */
-const sample = (fn: (...args: never[]) => unknown) => fn(...(Array.from({ length: fn.length }, (_, i) => (i === 0 ? 2 : "x")) as never[]));
+/** Sample arguments to try on a catalog function, as many as its arity asks: a number first, then strings or lists. */
+const SAMPLES: ((index: number) => unknown)[] = [
+  (i) => (i === 0 ? 2 : "x"),
+  () => "x",
+  () => ["x", "y"],
+  (i) => (i === 0 ? ["x", "y"] : 2),
+];
 
-/** Every leaf of a catalog as [path, value], calling functions with sample arguments. */
+/** Every leaf of a catalog as [path, value], calling functions with the first sample arguments they accept. */
 function leaves(value: unknown, path = ""): [string, unknown][] {
   if (typeof value === "function") {
-    try {
-      return leaves(sample(value as (...args: never[]) => unknown), `${path}()`);
-    } catch {
-      return [[`${path}()`, "<throws on sample arguments>"]];
+    const fn = value as (...args: unknown[]) => unknown;
+    for (const make of SAMPLES) {
+      try {
+        return leaves(fn(...Array.from({ length: fn.length }, (_, i) => make(i))), `${path}()`);
+      } catch {
+        // try the next shape of arguments
+      }
     }
+    return [[`${path}()`, `<${path} throws on every sample>`]];
   }
   if (Array.isArray(value)) return value.flatMap((item, i) => leaves(item, `${path}[${i}]`));
   if (value && typeof value === "object") return Object.entries(value).flatMap(([key, item]) => leaves(item, path ? `${path}.${key}` : key));
