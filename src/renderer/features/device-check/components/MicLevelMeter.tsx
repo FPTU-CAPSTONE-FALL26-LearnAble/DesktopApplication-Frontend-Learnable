@@ -13,11 +13,12 @@ function levelZone(level: number): LevelZone {
   return "quiet";
 }
 
-const zoneText: Record<LevelZone, string> = {
-  quiet: t.ui.mic.levelQuiet,
-  ok: t.ui.mic.levelOk,
-  loud: t.ui.mic.levelLoud,
-};
+/** Keys, not words: the words are read when the meter renders, in the interface language of the moment. */
+const zoneText = {
+  quiet: "levelQuiet",
+  ok: "levelOk",
+  loud: "levelLoud",
+} as const satisfies Record<LevelZone, keyof typeof t.ui.mic>;
 
 const zoneBarColor: Record<LevelZone, string> = {
   quiet: "bg-yellow-500 dark:bg-yellow-400",
@@ -33,7 +34,7 @@ export function MicLevelMeter({ level }: { level: number }) {
   const clamped = Math.max(0, Math.min(1, level));
   const lit = Math.round(clamped * LEVEL_SEGMENTS);
   const zone = levelZone(clamped);
-  const label = zoneText[zone];
+  const label = t.ui.mic[zoneText[zone]];
 
   return (
     <div

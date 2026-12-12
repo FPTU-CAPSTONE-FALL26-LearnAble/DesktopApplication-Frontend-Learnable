@@ -2,8 +2,9 @@
  * Desktop-owned copy: every screen, spoken message and notice this repo writes itself.
  *
  * Copy shared with the web app lives in `src/renderer/shared/strings/en.ts`, synced from learnable-web (never edit
- * it here). Renderer code imports both through `@/strings`; the main process imports this file directly. English
- * only, per SRS §5.2 ("All documents, screens and messages are in English").
+ * it here). Renderer code imports both through `@/strings`, which follows the interface language; the main process
+ * imports this file directly. This file is the English copy; its Vietnamese translation is `desktop.vi.ts`, with the
+ * same shape. English is the default (SRS §5.2); Vietnamese appears only once the student chooses it.
  *
  * Only types from `@shared/domain` and `@shared/contracts` may be imported here, so the main process can use it too.
  */

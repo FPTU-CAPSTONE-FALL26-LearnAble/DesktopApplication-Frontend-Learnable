@@ -4,6 +4,9 @@
  */
 const TIME_ZONE = "Asia/Ho_Chi_Minh";
 
+// Numeric only, so the output is the same in both interface languages: kept "en-GB" on purpose rather than
+// localDateFormat(), which in Vietnamese would put the time before the date.
+
 const timeFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: TIME_ZONE,
   hour: "2-digit",

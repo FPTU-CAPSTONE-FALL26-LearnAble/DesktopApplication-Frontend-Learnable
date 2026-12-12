@@ -6,23 +6,26 @@ import { examPlayer } from "@/strings";
 
 const t = examPlayer.controls;
 
+/** A built-in key's label: a key of `t`, read when the list is built, so it is in the interface language of the moment. */
+type LabelKey = "replayAudio" | "playEveryRecording" | "playOptionRecording" | "chooseHeardOption" | "nextHeardOption" | "previousHeardOption" | "stopRecording" | "submitExam" | "showList" | "toggleGestures";
+
 /** The player's own keys that are always on, unless the student bound the same keys to something else. */
-const BUILT_IN: { chord: KeyChord; label: string }[] = [
-  { chord: { ctrl: true, alt: false, shift: false, meta: false, code: "Digit5" }, label: t.replayAudio },
-  { chord: { ctrl: true, alt: false, shift: true, meta: false, code: "Digit5" }, label: t.playEveryRecording },
+const BUILT_IN: { chord: KeyChord; label: LabelKey }[] = [
+  { chord: { ctrl: true, alt: false, shift: false, meta: false, code: "Digit5" }, label: "replayAudio" },
+  { chord: { ctrl: true, alt: false, shift: true, meta: false, code: "Digit5" }, label: "playEveryRecording" },
   // Ctrl+1 … Ctrl+4, listed once; "OptionDigits" is a display name only, never a key the browser reports.
-  { chord: { ctrl: true, alt: false, shift: false, meta: false, code: "OptionDigits" }, label: t.playOptionRecording },
-  { chord: { ctrl: true, alt: false, shift: false, meta: false, code: "Enter" }, label: t.chooseHeardOption },
-  { chord: { ctrl: true, alt: false, shift: false, meta: false, code: "ArrowRight" }, label: t.nextHeardOption },
-  { chord: { ctrl: true, alt: false, shift: false, meta: false, code: "ArrowLeft" }, label: t.previousHeardOption },
-  { chord: { ctrl: false, alt: false, shift: false, meta: false, code: "Escape" }, label: t.stopRecording },
-  { chord: { ctrl: true, alt: false, shift: true, meta: false, code: "Enter" }, label: t.submitExam },
-  { chord: { ctrl: false, alt: false, shift: false, meta: false, code: "F1" }, label: t.showList },
+  { chord: { ctrl: true, alt: false, shift: false, meta: false, code: "OptionDigits" }, label: "playOptionRecording" },
+  { chord: { ctrl: true, alt: false, shift: false, meta: false, code: "Enter" }, label: "chooseHeardOption" },
+  { chord: { ctrl: true, alt: false, shift: false, meta: false, code: "ArrowRight" }, label: "nextHeardOption" },
+  { chord: { ctrl: true, alt: false, shift: false, meta: false, code: "ArrowLeft" }, label: "previousHeardOption" },
+  { chord: { ctrl: false, alt: false, shift: false, meta: false, code: "Escape" }, label: "stopRecording" },
+  { chord: { ctrl: true, alt: false, shift: true, meta: false, code: "Enter" }, label: "submitExam" },
+  { chord: { ctrl: false, alt: false, shift: false, meta: false, code: "F1" }, label: "showList" },
 ];
 
 /** Listed only where gesture input can be used at all, so it never names a key that does nothing. */
 export const GESTURE_KEY_CHORD: KeyChord = { ctrl: false, alt: true, shift: false, meta: false, code: "KeyG" };
-const GESTURE_KEY = { chord: GESTURE_KEY_CHORD, label: t.toggleGestures };
+const GESTURE_KEY: { chord: KeyChord; label: LabelKey } = { chord: GESTURE_KEY_CHORD, label: "toggleGestures" };
 
 /** "Ctrl+Shift+KeyN" as the keys the student holds: ["Ctrl", "Shift", "N"]. */
 export function keyNames(chord: KeyChord): string[] {
@@ -54,7 +57,7 @@ export function playerControls({ shortcuts, gestures, gesturesUsable, gestureMod
   const gestureKey = gestures.enabled && gesturesUsable ? [GESTURE_KEY] : [];
   const keyboard = [
     ...own.map(({ chord, action }) => ({ action: t.shortcutActions[action], keys: keyNames(chord) })),
-    ...[...BUILT_IN, ...gestureKey].filter(({ chord }) => !own.some(binding => sameChord(binding.chord, chord)))
+    ...[...BUILT_IN, ...gestureKey].map(({ chord, label }) => ({ chord, label: t[label] })).filter(({ chord }) => !own.some(binding => sameChord(binding.chord, chord)))
       .map(({ chord, label }) => ({ action: label, keys: keyNames(chord) })),
   ];
   const bound = Object.entries(gestures.bindings).filter(([, action]) => action !== undefined) as [keyof typeof t.gestures, keyof typeof t.gestureActions][];
