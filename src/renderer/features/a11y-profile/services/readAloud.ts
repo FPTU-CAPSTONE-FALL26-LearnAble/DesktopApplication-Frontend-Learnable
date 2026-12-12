@@ -25,6 +25,48 @@ export function speakNow(text: string): void {
   speakFresh(synth, [utterance(text, null)]);
 }
 
+/** Speech that runs between recorded clips: `done` settles true when it was said through, false when cut off. */
+export interface SpokenStep {
+  done: Promise<boolean>;
+  cancel(): void;
+}
+
+/**
+ * Says `text` with the computer voice, whether or not Read aloud is on, and reports when it ends, so the next recorded
+ * clip starts only after it. Chromium sometimes never fires `end`, so a generous limit settles it anyway. Without speech
+ * synthesis (tests, a broken voice) it settles true at once and the clips still play.
+ */
+export function speakAndWait(text: string): SpokenStep {
+  const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
+  if (!synth || typeof SpeechSynthesisUtterance === "undefined" || !text.trim()) {
+    return { done: Promise.resolve(true), cancel: () => {} };
+  }
+  let settle: (finished: boolean) => void = () => {};
+  const done = new Promise<boolean>((resolve) => {
+    let settled = false;
+    let limit: ReturnType<typeof setTimeout> | undefined;
+    settle = (finished) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(limit);
+      resolve(finished);
+    };
+    const spoken = utterance(text, null);
+    spoken.onend = () => settle(true);
+    spoken.onerror = () => settle(false);
+    const rate = spoken.rate > 0 ? spoken.rate : 1;
+    limit = setTimeout(() => settle(true), 3000 + (text.length * 120) / rate);
+    speakFresh(synth, [spoken]);
+  });
+  return {
+    done,
+    cancel: () => {
+      settle(false);
+      synth.cancel();
+    },
+  };
+}
+
 /**
  * Pauses or resumes the active computer voice speech without turning Read aloud off.
  * Returns true if speech was paused or resumed, false when nothing is speaking.

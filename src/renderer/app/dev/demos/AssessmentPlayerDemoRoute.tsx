@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ExamQuestion } from "@shared/domain/exam";
+import type { AttemptQuestionType, AttemptSnapshot } from "@shared/domain/attempt";
+import type { ClipLoader } from "@/api/examAudio";
+import type { QuestionKind } from "@/shared/ui/patterns/exam/assessment-player-types";
 import { DEFAULT_GESTURE_SETTINGS } from "@shared/domain/gestures";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { announce } from "@/shared/a11y/announcer";
@@ -16,13 +19,17 @@ import { a11ySettingsStore } from "@/features/a11y-profile";
 import { examPlayer } from "@/strings";
 import {
   applyGestureAction,
+  chooseOptionById,
   GestureCamera,
   GestureIndicator,
   playerControls,
+  QuestionAudioControls,
+  questionAudioActions,
   readFocusedContent,
   SubmitConfirmDialog,
   SubmittedScreen,
   useGestureInput,
+  useQuestionAudio,
   useSubmitKey,
 } from "@/features/exam-taking";
 import { CheckOutPanel } from "@/features/exam-day";
@@ -30,6 +37,7 @@ import { useDemoCues } from "./useDemoCues";
 import {
   assessmentPlayerCandidate,
   assessmentPlayerQuestions,
+  assessmentPlayerRecordings,
   assessmentPlayerTitle,
 } from "@/app/dev/demos/data/assessmentPlayer";
 
@@ -49,6 +57,49 @@ const demoGestureQuestions: ExamQuestion[] = assessmentPlayerQuestions.map((ques
     text: typeof option === "string" ? option : option.text,
   })),
 }));
+
+const ATTEMPT_TYPES: Record<QuestionKind, AttemptQuestionType> = {
+  single: "Single", multi: "Multiple", essay: "Essay", textarea: "Essay", coding: "Coding",
+};
+const NEVER_EXPIRES = "2099-01-01T00:00:00Z";
+const recording = (key: string) => {
+  const url = assessmentPlayerRecordings[key];
+  return url ? { url, expiresAt: NEVER_EXPIRES } : null;
+};
+
+/**
+ * The demo questions as the exam service's attempt would carry them, so the real question audio runs here: speakers
+ * beside recorded items, Ctrl+5 / Ctrl+1–4, and the Ctrl+Shift+5 read-through.
+ */
+const demoAudioSnapshot = {
+  attemptId: "demo-attempt",
+  scenario: null,
+  questions: assessmentPlayerQuestions.map((question, index) => ({
+    attemptQuestionId: question.id,
+    questionType: ATTEMPT_TYPES[question.kind],
+    position: index + 1,
+    content: question.prompt,
+    maxWords: null,
+    audio: recording(question.id),
+    answerFormat: question.essay?.format ?? null,
+    options: (question.options ?? []).map((option, optionIndex) => {
+      const optionId = typeof option === "string" ? option : option.id;
+      return {
+        optionId,
+        position: optionIndex + 1,
+        label: LETTERS[optionIndex] ?? String(optionIndex + 1),
+        content: typeof option === "string" ? option : option.text,
+        audio: recording(`${question.id}/${optionId}`),
+      };
+    }),
+  })),
+} as unknown as AttemptSnapshot;
+
+/** Hands the bundled recordings straight to the player; the real loader fetches them through main. */
+const demoClips: ClipLoader = {
+  load: async (request) => request.link?.url ?? null,
+  dispose: () => {},
+};
 
 export function AssessmentPlayerDemoRoute() {
   const [answers, setAnswers] = useState<Answers>({});
@@ -70,6 +121,18 @@ export function AssessmentPlayerDemoRoute() {
     if (typeof value === "string" || Array.isArray(value)) gestureAnswers[id] = value;
   }
 
+  /** What gestures and Ctrl+Enter answer through: the demo's own answers. */
+  const actionTarget = {
+    questions: demoGestureQuestions,
+    navigation,
+    navigate: setNavigation,
+    answers: gestureAnswers,
+    select: (questionId: string, optionId: string) =>
+      setAnswers((previous) => ({ ...previous, [questionId]: optionId })),
+    setSelection: (questionId: string, optionIds: string[]) =>
+      setAnswers((previous) => ({ ...previous, [questionId]: optionIds })),
+  };
+
   const gesture = useGestureInput({
     settings: DEFAULT_GESTURE_SETTINGS,
     autoStart: false,
@@ -77,18 +140,16 @@ export function AssessmentPlayerDemoRoute() {
     debug: false,
     onAction: (action) => {
       if (action === "read") { readFocusedContent(); return; }
-      applyGestureAction(action, {
-        questions: demoGestureQuestions,
-        navigation,
-        navigate: setNavigation,
-        answers: gestureAnswers,
-        select: (questionId, optionId) =>
-          setAnswers((previous) => ({ ...previous, [questionId]: optionId })),
-        setSelection: (questionId, optionIds) =>
-          setAnswers((previous) => ({ ...previous, [questionId]: optionIds })),
-      });
+      applyGestureAction(action, actionTarget);
     },
   });
+
+  const audio = useQuestionAudio(
+    demoAudioSnapshot,
+    navigation.view === "question" ? navigation.questionId : null,
+    demoClips,
+    (optionId) => chooseOptionById(actionTarget, optionId),
+  );
 
   const tones = useDemoCues({ questions: assessmentPlayerQuestions, answers, flagged, navigation });
 
@@ -231,6 +292,8 @@ export function AssessmentPlayerDemoRoute() {
         onContrastChange={setContrast}
         textScale={textScale}
         onTextScaleChange={setTextScale}
+        questionActions={questionAudioActions(audio)}
+        feedback={audio.question ? <QuestionAudioControls player={audio} /> : undefined}
         controls={controls}
         controlsShortcut={examPlayer.controls.openKey}
         onAnswerChange={(questionId, value) =>

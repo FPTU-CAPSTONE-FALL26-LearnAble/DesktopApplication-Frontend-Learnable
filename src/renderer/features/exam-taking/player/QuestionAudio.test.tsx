@@ -30,8 +30,8 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); delete (window as { learnable?: unknown }).learnable; });
 
 /** The player's slots as the shared player places them, plus the button above essay and coding questions. */
-function Harness({ questionId, loader }: { questionId: string | null; loader?: ClipLoader }) {
-  const player = useQuestionAudio(snapshot, questionId, loader);
+function Harness({ questionId, loader, choose }: { questionId: string | null; loader?: ClipLoader; choose?: (optionId: string) => void }) {
+  const player = useQuestionAudio(snapshot, questionId, loader, choose);
   const actions = questionAudioActions(player);
   return <>
     <QuestionAudioControls player={player} />
@@ -90,18 +90,144 @@ it("Ctrl+number plays that option, and Esc stops it", async () => {
   expect(screen.queryByRole("button", { name: examPlayer.stopAudio })).toBeNull();
 });
 
-it("Ctrl+Shift+5 plays the question, then each option with a clip, and a new request ends the run", async () => {
+/**
+ * A computer voice that logs what it says into `played` ("say:…") and finishes each line on the next tick, or, with
+ * `hold`, only when the returned `finish` is called: a test can act while a line is still being said.
+ */
+const withSpeech = ({ hold = false } = {}) => {
+  vi.stubGlobal("SpeechSynthesisUtterance", class {
+    rate = 1; lang = ""; onend: (() => void) | null = null; onerror: (() => void) | null = null;
+    constructor(readonly text: string) {}
+  });
+  const pending: { onend: (() => void) | null }[] = [];
+  vi.stubGlobal("speechSynthesis", {
+    paused: false, speaking: false, resume() {},
+    cancel() { pending.length = 0; },
+    speak(u: { text: string; onend: (() => void) | null }) {
+      played.push("say:" + u.text);
+      pending.push(u);
+      if (!hold) setTimeout(() => { if (pending.includes(u)) u.onend?.(); }, 0);
+    },
+  });
+  return { finish: () => act(() => { pending.at(-1)?.onend?.(); }) };
+};
+
+it("Ctrl+Shift+5 reads the question through: lead-in, question, \"Option A\" before each option, then the end line", async () => {
   withScreenReader(false);
+  withSpeech();
   render(<Harness questionId={Q} loader={loader()} />);
   await act(async () => {});
   await userEvent.keyboard("{Control>}{Shift>}5{/Shift}{/Control}");
-  await waitFor(() => expect(played).toEqual(["blob:question"]));
+  await waitFor(() => expect(played).toEqual([
+    "say:" + examPlayer.readingIntro(1, 1, examPlayer.readingKindSingle, 2), "blob:question",
+  ]));
   act(() => clips.at(-1)!.onended?.());
-  await waitFor(() => expect(played).toEqual(["blob:question", "blob:" + OPT]));
+  await waitFor(() => expect(played.at(-1)).toBe("blob:" + OPT));
+  expect(played.at(-2)).toBe("say:" + examPlayer.readingOption("A"));
   act(() => clips.at(-1)!.onended?.());
+  // B has no recording: the computer voice reads its label and text, and the end line follows the end tone.
+  await waitFor(() => expect(played.slice(4)).toEqual([
+    `say:${examPlayer.readingOption("B")} Stack`, "say:" + examPlayer.readingEnd(1),
+  ]), { timeout: 2000 });
+});
+
+it("says a recording's text when it cannot be loaded, and a new request ends the run", async () => {
+  withScreenReader(false);
+  withSpeech();
+  const failing: ClipLoader = { load: vi.fn(async r => r.optionId ? `blob:${r.optionId}` : null), dispose: vi.fn() };
+  render(<Harness questionId={Q} loader={failing} />);
   await act(async () => {});
-  // B has no clip: the run ends after A.
-  expect(played).toEqual(["blob:question", "blob:" + OPT]);
+  await userEvent.keyboard("{Control>}{Shift>}5{/Shift}{/Control}");
+  await waitFor(() => expect(played.at(-1)).toBe("blob:" + OPT));
+  expect(played).toEqual([
+    "say:" + examPlayer.readingIntro(1, 1, examPlayer.readingKindSingle, 2), "say:Q",
+    "say:" + examPlayer.readingOption("A"), "blob:" + OPT,
+  ]);
+  await userEvent.keyboard("{Escape}");
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(played.at(-1)).toBe("blob:" + OPT);
+  expect(screen.queryByRole("button", { name: examPlayer.stopAudio })).toBeNull();
+});
+
+it("Ctrl+Enter chooses the option being read, and the reading goes on", async () => {
+  withScreenReader(false);
+  const speech = withSpeech({ hold: true });
+  const choose = vi.fn();
+  render(<Harness questionId={Q} loader={loader()} choose={choose} />);
+  await act(async () => {});
+  await userEvent.keyboard("{Control>}{Shift>}5{/Shift}{/Control}");
+  await waitFor(() => expect(played.at(-1)).toMatch(/^say:Question 1/));
+  speech.finish();
+  await waitFor(() => expect(played.at(-1)).toBe("blob:question"));
+  act(() => clips.at(-1)!.onended?.());
+  await waitFor(() => expect(played.at(-1)).toBe("say:" + examPlayer.readingOption("A")));
+  speech.finish();
+  await waitFor(() => expect(played.at(-1)).toBe("blob:" + OPT));
+  const event = new KeyboardEvent("keydown", { key: "Enter", code: "Enter", ctrlKey: true, bubbles: true, cancelable: true });
+  act(() => { window.dispatchEvent(event); });
+  expect(choose).toHaveBeenCalledWith(OPT);
+  expect(event.defaultPrevented).toBe(true);
+  expect(paused).toEqual([]);
+  // B is read in the computer voice: Ctrl+Enter there chooses B.
+  act(() => clips.at(-1)!.onended?.());
+  await waitFor(() => expect(played.at(-1)).toBe(`say:${examPlayer.readingOption("B")} Stack`));
+  await userEvent.keyboard("{Control>}{Enter}{/Control}");
+  expect(choose).toHaveBeenLastCalledWith(OPT_B);
+});
+
+it("leaves Ctrl+Enter to the page when no option is being heard", async () => {
+  withScreenReader(false);
+  const choose = vi.fn();
+  render(<Harness questionId={Q} loader={loader()} choose={choose} />);
+  await act(async () => {});
+  const event = new KeyboardEvent("keydown", { key: "Enter", code: "Enter", ctrlKey: true, bubbles: true, cancelable: true });
+  act(() => { window.dispatchEvent(event); });
+  expect(choose).not.toHaveBeenCalled();
+  expect(event.defaultPrevented).toBe(false);
+  // Ctrl+1 plays option A alone: Ctrl+Enter chooses it.
+  await userEvent.keyboard("{Control>}1{/Control}");
+  await waitFor(() => expect(played).toEqual(["blob:" + OPT]));
+  await userEvent.keyboard("{Control>}{Enter}{/Control}");
+  expect(choose).toHaveBeenCalledWith(OPT);
+});
+
+it("Ctrl+Right skips to the next option and Ctrl+Left goes back, keeping the arrow from the page", async () => {
+  withScreenReader(false);
+  const speech = withSpeech({ hold: true });
+  const pageKeys = vi.fn();
+  render(<div onKeyDown={pageKeys}><Harness questionId={Q} loader={loader()} /><button>page</button></div>);
+  await act(async () => {});
+  screen.getByRole("button", { name: "page" }).focus();
+  await userEvent.keyboard("{Control>}{Shift>}5{/Shift}{/Control}");
+  await waitFor(() => expect(played.at(-1)).toMatch(/^say:Question 1/));
+  await userEvent.keyboard("{Control>}{ArrowRight}{/Control}");
+  // Straight past the question to option A: its lead-in, then its recording.
+  await waitFor(() => expect(played.at(-1)).toBe("say:" + examPlayer.readingOption("A")));
+  speech.finish();
+  await waitFor(() => expect(played.at(-1)).toBe("blob:" + OPT));
+  expect(played).not.toContain("blob:question");
+  await userEvent.keyboard("{Control>}{ArrowRight}{/Control}");
+  await waitFor(() => expect(played.at(-1)).toBe(`say:${examPlayer.readingOption("B")} Stack`));
+  await userEvent.keyboard("{Control>}{ArrowLeft}{/Control}");
+  await waitFor(() => expect(played.at(-1)).toBe("say:" + examPlayer.readingOption("A")));
+  speech.finish();
+  await waitFor(() => expect(played.at(-1)).toBe("blob:" + OPT));
+  // The arrows never reached the page, where an option's radio would also have moved.
+  expect(pageKeys.mock.calls.map(([event]) => (event as { key: string }).key).filter(key => key.startsWith("Arrow"))).toEqual([]);
+});
+
+it("Ctrl+number during a read-through jumps to that option and reads on", async () => {
+  withScreenReader(false);
+  withSpeech();
+  render(<Harness questionId={Q} loader={loader()} />);
+  await act(async () => {});
+  await userEvent.keyboard("{Control>}{Shift>}5{/Shift}{/Control}");
+  await waitFor(() => expect(played.at(-1)).toBe("blob:question"));
+  await userEvent.keyboard("{Control>}2{/Control}");
+  // B, then the end: the run went on rather than stopping after B.
+  await waitFor(() => expect(played.slice(-2)).toEqual([
+    `say:${examPlayer.readingOption("B")} Stack`, "say:" + examPlayer.readingEnd(1),
+  ]), { timeout: 2000 });
 });
 
 it("shows nothing outside a question", () => {
