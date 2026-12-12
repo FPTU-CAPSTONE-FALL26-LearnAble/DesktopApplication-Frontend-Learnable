@@ -8,6 +8,7 @@ import { desktopVi } from "@shared/strings/desktop.vi";
  */
 const TRANSLATED: readonly (keyof typeof desktop)[] = [
   "boot", "suspension", "signInAgain", "serviceConnectivity", "blockedResource", "demoRecovery",
+  "testDay",
 ];
 
 /** Words that are the same in both languages. */
@@ -62,8 +63,10 @@ describe("desktop Vietnamese catalog", () => {
   it.each(TRANSLATED.map((name) => [name]))("has %s in Vietnamese, with no English left in it", (name) => {
     expect(desktopVi[name]).not.toBe(desktop[name]);
     const english = new Map(leaves(desktop[name], name));
+    // Words left once the names that are the same in both languages are taken out: none in "Ctrl + Shift + Enter".
+    const words = (value: string) => value.split(/[^\p{L}]+/u).filter((word) => word.length >= 3 && !SAME_IN_BOTH.has(word));
     const leftover = leaves(desktopVi[name], name).filter(([path, value]) =>
-      typeof value === "string" && value.trim() !== "" && value === english.get(path) && !SAME_IN_BOTH.has(value) && /[a-z]{3}/i.test(value));
+      typeof value === "string" && value === english.get(path) && words(value).length > 0);
     expect(leftover).toEqual([]);
   });
 });

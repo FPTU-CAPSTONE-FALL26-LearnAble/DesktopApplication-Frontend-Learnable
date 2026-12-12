@@ -220,7 +220,7 @@ function ChooseView({
                 </Button>
               ) : null}
               <Button variant="outline" size="exam" disabled={confirming} onClick={() => void testDayController.refreshSchedules()}>
-                Refresh schedules
+                {testDay.refreshSchedules}
               </Button>
               <LogOutButton />
             </>
