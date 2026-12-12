@@ -58,12 +58,13 @@ it("plays no tone while the exam opens, then one for moving, flagging and submit
   expect(play).toHaveBeenCalledWith("submitted");
 });
 
-it("plays the select tone as soon as an answer is chosen, before it is saved", async () => {
-  const play = vi.spyOn(cues, "play");
+it("plays the chosen option's own note as soon as it is chosen, before it is saved", async () => {
+  const choice = vi.spyOn(cues, "choice");
   const user = userEvent.setup();
   const data = openExam("cue-select");
   await screen.findByText("Answers saved");
   await user.click(screen.getByRole("button", { name: "Next" }));
   await user.click(screen.getByRole("radio", { name: data.questions[0].options[0].content }));
-  expect(play).toHaveBeenCalledWith("select");
+  // Option A: the lowest of the option notes.
+  expect(choice).toHaveBeenCalledWith(0, true);
 });

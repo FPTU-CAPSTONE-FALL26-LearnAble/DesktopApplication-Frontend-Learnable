@@ -1,5 +1,8 @@
 import type { PlayerQuestion } from "@/shared/ui/patterns/exam/assessment-player-types";
 import economistPortrait from "@/app/dev/demos/assets/economist-portrait.png";
+// Copies of the mock backend's recordings (Windows speech) of its question 1 and that question's option A.
+import hardwareQuestionClip from "@/app/dev/demos/assets/audio/hardware-question.wav";
+import hardwareOptionAClip from "@/app/dev/demos/assets/audio/hardware-option-a.wav";
 
 export const assessmentPlayerTitle = "HE MC, MR, T/F, Inline";
 
@@ -41,8 +44,31 @@ const baseQuestions: PlayerQuestion[] = [
   },
 ];
 
-const extraQuestions: PlayerQuestion[] = Array.from({ length: 48 }, (_, index) => {
-  const number = index + 3;
+/**
+ * Recorded like the exam service's audio: the question and option A have clips (the mock backend's own recordings of
+ * this text), B–D do not, so Ctrl+Shift+5 shows both the recordings and the computer voice standing in for a missing one.
+ */
+const recordedQuestion: PlayerQuestion = {
+  id: "hardware",
+  kind: "single",
+  title: "Multiple choice",
+  prompt: "Which hardware component is considered the primary input device for alphanumeric text?",
+  options: [
+    { id: "hardware-a", text: "Keyboard" },
+    { id: "hardware-b", text: "Monitor" },
+    { id: "hardware-c", text: "Mouse" },
+    { id: "hardware-d", text: "Printer" },
+  ],
+};
+
+/** Demo recordings by question id, and by `questionId/optionId` for an option. */
+export const assessmentPlayerRecordings: Record<string, string> = {
+  hardware: hardwareQuestionClip,
+  "hardware/hardware-a": hardwareOptionAClip,
+};
+
+const extraQuestions: PlayerQuestion[] = Array.from({ length: 47 }, (_, index) => {
+  const number = index + 4;
   return {
     id: `demo-q-${number}`,
     kind: "single",
@@ -54,5 +80,6 @@ const extraQuestions: PlayerQuestion[] = Array.from({ length: 48 }, (_, index) =
 
 export const assessmentPlayerQuestions: PlayerQuestion[] = [
   ...baseQuestions,
+  recordedQuestion,
   ...extraQuestions,
 ];
