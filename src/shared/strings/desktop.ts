@@ -614,6 +614,16 @@ export const examPlayer = {
   stopAudio: "Stop audio",
   audioLoading: "Loading audio…",
   audioUnavailable: "Audio for this item is not available. The text on screen is the same.",
+  /**
+   * Ctrl+Shift+5 reads a question through: this lead-in first, "Option A" before each option, then a tone and the end
+   * line, so a listener knows where the question stops and how many options follow (review 2026-12-10).
+   */
+  readingIntro: (number: number, total: number, kind: string, optionCount: number) =>
+    `Question ${number} of ${total}. ${kind}${optionCount > 0 ? `, ${optionCount} ${optionCount === 1 ? "option" : "options"}` : ""}.`,
+  readingKindSingle: "Multiple choice, choose one",
+  readingKindMultiple: "Multiple response, choose all that apply",
+  readingOption: (letter: string) => `Option ${letter}.`,
+  readingEnd: (number: number) => `End of question ${number}. Press Control Shift 5 to hear it again.`,
   singleChoice: "Multiple choice",
   multipleResponse: "Multiple response",
   coding: "Coding (C)",
@@ -704,8 +714,11 @@ export const examPlayer = {
       OptionDigits: "1 to 4",
     } as Record<string, string>,
     replayAudio: "Play the question's recording again",
-    playEveryRecording: "Play the question's recording, then each option's",
-    playOptionRecording: "Play an option's recording without choosing it (1 for A to 4 for D)",
+    playEveryRecording: "Read the question through: its number, the question, then each option",
+    playOptionRecording: "Play an option's recording without choosing it (1 for A to 4 for D); while reading through, jump to that option",
+    chooseHeardOption: "Choose the option being read",
+    nextHeardOption: "While reading through, skip to the next option",
+    previousHeardOption: "While reading through, go back to the previous option",
     stopRecording: "Stop the recording",
     submitExam: "Submit exam",
     showList: "Show or hide this list",

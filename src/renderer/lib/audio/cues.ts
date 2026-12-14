@@ -22,7 +22,8 @@ export type CueName =
   | "gesture"
   | "submitted"
   | "loadingTick"
-  | "ready";
+  | "ready"
+  | "endOfQuestion";
 
 export type Timbre = "soft" | "bright" | "square";
 
@@ -30,7 +31,7 @@ const WAVE: Record<Timbre, OscillatorType> = { soft: "sine", bright: "triangle",
 /** A square wave carries far more energy than a sine at the same gain; this keeps the three equally loud. */
 const LOUDNESS: Record<Timbre, number> = { soft: 1, bright: 1, square: 0.4 };
 
-interface Note {
+export interface Note {
   /** Hz. With `to`, the pitch slides from `freq` to `to` over the note. */
   readonly freq: number;
   readonly to?: number;
@@ -79,7 +80,24 @@ export const CUES: Record<CueName, readonly Note[]> = {
     { freq: 880, at: 0, dur: 0.06, gain: 0.45 },
     { freq: 1175, at: 0.07, dur: 0.09, gain: 0.45 },
   ],
+  /** After a question has been read through with its options: two falling notes, a full stop. */
+  endOfQuestion: [
+    { freq: 988, at: 0, dur: 0.09, gain: 0.5 },
+    { freq: 659, at: 0.11, dur: 0.16, gain: 0.5 },
+  ],
 };
+
+/**
+ * Choosing an option plays its own note, A lowest: a rising major chord (C5 E5 G5 C6, then E6 G6), so a student who
+ * chose while listening hears which one it was, and a later option sounds higher. Spoken words still say the letter.
+ */
+export const CHOICE_NOTES: readonly number[] = [523, 659, 784, 1047, 1319, 1568];
+
+/** The note for the option at `position` (0 = A): chosen is a clear 80 ms note, unchosen the same note short and soft. */
+export function choiceNotes(position: number, chosen: boolean): readonly Note[] {
+  const freq = CHOICE_NOTES[Math.min(Math.max(0, position), CHOICE_NOTES.length - 1)]!;
+  return chosen ? [{ freq, at: 0, dur: 0.08, gain: 0.7 }] : [{ freq, at: 0, dur: 0.04, gain: 0.4 }];
+}
 
 /** Loads shorter than this make no sound at all. */
 export const LOADING_QUIET_MS = 800;
@@ -106,6 +124,8 @@ export interface CueAudioContext {
 
 export interface CuePlayer {
   play(name: CueName): void;
+  /** The option at `position` (0 = A) was chosen, or unchosen: its own note (see CHOICE_NOTES). */
+  choice(position: number, chosen: boolean): void;
   /** Starts the "still loading" ticks; call the result when loading ends (a "ready" tone plays only if it ticked). */
   startLoading(): (outcome?: "ready" | "error" | "silent") => void;
   /** A tone that rises over `ms` (the fist held to submit). Call the result to cut it short. */
@@ -170,17 +190,22 @@ export function createCuePlayer(
   // Softer overall than full scale: tones sit under the screen reader's voice.
   const master = () => opts.volume * 0.35;
 
-  const play = (name: CueName) => {
+  const notes = (list: readonly Note[]) => {
     if (!opts.enabled || opts.volume <= 0) return;
-    if (hushed && (name === "saved" || name === "loadingTick")) return;
     const c = context();
     if (!c) return;
     const now = c.currentTime;
-    for (const note of CUES[name]) tone(c, note, now, master());
+    for (const note of list) tone(c, note, now, master());
+  };
+
+  const play = (name: CueName) => {
+    if (hushed && (name === "saved" || name === "loadingTick")) return;
+    notes(CUES[name]);
   };
 
   return {
     play,
+    choice: (position, chosen) => notes(choiceNotes(position, chosen)),
     startLoading() {
       let ticked = false;
       let interval: unknown;

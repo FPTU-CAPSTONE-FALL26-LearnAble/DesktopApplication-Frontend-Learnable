@@ -20,6 +20,7 @@ import { ProblemDialog, SubmitConfirmDialog } from "./player/AttemptDialogs";
 import { ReceiptDetails, SubmissionReceipt, SubmittedScreen, type SubmissionSummary } from "./player/SubmissionReceipt";
 import { GestureIndicator } from "./gestures/GestureIndicator";
 import { GestureCamera } from "./gestures/GestureCamera";
+import { chooseOptionById } from "./gestures/actions";
 import { PresenceNotice } from "./presence/PresenceNotice";
 import { QuestionAudioControls, ScenarioAudioControl, questionAudioActions, useQuestionAudio } from "./player/QuestionAudio";
 import { usePlantUmlRenderer } from "./player/plantUmlPreview";
@@ -116,7 +117,13 @@ function ActiveAttempt({ admission, candidateCode, candidateName, exam, summary,
   const { gesture, essays } = player;
   // Diagram preview for PlantUML essays; undefined (code only, no preview) when main has no PlantUML server.
   const renderPlantUml = usePlantUmlRenderer();
-  const audio = useQuestionAudio(input.snapshot, !player.submitted && player.navigation.view === "question" ? player.navigation.questionId : null);
+  const audio = useQuestionAudio(
+    input.snapshot,
+    !player.submitted && player.navigation.view === "question" ? player.navigation.questionId : null,
+    undefined,
+    // Ctrl+Enter chooses the option being read; like the other answering keys, only while answering is open.
+    optionId => { if (!player.actionsBlocked && !player.confirmOpen) chooseOptionById(player.actionTarget, optionId); },
+  );
   useAttemptShortcuts({ shortcuts, enabled: !player.submitted, blocked: player.actionsBlocked || player.confirmOpen, target: player.actionTarget, audio });
   // F1 shows or hides Options → Keyboard and gestures; not over the submit confirmation, which needs its own answer.
   useControlsKey({

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CUES, LOADING_QUIET_MS, LOADING_TICK_MS, createCuePlayer, type CueAudioContext } from "./cues";
+import { CHOICE_NOTES, CUES, LOADING_QUIET_MS, LOADING_TICK_MS, choiceNotes, createCuePlayer, type CueAudioContext } from "./cues";
 
 function fakeContext() {
   const starts: number[] = [];
@@ -84,5 +84,18 @@ describe("cue player", () => {
     const player = createCuePlayer(() => null, timers);
     expect(() => player.play("select")).not.toThrow();
     expect(() => player.startHold(5000)()).not.toThrow();
+  });
+
+  it("gives each option its own note, rising from A, and plays one oscillator for it", () => {
+    expect([0, 1, 2, 3].map(position => choiceNotes(position, true)[0]!.freq)).toEqual(CHOICE_NOTES.slice(0, 4));
+    expect(CHOICE_NOTES.slice(0, 4)).toEqual([...CHOICE_NOTES.slice(0, 4)].sort((a, b) => a - b));
+    // Unchosen: the same note, shorter and softer. Past the last note, the highest is kept.
+    const [off] = choiceNotes(1, false);
+    expect(off).toMatchObject({ freq: CHOICE_NOTES[1] });
+    expect(off!.dur).toBeLessThan(choiceNotes(1, true)[0]!.dur);
+    expect(choiceNotes(20, true)[0]!.freq).toBe(CHOICE_NOTES.at(-1));
+    const { ctx, starts } = fakeContext();
+    createCuePlayer(() => ctx, timers).choice(2, true);
+    expect(starts).toHaveLength(1);
   });
 });

@@ -34,6 +34,40 @@ export function readFocusedContent(): void {
 }
 
 /**
+ * Chooses `option`: selects it in a single-choice question, toggles it in a multiple-response one, and says which
+ * option it was in one announcement (a second would replace the first before it is heard).
+ */
+function choose(target: GestureTarget, question: ExamQuestion, option: ExamQuestion["options"][number], multiple: boolean): void {
+  if (!multiple) {
+    announce(strings.announce.answerSelected(option.letter));
+    target.select(question.id, option.id);
+    return;
+  }
+  if (!target.setSelection) return;
+  const current = target.answers[question.id];
+  const selected = Array.isArray(current) ? current : typeof current === "string" && current ? [current] : [];
+  const next = selected.includes(option.id) ? selected.filter((id) => id !== option.id) : [...selected, option.id];
+  // In displayed order, like the player's own checkboxes.
+  const ordered = question.options.map((item) => item.id).filter((id) => next.includes(id));
+  target.setSelection(question.id, ordered);
+  const change = next.includes(option.id) ? strings.announce.answerSelected(option.letter) : strings.announce.answerDeselected(option.letter);
+  announce(`${change}, ${examPlayer.selectedCount(ordered.length)}`);
+}
+
+/**
+ * Chooses an option of the open question by id, as an option gesture would (Ctrl+Enter on the option being read). Does
+ * nothing on a question answered by typing, or for an option the question lacks. The caller decides whether editing is
+ * allowed.
+ */
+export function chooseOptionById(target: GestureTarget, optionId: string): void {
+  const { questions, navigation } = target;
+  const question = navigation.view === "question" ? questions.find((q) => q.id === navigation.questionId) : undefined;
+  const selection = question ? playerRulesFor(question).gestureSelection : null;
+  const option = question?.options.find((item) => item.id === optionId);
+  if (question && selection && option) choose(target, question, option, selection === "multiple");
+}
+
+/**
  * Carries out an editing gesture (everything except "read") on an exam screen. The caller decides whether editing is
  * allowed. Next and previous move through Contents, the questions and Review. An option gesture selects that option
  * of a single-choice question and toggles it in a multiple-response one; an option the question lacks does nothing.
@@ -73,20 +107,5 @@ export function applyGestureAction(action: GestureAction, target: GestureTarget)
   }
   const index = OPTION_INDEX[action];
   const option = index === undefined ? undefined : question.options[index];
-  if (!option) return;
-  if (!multiple) {
-    announce(strings.announce.answerSelected(option.letter));
-    target.select(question.id, option.id);
-    return;
-  }
-  if (!target.setSelection) return;
-  const current = target.answers[question.id];
-  const selected = Array.isArray(current) ? current : typeof current === "string" && current ? [current] : [];
-  const next = selected.includes(option.id) ? selected.filter((id) => id !== option.id) : [...selected, option.id];
-  // In displayed order, like the player's own checkboxes.
-  const ordered = question.options.map((item) => item.id).filter((id) => next.includes(id));
-  target.setSelection(question.id, ordered);
-  // One announcement: a second call would replace the first before it is heard.
-  const change = next.includes(option.id) ? strings.announce.answerSelected(option.letter) : strings.announce.answerDeselected(option.letter);
-  announce(`${change}, ${examPlayer.selectedCount(ordered.length)}`);
+  if (option) choose(target, question, option, multiple);
 }

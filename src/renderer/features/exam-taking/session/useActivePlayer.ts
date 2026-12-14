@@ -23,6 +23,7 @@ import { useProctoringRecording, type RecordingNotice } from "./useProctoringRec
 import { recordingCameraStatus } from "../recording/registry";
 import type { CameraBannerNotice } from "../player/CameraRecordingBanner";
 import { useActionCues } from "./useActionCues";
+import { playChoiceCue } from "./choiceCue";
 import { usePresenceMonitor } from "../presence/usePresenceMonitor";
 import type { PresenceChange } from "../presence/presenceTracker";
 import { cues } from "@/lib/audio/cues";
@@ -161,14 +162,17 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
     activity.record({ type: "ANSWER_CHANGED", metadata: { attemptQuestionId: questionId } });
     return true;
   };
-  // Choosing or unchoosing an option plays its tone at once, before the save; typing (essays, code) plays none.
+  // Choosing or unchoosing an option plays that option's own note at once, before the save; typing plays none.
+  const optionOrder = (questionId: string) =>
+    [...(snapshot.questions.find(q => q.attemptQuestionId === questionId)?.options ?? [])]
+      .sort((a, b) => a.position - b.position).map(o => o.optionId);
   const select = (questionId: string, optionId: string) => {
-    if (edit(questionId, a => a.select(questionId, optionId))) cues.play("select");
+    const before = answers.answers[questionId];
+    if (edit(questionId, a => a.select(questionId, optionId))) playChoiceCue(optionOrder(questionId), before, optionId);
   };
   const setSelection = (questionId: string, optionIds: string[]) => {
     const before = answers.answers[questionId];
-    const had = Array.isArray(before) ? before.length : before ? 1 : 0;
-    if (edit(questionId, a => a.setSelection(questionId, optionIds))) cues.play(optionIds.length < had ? "deselect" : "select");
+    if (edit(questionId, a => a.setSelection(questionId, optionIds))) playChoiceCue(optionOrder(questionId), before, optionIds);
   };
 
   // A run tests the program the exam service has saved, so it saves the editor's program (the untouched starter code

@@ -12,6 +12,9 @@ const BUILT_IN: { chord: KeyChord; label: string }[] = [
   { chord: { ctrl: true, alt: false, shift: true, meta: false, code: "Digit5" }, label: t.playEveryRecording },
   // Ctrl+1 … Ctrl+4, listed once; "OptionDigits" is a display name only, never a key the browser reports.
   { chord: { ctrl: true, alt: false, shift: false, meta: false, code: "OptionDigits" }, label: t.playOptionRecording },
+  { chord: { ctrl: true, alt: false, shift: false, meta: false, code: "Enter" }, label: t.chooseHeardOption },
+  { chord: { ctrl: true, alt: false, shift: false, meta: false, code: "ArrowRight" }, label: t.nextHeardOption },
+  { chord: { ctrl: true, alt: false, shift: false, meta: false, code: "ArrowLeft" }, label: t.previousHeardOption },
   { chord: { ctrl: false, alt: false, shift: false, meta: false, code: "Escape" }, label: t.stopRecording },
   { chord: { ctrl: true, alt: false, shift: true, meta: false, code: "Enter" }, label: t.submitExam },
   { chord: { ctrl: false, alt: false, shift: false, meta: false, code: "F1" }, label: t.showList },

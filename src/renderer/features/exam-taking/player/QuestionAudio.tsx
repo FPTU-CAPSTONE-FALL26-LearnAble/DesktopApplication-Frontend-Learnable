@@ -6,8 +6,10 @@ import type { QuestionActionSlots } from "@/shared/ui/patterns/exam/AssessmentPl
 import { announce } from "@/shared/a11y/announcer";
 import { cues } from "@/lib/audio/cues";
 import { createClipLoader, screenReaderActive, type ClipLoader } from "@/api/examAudio";
+import { speakAndWait } from "@/features/a11y-profile";
 import { examPlayer } from "@/strings";
 import { rulesFor } from "../question-types/rules";
+import { LEAD_IN_KEY, readingPlan } from "./questionReading";
 
 type Playing = { key: string; state: "loading" | "playing" } | null;
 
@@ -16,6 +18,9 @@ type Playing = { key: string; state: "loading" | "playing" } | null;
  * reader to read the question it just opened. The app cannot know when the screen reader is done.
  */
 export const AUTO_AUDIO_DELAY_MS = 2000;
+
+/** Room for the end tone before the end line is said over it. */
+const END_TONE_MS = 320;
 
 /**
  * Ctrl+1 … Ctrl+4 play options A–D, next to Ctrl+5 for the question. Not Alt+number: admins often give those to
@@ -26,10 +31,21 @@ const OPTION_KEYS = ["Digit1", "Digit2", "Digit3", "Digit4"];
 /**
  * The exam service's recorded audio for the open question and its options. With a screen reader running, the question's
  * audio starts by itself each time a question opens. Anyone can play it again (its speaker button or Ctrl+5), play one
- * option (its speaker button or Ctrl+1–4) without choosing it, or hear the question and then every option (Ctrl+Shift+5).
+ * option (its speaker button or Ctrl+1–4) without choosing it, or hear the question read through (Ctrl+Shift+5): its
+ * number and kind and how many options it has, the question, "Option A" before each option, then an end tone and line.
+ * While it reads, Ctrl+1–4 jumps to that option and reads on, Ctrl+Right / Ctrl+Left skip to the next or previous
+ * option, and Ctrl+Enter chooses the option being read (also after Ctrl+1–4 played one alone) without stopping.
  * Esc stops. Opening another question, or leaving the questions, stops it too.
+ *
+ * `choose` chooses an option of the open question (selects it, or toggles it in a multiple-response question) and says
+ * so; the option's own note plays with the choice.
  */
-export function useQuestionAudio(snapshot: AttemptSnapshot, questionId: string | null, loader?: ClipLoader) {
+export function useQuestionAudio(
+  snapshot: AttemptSnapshot,
+  questionId: string | null,
+  loader?: ClipLoader,
+  choose?: (optionId: string) => void,
+) {
   // Created and disposed by the same effect: a disposed loader never loads again, and React may run an effect's
   // cleanup and then the effect again on the same component (StrictMode in development does it on every mount).
   const clipsRef = useRef<ClipLoader | null>(loader ?? null);
@@ -42,10 +58,14 @@ export function useQuestionAudio(snapshot: AttemptSnapshot, questionId: string |
   const audio = useRef<HTMLAudioElement | null>(null);
   /** Settles the clip now playing: true when it played through, false when it was cut off. */
   const settle = useRef<((finished: boolean) => void) | null>(null);
+  /** Cuts off the computer voice saying a lead-in, while one is being said. */
+  const speaking = useRef<(() => void) | null>(null);
   /** Bumped when a clip is replaced: a clip still loading for an older ticket is dropped. */
   const request = useRef(0);
   /** Bumped by every request from the student: a run of clips (Ctrl+Shift+5) stops at the next one. */
   const sequence = useRef(0);
+  /** The read-through under way: its `sequence` ticket and the section (0 the question, n option n) it is reading. */
+  const reading = useRef<{ run: number; section: number; options: { optionId: string; label: string }[] } | null>(null);
   const [playing, setPlaying] = useState<Playing>(null);
   // No "saved" tone or loading ticks over the recording the student is listening to.
   const listening = playing !== null;
@@ -63,6 +83,8 @@ export function useQuestionAudio(snapshot: AttemptSnapshot, questionId: string |
     audio.current = null;
     settle.current?.(false);
     settle.current = null;
+    speaking.current?.();
+    speaking.current = null;
   };
 
   const stop = () => {
@@ -105,6 +127,18 @@ export function useQuestionAudio(snapshot: AttemptSnapshot, questionId: string |
     return ended;
   };
 
+  /** Says one line with the computer voice in the run; resolves true once said through, false when cut off. */
+  const say = async (key: string, text: string): Promise<boolean> => {
+    halt();
+    const ticket = request.current;
+    setPlaying({ key, state: "playing" });
+    const step = speakAndWait(text);
+    speaking.current = step.cancel;
+    const finished = await step.done;
+    if (ticket === request.current) { speaking.current = null; setPlaying(null); }
+    return finished;
+  };
+
   const clipOf = (optionId?: string) => {
     if (!question) return null;
     const link = optionId ? options.find(o => o.optionId === optionId)?.audio ?? null : question.audio;
@@ -121,16 +155,55 @@ export function useQuestionAudio(snapshot: AttemptSnapshot, questionId: string |
     await playClip(optionId ?? "question", load, quiet);
   };
 
-  /** The question's clip, then each option's in order; any other request, or Esc, ends the run. */
-  const playAll = async () => {
+  /**
+   * Reads the question through (see readingPlan). A recording that cannot be played is replaced by its text in the
+   * computer voice, so the run never goes silent. Any other request, or Esc, ends the run.
+   */
+  const playAll = async (fromSection = 0) => {
     if (!question) return;
     const run = ++sequence.current;
-    const keys = [...(question.audio ? [undefined] : []), ...options.filter(o => o.audio).map(o => o.optionId)];
-    if (!keys.length) { announce(examPlayer.audioUnavailable); return; }
-    for (const optionId of keys) {
-      await playClip(optionId ?? "question", clipOf(optionId)!);
-      if (run !== sequence.current) return;
+    const plan = readingPlan(snapshot, question);
+    const own = { run, section: fromSection, options: plan.options };
+    reading.current = own;
+    const done = () => { if (reading.current === own) reading.current = null; };
+    for (const step of plan.steps) {
+      if (step.section < fromSection) continue;
+      own.section = step.section;
+      if (step.kind === "say") {
+        await say(step.key, step.text);
+      } else {
+        const played = await playClip(step.key, clipOf(step.optionId)!, true);
+        if (run !== sequence.current) return done();
+        if (!played) await say(step.key, step.fallback);
+      }
+      if (run !== sequence.current) return done();
     }
+    own.section = plan.options.length + 1;
+    // Still "playing" through the tone, so Esc can end the run there too.
+    setPlaying({ key: LEAD_IN_KEY, state: "playing" });
+    cues.play("endOfQuestion");
+    await new Promise(resolve => setTimeout(resolve, END_TONE_MS));
+    if (run !== sequence.current) return done();
+    await say("question", plan.end);
+    done();
+  };
+
+  /** The read-through still running, if any: another request has not replaced it. */
+  const activeReading = () => reading.current && reading.current.run === sequence.current ? reading.current : null;
+
+  /**
+   * Chooses the option the student is hearing: the one being read through, or the one Ctrl+1–4 is playing alone.
+   * Playback goes on. False when no option is being heard.
+   */
+  const chooseHeard = (): boolean => {
+    if (!choose) return false;
+    const run = activeReading();
+    const heard = run && run.section >= 1 && run.section <= run.options.length
+      ? run.options[run.section - 1]
+      : options.find(o => o.optionId === playing?.key);
+    if (!heard) return false;
+    choose(heard.optionId);
+    return true;
   };
 
   const playScenario = async () => {
@@ -142,8 +215,8 @@ export function useQuestionAudio(snapshot: AttemptSnapshot, questionId: string |
     );
   };
 
-  const latest = useRef({ play, playAll, stop, playing, options });
-  latest.current = { play, playAll, stop, playing, options };
+  const latest = useRef({ play, playAll, stop, playing, options, activeReading, chooseHeard });
+  latest.current = { play, playAll, stop, playing, options, activeReading, chooseHeard };
 
   // A new question: stop what was playing, and for a screen-reader user start this one's audio after the pause. Any
   // clip already started by then (the student pressed play) is left alone.
@@ -159,12 +232,15 @@ export function useQuestionAudio(snapshot: AttemptSnapshot, questionId: string |
     return () => { cancelled = true; clearTimeout(pending); stop(); };
   }, [question?.attemptQuestionId]);
 
-  // Ctrl+5 (BR-19 "replay") plays the question's audio again, Ctrl+Shift+5 the question and then every option, Ctrl+1–4
-  // one option without choosing it. Esc stops, and is taken from the page only while something plays.
+  // Ctrl+5 (BR-19 "replay") plays the question's audio again, Ctrl+Shift+5 reads it through, Ctrl+1–4 plays one option
+  // without choosing it (or, while reading through, jumps there and reads on). Ctrl+Enter chooses the option heard,
+  // Ctrl+Right / Ctrl+Left skip while reading through. Esc stops. Heard before the page (capture), and taken from it only
+  // when acted on: an option's radio would otherwise also move on Ctrl+arrow.
   useEffect(() => {
     if (!question) return;
+    const take = (event: KeyboardEvent) => { event.preventDefault(); event.stopPropagation(); };
     const onKey = (event: KeyboardEvent) => {
-      const { play, playAll, stop, playing, options } = latest.current;
+      const { play, playAll, stop, playing, options, activeReading, chooseHeard } = latest.current;
       if (event.key === "Escape" && playing && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) {
         stop();
         return;
@@ -176,13 +252,26 @@ export function useQuestionAudio(snapshot: AttemptSnapshot, questionId: string |
         void (event.shiftKey ? playAll() : play());
         return;
       }
-      const position = event.shiftKey ? -1 : OPTION_KEYS.indexOf(event.code);
+      if (event.shiftKey) return;
+      const run = activeReading();
+      if (event.code === "Enter" || event.code === "NumpadEnter") {
+        if (chooseHeard()) take(event);
+        return;
+      }
+      if (event.code === "ArrowRight" || event.code === "ArrowLeft") {
+        if (!run) return;
+        take(event);
+        const section = event.code === "ArrowRight" ? run.section + 1 : Math.max(0, run.section - 1);
+        void playAll(Math.min(section, run.options.length + 1));
+        return;
+      }
+      const position = OPTION_KEYS.indexOf(event.code);
       if (position < 0 || position >= options.length) return;
       event.preventDefault();
-      void play(options[position].optionId);
+      void (run ? playAll(position + 1) : play(options[position].optionId));
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [question?.attemptQuestionId]);
 
   return { question, options, scenarioAudio, playing, play, playAll, playScenario, stop };

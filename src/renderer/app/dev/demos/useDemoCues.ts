@@ -1,12 +1,10 @@
 import { useEffect, useRef } from "react";
 import type { Answers, PlayerNavigation, PlayerQuestion } from "@/shared/ui/patterns/exam/assessment-player-types";
 import { cues } from "@/lib/audio/cues";
-import { navigationCue } from "@/features/exam-taking";
+import { navigationCue, playChoiceCue } from "@/features/exam-taking";
 
 /** Choice questions answer with option ids; essays and code answer with typed text, which plays no tone. */
 const CHOICE_KINDS: readonly PlayerQuestion["kind"][] = ["single", "multi"];
-
-const chosen = (value: Answers[string]) => (Array.isArray(value) ? value.length : value ? 1 : 0);
 
 /**
  * The exam's action tones for a demo route that keeps its own answers, flags and navigation: the same tones the live
@@ -42,8 +40,9 @@ export function useDemoCues({ questions, answers, flagged, navigation }: {
     lastAnswers.current = answers;
     const changed = questions.filter(q => CHOICE_KINDS.includes(q.kind) && answers[q.id] !== before[q.id]);
     if (changed.length !== 1) return;
-    const id = changed[0]!.id;
-    cues.play(chosen(answers[id]) < chosen(before[id]) ? "deselect" : "select");
+    const question = changed[0]!;
+    const optionIds = (question.options ?? []).map(option => typeof option === "string" ? option : option.id);
+    playChoiceCue(optionIds, before[question.id], answers[question.id]);
   }, [answers, questions]);
 
   return {
