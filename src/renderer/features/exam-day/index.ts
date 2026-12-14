@@ -1,4 +1,5 @@
 export { TEST_DAY_PATHS, TestDayGuard } from "./guard";
+export { isExamUnderway, watchExamUnderway } from "./store/testDayStore";
 export { useExamHandoff } from "./hooks/useExamHandoff";
 export { useUserShortcuts } from "./userShortcuts";
 export { signOutAll, retryProtectedEntry } from "./runtime";

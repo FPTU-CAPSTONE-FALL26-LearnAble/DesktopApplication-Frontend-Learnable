@@ -2,8 +2,9 @@ import type { ReactNode } from "react";
 import { Link, Navigate } from "react-router";
 import { ArrowRight, ExternalLink, Globe, PencilLine } from "lucide-react";
 import { A11ySettingsButton, useReadAloudStartHint } from "@/features/a11y-profile";
+import { LanguageSwitch } from "@/lib/i18n/LanguageSwitch";
 import { cn } from "@/shared/ui/cn";
-import { readAloudControl, testDay } from "@/strings";
+import { language, readAloudControl, testDay } from "@/strings";
 import { TEST_DAY_PATHS, expectedPath } from "../guard";
 import { useTestDayScreen } from "../hooks/useTestDayScreen";
 import { useTestDayState } from "../store/testDayStore";
@@ -73,7 +74,8 @@ export function WelcomeRoute() {
       </main>
 
       <footer className="flex min-h-24 shrink-0 items-center justify-end gap-6 border-t-2 border-input-border px-8 py-4">
-        <p className="m-0 text-base text-muted-foreground">{readAloudControl.hint}</p>
+        <p className="m-0 text-base text-muted-foreground">{readAloudControl.hint} {language.hint}</p>
+        <LanguageSwitch />
         <A11ySettingsButton />
       </footer>
     </div>

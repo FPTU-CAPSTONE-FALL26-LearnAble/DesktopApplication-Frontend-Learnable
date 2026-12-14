@@ -5,6 +5,7 @@ import { Badge } from "@/shared/ui/primitives/badge";
 import { Button } from "@/shared/ui/primitives/button";
 import { cn } from "@/shared/ui/cn";
 import { A11ySettingsButton, useA11ySettings } from "@/features/a11y-profile";
+import { LanguageSwitch } from "@/lib/i18n/LanguageSwitch";
 import { testDay as t } from "@/strings";
 import { StepTabs, type TestDayStep } from "./StepTabs";
 import { useTestDayState } from "../store/testDayStore";
@@ -100,6 +101,7 @@ export function TestDayShell({
               ) : null}
             </div>
           ) : null}
+          <LanguageSwitch />
           <A11ySettingsButton />
         </div>
       </header>

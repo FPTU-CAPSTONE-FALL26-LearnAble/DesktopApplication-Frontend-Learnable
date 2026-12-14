@@ -9,7 +9,7 @@ import { desktopVi } from "@shared/strings/desktop.vi";
 const TRANSLATED: readonly (keyof typeof desktop)[] = [
   "boot", "suspension", "signInAgain", "serviceConnectivity", "blockedResource", "demoRecovery",
   "testDay", "deviceCheck", "preflight", "examEntry", "deviceProtection", "examPlayer",
-  "accessibilityPanel", "readAloud", "readAloudControl",
+  "accessibilityPanel", "readAloud", "readAloudControl", "language",
 ];
 
 /** Words that are the same in both languages. */

@@ -1086,6 +1086,11 @@ const readAloudControl: Vi<"readAloudControl"> = {
   },
 };
 
+const language: Vi<"language"> = {
+  locked: "Không đổi được ngôn ngữ trong lúc làm bài. Bạn có thể đổi sau khi ca thi kết thúc.",
+  hint: "Nhấn Alt+L để chuyển giữa English và Tiếng Việt.",
+};
+
 export const desktopVi: Catalog<DesktopStrings> = {
   testDay,
   deviceCheck,
@@ -1102,4 +1107,5 @@ export const desktopVi: Catalog<DesktopStrings> = {
   readAloud,
   readAloudControl,
   deviceProtection,
+  language,
 };

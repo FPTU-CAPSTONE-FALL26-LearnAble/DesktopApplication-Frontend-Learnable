@@ -27,5 +27,5 @@ export const strings = { ...vi, ...desktop } as const;
 
 export const {
   testDay, deviceCheck, examPlayer, accessibilityPanel, boot, preflight, examEntry, suspension, signInAgain,
-  serviceConnectivity, blockedResource, demoRecovery, readAloud, readAloudControl, deviceProtection,
+  serviceConnectivity, blockedResource, demoRecovery, readAloud, readAloudControl, deviceProtection, language,
 } = desktop;

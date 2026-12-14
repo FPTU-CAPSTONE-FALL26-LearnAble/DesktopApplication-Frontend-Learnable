@@ -5,6 +5,8 @@ import { RouterProvider } from "react-router";
 import { Providers } from "@/app/providers";
 import { router } from "@/app/router";
 import { boot } from "@/strings";
+import { setLocale } from "@/shared/strings/catalog";
+import { localeStore } from "@/lib/i18n/localeStore";
 import "@/styles/index.css";
 
 // Thanh phản hồi dev agentation. Bật khi: đang DEV VÀ không tắt qua cờ
@@ -26,6 +28,9 @@ const devNavEnabled =
 const DevNavBar = devNavEnabled
   ? lazy(() => import("@/app/dev/DevNavBar").then((m) => ({ default: m.DevNavBar })))
   : null;
+
+// The saved language, before anything renders: the sign-in recovery below is drawn outside <Providers>.
+setLocale(localeStore.getState().locale);
 
 const root = createRoot(document.getElementById("root")!);
 async function bootstrap(): Promise<void> {

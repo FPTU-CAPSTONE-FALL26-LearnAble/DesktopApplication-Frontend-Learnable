@@ -1176,8 +1176,21 @@ export const deviceProtection = {
   },
 };
 
+// ── Language ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The language switch's desktop-only lines. Its label, its shortcut and "Language: English" are the shared
+ * `app.language`. The language stays as it is from starting the exam until the exam ends: changing it renders every
+ * screen again from scratch, which the exam player must never do.
+ */
+export const language = {
+  locked: "The language can't be changed during the exam. You can change it once the exam ends.",
+  /** Printed on the first screen, after the Read aloud hint. */
+  hint: "Press Alt+L to switch between English and Tiếng Việt.",
+};
+
 /** Every desktop namespace, merged with the shared catalog by `@/strings`. */
 export const desktop = {
   testDay, deviceCheck, examPlayer, accessibilityPanel, boot, preflight, examEntry, suspension, signInAgain,
-  serviceConnectivity, blockedResource, demoRecovery, readAloud, readAloudControl, deviceProtection,
+  serviceConnectivity, blockedResource, demoRecovery, readAloud, readAloudControl, deviceProtection, language,
 } as const;
