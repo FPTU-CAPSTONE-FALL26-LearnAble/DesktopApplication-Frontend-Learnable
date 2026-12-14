@@ -17,10 +17,13 @@ export interface PresenceState {
 
 const CLEAR: PresenceState = { away: false, crowded: false };
 
-/** What the student hears for each change. Starting and reminding are assertive, with the warning tone. */
-const SPEECH: Record<PresenceChange["condition"], { warn: string; clear: string }> = {
-  away: { warn: examPlayer.outOfFrame, clear: examPlayer.backInFrame },
-  crowded: { warn: examPlayer.anotherPerson, clear: examPlayer.aloneInFrame },
+/**
+ * What the student hears for each change. Starting and reminding are assertive, with the warning tone.
+ * Read on each change rather than once at load, so it is in the interface language the student chose.
+ */
+const SPEECH: Record<PresenceChange["condition"], { readonly warn: string; readonly clear: string }> = {
+  away: { get warn() { return examPlayer.outOfFrame; }, get clear() { return examPlayer.backInFrame; } },
+  crowded: { get warn() { return examPlayer.anotherPerson; }, get clear() { return examPlayer.aloneInFrame; } },
 };
 
 /**

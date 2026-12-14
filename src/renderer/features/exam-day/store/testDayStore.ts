@@ -27,3 +27,21 @@ export const testDayStore = createTestDayStore();
 export function useTestDayState<T>(selector: (state: MachineState) => T): T {
   return useStore(testDayStore, (s) => selector(s.state));
 }
+
+/**
+ * From starting the exam until it ends: `starting`, then `inExam`, which also covers the submission receipt. Screens
+ * that must not be rendered again from scratch meanwhile (the interface language is locked) follow this.
+ */
+export const isExamUnderway = (state: MachineState): boolean => state.step === "starting" || state.step === "inExam";
+
+/** Calls `listener` now and whenever the exam starts or ends being under way. */
+export function watchExamUnderway(listener: (underway: boolean) => void): () => void {
+  let last = isExamUnderway(testDayStore.getState().state);
+  listener(last);
+  return testDayStore.subscribe(({ state }) => {
+    const underway = isExamUnderway(state);
+    if (underway === last) return;
+    last = underway;
+    listener(underway);
+  });
+}

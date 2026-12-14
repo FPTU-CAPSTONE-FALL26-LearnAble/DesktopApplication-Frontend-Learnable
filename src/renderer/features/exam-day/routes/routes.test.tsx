@@ -98,7 +98,8 @@ describe("TD-01 Sign in", () => {
       renderScreen(<SignInRoute />);
       (document.activeElement as HTMLElement).blur();
       speak.mockClear();
-      for (let i = 0; i < 6; i += 1) await user.tab();
+      // The header's language switch (two buttons) and Accessibility button come first, then the form.
+      for (let i = 0; i < 8; i += 1) await user.tab();
       const spoken = speak.mock.calls.map(([utterance]) => utterance.text as string);
       const s = testDay.signIn;
       expect(spoken).toEqual(expect.arrayContaining([

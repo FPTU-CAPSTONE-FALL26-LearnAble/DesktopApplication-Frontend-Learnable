@@ -995,9 +995,6 @@ export const en = {
     inputLabel: "Your question",
     inputPlaceholder: "Ask about your course material…",
     emptyQuestion: "Type your question first.",
-    searchWebLabel: "Also search the web when the course materials are not enough",
-    searchWebHint:
-      "Your course materials are always searched first. Only when they have no source does the assistant search the web, using public keywords from your question.",
     startPrompt: (course: string) => `Ask anything about ${course}.`,
     /** Read after the visible "You" / "Assistant" label of a message heading. */
     questionSuffix: (n: number) => ` — question ${n}`,

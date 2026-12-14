@@ -50,7 +50,7 @@ function judge(policy: PolicyLists, matches: ProcessMatch[]): ProcessAssessment 
     if (!prior || match.identity === "verified") seen.set(listed, { name: listed, identity: match.identity });
   }
   const verified = [...seen.values()].filter(m => m.identity === "verified").map(m => m.name);
-  if (verified.length) return { verdict: "forbidden", applications: verified, observation: { status: "fail", forbidden: true, detail: t.processes.forbidden(verified) } };
+  if (verified.length) return { verdict: "forbidden", applications: verified, observation: { status: "fail", forbidden: true, detail: t.processes.forbidden(verified), applications: verified } };
   const unverified = [...seen.values()].map(m => m.name);
   if (unverified.length) return { verdict: "uncertain", applications: [], observation: { status: "unknown", forbidden: false, detail: t.processes.unverified(unverified) } };
   if (uninspectable) return { verdict: "uncertain", applications: [], observation: { status: "unknown", forbidden: false, detail: t.processes.uninspectable } };

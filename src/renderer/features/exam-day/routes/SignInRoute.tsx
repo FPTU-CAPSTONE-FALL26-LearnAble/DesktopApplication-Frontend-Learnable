@@ -33,11 +33,12 @@ import { testDay } from "@/strings";
 
 const t = testDay.signIn;
 
-const schema = z.object({
+/** Built per screen, so its messages are in the interface language of the moment. */
+const schemaFor = () => z.object({
   email: z.string().trim().min(1, t.errRequired(t.email)),
   password: z.string().min(1, t.errRequired(t.password)),
 });
-type SignInForm = z.infer<typeof schema>;
+type SignInForm = z.infer<ReturnType<typeof schemaFor>>;
 
 function messageFor(error: unknown): string {
   if (error instanceof ApiFailure) {
@@ -88,7 +89,7 @@ function SignInScreen() {
     handleSubmit,
     setValue,
     formState: { errors },
-  } = useForm<SignInForm>({ resolver: zodResolver(schema) });
+  } = useForm<SignInForm>({ resolver: zodResolver(schemaFor()) });
 
   const mutation = useMutation({
     mutationFn: async (values: SignInForm) => {

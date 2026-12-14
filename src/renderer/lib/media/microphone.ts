@@ -1,5 +1,6 @@
 import type { Ports } from "@/types/device-ports";
 import { createDebugLogger } from "@/lib/debug";
+import { deviceCheck } from "@/strings";
 import { distinctOutputs } from "./audioOutputs";
 
 const log = createDebugLogger("microphone");
@@ -26,8 +27,7 @@ export function createMicrophonePort(): NonNullable<Ports["microphone"]> {
   return {
     async list() {
       const devices = await navigator.mediaDevices.enumerateDevices();
-      const inputs = distinctOutputs(devices.filter((device) => device.kind === "audioinput"))
-        .map((input) => ({ ...input, label: input.label === "Speaker" ? "Microphone" : input.label }));
+      const inputs = distinctOutputs(devices.filter((device) => device.kind === "audioinput"), deviceCheck.ui.fallbackNames.microphone);
       log("list:", inputs.length, "micro:", inputs.map((input) => input.label));
       return inputs;
     },

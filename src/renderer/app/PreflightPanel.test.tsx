@@ -1,8 +1,9 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { capabilities, type PreflightResult } from "@shared/contracts/preflight";
 import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
+import { setLocale } from "@/shared/strings/catalog";
 import { PreflightPanel } from "./PreflightPanel";
 
 afterEach(cleanup);
@@ -103,4 +104,39 @@ it("embedded in another screen: one level below its heading, a focusable heading
   await waitFor(() => expect(api.prepareSchedule).toHaveBeenCalledWith({ scheduleId }));
   expect(container).not.toHaveTextContent(scheduleId);
   await expectNoAxeViolations(container);
+});
+
+describe("a forbidden application", () => {
+  afterEach(() => setLocale("en"));
+  const found = (applications?: readonly string[]): PreflightResult => {
+    const base = result(true);
+    return {
+      ...base, ready: false,
+      checks: base.checks.map(check => check.id === "forbidden-applications"
+        ? { ...check, status: "fail" as const, forbidden: true, detail: "Close game.exe yourself, then check again. (main, English)", ...(applications && { applications }) }
+        : { ...check, status: "pass" as const }),
+    };
+  };
+  const show = (preflight: PreflightResult) =>
+    render(<PreflightPanel scope={scope} api={{ prepareSchedule: vi.fn(async () => ok(preflight)), requestEntry: vi.fn() }} />);
+
+  it("is named from the apps main found, in the student's language, never main's own English", async () => {
+    setLocale("vi");
+    const { container } = show(found(["game.exe", "chat.exe"]));
+    await waitFor(() => expect(screen.getByText(/^Ứng dụng bị cấm: /)).toBeVisible());
+    expect(screen.getByText(/^Ứng dụng bị cấm: /)).toHaveTextContent("game.exe, chat.exe");
+    expect(container).not.toHaveTextContent("(main, English)");
+  });
+
+  it("reads the same as before in English", async () => {
+    show(found(["game.exe"]));
+    await waitFor(() => expect(screen.getByText(/^Blocked apps: /)).toHaveTextContent(
+      "Blocked apps: Close game.exe yourself, then check again. The exam app does not close applications for you.",
+    ));
+  });
+
+  it("without the app names, says it was found and to ask the invigilator", async () => {
+    show(found());
+    await waitFor(() => expect(screen.getByText("Blocked apps: found. Ask the invigilator.")).toBeVisible());
+  });
 });

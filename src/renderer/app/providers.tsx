@@ -1,9 +1,16 @@
-import { type ReactNode, useEffect } from "react";
+import { Fragment, type ReactNode, useEffect, useRef } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { announce } from "@/shared/a11y/announcer";
 import { LiveRegion } from "@/shared/a11y/LiveRegion";
 import { SkipLink } from "@/shared/a11y/SkipLink";
+import { setLocale } from "@/shared/strings/catalog";
+import { vi } from "@/shared/strings/vi";
 import { Toaster } from "@/shared/ui/primitives/sonner";
-import { applyA11ySettings, startActionSounds, startReadAloud, startReadAloudShortcut, TwoVoicesNotice } from "@/features/a11y-profile";
+import { cues } from "@/lib/audio/cues";
+import { startLanguageShortcut } from "@/lib/i18n/languageShortcut";
+import { localeStore, useLocale } from "@/lib/i18n/localeStore";
+import { applyA11ySettings, explainMissingVietnameseVoice, startActionSounds, startReadAloud, startReadAloudShortcut, TwoVoicesNotice } from "@/features/a11y-profile";
+import { watchExamUnderway } from "@/features/exam-day";
 import { DemoRecoveryPanel } from "./DemoRecoveryPanel";
 import { BlockedResourceNotice } from "./BlockedResourceNotice";
 
@@ -30,7 +37,11 @@ export function Providers({ children }: { children: ReactNode }) {
     const stopReadAloud = startReadAloud();
     const stopShortcut = startReadAloudShortcut();
     const stopSounds = startActionSounds();
+    const stopLanguageShortcut = startLanguageShortcut();
+    const stopLock = watchExamUnderway((underway) => localeStore.getState().setLocked(underway));
     return () => {
+      stopLock();
+      stopLanguageShortcut();
       stopSounds();
       stopApply();
       stopReadAloud();
@@ -38,15 +49,35 @@ export function Providers({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // The chosen language, put in place before anything below renders, so its first render is already in it.
+  const locale = useLocale((state) => state.locale);
+  setLocale(locale);
+
+  // Say the new language once the screens are in it. Each screen also says its own name again as it opens.
+  const shown = useRef(locale);
+  useEffect(() => {
+    if (shown.current === locale) return;
+    shown.current = locale;
+    announce(vi.app.language.changed);
+    cues.play("ready");
+    explainMissingVietnameseVoice(locale);
+  }, [locale]);
+
+  // Everything below is rendered again from scratch when the language changes, so every word is in the new one.
+  // The live region stays, so the confirmation above lands in a region screen readers already watch. The change is
+  // refused while the exam is under way (localeStore), so the exam player is never rendered again this way.
   return (
     <QueryClientProvider client={queryClient}>
-      <SkipLink />
+      {/* Siblings: each needs its own key, or React treats the two as one. */}
+      <SkipLink key={`skip-${locale}`} />
       <LiveRegion />
-      <BlockedResourceNotice />
-      <TwoVoicesNotice />
-      {children}
-      {/* Floats over the page; after it in the DOM so keyboard focus reaches the page first. */}
-      <DemoRecoveryPanel />
+      <Fragment key={`screens-${locale}`}>
+        <BlockedResourceNotice />
+        <TwoVoicesNotice />
+        {children}
+        {/* Floats over the page; after it in the DOM so keyboard focus reaches the page first. */}
+        <DemoRecoveryPanel />
+      </Fragment>
       <Toaster />
     </QueryClientProvider>
   );

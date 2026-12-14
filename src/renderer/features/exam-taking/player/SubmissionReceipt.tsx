@@ -30,6 +30,7 @@ function visible(value: string | undefined): string | undefined {
 }
 
 /** SRS §5.2: dd/MM/yyyy, 24-hour, Vietnam time whatever the room machine's zone. A value that is not a date is shown as sent. */
+// dd/MM/yyyy, HH:mm:ss in both interface languages (SRS §5.2); "vi-VN" would put the time first.
 const receiptTime = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric",
   hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,

@@ -1,29 +1,54 @@
 import { describeElement, enteredAreas, joinSpoken, readOn, valueText } from "@/lib/accessibility/describeElement";
 import { readAloud as words } from "@/strings";
 import { a11ySettingsStore } from "../store/a11ySettings";
+import type { Locale } from "@/shared/strings/catalog";
+import { en } from "@/shared/strings/en";
+import { vietnameseVoiceMissing, voiceFor } from "./voices";
 
-const utterance = (text: string, langFrom: Element | null) => {
+/**
+ * `text` as speech in the language of where it sits (its nearest `lang`, else the page's), read by a voice of that
+ * language. Null when it is Vietnamese and no Vietnamese voice is installed: an English voice reading Vietnamese is
+ * noise, so it is not said at all (the accessibility panel says why).
+ */
+const utterance = (text: string, langFrom: Element | null, lang?: string): SpeechSynthesisUtterance | null => {
   const spoken = new SpeechSynthesisUtterance(text);
   spoken.rate = a11ySettingsStore.getState().speechRate;
-  spoken.lang = langFrom?.closest("[lang]")?.getAttribute("lang") || document.documentElement.lang || "en";
+  spoken.lang = lang || langFrom?.closest("[lang]")?.getAttribute("lang") || document.documentElement.lang || "en";
+  const voice = voiceFor(spoken.lang);
+  if (voice) spoken.voice = voice;
+  else if (voice === null && spoken.lang.toLowerCase().startsWith("vi")) return null;
   return spoken;
 };
 
-/** Starts fresh speech, clearing any paused state so Chromium does not leave the new utterance paused. */
-function speakFresh(synth: SpeechSynthesis, utterances: SpeechSynthesisUtterance[]): void {
+/**
+ * Starts fresh speech, clearing any paused state so Chromium does not leave the new utterance paused. When nothing
+ * can be said (Vietnamese with no Vietnamese voice), what is already speaking carries on rather than going quiet.
+ */
+function speakFresh(synth: SpeechSynthesis, utterances: (SpeechSynthesisUtterance | null)[]): void {
+  const said = utterances.filter((item): item is SpeechSynthesisUtterance => item !== null);
+  if (!said.length) return;
   synth.cancel();
   if (synth.paused) synth.resume();
-  for (const item of utterances) synth.speak(item);
+  for (const item of said) synth.speak(item);
+}
+
+/**
+ * When the language turns to Vietnamese while Read aloud is on and no Vietnamese voice is installed, says why Read
+ * aloud has gone quiet. In English with an English voice, the only voice there is.
+ */
+export function explainMissingVietnameseVoice(locale: Locale): void {
+  if (locale !== "vi" || !a11ySettingsStore.getState().readAloud || !vietnameseVoiceMissing()) return;
+  speakNow(en.a11ySettings.noViVoice, "en");
 }
 
 /**
  * Says `text` once with the computer voice, whether or not Read aloud is on: the confirmation that it went off, and
- * the start-up hint for a student who has no screen reader yet.
+ * the start-up hint for a student who has no screen reader yet. `lang` names its language when it is not the page's.
  */
-export function speakNow(text: string): void {
+export function speakNow(text: string, lang?: string): void {
   const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
   if (!synth) return;
-  speakFresh(synth, [utterance(text, null)]);
+  speakFresh(synth, [utterance(text, null, lang)]);
 }
 
 /** Speech that runs between recorded clips: `done` settles true when it was said through, false when cut off. */
@@ -39,7 +64,8 @@ export interface SpokenStep {
  */
 export function speakAndWait(text: string): SpokenStep {
   const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
-  if (!synth || typeof SpeechSynthesisUtterance === "undefined" || !text.trim()) {
+  const spoken = synth && typeof SpeechSynthesisUtterance !== "undefined" && text.trim() ? utterance(text, null) : null;
+  if (!synth || !spoken) {
     return { done: Promise.resolve(true), cancel: () => {} };
   }
   let settle: (finished: boolean) => void = () => {};
@@ -52,7 +78,6 @@ export function speakAndWait(text: string): SpokenStep {
       clearTimeout(limit);
       resolve(finished);
     };
-    const spoken = utterance(text, null);
     spoken.onend = () => settle(true);
     spoken.onerror = () => settle(false);
     const rate = spoken.rate > 0 ? spoken.rate : 1;

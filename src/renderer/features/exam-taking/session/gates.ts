@@ -77,9 +77,9 @@ export function attemptProblem(c: AttemptConditions, handlers: ProblemHandlers):
   };
   // Recovering or submitting cannot succeed against an attempt the service does not have; only staff can sort it out.
   if (c.answers === "recovery-required" && c.attemptMissing) return {
-    title: "Exam attempt not found",
-    message: "The exam service has no record of this attempt. Your answers are kept on this device. Contact your examiner.",
-    actions: [{ label: "Check again", onPress: handlers.recoverAnswers }],
+    title: examPlayer.problems.attemptMissing.title,
+    message: examPlayer.problems.attemptMissing.message,
+    actions: [{ label: examPlayer.problems.attemptMissing.action, onPress: handlers.recoverAnswers }],
   };
   if (c.answers === "recovery-required") return {
     title: examPlayer.problems.recovery.title,

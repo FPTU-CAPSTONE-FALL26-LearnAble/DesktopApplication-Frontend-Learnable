@@ -6,12 +6,6 @@ import { Switch } from "@/shared/ui/primitives/switch";
 import { examPlayer, strings } from "@/strings";
 import type { InputMode } from "./model";
 
-/**
- * The switch's fixed name (WCAG 2.5.3: visible label matches accessible name). With `role="switch"` and `aria-checked`,
- * screen readers announce "Gesture input, switch, on / off".
- */
-export const GESTURE_TOGGLE_LABEL = examPlayer.gestureToggle.label;
-
 /** How long the floating fallback notice stays visible before auto-hiding (paused on hover/focus). */
 export const GESTURE_NOTICE_AUTO_HIDE_MS = 8_000;
 

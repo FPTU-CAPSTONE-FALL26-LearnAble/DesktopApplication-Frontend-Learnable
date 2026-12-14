@@ -4,7 +4,7 @@ import { Button } from "@/shared/ui/primitives/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/primitives/card";
 import { cn } from "@/shared/ui/cn";
 import type { PreflightApi, PreflightResult, ScheduleScope } from "@shared/contracts/preflight";
-import { preflight as t } from "@/strings";
+import { deviceProtection, preflight as t } from "@/strings";
 
 /** Focus target inside an embedded panel, for a screen whose primary action leads the student to the review. */
 export const PREFLIGHT_HEADING_ID = "exam-rules-review";
@@ -202,9 +202,12 @@ function summary(result: PreflightResult, entering: boolean) {
   return entering ? t.readyToEnter : t.ready;
 }
 
-/** A check that did not pass, by name, with what to do. The service's own wording is kept only for found apps. */
+/** A check that did not pass, by name, with what to do: in the student's language, never main's English `detail`. */
 function line(check: PreflightResult["checks"][number]) {
   const name = t.checkNames[check.id];
-  if (check.forbidden) return check.id === "forbidden-applications" ? t.foundApps(name, check.detail) : t.found(name);
+  if (check.forbidden) {
+    const apps = check.id === "forbidden-applications" ? check.applications ?? [] : [];
+    return apps.length ? t.foundApps(name, deviceProtection.processes.forbidden(apps)) : t.found(name);
+  }
   return check.status === "unknown" ? t.notChecked(name) : t.notWorking(name);
 }

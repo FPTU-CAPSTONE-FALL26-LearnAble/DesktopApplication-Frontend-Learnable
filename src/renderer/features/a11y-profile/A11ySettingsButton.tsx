@@ -22,7 +22,9 @@ import {
 import { RadioGroup, RadioGroupItem } from "@/shared/ui/primitives/radio-group";
 import { Slider } from "@/shared/ui/primitives/slider";
 import { Switch } from "@/shared/ui/primitives/switch";
+import { getLocale } from "@/shared/strings/catalog";
 import { cues } from "@/lib/audio/cues";
+import { useVietnameseVoiceMissing } from "./services/voices";
 import { ACTION_SOUND_STYLES, actionSoundsStore, useActionSounds } from "./store/actionSounds";
 import {
   TEXT_SCALES,
@@ -71,6 +73,8 @@ export function A11ySettingsButton() {
   const soundVolume = Math.round(useActionSounds((s) => s.volume) * 100);
   const soundStyle = useActionSounds((s) => s.style);
   const setSounds = actionSoundsStore.getState().set;
+  // The panel is built again when the language changes, so reading it here is enough.
+  const noVietnameseVoice = useVietnameseVoiceMissing() && getLocale() === "vi";
 
   return (
     <Dialog>
@@ -101,12 +105,17 @@ export function A11ySettingsButton() {
               <FieldDescription id="read-aloud-hint" className="text-base">
                 {t.readAloudHint}
               </FieldDescription>
+              {noVietnameseVoice && (
+                <FieldDescription id="read-aloud-no-voice" className="text-base font-medium text-foreground">
+                  {vi.a11ySettings.noViVoice}
+                </FieldDescription>
+              )}
             </FieldContent>
             <Switch
               id="read-aloud"
               checked={readAloud}
               onCheckedChange={(checked) => set({ readAloud: checked })}
-              aria-describedby="read-aloud-hint"
+              aria-describedby={noVietnameseVoice ? "read-aloud-hint read-aloud-no-voice" : "read-aloud-hint"}
               aria-keyshortcuts={readAloudControl.keys}
             />
           </Field>

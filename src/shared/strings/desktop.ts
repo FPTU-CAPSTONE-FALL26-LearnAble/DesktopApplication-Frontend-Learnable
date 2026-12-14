@@ -2,8 +2,9 @@
  * Desktop-owned copy: every screen, spoken message and notice this repo writes itself.
  *
  * Copy shared with the web app lives in `src/renderer/shared/strings/en.ts`, synced from learnable-web (never edit
- * it here). Renderer code imports both through `@/strings`; the main process imports this file directly. English
- * only, per SRS §5.2 ("All documents, screens and messages are in English").
+ * it here). Renderer code imports both through `@/strings`, which follows the interface language; the main process
+ * imports this file directly. This file is the English copy; its Vietnamese translation is `desktop.vi.ts`, with the
+ * same shape. English is the default (SRS §5.2); Vietnamese appears only once the student chooses it.
  *
  * Only types from `@shared/domain` and `@shared/contracts` may be imported here, so the main process can use it too.
  */
@@ -328,6 +329,8 @@ export const testDay = {
     off: "Hand gestures are turned off. You will use the keyboard.",
     on: "Hand gestures are turned on. The keyboard always works too.",
     none: "No gestures are set.",
+    /** One line of the list: the exam service's gesture and action codes in words. */
+    binding: (gestureCode: string, actionCode: string) => `${codeName(gestureCode)}: ${codeName(actionCode)}`,
     status: "Press Ctrl+Enter to update.",
     action: "Update",
   },
@@ -581,6 +584,8 @@ export const deviceCheck = {
       label: "Keyboard shortcuts",
       repeat: "Repeat status",
     },
+    /** Shown and said for a device Windows gives no name for. */
+    fallbackNames: { camera: "Camera", microphone: "Microphone", speaker: "Speaker" },
   },
 
   // ── SCR-22 (bản tối thiểu) ───────────────────────────────────────────────
@@ -814,6 +819,12 @@ export const examPlayer = {
       title: "Answers need recovering",
       message: "Answer recovery required. Pending answers are retained. Recover answers to check the server before retrying, or contact your examiner.",
       action: "Recover answers",
+    },
+    /** The exam service has no record of the attempt, so recovering or submitting cannot succeed: only staff can help. */
+    attemptMissing: {
+      title: "Exam attempt not found",
+      message: "The exam service has no record of this attempt. Your answers are kept on this device. Contact your examiner.",
+      action: "Check again",
     },
     submission: {
       title: "Submission problem",
@@ -1146,8 +1157,10 @@ export const demoRecovery = {
 };
 
 // ── Device protection (main process) ───────────────────────────────────────────────────────────────────────────────
-// What each protection observed, in the words the main process reports with it. The computer-check screen words its
-// own lines and shows only the forbidden-application detail as is.
+// What each protection observed. The main process reports these in English, as diagnostics nobody sees: it has no
+// interface language. The one line a student reads,
+// `processes.forbidden`, the computer-check screen words itself in the student's language from the app names main
+// sends with the check (`Observation.applications`). Every other line on that screen is its own (`preflight`).
 
 const vmLimits = "This is a limited heuristic: it can misjudge some devices and can be evaded.";
 
@@ -1186,8 +1199,21 @@ export const deviceProtection = {
   },
 };
 
+// ── Language ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The language switch's desktop-only lines. Its label, its shortcut and "Language: English" are the shared
+ * `app.language`. The language stays as it is from starting the exam until the exam ends: changing it renders every
+ * screen again from scratch, which the exam player must never do.
+ */
+export const language = {
+  locked: "The language can't be changed during the exam. You can change it once the exam ends.",
+  /** Printed on the first screen, after the Read aloud hint. */
+  hint: "Press Alt+L to switch between English and Tiếng Việt.",
+};
+
 /** Every desktop namespace, merged with the shared catalog by `@/strings`. */
 export const desktop = {
   testDay, deviceCheck, examPlayer, accessibilityPanel, boot, preflight, examEntry, suspension, signInAgain,
-  serviceConnectivity, blockedResource, demoRecovery, readAloud, readAloudControl, deviceProtection,
+  serviceConnectivity, blockedResource, demoRecovery, readAloud, readAloudControl, deviceProtection, language,
 } as const;

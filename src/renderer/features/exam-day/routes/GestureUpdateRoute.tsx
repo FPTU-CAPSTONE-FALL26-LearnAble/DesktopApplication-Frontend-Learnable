@@ -11,12 +11,6 @@ import { LogOutButton } from "./ConfirmExamRoute";
 
 const t = testDay.gestureUpdate;
 
-/** "TWO_FINGERS" → "Two fingers": the exam service's codes read as plain words. */
-const codeName = (code: string): string => {
-  const words = code.toLowerCase().replaceAll("_", " ").trim();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
-
 /**
  * Shown first after sign-in when the university's hand gesture settings differ from the ones on this computer (or
  * none are installed). The student cannot continue without updating; the device check and the exam then use the
@@ -53,7 +47,7 @@ export function GestureUpdateRoute() {
           {configuration.isEnabled ? (bindings.length ? (
             <ul className="m-0 flex list-disc flex-col gap-1 pl-6">
               {bindings.map((binding) => (
-                <li key={binding.gestureCode}>{`${codeName(binding.gestureCode)}: ${codeName(binding.actionCode)}`}</li>
+                <li key={binding.gestureCode}>{t.binding(binding.gestureCode, binding.actionCode)}</li>
               ))}
             </ul>
           ) : <p className="m-0">{t.none}</p>) : null}

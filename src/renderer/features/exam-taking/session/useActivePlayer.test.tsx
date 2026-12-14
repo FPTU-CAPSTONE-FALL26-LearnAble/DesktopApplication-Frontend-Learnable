@@ -37,8 +37,9 @@ const input = (overrides: Partial<ActivePlayerInput> = {}): ActivePlayerInput =>
   snapshot: data, candidateId: "c", title: "Exam", answeringAllowed: true, deviceResult: null, ...overrides,
 });
 beforeEach(() => {
-  serverClock.sync(new Date().toISOString(), Date.now(), Date.now());
-  engines.deadlineAt = new Date(Date.now() + 30 * 60_000).toISOString();
+  const now = Date.now();
+  serverClock.sync(new Date(now).toISOString(), now, now);
+  engines.deadlineAt = new Date(now + 30 * 60_000).toISOString();
 });
 afterEach(() => { vi.clearAllMocks(); localStorage.clear(); });
 

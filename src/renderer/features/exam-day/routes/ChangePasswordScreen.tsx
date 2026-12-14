@@ -28,12 +28,13 @@ import { testDay } from "@/strings";
 
 const t = testDay.changePassword;
 
-const schema = z.object({
+/** Built per screen, so its messages are in the interface language of the moment. */
+const schemaFor = () => z.object({
   currentPassword: z.string().min(1, t.errRequired(t.current)),
   newPassword: z.string().min(1, t.errRequired(t.next)),
   confirmPassword: z.string().min(1, t.errRequired(t.confirm)),
 }).refine((values) => values.newPassword === values.confirmPassword, { message: t.errMismatch, path: ["confirmPassword"] });
-type ChangePasswordForm = z.infer<typeof schema>;
+type ChangePasswordForm = z.infer<ReturnType<typeof schemaFor>>;
 const empty: ChangePasswordForm = { currentPassword: "", newPassword: "", confirmPassword: "" };
 
 /** The exam service explains a rejected password only in prose, with no field it belongs to. */
@@ -64,7 +65,7 @@ const hiddenFields: Record<keyof ChangePasswordForm, boolean> = {
 export function ChangePasswordScreen() {
   const errorSummary = useRef<HTMLSpanElement>(null);
   const [visible, setVisible] = useState(hiddenFields);
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<ChangePasswordForm>({ resolver: zodResolver(schema), defaultValues: empty });
+  const { register, handleSubmit, reset, formState: { errors } } = useForm<ChangePasswordForm>({ resolver: zodResolver(schemaFor()), defaultValues: empty });
   const mutation = useMutation({
     mutationFn: (values: ChangePasswordForm) => changePassword({ currentPassword: values.currentPassword, newPassword: values.newPassword }),
     onError: () => {
