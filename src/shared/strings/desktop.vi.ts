@@ -1,8 +1,8 @@
 /**
  * Vietnamese desktop copy: the same shape as `desktop` in `desktop.ts`, shown once the student chooses Tiếng Việt.
  *
- * A namespace that still points at the English object is not translated yet; `desktop.vi.test.ts` lists the
- * ones that are. Use the words the web app uses (`src/renderer/shared/strings/vi-VN.ts`) so the two apps read alike:
+ * Add an English line in `desktop.ts`, and typecheck asks for it here; `desktop.vi.test.ts` checks no English is
+ * left in a namespace it lists as translated (all of them, now). Use the words the web app uses (`src/renderer/shared/strings/vi-VN.ts`) so the two apps read alike:
  * "bài thi" (exam), "máy chủ thi" (exam service), "giám thị" (invigilator), "giảng viên" (lecturer),
  * "Mã sinh viên" (student code), "câu trả lời" (answers), "Thử lại" (Retry).
  *
@@ -10,7 +10,7 @@
  * they are printed on the keyboard (Ctrl, Alt, Shift, F12).
  */
 import type { Catalog } from "@shared/strings/catalog-type";
-import { desktop } from "@shared/strings/desktop";
+import type { desktop } from "@shared/strings/desktop";
 
 export type DesktopStrings = typeof desktop;
 type Vi<K extends keyof DesktopStrings> = Catalog<DesktopStrings[K]>;
@@ -890,6 +890,7 @@ const examPlayer: Vi<"examPlayer"> = {
     gesturesUnavailable: "Không dùng được cử chỉ tay trên máy tính này vì kiểm tra camera chưa đạt. Hãy dùng bàn phím.",
     gesturesSwitchedOff: "Nhập bằng cử chỉ đang tắt. Bật lại bằng Alt+G hoặc nút Cử chỉ ở đầu màn hình.",
   },
+  gestureToggle: "Nhập bằng cử chỉ",
   gestureCamera: {
     regionLabel: "Camera nhận cử chỉ tay",
     title: "Camera cử chỉ",
@@ -1018,11 +1019,78 @@ const examPlayer: Vi<"examPlayer"> = {
   },
 };
 
+// ── Accessibility panel and Read aloud ─────────────────────────────────────────────────────────────────────────────
+// Web terms: "Trợ năng", "Cài đặt trợ năng", "Đọc to", "Cỡ chữ", "Tốc độ đọc". Role words as NVDA says them in Vietnamese.
+
+const accessibilityPanel: Vi<"accessibilityPanel"> = {
+  open: "Trợ năng",
+  title: "Cài đặt trợ năng",
+  description: "Thay đổi được áp dụng ngay và lưu trên máy tính này.",
+  textSize: "Cỡ chữ",
+  scale: (n: number) => (n === 100 ? "100% (mặc định)" : `${n}%`),
+  readAloud: "Đọc to",
+  readAloudHint:
+    "Đọc các thông báo trên màn hình bằng giọng máy tính. Hãy tắt mục này nếu bạn dùng NVDA hoặc Narrator, nếu không bạn sẽ nghe mọi thứ hai lần. Alt+R bật hoặc tắt chức năng này ở mọi màn hình.",
+  theme: "Màu giao diện",
+  zoom: "Thu phóng",
+  zoomLevel: (n: number) => (n === 100 ? "100% (mặc định)" : `${n}%`),
+  speechRate: "Tốc độ đọc",
+  speechRateValue: (rate: number) => (rate === 1 ? "Tốc độ thường (mặc định)" : `Gấp ${rate.toLocaleString("vi-VN")} lần tốc độ thường`),
+  actionSounds: "Âm báo thao tác",
+  actionSoundsHint:
+    "Phát một tiếng ngắn khi bạn chọn đáp án, chuyển câu, lưu bài, hoặc khi có việc cần bạn chú ý. Các thông báo đọc to vẫn giữ nguyên.",
+  actionSoundVolume: "Âm lượng âm báo",
+  actionSoundVolumeValue: (percent: number) => `${percent}%`,
+  actionSoundStyle: "Kiểu âm báo",
+  actionSoundStyles: {
+    soft: "Nhẹ",
+    bright: "Trong",
+    square: "Cổ điển",
+  },
+};
+
+const readAloud: Vi<"readAloud"> = {
+  roles: {
+    button: "Nút",
+    link: "Liên kết",
+    tab: "Thẻ",
+    checkbox: "Hộp kiểm",
+    editText: "Ô nhập văn bản",
+    password: "Ô mật khẩu",
+    comboBox: "Hộp chọn",
+  },
+  heading: (level: string) => `Tiêu đề mức ${level}`,
+  pressed: "Đang bật",
+  notPressed: "Đang tắt",
+  required: "Bắt buộc",
+  invalid: "Nội dung không hợp lệ",
+  unavailable: "Không dùng được",
+  shortcut: (keys: string) => `Phím tắt ${keys}`,
+  selected: "Đã chọn",
+  notSelected: "Chưa chọn",
+  currentStep: "Bước hiện tại",
+};
+
+const readAloudControl: Vi<"readAloudControl"> = {
+  keys: "Alt+R",
+  pauseKeys: "Alt+P",
+  turnedOn: "Đã bật đọc to. Nhấn Alt R để tắt.",
+  turnedOff: "Đã tắt đọc to.",
+  startHint: "Để nghe ứng dụng này đọc to, hãy nhấn Alt R.",
+  hint: "Nhấn Alt+R để bật hoặc tắt Đọc to.",
+  twoVoices: {
+    label: "Đọc to và trình đọc màn hình của bạn",
+    message: "Có trình đọc màn hình đang chạy và Đọc to đang bật, nên bạn có thể nghe mọi thứ hai lần.",
+    turnOff: "Tắt Đọc to",
+    keep: "Giữ Đọc to",
+  },
+};
+
 export const desktopVi: Catalog<DesktopStrings> = {
   testDay,
   deviceCheck,
   examPlayer,
-  accessibilityPanel: desktop.accessibilityPanel,
+  accessibilityPanel,
   boot,
   preflight,
   examEntry,
@@ -1031,7 +1099,7 @@ export const desktopVi: Catalog<DesktopStrings> = {
   serviceConnectivity,
   blockedResource,
   demoRecovery,
-  readAloud: desktop.readAloud,
-  readAloudControl: desktop.readAloudControl,
+  readAloud,
+  readAloudControl,
   deviceProtection,
 };

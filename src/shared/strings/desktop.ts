@@ -729,6 +729,11 @@ export const examPlayer = {
     gesturesUnavailable: "Hand gestures cannot be used on this computer because the camera check did not pass. Use the keyboard.",
     gesturesSwitchedOff: "Gesture input is switched off. Switch it on with Alt+G or the Gesture button at the top of the screen.",
   },
+  /**
+   * The gesture switch's fixed name: with `aria-pressed` it reads "Gesture input, pressed" while gestures are on. Its
+   * visible text names what pressing it switches to.
+   */
+  gestureToggle: "Gesture input",
   /** Floating webcam preview shown while hand gestures are active during an exam. */
   gestureCamera: {
     regionLabel: "Hand gesture camera",
