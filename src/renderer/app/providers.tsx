@@ -9,7 +9,7 @@ import { Toaster } from "@/shared/ui/primitives/sonner";
 import { cues } from "@/lib/audio/cues";
 import { startLanguageShortcut } from "@/lib/i18n/languageShortcut";
 import { localeStore, useLocale } from "@/lib/i18n/localeStore";
-import { applyA11ySettings, startActionSounds, startReadAloud, startReadAloudShortcut, TwoVoicesNotice } from "@/features/a11y-profile";
+import { applyA11ySettings, explainMissingVietnameseVoice, startActionSounds, startReadAloud, startReadAloudShortcut, TwoVoicesNotice } from "@/features/a11y-profile";
 import { watchExamUnderway } from "@/features/exam-day";
 import { DemoRecoveryPanel } from "./DemoRecoveryPanel";
 import { BlockedResourceNotice } from "./BlockedResourceNotice";
@@ -60,6 +60,7 @@ export function Providers({ children }: { children: ReactNode }) {
     shown.current = locale;
     announce(vi.app.language.changed);
     cues.play("ready");
+    explainMissingVietnameseVoice(locale);
   }, [locale]);
 
   // Everything below is rendered again from scratch when the language changes, so every word is in the new one.

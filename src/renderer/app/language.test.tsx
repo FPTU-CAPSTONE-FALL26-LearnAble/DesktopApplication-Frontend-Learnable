@@ -58,6 +58,10 @@ describe("choosing the language", () => {
     renderApp();
     expect(screen.getByRole("heading")).toHaveTextContent("Main menu");
     expect(screen.getByRole("button", { name: "English" })).toHaveAttribute("aria-pressed", "true");
+    // Only each name is marked with its own language: the button's role and state are read in the page's.
+    const vietnamese = screen.getByRole("button", { name: "Tiếng Việt" });
+    expect(vietnamese).not.toHaveAttribute("lang");
+    expect(vietnamese.querySelector('[lang="vi"]')).toHaveTextContent("Tiếng Việt");
 
     await user.click(screen.getByRole("button", { name: "Tiếng Việt" }));
 

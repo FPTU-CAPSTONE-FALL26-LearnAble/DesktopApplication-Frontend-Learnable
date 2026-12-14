@@ -52,7 +52,6 @@ export function LanguageSwitch({ className }: { className?: string }) {
               key={choice.locale}
               ref={active ? pressed : undefined}
               type="button"
-              lang={choice.locale}
               aria-pressed={active}
               aria-disabled={locked || undefined}
               aria-keyshortcuts={t.shortcut}
@@ -68,7 +67,8 @@ export function LanguageSwitch({ className }: { className?: string }) {
                 locked && !active && "text-muted-foreground hover:bg-transparent",
               )}
             >
-              {choice.name}
+              {/* Only the name is in its own language: the role and state around it are read in the page's. */}
+              <span lang={choice.locale}>{choice.name}</span>
             </button>
           );
         })}

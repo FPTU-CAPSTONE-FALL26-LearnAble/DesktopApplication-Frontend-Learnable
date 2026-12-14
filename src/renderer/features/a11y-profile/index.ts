@@ -1,6 +1,6 @@
 export { A11ySettingsButton } from "./A11ySettingsButton";
 export { applyA11ySettings } from "./store/a11ySettings";
-export { speakAndWait, startReadAloud, type SpokenStep } from "./services/readAloud";
+export { explainMissingVietnameseVoice, speakAndWait, startReadAloud, type SpokenStep } from "./services/readAloud";
 export { a11ySettingsStore, useA11ySettings } from "./store/a11ySettings";
 export { startFromStudentPreferences, usePreferencesNotice } from "./studentPreferences";
 export { startReadAloudShortcut, useReadAloudStartHint } from "./readAloudControl";
