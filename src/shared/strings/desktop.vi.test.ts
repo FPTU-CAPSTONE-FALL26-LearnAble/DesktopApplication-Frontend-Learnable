@@ -8,11 +8,12 @@ import { desktopVi } from "@shared/strings/desktop.vi";
  */
 const TRANSLATED: readonly (keyof typeof desktop)[] = [
   "boot", "suspension", "signInAgain", "serviceConnectivity", "blockedResource", "demoRecovery",
-  "testDay", "deviceCheck", "preflight", "examEntry", "deviceProtection",
+  "testDay", "deviceCheck", "preflight", "examEntry", "deviceProtection", "examPlayer",
 ];
 
 /** Words that are the same in both languages. */
-const SAME_IN_BOTH = new Set(["LearnAble", "NVDA", "OK", "F1", "Esc", "Ctrl", "Alt", "Shift", "Enter", "Tab", "Camera"]);
+const SAME_IN_BOTH = new Set(["LearnAble", "NVDA", "OK", "F1", "Esc", "Ctrl", "Alt", "Shift", "Enter", "Tab", "Camera",
+  "PlantUML", "Windows", "Page", "Home", "End", "Up", "Down"]);
 
 /** Sample arguments to try on a catalog function, as many as its arity asks: a number first, then strings or lists. */
 const SAMPLES: ((index: number) => unknown)[] = [

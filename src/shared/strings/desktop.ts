@@ -811,6 +811,12 @@ export const examPlayer = {
       message: "Answer recovery required. Pending answers are retained. Recover answers to check the server before retrying, or contact your examiner.",
       action: "Recover answers",
     },
+    /** The exam service has no record of the attempt, so recovering or submitting cannot succeed: only staff can help. */
+    attemptMissing: {
+      title: "Exam attempt not found",
+      message: "The exam service has no record of this attempt. Your answers are kept on this device. Contact your examiner.",
+      action: "Check again",
+    },
     submission: {
       title: "Submission problem",
       message: "Your submission could not be confirmed. Your answers are retained.",

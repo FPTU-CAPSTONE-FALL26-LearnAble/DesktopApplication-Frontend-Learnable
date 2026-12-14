@@ -781,10 +781,247 @@ const deviceProtection: Vi<"deviceProtection"> = {
   },
 };
 
+// ── Exam player ────────────────────────────────────────────────────────────────────────────────────────────────────
+// Web terms: "Câu 3 trên 10", "phương án" (option), "Trắc nghiệm", "Tự luận", "Lập trình (C)", "Thời gian còn lại".
+
+/** Numbers grouped the Vietnamese way: 1.000. */
+const num = (value: number) => value.toLocaleString("vi-VN");
+
+type SubmissionOutcome = Parameters<DesktopStrings["examPlayer"]["receipt"]["outcome"]>[1];
+
+const examPlayer: Vi<"examPlayer"> = {
+  audioGroup: "Âm thanh câu hỏi",
+  playQuestionAudio: "Phát âm thanh câu hỏi (Ctrl+5)",
+  playScenarioAudio: "Phát âm thanh tình huống",
+  listenQuestion: "Nghe câu hỏi",
+  listenOption: (letter: string) => `Nghe phương án ${letter}`,
+  stopAudio: "Dừng âm thanh",
+  audioLoading: "Đang tải âm thanh…",
+  audioUnavailable: "Không có âm thanh cho mục này. Nội dung chữ trên màn hình là như nhau.",
+  readingIntro: (number: number, total: number, kind: string, optionCount: number) =>
+    `Câu ${number} trên ${total}. ${kind}${optionCount > 0 ? `, ${optionCount} phương án` : ""}.`,
+  readingKindSingle: "Trắc nghiệm, chọn một phương án",
+  readingKindMultiple: "Trắc nghiệm nhiều đáp án, chọn tất cả phương án đúng",
+  readingOption: (letter: string) => `Phương án ${letter}.`,
+  readingEnd: (number: number) => `Hết câu ${number}. Nhấn Control Shift 5 để nghe lại.`,
+  singleChoice: "Trắc nghiệm",
+  multipleResponse: "Trắc nghiệm nhiều đáp án",
+  coding: "Lập trình (C)",
+  essay: "Tự luận",
+  plantUml: "PlantUML",
+  essayWordLimit: (maxWords: number) => `Giới hạn: ${num(maxWords)} từ.`,
+  essayWords: (words: number, maxWords: number | null) => {
+    if (maxWords === null) return `${num(words)} từ`;
+    return words > maxWords
+      ? `${num(words)} từ, vượt ${num(words - maxWords)} từ so với giới hạn ${num(maxWords)} từ`
+      : `${num(words)} trên ${num(maxWords)} từ`;
+  },
+  essayLines: (lines: number) => `${num(lines)} dòng`,
+  essayOverLimit: (maxWords: number) => `Đã vượt giới hạn ${num(maxWords)} từ. Bạn vẫn có thể viết tiếp.`,
+  essayWithinLimit: (maxWords: number) => `Đã trở lại trong giới hạn ${num(maxWords)} từ.`,
+  essayTooLong: (maxCharacters: number) =>
+    `Câu trả lời đã đạt giới hạn ${num(maxCharacters)} ký tự. Phần chữ vượt quá không được thêm vào.`,
+  codingInput: "Đầu vào",
+  codingOutput: "Đầu ra",
+  codingConstraints: "Ràng buộc",
+  codingLimits: (cpuSeconds: number, memoryKb: number) =>
+    `Giới hạn: ${cpuSeconds} giây thời gian CPU, ${Math.round(memoryKb / 1024)} MB bộ nhớ.`,
+  // Said alone and after "Đã chọn B,", so it does not repeat "Đã chọn".
+  selectedCount: (count: number) => (count === 0 ? "chưa có phương án nào được chọn" : `${count} phương án được chọn`),
+  invalidQuestions: "Bài thi có câu hỏi không hợp lệ hoặc chưa được hỗ trợ. Hãy tải lại bài thi hoặc nhờ cán bộ khảo thí hỗ trợ.",
+  invalidAnswer: "Một câu trả lời đã lưu không khớp với các phương án của bài thi này. Bài làm đã lưu vẫn được giữ. Hãy nhờ cán bộ khảo thí hỗ trợ.",
+  cannotClear: "Bài thi này chưa hỗ trợ xoá câu trả lời. Câu trả lời đã lưu vẫn được giữ.",
+  entryTimeRemaining: (minutes: number) => `Thời gian còn lại: khoảng ${minutes} phút.`,
+  resumedAt: (where: string, minutes: number) =>
+    `Đã tiếp tục bài thi ở ${where}. Câu trả lời của bạn được giữ nguyên. Thời gian còn lại: khoảng ${minutes} phút.`,
+  resumedQuestion: (number: number) => `câu ${number}`,
+  resumedReview: "trang Xem lại",
+  controlsHint: "Nhấn F1 để xem các phím tắt và cử chỉ tay.",
+  controls: {
+    openKey: "F1",
+    shortcutActions: {
+      nextQuestion: "Câu tiếp theo",
+      prevQuestion: "Câu trước",
+      optionA: "Chọn phương án A",
+      optionB: "Chọn phương án B",
+      optionC: "Chọn phương án C",
+      optionD: "Chọn phương án D",
+      read: "Đọc nội dung đang chọn",
+      toggleAudio: "Tạm dừng hoặc phát bản ghi âm của câu hỏi",
+      nextItem: "Chuyển đến điều khiển tiếp theo",
+      prevItem: "Chuyển đến điều khiển trước",
+      activate: "Kích hoạt điều khiển đang chọn",
+    },
+    gestureActions: {
+      next: "Câu tiếp theo",
+      prev: "Câu trước",
+      confirm: "Chọn phương án kế tiếp",
+      optionA: "Chọn phương án A",
+      optionB: "Chọn phương án B",
+      optionC: "Chọn phương án C",
+      optionD: "Chọn phương án D",
+      read: "Đọc nội dung đang chọn",
+    },
+    submitHold: { action: "Nộp bài thi (mở hộp xác nhận)", gesture: "Nắm tay giữ trong 5 giây" },
+    gestures: {
+      OPEN_PALM: "Bàn tay mở",
+      CLOSED_FIST: "Nắm tay",
+      THUMB_UP: "Ngón cái hướng lên",
+      THUMB_DOWN: "Ngón cái hướng xuống",
+      TWO_FINGERS: "Hai ngón tay",
+      ONE_FINGER: "Một ngón tay",
+    },
+    modifiers: { ctrl: "Ctrl", alt: "Alt", shift: "Shift", meta: "Windows" },
+    keys: {
+      ArrowUp: "Mũi tên lên", ArrowDown: "Mũi tên xuống", ArrowLeft: "Mũi tên trái", ArrowRight: "Mũi tên phải",
+      PageUp: "Page Up", PageDown: "Page Down", Home: "Home", End: "End", Space: "Phím cách", Enter: "Enter", Escape: "Esc",
+      OptionDigits: "1 đến 4",
+    },
+    replayAudio: "Phát lại bản ghi âm của câu hỏi",
+    playEveryRecording: "Đọc hết câu hỏi: số câu, nội dung câu hỏi, rồi từng phương án",
+    playOptionRecording: "Phát bản ghi âm của một phương án mà không chọn nó (1 cho A đến 4 cho D); khi đang đọc hết câu, nhảy đến phương án đó",
+    chooseHeardOption: "Chọn phương án đang được đọc",
+    nextHeardOption: "Khi đang đọc hết câu, chuyển sang phương án tiếp theo",
+    previousHeardOption: "Khi đang đọc hết câu, quay lại phương án trước",
+    stopRecording: "Dừng bản ghi âm",
+    submitExam: "Nộp bài thi",
+    showList: "Hiện hoặc ẩn danh sách này",
+    toggleGestures: "Bật hoặc tắt nhập bằng cử chỉ",
+    gesturesUnavailable: "Không dùng được cử chỉ tay trên máy tính này vì kiểm tra camera chưa đạt. Hãy dùng bàn phím.",
+    gesturesSwitchedOff: "Nhập bằng cử chỉ đang tắt. Bật lại bằng Alt+G hoặc nút Cử chỉ ở đầu màn hình.",
+  },
+  gestureCamera: {
+    regionLabel: "Camera nhận cử chỉ tay",
+    title: "Camera cử chỉ",
+    hide: "Ẩn hình camera",
+    show: "Hiện hình camera",
+    hideButton: "Ẩn",
+    showButton: "Hiện camera",
+    gestureLabel: "Cử chỉ",
+    confidenceLabel: "Độ tin cậy",
+    actionLabel: "Thao tác",
+    noHand: "Không thấy tay",
+    noGesture: "Không có",
+    noAction: "—",
+  },
+  recording: {
+    started: "Đang ghi hình camera cho bài thi này.",
+    resumed: "Camera đã hoạt động trở lại. Đang ghi hình camera.",
+    unavailable: "Đã dừng ghi hình vì camera không dùng được. Hãy tiếp tục làm bài. Giám thị có thể thấy điều này.",
+    denied: "Không bắt đầu ghi hình được vì quyền dùng camera bị chặn. Hãy tiếp tục làm bài. Giám thị có thể thấy điều này.",
+  },
+  offlineNotice: "Không kết nối được máy chủ thi. Bạn vẫn có thể làm bài. Câu trả lời của bạn được lưu trên máy này và sẽ được gửi khi kết nối lại được máy chủ.",
+  outOfFrame: "Hãy quay lại khung hình camera.",
+  outOfFrameDetail: "Camera không thấy bạn. Câu trả lời của bạn được giữ và thời gian vẫn chạy.",
+  backInFrame: "Bạn đã quay lại khung hình camera.",
+  anotherPerson: "Có người khác trong khung hình camera. Trong lúc thi, chỉ mình bạn được ở trong khung hình.",
+  anotherPersonDetail: "Hãy nhờ người ở gần bạn tránh khỏi tầm nhìn của camera. Câu trả lời của bạn được giữ và thời gian vẫn chạy.",
+  aloneInFrame: "Bây giờ chỉ còn mình bạn trong khung hình camera.",
+  backOnline: "Đã có kết nối trở lại. Câu trả lời của bạn đang được gửi.",
+  attemptLoadFailed: "Không tải được bài làm hợp lệ. Vẫn chưa sửa được câu trả lời. Hãy khôi phục cùng bài làm này; giờ kết thúc ban đầu vẫn giữ nguyên.",
+  retryLoad: "Thử lại",
+  attemptLoading: "Đang tải bài làm…",
+  checkingSubmission: "Đang kiểm tra bài nộp. Không sửa được câu trả lời nữa.",
+  attemptSubmitted: "Đã nộp bài. Không sửa được câu trả lời nữa.",
+  attemptCancelled: "Bài làm đã bị huỷ. Không sửa được câu trả lời nữa.",
+  unsupportedPaper: (questionTypes: readonly string[]) =>
+    `Đề thi chưa được hỗ trợ: ${questionTypes.join(", ")}. Không sửa được câu trả lời. Hãy liên hệ cán bộ khảo thí. Bài làm và giờ kết thúc ban đầu vẫn giữ nguyên.`,
+  submissionErrors: {
+    pending: "Bài nộp đang chờ xử lý. Hãy khôi phục cùng yêu cầu nộp bài và biên nhận.",
+    "storage-unrecoverable": "Không khôi phục được bộ nhớ lưu bài nộp. Bài làm đã lưu vẫn được giữ. Hãy thử khôi phục bộ nhớ lại.",
+    "accepted-receipt-not-saved": "Máy chủ đã nhận bài nộp, nhưng không lưu được biên nhận trên máy. Hãy thử khôi phục biên nhận lại.",
+    "finalized-receipt-not-saved": "Bài làm đã được chốt, nhưng không lưu được biên nhận trên máy. Hãy thử khôi phục biên nhận lại.",
+    "recovery-not-recorded": "Không ghi nhận được việc khôi phục biên nhận. Vẫn không sửa được câu trả lời. Hãy thử lưu lại.",
+    "answers-need-recovery": "Cần khôi phục câu trả lời trước khi nộp bài. Các lựa chọn đang chờ vẫn được giữ.",
+    "submission-not-recorded": "Không ghi nhận được bài nộp trên máy này. Chưa có bài nộp nào được gửi. Hãy thử lưu lại.",
+    "sign-in-required": "Hãy đăng nhập lại để khôi phục bài nộp. Bài làm đã lưu vẫn được giữ.",
+    unconfirmed: "Bài nộp chưa được xác nhận. Vẫn không sửa được câu trả lời. Hãy khôi phục cùng yêu cầu nộp bài và biên nhận.",
+  },
+  problems: {
+    submit: "Nộp bài làm",
+    storage: {
+      title: "Không lưu được câu trả lời",
+      message: "Bộ nhớ lưu câu trả lời trên máy bị lỗi. Các câu trả lời đã có vẫn được giữ. Hãy thử lưu lại trước khi làm tiếp.",
+      action: "Thử lưu lại",
+    },
+    finalized: {
+      title: "Bài làm này đã đóng",
+      message: "Máy chủ đã chốt bài làm này. Không sửa được câu trả lời nữa. Các câu trả lời đang chờ vẫn được giữ; cần khôi phục biên nhận.",
+    },
+    conflict: {
+      title: "Câu trả lời của bạn đã thay đổi trên máy chủ",
+      message: "Máy chủ có phiên bản câu trả lời mới hơn. Lựa chọn trên máy của bạn vẫn được giữ. Hãy xác nhận trước khi lưu đè lên câu trả lời đã khôi phục từ máy chủ, hoặc liên hệ cán bộ khảo thí.",
+      action: "Lưu lựa chọn tôi đã giữ",
+    },
+    recovery: {
+      title: "Cần khôi phục câu trả lời",
+      message: "Cần khôi phục câu trả lời. Các câu trả lời đang chờ vẫn được giữ. Hãy khôi phục câu trả lời để kiểm tra với máy chủ trước khi thử lại, hoặc liên hệ cán bộ khảo thí.",
+      action: "Khôi phục câu trả lời",
+    },
+    attemptMissing: {
+      title: "Không tìm thấy bài làm",
+      message: "Máy chủ thi không có thông tin về bài làm này. Câu trả lời của bạn được giữ trên máy này. Hãy liên hệ cán bộ khảo thí.",
+      action: "Kiểm tra lại",
+    },
+    submission: {
+      title: "Có vấn đề khi nộp bài",
+      message: "Chưa xác nhận được bài nộp của bạn. Câu trả lời của bạn vẫn được giữ.",
+      action: "Khôi phục bài nộp",
+    },
+    timeUp: { title: "Đã hết giờ", message: "Đã quá giờ kết thúc bài thi. Không sửa được câu trả lời nữa. Các câu trả lời đang chờ vẫn được giữ." },
+    submitting: { title: "Đang nộp bài thi", message: "Đang kiểm tra bài nộp. Không sửa được câu trả lời nữa." },
+  },
+  saveStatus: {
+    checking: "Đang kiểm tra câu trả lời đã lưu…",
+    loading: "Đang tải câu trả lời đã lưu…",
+    offline: "Mất kết nối. Câu trả lời được giữ trên máy này.",
+    saving: "Đang lưu câu trả lời…",
+    saved: "Đã lưu câu trả lời",
+  },
+  compileFailed: "Chương trình không biên dịch được.",
+  attemptLabel: "Bài làm",
+  deadlineLabel: "Giờ kết thúc",
+  submitDialog: {
+    title: "Nộp bài làm này?",
+    description: (answered: number, total: number) =>
+      `Bạn đã trả lời ${answered} trên ${total} câu. Nhấn Ctrl+Shift+Enter lần nữa để nộp bài, hoặc Escape để làm tiếp.`,
+    continue: "Làm tiếp bài thi",
+    confirm: "Xác nhận nộp bài",
+  },
+  receipt: {
+    label: "Biên nhận nộp bài",
+    title: "Đã nộp bài thi",
+    confirmed: "Đã xác nhận bài nộp. Không sửa được câu trả lời nữa.",
+    detailsLabel: "Thông tin bài nộp",
+    outcomesHeading: "Các câu trả lời đang được lưu khi bạn nộp bài",
+    storageFailed: "Bộ nhớ lưu câu trả lời trên máy bị lỗi. Hãy thử lưu lại để giữ các lựa chọn chưa được áp dụng.",
+    retryStorage: "Thử lưu lại",
+    pendingRetained: "Các lựa chọn đang chờ trên máy được giữ riêng và chưa được xác nhận là đã nhận.",
+    student: "Sinh viên",
+    studentCode: "Mã sinh viên",
+    exam: "Bài thi",
+    subject: "Môn học",
+    room: "Phòng",
+    seat: "Chỗ ngồi",
+    submittedAt: "Nộp lúc",
+    outcome: (position: number | undefined, outcome: SubmissionOutcome) =>
+      `Câu ${position ?? ""}: ${outcome === "NotApplied"
+        ? "Chưa được áp dụng. Câu trả lời trên máy của bạn vẫn được giữ. Hãy liên hệ cán bộ khảo thí."
+        : outcome === "AlreadyAccepted" ? "Máy chủ đã nhận từ trước." : "Máy chủ đã nhận."}`,
+  },
+  verification: {
+    label: "Bài nộp được bảo vệ",
+    verified: "Đã xác minh biên nhận nộp bài. Đã gỡ các hạn chế của bài thi.",
+    checking: "Đang xác minh biên nhận nộp bài…",
+    failed: "Không xác minh được biên nhận nộp bài cho phiên khoá máy này. Bạn có thể thử xác minh lại hoặc dùng khôi phục khẩn cấp.",
+    retry: "Thử xác minh lại",
+  },
+};
+
 export const desktopVi: Catalog<DesktopStrings> = {
   testDay,
   deviceCheck,
-  examPlayer: desktop.examPlayer,
+  examPlayer,
   accessibilityPanel: desktop.accessibilityPanel,
   boot,
   preflight,
