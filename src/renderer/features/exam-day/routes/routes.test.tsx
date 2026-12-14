@@ -102,8 +102,8 @@ describe("TD-01 Sign in", () => {
       const spoken = speak.mock.calls.map(([utterance]) => utterance.text as string);
       const s = testDay.signIn;
       expect(spoken).toEqual(expect.arrayContaining([
-        `${s.formLabel}. ${s.email}. Edit text. Required`,
-        `${s.password}. Password field. Required`,
+        `${s.formLabel}. ${s.email}. Edit text. Blank. Required`,
+        `${s.password}. Password field. Blank. Required`,
         `${s.showPassword}. Button. Not pressed`,
         `${s.action}. Button. Shortcut Control + Enter`,
       ]));
