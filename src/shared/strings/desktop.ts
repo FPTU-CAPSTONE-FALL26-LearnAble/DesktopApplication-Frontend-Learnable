@@ -914,16 +914,15 @@ export const readAloud = {
     link: "Link",
     tab: "Tab",
     checkbox: "Checkbox",
-    switch: "Switch",
     editText: "Edit text",
     password: "Password field",
     comboBox: "Combo box",
+    switch: "Switch",
+    slider: "Slider",
   },
   heading: (level: string) => `Heading level ${level}`,
   pressed: "Pressed",
   notPressed: "Not pressed",
-  on: "On",
-  off: "Off",
   required: "Required",
   invalid: "Invalid entry",
   unavailable: "Unavailable",
@@ -931,7 +930,22 @@ export const readAloud = {
   shortcut: (keys: string) => `Shortcut ${keys}`,
   selected: "Selected",
   notSelected: "Not selected",
+  checked: "Checked",
+  notChecked: "Not checked",
+  partlyChecked: "Partly checked",
+  on: "On",
+  off: "Off",
+  expanded: "Expanded",
+  collapsed: "Collapsed",
   currentStep: "Current step",
+  /** An empty text field. */
+  blank: "Blank",
+  /** A filled password field: how much is typed, never what. */
+  characters: (count: number) => `${count} ${count === 1 ? "character" : "characters"}`,
+  /** A long text box: its length instead of its text. */
+  words: (count: number) => `${count} ${count === 1 ? "word" : "words"}`,
+  /** Typing echo for a typed space. */
+  space: "Space",
 };
 
 /** Turning Read aloud on and off from the keyboard, the start-up hint, and the warning about hearing two voices. */

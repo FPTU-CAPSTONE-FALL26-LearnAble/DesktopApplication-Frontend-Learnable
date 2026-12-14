@@ -17,7 +17,7 @@ export function accessibleText(root: Element): string {
   return parts.join("").trim();
 }
 
-const BLOCK_TAGS = new Set(["P", "DIV", "LI", "DT", "DD", "H1", "H2", "H3", "H4", "H5", "H6", "TD", "TH"]);
+const BLOCK_TAGS = new Set(["P", "DIV", "LI", "DT", "DD", "H1", "H2", "H3", "H4", "H5", "H6", "TD", "TH", "PRE"]);
 
 /**
  * Text of a grouped block (`data-readable`), with its inner blocks read as separate phrases: a label/value tile reads
@@ -37,14 +37,14 @@ export function blockText(root: Element): string {
   };
   walk(root);
   flush();
-  return phrases.map((phrase) => phrase.replace(/\s+/g, " ")).join(". ");
+  return joinSpoken(phrases.map((phrase) => phrase.replace(/\s+/g, " ")));
 }
 
 const referencedText = (element: Element, attribute: string): string =>
   (element.getAttribute(attribute) ?? "").split(/\s+/).filter(Boolean)
     .map((id) => {
       const ref = element.ownerDocument.getElementById(id);
-      return ref ? accessibleText(ref) : "";
+      return ref ? blockText(ref) : "";
     }).filter(Boolean).join(". ");
 
 const TEXT_INPUTS = new Set(["text", "email", "search", "tel", "url", "number"]);
@@ -53,11 +53,13 @@ const TEXT_INPUTS = new Set(["text", "email", "search", "tel", "url", "number"])
 function roleWord(target: HTMLElement): string {
   const role = target.getAttribute("role");
   if (role === "radio" || (target instanceof HTMLInputElement && target.type === "radio")) return "";
+  if (role === "switch") return t.roles.switch;
+  if (role === "slider" || (target instanceof HTMLInputElement && target.type === "range")) return t.roles.slider;
+  if (role === "combobox") return t.roles.comboBox;
   if (role === "button" || (!role && target instanceof HTMLButtonElement)) return t.roles.button;
   if (role === "link" || (!role && target instanceof HTMLAnchorElement && target.hasAttribute("href"))) return t.roles.link;
   if (role === "tab") return t.roles.tab;
   if (role === "checkbox" || (target instanceof HTMLInputElement && target.type === "checkbox")) return t.roles.checkbox;
-  if (role === "switch") return t.roles.switch;
   if (target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && TEXT_INPUTS.has(target.type))) return t.roles.editText;
   if (target instanceof HTMLInputElement && target.type === "password") return t.roles.password;
   if (target instanceof HTMLSelectElement) return t.roles.comboBox;
@@ -65,14 +67,64 @@ function roleWord(target: HTMLElement): string {
   return heading ? t.heading(heading[1]) : "";
 }
 
-/** States a screen reader would also say: pressed, required, invalid, unavailable, and a keyboard shortcut. */
+const wordCount = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
+
+/** Longer than this, a text box says how many words it holds instead of reading them all. */
+const LONG_TEXT = 120;
+
+/**
+ * What a control holds, as a screen reader says it on focus: a field's text ("Blank" when empty; a password only its
+ * length), a long text box its word count, a slider's value, a list box's chosen entry. Empty for anything else.
+ */
+export function valueText(target: HTMLElement): string {
+  const role = target.getAttribute("role");
+  if (role === "slider" || (target instanceof HTMLInputElement && target.type === "range")) {
+    return target.getAttribute("aria-valuetext") || target.getAttribute("aria-valuenow") ||
+      (target instanceof HTMLInputElement ? target.value : "");
+  }
+  if (target instanceof HTMLInputElement && target.type === "password") {
+    return target.value ? t.characters(target.value.length) : t.blank;
+  }
+  if (target instanceof HTMLInputElement && TEXT_INPUTS.has(target.type)) return target.value || t.blank;
+  if (target instanceof HTMLTextAreaElement) {
+    const text = target.value.trim();
+    if (!text) return t.blank;
+    return text.length > LONG_TEXT ? t.words(wordCount(text)) : text;
+  }
+  if (target instanceof HTMLSelectElement) return target.selectedOptions[0]?.text.trim() ?? "";
+  return "";
+}
+
+/** A choice's state: radios and options say selected, checkboxes checked, switches on or off. */
+function choiceState(target: HTMLElement): string {
+  const role = target.getAttribute("role");
+  const native = target instanceof HTMLInputElement ? target.type : "";
+  const ariaChecked = target.getAttribute("aria-checked");
+  if (role === "switch") return ariaChecked === "true" ? t.on : t.off;
+  if (role === "checkbox" || role === "menuitemcheckbox" || (!role && native === "checkbox")) {
+    const checked = ariaChecked ?? String((target as HTMLInputElement).checked);
+    if (checked === "mixed") return t.partlyChecked;
+    return checked === "true" ? t.checked : t.notChecked;
+  }
+  if (role === "radio" || role === "menuitemradio" || (!role && native === "radio")) {
+    const checked = ariaChecked ?? String((target as HTMLInputElement).checked);
+    return checked === "true" ? t.selected : t.notSelected;
+  }
+  if (ariaChecked !== null) return ariaChecked === "true" ? t.selected : t.notSelected;
+  // Tabs and list entries say only when they are the selected one, as screen readers do.
+  return target.getAttribute("aria-selected") === "true" ? t.selected : "";
+}
+
+/** States a screen reader would also say: pressed, expanded, required, invalid, unavailable, and a keyboard shortcut. */
 function stateWords(target: HTMLElement): string[] {
   const pressed = target.getAttribute("aria-pressed");
+  const expanded = target.getAttribute("aria-expanded");
   const required = target.getAttribute("aria-required") === "true" || ("required" in target && target.required === true);
   const disabled = target.getAttribute("aria-disabled") === "true" || ("disabled" in target && target.disabled === true);
   const shortcut = target.getAttribute("aria-keyshortcuts");
   return [
     pressed === "true" ? t.pressed : pressed === "false" ? t.notPressed : "",
+    expanded === "true" ? t.expanded : expanded === "false" ? t.collapsed : "",
     required ? t.required : "",
     target.getAttribute("aria-invalid") === "true" ? t.invalid : "",
     disabled ? t.unavailable : "",
@@ -130,23 +182,88 @@ export function enteredAreas(previous: Element | null, next: Element): string[] 
  * kind of element it is, its states, its description (aria-describedby) and, for a choice, whether it is selected.
  * Empty when there is nothing to say.
  */
+const FOCUSABLE = 'a[href], button, input, select, textarea, [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+const CONTROL_ROLES = new Set(["button", "link", "checkbox", "radio", "switch", "slider", "tab", "option", "combobox",
+  "textbox", "menuitem", "menuitemcheckbox", "menuitemradio", "spinbutton", "searchbox", "treeitem", "gridcell"]);
+
+/**
+ * A panel that takes focus only so it can be scrolled, such as a coding problem statement: focusable, not a control,
+ * with nothing focusable inside. Its text is read after its name, since there is no other way to reach it.
+ */
+function isReadablePanel(target: HTMLElement): boolean {
+  if (target.tabIndex < 0 || target.matches("a[href], button, input, select, textarea, summary, [contenteditable]")) return false;
+  const role = target.getAttribute("role");
+  if (role && CONTROL_ROLES.has(role)) return false;
+  return target.querySelector(FOCUSABLE) === null;
+}
+
+/**
+ * Joins spoken parts with a full stop, but not after a part that already ends a sentence: "Ready? Start", not
+ * "Ready?. Start".
+ */
+export function joinSpoken(parts: string[]): string {
+  return parts.map((part) => part.trim()).filter(Boolean).reduce((spoken, part) => {
+    if (!spoken) return part;
+    return /[.?!:…]$/.test(spoken) ? `${spoken} ${part}` : `${spoken}. ${part}`;
+  }, "");
+}
+
+/**
+ * What an element says when it is read: its name (aria-labelledby, aria-label, its labels or its own text), what
+ * kind of element it is, what it holds, its states, its description (aria-describedby) and, for a choice, whether it
+ * is selected, checked or on. A panel that takes focus only to scroll also reads its text. Empty when there is
+ * nothing to say.
+ */
 export function describeElement(target: HTMLElement): string {
   const readingStop = target.hasAttribute("data-readable");
+  const panel = !readingStop && isReadablePanel(target);
   const labelText = [...target.ownerDocument.querySelectorAll("label")]
     .filter((label) => label.control === target)
     .map((label) => accessibleText(label)).filter(Boolean).join(". ");
   const control = target instanceof HTMLButtonElement || target instanceof HTMLAnchorElement;
-  const name = referencedText(target, "aria-labelledby") || target.getAttribute("aria-label") ||
-    labelText || (readingStop ? blockText(target) : control ? accessibleText(target) : target.textContent?.trim());
+  const named = referencedText(target, "aria-labelledby") || target.getAttribute("aria-label") || labelText;
+  const name = named ||
+    (readingStop || panel ? blockText(target) : control ? accessibleText(target) : target.textContent?.trim());
+  const content = panel && named ? blockText(target) : "";
   const description = referencedText(target, "aria-describedby");
-  const role = target.getAttribute("role");
-  const checked = target.getAttribute("aria-checked") ?? (target instanceof HTMLInputElement && target.type === "radio" ? String(target.checked) : null);
-  const state = role === "switch"
-    ? checked === "true" ? t.on : checked === "false" ? t.off : ""
-    : role === "radio" || checked !== null
-      ? checked === "true" ? t.selected : t.notSelected
-      : "";
+  const state = choiceState(target);
   const current = target.getAttribute("aria-current") === "step" ? t.currentStep : "";
   if (!name && !description && !state) return "";
-  return [name, roleWord(target), ...stateWords(target), description, state, current].filter(Boolean).join(". ");
+  return joinSpoken([name ?? "", roleWord(target), valueText(target), ...stateWords(target), description, state, current,
+    content]);
+}
+
+/** How much text is read after a screen's main heading, in characters; the block that crosses it is still read. */
+const READ_ON_LIMIT = 1200;
+const READ_ON_BLOCKS = "p, li, dt, dd, h2, h3, h4, h5, h6, td, th, caption, figcaption, blockquote, pre, [data-readable]";
+
+/** A block for reading on: a text element, or any element with text of its own and no control inside. */
+const isReadOnBlock = (element: Element) => element.matches(READ_ON_BLOCKS) ||
+  ([...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) &&
+    element.querySelector(FOCUSABLE) === null);
+
+/**
+ * The text that introduces a screen, for a main heading that has no description of its own: the text blocks after
+ * it, up to the first thing that takes focus or the next main heading (h1). Read aloud says it after the heading, so a
+ * student hears what the screen is for. Screen readers are not given it: their users read on themselves.
+ */
+export function readOn(heading: HTMLElement): string {
+  const root = heading.closest("main") ?? heading.ownerDocument.body;
+  const parts: string[] = [];
+  const taken: Element[] = [];
+  let length = 0;
+  for (const element of root.querySelectorAll("*")) {
+    if (length >= READ_ON_LIMIT) break;
+    if (!(heading.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+    if (heading.contains(element)) continue;
+    // Hidden text is skipped, and so is a live message: it was already said when it appeared.
+    if (element.closest('[hidden], [aria-hidden="true"], [inert], [aria-live], [role="status"], [role="alert"]')) continue;
+    if (element.matches(FOCUSABLE) || element.tagName === "H1") break;
+    if (taken.some((block) => block.contains(element)) || !isReadOnBlock(element)) continue;
+    const text = blockText(element);
+    if (text) parts.push(text);
+    length += text.length;
+    taken.push(element);
+  }
+  return joinSpoken(parts);
 }
