@@ -145,6 +145,7 @@ it("does not start the camera without a passed device check", async () => {
     await screen.findByText("Answers saved");
     expect(startGestureRecognition).not.toHaveBeenCalled();
     expect(screen.queryByRole("complementary", { name: "Hand gesture camera" })).toBeNull();
+    expect(screen.getByRole("switch", { name: "Gesture input" })).not.toHaveAttribute("aria-keyshortcuts");
   } finally { client.clear(); }
 });
 
@@ -161,7 +162,10 @@ it("shows the collapsible webcam window only while hand gestures are active", as
     expect(screen.getByRole("button", { name: "Show camera preview" })).toBeInTheDocument();
 
     // Switching back to keyboard turns gestures off and hides the webcam window.
-    await user.click(screen.getByRole("button", { name: "Gesture input" }));
+    const gestureSwitch = screen.getByRole("switch", { name: "Gesture input" });
+    expect(gestureSwitch).toHaveAttribute("aria-checked", "true");
+    expect(gestureSwitch).toHaveAttribute("aria-keyshortcuts", "Alt+G");
+    await user.click(gestureSwitch);
     expect(screen.queryByRole("complementary", { name: "Hand gesture camera" })).toBeNull();
   } finally { client.clear(); }
 });

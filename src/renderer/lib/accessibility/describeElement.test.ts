@@ -43,6 +43,13 @@ describe("describeElement", () => {
     expect(enteredAreas(byId("e"), byId("p"))).toEqual([]);
     expect(enteredAreas(byId("s"), byId("p"))).toEqual(["Sign-in form"]);
   });
+
+  it("reads a switch with its label, shortcut, and on/off state", () => {
+    mount(`<label for="g">Gesture input</label><button id="g" role="switch" aria-checked="true" aria-keyshortcuts="Alt+G"></button>
+      <label for="r">Read aloud</label><button id="r" role="switch" aria-checked="false"></button>`);
+    expect(describeElement(byId("g"))).toBe("Gesture input. Switch. Shortcut Alt + G. On");
+    expect(describeElement(byId("r"))).toBe("Read aloud. Switch. Off");
+  });
 });
 
 describe("what a control holds and its state", () => {

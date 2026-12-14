@@ -122,11 +122,12 @@ export function useGestureInput(opts: {
       setMode("gesture");
       releaseCameraRef.current?.();
       releaseCameraRef.current = holdCamera();
-      announce(strings.exam.gesture.cameraOn);
+      announce(`${strings.exam.gesture.cameraOn}. ${strings.exam.gesture.modeLabel}: ${strings.exam.gesture.gesture}`);
     } catch {
       loaded("silent");
       if (!mountedRef.current || generation !== generationRef.current) return;
       // Không camera / tải model thất bại — nói thẳng, ở lại bàn phím (RULE-02).
+      setFallbackNotice(strings.exam.gesture.notAvailable);
       announce(strings.exam.gesture.notAvailable, { assertive: true });
       cues.play("warning");
       setMode("keyboard");
@@ -143,6 +144,10 @@ export function useGestureInput(opts: {
     else void start();
   }, [mode, start, stop]);
 
+  const dismissFallbackNotice = useCallback((): void => {
+    setFallbackNotice(null);
+  }, []);
+
   useEffect(() => {
     mountedRef.current = true;
     return () => { mountedRef.current = false; autoStarted.current = false; stop(false); };
@@ -155,5 +160,5 @@ export function useGestureInput(opts: {
     void start();
   }, [opts.autoStart, start]);
 
-  return { mode, starting, fallbackNotice, toggle, videoRef, offered: opts.settings.enabled, status: debugRef, debug: debug ? debugRef : null };
+  return { mode, starting, fallbackNotice, dismissFallbackNotice, toggle, videoRef, offered: opts.settings.enabled, status: debugRef, debug: debug ? debugRef : null };
 }

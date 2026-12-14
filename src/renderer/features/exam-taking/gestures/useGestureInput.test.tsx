@@ -23,7 +23,7 @@ it("says the keyboard is back when the student turns gestures off, and nothing o
   const view = render(<Harness />);
   await userEvent.click(screen.getByRole("button", { name: "keyboard" }));
   await screen.findByRole("button", { name: "gesture" });
-  expect(announce).toHaveBeenLastCalledWith("Camera on");
+  expect(announce).toHaveBeenLastCalledWith("Camera on. Input mode: Gesture");
   await userEvent.click(screen.getByRole("button", { name: "gesture" }));
   await screen.findByRole("button", { name: "keyboard" });
   expect(announce).toHaveBeenLastCalledWith("Camera off. Input mode: Keyboard");
@@ -58,4 +58,14 @@ it("falls back to keyboard input and announces MSG15 when no hand is detected or
   await userEvent.click(screen.getByRole("button", { name: "keyboard" }));
   await screen.findByRole("button", { name: "gesture" });
   expect(screen.queryByTestId("notice")).toBeNull();
+});
+
+it("shows and announces the fallback notice when camera recognition is unavailable", async () => {
+  vi.mocked(startGestureRecognition).mockRejectedValueOnce(new Error("no camera"));
+
+  render(<Harness />);
+  await userEvent.click(screen.getByRole("button", { name: "keyboard" }));
+
+  expect(await screen.findByTestId("notice")).toHaveTextContent("Camera recognition is unavailable — use the keyboard");
+  expect(announce).toHaveBeenCalledWith("Camera recognition is unavailable — use the keyboard", { assertive: true });
 });

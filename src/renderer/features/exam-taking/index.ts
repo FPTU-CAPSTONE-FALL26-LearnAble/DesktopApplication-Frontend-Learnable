@@ -3,6 +3,8 @@ export { ExamRoute } from "./ExamRoute";
 export { SubmissionReceipt, SubmittedScreen } from "./player/SubmissionReceipt";
 export { SubmitConfirmDialog } from "./player/AttemptDialogs";
 export { useSubmitKey } from "./shortcuts/useSubmitKey";
+export { useControlsKey } from "./shortcuts/useControlsKey";
+export { useGestureKey } from "./shortcuts/useGestureKey";
 export { playerControls } from "./shortcuts/playerControls";
 export type { BackendSubmissionState } from "./submission/openBackendSubmission";
 /** Gesture controls exported for the assessment player demo route. */

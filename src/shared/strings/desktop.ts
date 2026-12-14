@@ -724,7 +724,14 @@ export const examPlayer = {
     showList: "Show or hide this list",
     toggleGestures: "Switch gesture input on or off",
     gesturesUnavailable: "Hand gestures cannot be used on this computer because the camera check did not pass. Use the keyboard.",
-    gesturesSwitchedOff: "Gesture input is switched off. Switch it on with Alt+G or the Gesture button at the top of the screen.",
+    gesturesSwitchedOff: "Gesture input is switched off. Switch it on with Alt+G or the Gesture input switch at the top of the screen.",
+  },
+  /** Top-bar gesture switch (FR-05 / RULE-08). Visible label matches the accessible name (WCAG 2.5.3). */
+  gestureToggle: {
+    label: "Gesture input",
+    /** As aria-keyshortcuts (ARIA key token). */
+    shortcut: "Alt+G",
+    dismissNotice: "Dismiss notice",
   },
   /** Floating webcam preview shown while hand gestures are active during an exam. */
   gestureCamera: {
