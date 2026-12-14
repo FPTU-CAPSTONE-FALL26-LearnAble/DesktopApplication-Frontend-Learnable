@@ -1136,8 +1136,10 @@ export const demoRecovery = {
 };
 
 // ── Device protection (main process) ───────────────────────────────────────────────────────────────────────────────
-// What each protection observed, in the words the main process reports with it. The computer-check screen words its
-// own lines and shows only the forbidden-application detail as is.
+// What each protection observed. The main process reports these in English, as diagnostics nobody sees: it has no
+// interface language. The one line a student reads,
+// `processes.forbidden`, the computer-check screen words itself in the student's language from the app names main
+// sends with the check (`Observation.applications`). Every other line on that screen is its own (`preflight`).
 
 const vmLimits = "This is a limited heuristic: it can misjudge some devices and can be evaded.";
 

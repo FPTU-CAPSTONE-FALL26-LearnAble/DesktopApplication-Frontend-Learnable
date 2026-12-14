@@ -30,8 +30,16 @@ export type SchedulePolicy = z.infer<typeof schedulePolicySchema>;
 export type Policy = SchedulePolicy;
 export type ScheduleScope = z.infer<typeof scheduleScopeSchema>;
 export type Capability = typeof capabilities[number];
-/** `forbidden` confirms a prohibited condition; operational failure alone is not that evidence. */
-export interface Observation { status: "pass" | "fail" | "unknown"; detail: string; forbidden?: boolean }
+/**
+ * `forbidden` confirms a prohibited condition; operational failure alone is not that evidence.
+ * `detail` is main's own account, in English, for diagnostics: it is never shown. Screens word a check themselves,
+ * in the student's language, from its status and, for found applications, `applications`.
+ */
+export interface Observation {
+  status: "pass" | "fail" | "unknown"; detail: string; forbidden?: boolean;
+  /** The listed applications found running, for `forbidden-applications` when it is forbidden. */
+  applications?: readonly string[];
+}
 export interface PreflightResult {
   preflightId: string; policy: Policy; checks: (Observation & { id: Capability; required: boolean })[];
   ready: boolean; warnings: string[]; expiresAt: number;
