@@ -70,7 +70,9 @@ export function TestDayShell({
       )}
     >
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b-2 border-input-border px-8 py-4">
-        <div className="flex min-w-0 flex-1 items-center gap-4">
+        {/* From 150 % text the steps claim a row of their own size, so the buttons beside them wrap below
+            rather than squeeze the step names (stepper.css scales the same way). */}
+        <div className={cn("flex min-w-0 flex-1 items-center gap-4", pageScroll && "basis-[calc(38rem*var(--text-scale))]")}>
           {import.meta.env.DEV ? <DevStepBack /> : null}
           <StepTabs current={step} />
         </div>

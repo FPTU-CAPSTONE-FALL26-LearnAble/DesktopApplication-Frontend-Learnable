@@ -329,6 +329,8 @@ export const testDay = {
     off: "Hand gestures are turned off. You will use the keyboard.",
     on: "Hand gestures are turned on. The keyboard always works too.",
     none: "No gestures are set.",
+    /** One line of the list: the exam service's gesture and action codes in words. */
+    binding: (gestureCode: string, actionCode: string) => `${codeName(gestureCode)}: ${codeName(actionCode)}`,
     status: "Press Ctrl+Enter to update.",
     action: "Update",
   },

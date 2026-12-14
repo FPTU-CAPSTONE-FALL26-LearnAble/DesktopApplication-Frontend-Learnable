@@ -4,9 +4,10 @@
   --stepper-line: var(--muted-foreground);
   container-type: inline-size;
   width: 100%;
-  flex: 1 1 38rem;
+  /* Grows with the text size, so large text gets a full row rather than squeezed labels. */
+  flex: 1 1 calc(38rem * var(--text-scale, 1));
   min-width: 0;
-  max-width: 40rem;
+  max-width: calc(40rem * var(--text-scale, 1));
   padding: 0;
 }
 

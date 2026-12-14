@@ -406,6 +406,10 @@ const testDay: Vi<"testDay"> = {
     off: "Cử chỉ tay đang tắt. Bạn sẽ dùng bàn phím.",
     on: "Cử chỉ tay đang bật. Bàn phím vẫn luôn dùng được.",
     none: "Chưa có cử chỉ nào được thiết lập.",
+    binding: (gestureCode: string, actionCode: string) => {
+      const action = codeName(actionCode);
+      return `${codeName(gestureCode)}: ${action.charAt(0).toUpperCase()}${action.slice(1)}`;
+    },
     status: "Nhấn Ctrl+Enter để cập nhật.",
     action: "Cập nhật",
   },
@@ -512,10 +516,10 @@ const codeWords: Record<string, string> = {
   PREVIOUS_QUESTION: "câu trước",
   NEXT_ITEM: "điều khiển tiếp theo",
   PREVIOUS_ITEM: "điều khiển trước",
-  TOGGLE_OPTION_A: "chọn đáp án A",
-  TOGGLE_OPTION_B: "chọn đáp án B",
-  TOGGLE_OPTION_C: "chọn đáp án C",
-  TOGGLE_OPTION_D: "chọn đáp án D",
+  TOGGLE_OPTION_A: "chọn phương án A",
+  TOGGLE_OPTION_B: "chọn phương án B",
+  TOGGLE_OPTION_C: "chọn phương án C",
+  TOGGLE_OPTION_D: "chọn phương án D",
   READ_FOCUSED_CONTENT: "đọc nội dung đang chọn",
   TOGGLE_AUDIO_PLAYBACK: "tạm dừng hoặc phát bản ghi âm",
   SUBMIT_REQUESTED: "nộp bài",

@@ -73,3 +73,12 @@ describe("desktop Vietnamese catalog", () => {
     expect(leftover).toEqual([]);
   });
 });
+
+describe("the exam service's gesture codes in words", () => {
+  it("reads a gesture setting in the interface language, not spelled out from the code", () => {
+    expect(desktop.testDay.gestureUpdate.binding("OPEN_PALM", "TOGGLE_OPTION_A")).toBe("Open palm: Toggle option a");
+    expect(desktopVi.testDay.gestureUpdate.binding("OPEN_PALM", "TOGGLE_OPTION_A")).toBe("Bàn tay mở: Chọn phương án A");
+    // A code the catalog does not know is still spelled out, so nothing is left blank.
+    expect(desktopVi.testDay.gestureUpdate.binding("WAVE", "NEW_ACTION")).toBe("Wave: New action");
+  });
+});
