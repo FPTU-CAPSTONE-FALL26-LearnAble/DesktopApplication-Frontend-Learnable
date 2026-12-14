@@ -7,6 +7,7 @@ import {
   type PersonDetectorFactory,
 } from "@/lib/vision/personDetector";
 import { createDebugLogger } from "@/lib/debug";
+import { deviceCheck } from "@/strings";
 import { excludeVirtualCameras } from "./virtualCameraBlocklist";
 
 const log = createDebugLogger("camera");
@@ -141,7 +142,7 @@ export function createCameraPort(deps?: {
         .filter((device) => device.kind === "videoinput")
         .map((device) => ({
           deviceId: device.deviceId,
-          label: device.label || "Camera",
+          label: device.label || deviceCheck.ui.fallbackNames.camera,
         }));
       const kept = excludeVirtualCameras(cameras);
       log(

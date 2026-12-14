@@ -1,5 +1,6 @@
 import type { Ports } from "@/types/device-ports";
 import { createDebugLogger } from "@/lib/debug";
+import { deviceCheck } from "@/strings";
 
 const log = createDebugLogger("audio");
 
@@ -112,7 +113,11 @@ function melodicChimeBlobUrl(): string {
  * hears one entry per device: the system default first (played without setSinkId), named without the prefix, and
  * no copies of it.
  */
-export function distinctOutputs(devices: Pick<MediaDeviceInfo, "deviceId" | "label" | "groupId">[]): { deviceId: string; label: string }[] {
+/** `unnamed` labels a device Windows gives no name for; an output by default. */
+export function distinctOutputs(
+  devices: Pick<MediaDeviceInfo, "deviceId" | "label" | "groupId">[],
+  unnamed: string = deviceCheck.ui.fallbackNames.speaker,
+): { deviceId: string; label: string }[] {
   const plain = (label: string) => label.replace(/^(Default|Communications) - /, "");
   const usable = devices.filter((device) => device.deviceId !== "communications");
   const fallback = usable.find((device) => device.deviceId === "default");
@@ -122,7 +127,7 @@ export function distinctOutputs(devices: Pick<MediaDeviceInfo, "deviceId" | "lab
     const key = device.groupId ? `g:${device.groupId}` : `l:${plain(device.label)}`;
     if (device.label && seen.has(key)) return [];
     seen.add(key);
-    return [{ deviceId: device.deviceId, label: plain(device.label) || "Speaker" }];
+    return [{ deviceId: device.deviceId, label: plain(device.label) || unnamed }];
   });
 }
 

@@ -498,14 +498,297 @@ const testDay: Vi<"testDay"> = {
   },
 };
 
+// ── Device check (FR-37) ───────────────────────────────────────────────────────────────────────────────────────────
+
+/** The exam service's gesture and action codes in words; a code not listed is spelled out as in English. */
+const codeWords: Record<string, string> = {
+  OPEN_PALM: "Bàn tay mở",
+  CLOSED_FIST: "Nắm tay",
+  THUMB_UP: "Ngón cái hướng lên",
+  THUMB_DOWN: "Ngón cái hướng xuống",
+  TWO_FINGERS: "Hai ngón tay",
+  ONE_FINGER: "Một ngón tay",
+  NEXT_QUESTION: "câu tiếp theo",
+  PREVIOUS_QUESTION: "câu trước",
+  NEXT_ITEM: "điều khiển tiếp theo",
+  PREVIOUS_ITEM: "điều khiển trước",
+  TOGGLE_OPTION_A: "chọn đáp án A",
+  TOGGLE_OPTION_B: "chọn đáp án B",
+  TOGGLE_OPTION_C: "chọn đáp án C",
+  TOGGLE_OPTION_D: "chọn đáp án D",
+  READ_FOCUSED_CONTENT: "đọc nội dung đang chọn",
+  TOGGLE_AUDIO_PLAYBACK: "tạm dừng hoặc phát bản ghi âm",
+  SUBMIT_REQUESTED: "nộp bài",
+  OPTIONS: "mở Tuỳ chọn",
+};
+const codeName = (code: string): string => {
+  if (codeWords[code]) return codeWords[code];
+  const words = code.toLowerCase().replaceAll("_", " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+type GestureSetupArg = Parameters<DesktopStrings["deviceCheck"]["gestureNotices"]>[0];
+
+function gestureNotices(setup: GestureSetupArg): string[] {
+  if (!setup) return [];
+  if (setup.source === "defaults")
+    return ["Không tải được cài đặt cử chỉ tay của trường, nên đang dùng cài đặt cử chỉ có sẵn. Bàn phím vẫn dùng bình thường."];
+  return setup.ignored.map(({ gestureCode, actionCode, reason }) => reason === "gesture"
+    ? `${codeName(gestureCode)} được đặt để ${codeName(actionCode)}, nhưng máy tính này không nhận ra cử chỉ đó. Hãy dùng bàn phím cho việc này.`
+    : reason === "reserved"
+      ? `${codeName(gestureCode)} được đặt để ${codeName(actionCode)}, nhưng nắm tay giữ trong 5 giây dùng để nộp bài, nên không làm việc khác. Hãy dùng bàn phím cho việc này.`
+      : `${codeName(gestureCode)} được đặt để ${codeName(actionCode)}, nhưng trình làm bài thi này không có chức năng đó. Hãy dùng bàn phím cho việc này.`);
+}
+
+type CameraReason = Parameters<DesktopStrings["deviceCheck"]["cameraReason"]>[0];
+type CameraRuleArg = Parameters<DesktopStrings["deviceCheck"]["cameraError"]>[1];
+
+const cameraReasonText: Record<CameraReason, string> = {
+  "no-camera": "Không tìm thấy camera",
+  "no-image": "Không có hình ảnh",
+  "no-person": "Không thấy người",
+  "multiple-persons": "Có nhiều hơn một người",
+};
+
+const cameraOk = "Camera hoạt động. Bạn đang ở trong khung hình.";
+const handNotDetected = "Không nhận thấy bàn tay. Đã chuyển sang nhập bằng bàn phím.";
+
+const deviceCheck: Vi<"deviceCheck"> = {
+  pageTitle: "Kiểm tra thiết bị — LearnAble",
+  waitingPageTitle: "Chờ bài thi — LearnAble",
+
+  intro:
+    "Màn hình này kiểm tra camera, micrô và loa của bạn. Hãy ngồi đối diện màn hình. Đang kiểm tra camera. Nhấn Ctrl+5 bất cứ lúc nào để nghe tình trạng kiểm tra.",
+  checkingCamera: "Đang kiểm tra camera, vui lòng chờ.",
+  cameraOk,
+  handNotDetected,
+  cameraSkipped: (rule: CameraRuleArg): string =>
+    `Tiếp tục mà không có camera. Đã chuyển sang nhập bằng bàn phím.${rule === "flag" ? " Giám thị sẽ được báo." : ""}`,
+  gestureNotices,
+  cameraResult: (gestureAvailable: boolean, setup: GestureSetupArg): string => [
+    cameraOk,
+    ...(gestureAvailable || setup?.settings.enabled === false ? [] : [handNotDetected]),
+    ...gestureNotices(setup),
+  ].join(" "),
+  cameraError: (reason: CameraReason, rule: CameraRuleArg): string =>
+    `Camera có vấn đề. ${cameraReasonText[reason]}. Hãy kiểm tra webcam và ngồi đối diện màn hình, rồi nhấn Ctrl+Enter để thử lại. ${{
+      required: "Bài thi này cần camera hoạt động. Nếu vẫn không được, hãy giơ tay gọi giám thị.",
+      flag: "Bạn cũng có thể chọn Tiếp tục không có camera: giám thị sẽ được báo.",
+      optional: "Bạn cũng có thể chọn Tiếp tục không có camera.",
+    }[rule]}`,
+  sayName: "Bây giờ hãy nói họ và tên của bạn, để kiểm tra micrô.",
+  micOk: "Micrô hoạt động.",
+  micQuiet:
+    "Không nghe thấy bạn qua micrô. Hãy kiểm tra micrô không bị tắt tiếng, hoặc chọn micrô khác. Micrô vẫn tiếp tục nghe trong lúc kiểm tra loa.",
+  micNone: "Không tìm thấy micrô. Bạn vẫn làm bài thi được; giảng viên sẽ được báo.",
+  soundQuestion: (output?: string): string =>
+    `Đang phát âm thanh thử${output ? ` trên ${output}` : ""}. Nếu bạn nghe thấy, hãy nhấn Ctrl+Enter để tiếp tục. Nếu không, nhấn Ctrl+2. Nhấn Ctrl+3 để phát lại.`,
+  noOutput:
+    "Không tìm thấy thiết bị phát âm thanh. Hãy cắm tai nghe và nhấn Ctrl+Enter để kiểm tra lại. Nếu vẫn không được, hãy giơ tay gọi giảng viên.",
+  allOutputsTried: (total: number): string =>
+    `Không nghe thấy âm thanh trên cả ${total} thiết bị phát. Hãy kiểm tra tai nghe đã cắm và âm lượng đã bật, rồi nhấn Ctrl+3 để phát lại. Nếu vẫn không nghe thấy gì, hãy giơ tay gọi giảng viên.`,
+  deviceSwitch: (label: string, index: number, total: number): string => `${label}, ${index} trên ${total}.`,
+  cameraReason: (reason: CameraReason): string => cameraReasonText[reason],
+
+  ui: {
+    topbar: {
+      candidate: { id: "[MÃ SINH VIÊN]", name: "[HỌ TÊN SINH VIÊN]" },
+      connected: "Đã kết nối",
+      examMeta: "[Tên bài thi] · [Giờ ca thi]",
+      deviceCheck: "Kiểm tra thiết bị",
+      waiting: "Màn hình chờ",
+    },
+    title: "Kiểm tra camera, micrô và loa",
+    lead: "Hãy ngồi đối diện màn hình và nói tên của bạn. Khi nghe thấy âm thanh thử, hãy chọn Có, tôi nghe thấy.",
+    devicesLabel: "Kết quả kiểm tra thiết bị",
+    status: {
+      checking: "Đang kiểm tra…",
+      working: "Hoạt động",
+      problem: "Có vấn đề",
+      waiting: "Đang chờ",
+      listening: "Đang nghe",
+      notHeard: "Chưa nghe thấy",
+      notFound: "Không tìm thấy",
+      skipped: "Đã bỏ qua",
+      question: "Câu trả lời của bạn",
+    },
+    camera: {
+      label: "Camera",
+      previewLabel: "Hình ảnh trực tiếp từ camera",
+      checking: "Đang kiểm tra bạn có ở trong khung hình.",
+      ok: "Bạn đang ở trong khung hình.",
+      problem: (reason: CameraReason, attempt: number) => `${cameraReasonText[reason]}. Lần thử ${attempt}.`,
+      fix: "Hãy kiểm tra dây webcam và bỏ vật che camera, ngồi một mình trước màn hình, rồi thử lại.",
+      skipped: (rule: CameraRuleArg) =>
+        rule === "flag" ? "Không có camera. Bạn trả lời bằng bàn phím, và giám thị được báo." : "Không có camera. Bạn trả lời bằng bàn phím.",
+      required: "Bài thi này cần camera hoạt động. Nếu vẫn không được, hãy giơ tay gọi giám thị.",
+      continueWithout: "Tiếp tục không có camera",
+      gestureSettings: "Cài đặt cử chỉ",
+      input: "Trả lời bằng:",
+      inputGesture: "Cử chỉ tay hoặc bàn phím.",
+      inputKeyboard: "Bàn phím. Không dùng được cử chỉ tay.",
+      inputGesturesOff: "Bàn phím. Trường của bạn đã tắt cử chỉ tay.",
+    },
+    mic: {
+      label: "Micrô",
+      waiting: "Bắt đầu sau khi kiểm tra camera.",
+      listening: "Hãy nói họ và tên của bạn.",
+      ok: "Đã nghe thấy bạn.",
+      quiet: "Không nghe thấy bạn. Hãy kiểm tra micrô không bị tắt tiếng, hoặc chọn micrô khác.",
+      none: "Không tìm thấy micrô. Bạn vẫn làm bài thi được; hãy báo giảng viên.",
+      inputLevel: "Mức âm lượng vào",
+      levelQuiet: "Quá nhỏ",
+      levelOk: "Vừa đủ",
+      levelLoud: "Quá to",
+    },
+    speaker: {
+      label: "Loa",
+      waiting: "Âm thanh thử sẽ phát sau khi kiểm tra micrô.",
+      question: (output: string) => `Bạn có nghe thấy âm thanh thử trên ${output} không?`,
+      allTried:
+        "Không nghe thấy trên thiết bị phát nào. Hãy cắm tai nghe thật chặt và tăng âm lượng, rồi phát lại âm thanh. Vẫn không nghe thấy? Hãy giơ tay gọi giảng viên.",
+      none: "Không tìm thấy thiết bị phát âm thanh. Hãy cắm tai nghe, rồi kiểm tra lại.",
+      playAgain: "Phát lại âm thanh",
+      notHeard: "Không, tôi không nghe thấy",
+    },
+    actions: {
+      checking: "Đang kiểm tra camera…",
+      retryCamera: "Thử lại camera",
+      rescanOutputs: "Kiểm tra lại loa",
+      playSound: "Phát âm thanh thử",
+      heard: "Có, tôi nghe thấy",
+    },
+    hints: {
+      label: "Phím tắt",
+      repeat: "Nghe lại tình trạng",
+    },
+    fallbackNames: { camera: "Camera", microphone: "Micrô", speaker: "Loa" },
+  },
+
+  waiting: {
+    title: "Chờ bài thi",
+    examName: "[Tên bài thi]",
+    subjectLabel: "Môn học",
+    subjectValue: "[Mã môn — Tên môn]",
+    shiftLabel: "Ca thi",
+    shiftValue: "[Ngày] · [Giờ bắt đầu – kết thúc]",
+    roomLabel: "Phòng",
+    roomValue: "[Phòng]",
+    seatLabel: "Chỗ ngồi",
+    seatValue: "[Số chỗ ngồi]",
+    status: "Bạn đã được điểm danh. Bài thi sẽ bắt đầu khi được mở.",
+    repeat: "Nghe lại tình trạng",
+  },
+};
+
+// ── Exam rules and computer check (preflight) ──────────────────────────────────────────────────────────────────────
+
+const preflight: Vi<"preflight"> = {
+  refusals: {
+    ineligible: "Bạn chưa vào được bài thi này lúc này. Hãy hỏi giám thị.",
+    "not-found": "Bạn không có tên trong bài thi này. Hãy hỏi giám thị.",
+    unauthorized: "Phiên đăng nhập của bạn đã kết thúc. Hãy đăng nhập lại.",
+    unavailable: "Không kết nối được máy chủ thi. Hãy thử lại.",
+  },
+  checkNames: {
+    "input-restrictions": "Chặn phím tắt chuyển ứng dụng",
+    "vm-detection": "Kiểm tra máy ảo",
+    "forbidden-applications": "Ứng dụng bị cấm",
+    "capture-exclusion": "Chống chụp màn hình",
+    "clipboard-clear": "Xoá bộ nhớ tạm",
+  },
+  title: "Quy định thi",
+  rules: {
+    clipboardKept: "Bộ nhớ tạm của bạn được giữ nguyên.",
+    clipboardCleared: "Bộ nhớ tạm sẽ bị xoá khi bạn vào thi. Hãy sao chép những gì cần trước.",
+    copyPasteArranged: "Sao chép và dán theo đúng sắp xếp đã được duyệt cho bạn.",
+    copyPasteOff: "Không được sao chép và dán trong lúc thi.",
+    capture: "Công cụ chụp và quay màn hình của Windows không ghi lại được bài thi. Chụp ảnh bằng điện thoại thì không bị chặn.",
+    doNotDisturb: "Hãy bật chế độ Không làm phiền của Windows để chặn thông báo bật lên từ các ứng dụng khác.",
+    closeApps: (apps: readonly string[]) => `Hãy đóng các ứng dụng này trước: ${apps.join(", ")}.`,
+    assistiveTools: (tools: readonly string[]) => `Bạn được dùng: ${tools.join(", ")}.`,
+    leaveEarly: "Muốn rời bài thi sớm, hãy hỏi giám thị.",
+    emergencyExit: "Thoát khẩn cấp: Ctrl+Alt+Shift+F12 thoát ngay. Câu trả lời chưa lưu có thể bị mất. Thoát không nộp bài thi.",
+  },
+  computerCheck: "Kiểm tra máy tính",
+  checking: "Đang kiểm tra máy tính này…",
+  passed: (passed: number, total: number) => `Đạt ${passed} trên ${total} mục kiểm tra.`,
+  fixThese: "Hãy khắc phục các mục này, rồi kiểm tra lại:",
+  reducedIntro: "Không có trên máy tính này. Bạn vẫn vào thi được:",
+  checkAgain: "Kiểm tra lại",
+  agree: "Khi vào thi, bạn đồng ý với các quy định này.",
+  enter: "Vào thi",
+  previewCheckAgain: "Kiểm tra lại (xem trước)",
+  checkFailed: "Không kiểm tra được máy tính này. Hãy thử lại.",
+  previewChecked: "Đã kiểm tra lại. Bản xem trước này không bắt đầu bài thi.",
+  noLongerPass: "Một số mục kiểm tra không còn đạt. Hãy kiểm tra lại máy tính này.",
+  expired: "Kết quả kiểm tra đã hết hạn. Hãy kiểm tra lại máy tính này.",
+  cannotEnterYet: (blocking: number) => `Bạn chưa vào thi được. Có ${blocking} mục kiểm tra cần xử lý.`,
+  ready: "Máy tính này đã sẵn sàng.",
+  readyToEnter: "Máy tính này đã sẵn sàng. Nhấn Vào thi để bắt đầu.",
+  foundApps: (name: string, detail: string) => `${name}: ${detail}`,
+  found: (name: string) => `${name}: phát hiện có. Hãy hỏi giám thị.`,
+  notChecked: (name: string) => `${name}: không kiểm tra được.`,
+  notWorking: (name: string) => `${name}: không hoạt động.`,
+  signInFirst: "Hãy đăng nhập trước khi vào phiên thi được bảo vệ.",
+  policySignIn: "Hãy đăng nhập trước khi xem quy định",
+  returnToSignIn: "Quay lại đăng nhập",
+  invalidLink: "Liên kết lịch thi này không hợp lệ. Hãy quay lại danh sách bài thi và chọn lại lịch thi.",
+  returnToPreparation: "Quay lại bước chuẩn bị thi",
+};
+
+const examEntry: Vi<"examEntry"> = {
+  blocked: "Chưa làm bài được cho đến khi xác minh xong việc vào phiên thi được bảo vệ. Khi khôi phục bài đang làm, giờ kết thúc ban đầu được giữ nguyên.",
+  recoveryHint: "Dùng khôi phục khẩn cấp nếu cần. Sau khi gỡ hạn chế, hãy khởi động lại ứng dụng; ứng dụng sẽ đọc lại bài làm từ máy chủ thi trước khi bạn làm tiếp.",
+};
+
+// ── Device protection (main process) ───────────────────────────────────────────────────────────────────────────────
+
+const vmLimits = "Đây chỉ là cách nhận biết có giới hạn: có thể đánh giá sai một số máy và có thể bị qua mặt.";
+
+const deviceProtection: Vi<"deviceProtection"> = {
+  notImplemented: "Không có: chưa được xây dựng. Mức bảo vệ chưa được xác minh.",
+  input: {
+    notInstalled: "Không cài được chức năng chặn phím tắt trên máy này, nên việc chuyển ứng dụng thông thường không bị hạn chế.",
+    notVerified: "Không xác minh được chức năng chặn phím tắt, nên không loại trừ được việc chuyển ứng dụng thông thường.",
+    applied: "Các phím tắt chuyển ứng dụng thông thường bị chặn trong phiên này.",
+    notApplied: "Không áp dụng được chức năng chặn phím tắt; việc chuyển ứng dụng thông thường không bị hạn chế.",
+  },
+  processes: {
+    forbidden: (apps: readonly string[]) =>
+      `Hãy tự đóng ${apps.join(", ")}, rồi kiểm tra lại. Ứng dụng thi không đóng ứng dụng giúp bạn.`,
+    unverified: (apps: readonly string[]) =>
+      `${apps.join(", ")} có vẻ đang chạy nhưng không xác minh được. Hãy đóng nó, rồi kiểm tra lại.`,
+    uninspectable: "Danh sách có một ứng dụng mà máy này không kiểm tra được, nên không loại trừ được ứng dụng đó.",
+    noneFound: "Không tìm thấy ứng dụng bị cấm nào trong các tên được liệt kê. Chỉ các tên đó được kiểm tra; ứng dụng không có trong danh sách thì không được kiểm tra.",
+    noneListed: "Không có ứng dụng bị cấm nào được liệt kê.",
+    failed: "Việc kiểm tra ứng dụng bị lỗi, nên không loại trừ được các ứng dụng bị cấm.",
+  },
+  surfaces: {
+    notApplied: "Không áp dụng được; mức bảo vệ bị giảm.",
+    clipboardNotCleared: "Quy định không yêu cầu xoá bộ nhớ tạm.",
+    notifications: "Thông báo của ứng dụng bị chặn và quyền thông báo trên web bị từ chối. Bạn tự bật chế độ Không làm phiền của Windows và xử lý các lớp phủ của hệ thống.",
+    captureUnavailable: "Máy này không hỗ trợ chặn chụp nội dung của Windows. Ứng dụng không hạn chế được việc chụp và quay màn hình.",
+    clipboardClearable: "Bộ nhớ tạm hiện tại có thể được xoá một lần khi vào thi. Việc này không hoàn tác được. Lịch sử bộ nhớ tạm và bản sao trên đám mây không bị thay đổi hay xoá.",
+    clipboardNotClearable: "Không xoá được bộ nhớ tạm trên máy này.",
+  },
+  vm: {
+    detected: (indicators: number) =>
+      `Máy này có vẻ là máy ảo (${indicators} dấu hiệu), điều bài thi này không cho phép. ${vmLimits} Nếu có nhầm lẫn, hãy báo giám thị.`,
+    incomplete: `Một số bước kiểm tra máy ảo chưa hoàn tất, nên chưa loại trừ được máy ảo. ${vmLimits}`,
+    notDetected: `Không tìm thấy dấu hiệu máy ảo nào đã biết. ${vmLimits} Điều này không chứng minh máy chưa bị can thiệp.`,
+    unavailable: `Không chạy được bước kiểm tra máy ảo, nên chưa loại trừ được máy ảo. ${vmLimits}`,
+  },
+};
+
 export const desktopVi: Catalog<DesktopStrings> = {
   testDay,
-  deviceCheck: desktop.deviceCheck,
+  deviceCheck,
   examPlayer: desktop.examPlayer,
   accessibilityPanel: desktop.accessibilityPanel,
   boot,
-  preflight: desktop.preflight,
-  examEntry: desktop.examEntry,
+  preflight,
+  examEntry,
   suspension,
   signInAgain,
   serviceConnectivity,
@@ -513,5 +796,5 @@ export const desktopVi: Catalog<DesktopStrings> = {
   demoRecovery,
   readAloud: desktop.readAloud,
   readAloudControl: desktop.readAloudControl,
-  deviceProtection: desktop.deviceProtection,
+  deviceProtection,
 };

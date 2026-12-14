@@ -582,6 +582,8 @@ export const deviceCheck = {
       label: "Keyboard shortcuts",
       repeat: "Repeat status",
     },
+    /** Shown and said for a device Windows gives no name for. */
+    fallbackNames: { camera: "Camera", microphone: "Microphone", speaker: "Speaker" },
   },
 
   // ── SCR-22 (bản tối thiểu) ───────────────────────────────────────────────
