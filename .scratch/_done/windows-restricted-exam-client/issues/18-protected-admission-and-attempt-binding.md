@@ -1,0 +1,29 @@
+# 18: Admit the student to the correct attempt through main
+
+**What to build:** An eligible student enters a restricted session and receives the exact attempt the existing backend started or returned, with main making and checking the calls.
+
+**Blocked by:** [03](03-protected-admission-and-fullscreen.md), [17](17-signed-preflight-by-schedule.md)
+
+**Status:** ready-for-agent
+
+**Source:** [Backend integration and delivery gates](../spec.md#backend-integration-and-delivery-gates)
+
+- [ ] Arm reversible controls before admission and preserve existing room, attendance, seat, camera-policy and timing rules (all enforced by the existing start route). Roll back when admission cannot be confirmed within the existing 15-second bound.
+- [ ] Main performs admission with the signed-in student's token: look up the schedule's attempt read-only; if none exists, start it exactly once; after any ambiguous failure only look it up again, never start a second time and never fall back to an ordinary start. Decide before implementation whether main reads the token store directly (assumed) or receives it per call.
+- [ ] Main builds the admission record itself from the verified responses (schedule, enrollment from entry status, candidate, attempt, deadline, server time) and its own lockdown identity. The renderer asks main to enter and only receives resulting state; it cannot present admission evidence.
+- [ ] Main rejects a snapshot whose attempt, schedule, enrollment or candidate differs from the admission, and accepts a later deadline only as an examiner extension. A restart re-binds the same attempt to a new lockdown without changing its deadline or answer journals.
+- [ ] Remove the backend-signed admission schema, renderer evidence brokering, lockdown header and admission contract export from the desktop schedule path; keep the signed fixture path for earlier demo tickets.
+- [ ] Verify against the existing backend test host: first entry, recovery after a lost response, repeated and concurrent entry reusing one attempt, and refusal for an ineligible student. Keep the real exam profile disabled.
+- [ ] Record as accepted limits: the backend cannot refuse attempt, answer or submit requests that bypass the desktop, and the lockdown is not attested by the server.
+
+## Comments
+
+- 2026-11-09. Published after the user approved the backend integration breakdown. This entry records planned work and acceptance criteria.
+
+- 2026-11-13 implementation. Backend (`482ecc6` plus the contract-export follow-up): `POST /me/exam-schedules/{id}/exam-admission` and `-status`, `exam_policy_challenge` + `exam_admission` tables (hand-written migration `AddProtectedExamAdmission`, `dotnet ef` unavailable), `RequiresProtectedAdmission` schedule flag and an `X-Lockdown-Id` gate on attempt content/answer/submit routes. Desktop: schema v2 admission, main binds schedule/enrollment/candidate to the verified policy, `admitScheduleProtected` with read-only recovery, `openAdmittedAttempt` (reads only), lockdown header binding. `npm run test:contract:admission` passes against the backend test host; backend suite 589 passed / 36 skipped. NOT verified: PostgreSQL transactional/concurrency checks (`PostgresExamAdmissionTests`, no disposable database or Docker available) and the hand-written migration against a real database; NVDA/manual and packaged checks. Known limits: no staff endpoint sets `RequiresProtectedAdmission` yet; each policy GET now writes a challenge row (no pruning yet); the gate header is an identifier, not device attestation; real `student-owned` profile remains disabled. `npm run check` had one time-of-day failure in `mocks/testDay.test.ts` (fails shortly after midnight, unrelated).
+
+- 2026-11-13. Revised after the decision that the backend cannot be changed. The backend offers no policy, admission, receipt-signing, status-signing, staff or audit-ingestion endpoints, so signed server evidence is unavailable. Main instead makes the authenticated HTTPS calls itself (see the new ADR) so the renderer cannot supply forged results. This is a weaker guarantee than backend-signed evidence and the ADR must say so.
+
+- 2026-11-13. The earlier implementation above relied on backend endpoints that were then reverted (backend `main`, revert commits after `e89f7f7`). Its desktop code (schedule policy retrieval, signed schedule admission, lockdown header, `test:contract:policy` and `test:contract:admission`) is superseded and is to be removed by this ticket. Do not treat the earlier checkmarks as acceptance of the revised criteria.
+
+- 2026-11-13 implementation (revised criteria). Main admits the student itself: `createAdmissionSource` (read-only lookup, one start only on a definitive 404, lookup-only after any ambiguous failure or a 409, concurrent calls share one admission) and `admitSchedule` in the lockdown coordinator, which arms controls first, builds the admission record from its own reads, and releases within the 15 s bound. `presentAdmission` is refused for schedule policies; `reconcileAttempt` has main re-read the attempt and accept only the same attempt with an unchanged or later deadline. Removed the schedule admission schema, evidence brokering, `X-Lockdown-Id` header, `test:contract:admission` and its export. ADR 0007 records the token decision (main reads the vault) and the accepted limits. Tests: `admission-source.test.ts`, `schedule-admission.test.ts`, `admission.test.ts`. NOT done: a live run against the backend test host (not available here); candidate cannot be compared on a snapshot (it carries none), so the candidate is bound from `/auth/me`; connectivity supervision for a main-built admission waits for ticket 20; the real profile stays disabled, so the flow is only exercisable under the demo profile in tests. Review follow-ups not applied: dedupe the entry-status/me read shared with `createScheduleSource`, name the 15 s bound.

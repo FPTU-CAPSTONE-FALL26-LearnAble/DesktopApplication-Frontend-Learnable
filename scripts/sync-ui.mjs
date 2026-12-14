@@ -20,9 +20,11 @@ const DEST = path.join(ROOT, "src", "renderer", "shared");
 const MANIFEST = path.join(ROOT, ".ui-sync.json");
 const SYNCED_DIRS = ["ui", "a11y", "tokens", "strings"];
 
-const HEADER_TS = `/* SYNCED FROM learnable-web — do not edit in this repo.
-   Edit src/shared/... in learnable-web and run pnpm sync:ui. */
-`;
+const HEADER_TS = [
+  "/* SYNCED FROM learnable-web — do not edit in this repo.",
+  "   Edit src/shared/... in learnable-web and run pnpm sync:ui. */",
+  "",
+].join("\n");
 
 function listFiles(dir) {
   const out = [];
@@ -71,7 +73,9 @@ function sync(sourceArg) {
   // Header sinh tự động — thêm SAU copy, TRƯỚC hash, nên hash luôn khớp bản trên đĩa.
   for (const file of listFiles(DEST)) {
     if (/\.(tsx?|css)$/.test(file)) {
-      writeFileSync(file, HEADER_TS + readFileSync(file, "utf8"));
+      // Keep canonical bytes independent of source and script checkout line endings.
+      const content = readFileSync(file, "utf8").replace(/\r\n?/g, "\n");
+      writeFileSync(file, HEADER_TS + content);
     }
   }
 

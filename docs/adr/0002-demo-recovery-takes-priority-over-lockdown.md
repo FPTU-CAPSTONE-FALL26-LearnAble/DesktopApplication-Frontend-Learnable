@@ -1,0 +1,5 @@
+# Prioritize recovery in demo lockdown sessions
+
+Accepted 2026-11-04 during the lockdown design interview. Demo mode deliberately permits emergency escape even though a candidate can exploit that escape. Recovery paths are a visible emergency control, Ctrl+Alt+Shift+F12 with registration verified before entry, an independent watchdog with a ten-second unhealthy-main timeout, and a fixed five-minute maximum lockdown duration. The watchdog health check includes renderer responsiveness; the fixed duration remains a fallback if responsiveness detection misses a failure.
+
+Demo mode leaves Windows security and Task Manager recovery available and makes no persistent OS policy changes. Recovery releases restrictions, records an interruption, and preserves saved work. Exiting never establishes successful submission. This trades strict enforcement for safe development and demonstration; ordinary in-process exit handling alone cannot recover a hung main process. Implementation must test the independent recovery paths before enabling lockdown.

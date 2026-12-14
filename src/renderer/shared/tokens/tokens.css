@@ -1,56 +1,349 @@
 /* SYNCED FROM learnable-web — do not edit in this repo.
    Edit src/shared/... in learnable-web and run pnpm sync:ui. */
+@import "tailwindcss";
+@import "shadcn/tailwind.css";
+@import "tw-animate-css";
+
 /*
  * LearnAble design tokens — RULE-17 / NFR-15.
  * High-contrast + large-text là theme MẶC ĐỊNH và DUY NHẤT, không phải opt-in.
  * Mọi cặp màu chữ/nền phải đạt ≥ 7:1 (AAA), UI phi văn bản ≥ 4.5:1 —
  * kiểm bằng scripts/check-contrast.mjs trong CI, không kiểm bằng mắt.
  */
-:root {
-  /* ---- Màu (cặp chữ/nền được CI kiểm tra) ---- */
-  --color-bg: #ffffff;
-  --color-surface: #f4f4f5;
-  --color-text: #18181b; /* trên --color-bg: ~17.4:1 */
-  --color-text-muted: #3f3f46; /* trên --color-bg: ~10.3:1 */
-  --color-primary: #1d3f8f; /* trên --color-bg: ~9.7:1 */
-  --color-primary-text: #ffffff; /* trên --color-primary */
-  --color-primary-hover: #16306e;
-  --color-border: #52525b; /* phi văn bản, trên --color-bg: ~6.4:1 */
-  --color-error: #99191f; /* trên --color-bg: ~8.6:1 */
-  --color-error-text: #ffffff;
-  --color-success: #14532d; /* trên --color-bg: ~10.6:1 */
-  --color-warning-bg: #fef3c7;
-  --color-warning-text: #451a03; /* trên --color-warning-bg: ~12:1 */
-  --color-focus: #16306e;
-  --color-selected-bg: #dbe4ff;
-  --color-selected-text: #16306e; /* trên --color-selected-bg: ~8:1 */
 
-  /* ---- Chữ ---- */
-  /* Root 18px đặt ở index.css qua html { font-size }. */
-  --font-body: "Inter Variable", system-ui, sans-serif;
-  --text-body: 1.125rem; /* không có chữ nào < 1rem */
-  --text-sm: 1rem;
-  --text-lg: 1.375rem;
-  --text-xl: 1.75rem;
-  --text-2xl: 2.25rem;
-  --leading-body: 1.7; /* tối thiểu — dấu tiếng Việt chồng thanh điệu cần khoảng thở */
-  --leading-heading: 1.35;
+@theme default inline {
+  --color-brand-50: oklch(95.886% 0.02615 61.9);
+  --color-brand-100: oklch(92.01% 0.07747 52.892);
+  --color-brand-200: oklch(81.758% 0.13352 45.306);
+  --color-brand-300: oklch(74.696% 0.17496 41.756);
+  --color-brand-400: oklch(67.774% 0.19083 39.878);
+  --color-brand-500: oklch(62.035% 0.17986 39.596);
+  --color-brand-600: oklch(56.028% 0.16325 39.397);
+  --color-brand-700: oklch(50.305% 0.14588 39.586);
+  --color-brand-800: oklch(44.581% 0.12896 39.689);
+  --color-brand-900: oklch(39.186% 0.11447 39.291);
+  --color-brand-950: oklch(35.094% 0.09851 40.946);
+}
 
-  /* ---- Kích thước tương tác ---- */
-  --target-min: 44px; /* min 44×44 CSS px, áp trong primitive, không per-screen */
+/* The attribute form lets a preview show a theme other than the page's own. */
+:root,
+[data-contrast="default"] {
+  --background: var(--color-white);
+  --foreground: var(--color-gray-950);
+  --card: var(--color-white);
+  --card-foreground: var(--color-gray-950);
+  --popover: var(--color-white);
+  --popover-foreground: var(--color-gray-950);
+  /* brand-600 keeps white button text at 5.0:1; brand-500 was 3.9:1 (WCAG 1.4.3). */
+  --primary: var(--color-brand-600);
+  --primary-foreground: var(--color-white);
+  --primary-hover: var(--color-brand-700);
+  --secondary: var(--color-gray-100);
+  --secondary-foreground: var(--color-gray-800);
+  --muted: var(--color-gray-200);
+  --muted-foreground: var(--color-gray-600);
+  --accent: var(--color-gray-100);
+  --accent-foreground: var(--color-gray-900);
+  --warning: var(--color-yellow-100);
+  --warning-foreground: var(--color-yellow-900);
+  --success: var(--color-green-100);
+  --success-foreground: var(--color-green-900);
+  /* green-700 keeps the edge at 4.5:1 on the success fill; green-500 was 2.0:1 (WCAG 1.4.11). */
+  --success-border: var(--color-green-700);
+  --info: var(--color-blue-100);
+  --info-foreground: var(--color-blue-900);
+  --destructive: var(--color-red-600);
+  --destructive-foreground: var(--color-white);
+  /* A soft "not passed / cancelled" tag: dark red words on a pale red fill. */
+  --danger: var(--color-red-100);
+  --danger-foreground: var(--color-red-900);
+  --border: var(--color-gray-300);
+  --border-strong: var(--color-gray-400);
+  --input: var(--color-gray-200);
+  /* Field outlines need 3:1 against the page (WCAG 1.4.11): gray-500 is 4.8:1. */
+  --input-border: var(--color-gray-500);
+  /* Empty radio and checkbox outlines: 4.8:1 on the page (WCAG 1.4.11). */
+  --checkbox: var(--color-gray-500);
+  --color-focus: var(--color-brand-600);
+  --ring: var(--color-brand-600);
+  --focus-ring-width: 4px;
+  --focus-ring-offset: 4px;
+  --chart-1: var(--color-sky-300);
+  --chart-2: var(--color-sky-500);
+  --chart-3: var(--color-sky-600);
+  --chart-4: var(--color-sky-700);
+  --chart-5: var(--color-sky-800);
+  --radius: 0.5rem;
+  --sidebar: var(--color-gray-50);
+  --sidebar-foreground: var(--color-gray-950);
+  --sidebar-primary: var(--color-brand-600);
+  --sidebar-primary-foreground: var(--color-brand-50);
+  --sidebar-accent: var(--color-brand-50);
+  --sidebar-accent-foreground: var(--color-brand-950);
+  --sidebar-border: var(--color-gray-200);
+  --sidebar-ring: var(--color-brand-600);
+  /* brand-600: matches --primary; white text on Finish & submit and the current-question tile is 5.0:1 (WCAG 1.4.3). */
+  --player-accent: var(--color-brand-600);
+  --player-accent-foreground: var(--color-white);
+  --player-accent-soft: var(--color-brand-50);
+  /* brand-800 on brand-50 is 7.1:1 (AAA); brand-600 was 4.42:1. */
+  --player-accent-soft-foreground: var(--color-brand-800);
+  /* The selected option's edge needs 3:1 against the page (WCAG 1.4.11): brand-600 is 5.0:1. */
+  --player-accent-soft-border: var(--color-brand-600);
+  --player-selected-border: transparent;
+  --player-flag: #fefce8;
+  --player-flag-foreground: #854d0e;
+  /* yellow-700: the flagged tile's edge is 4.9:1 on the page; #fde047 was 1.3:1 (WCAG 1.4.11). */
+  --player-flag-border: var(--color-yellow-700);
+  --player-table-header: var(--color-gray-50);
+  --player-neutral-badge: var(--color-gray-100);
+  --player-neutral-badge-foreground: var(--color-gray-600);
+  --player-neutral-badge-border: var(--color-gray-200);
+  --player-option-badge: color-mix(in srgb, var(--color-gray-200) 60%, transparent);
+  /* green-800 on gray-100 header exceeds AA (green-700 fell to 4.49:1). */
+  --player-connected: var(--color-green-800);
+  /* Code editor syntax colours, each at least 4.5:1 on white and on the
+     active-line tint (green/amber -700 fell to 4.48:1 there). Themes that do
+     not set them fall back to the foreground colour (monochrome). */
+  --code-keyword: var(--color-violet-700);
+  --code-string: var(--color-green-800);
+  --code-number: var(--color-amber-800);
+  --code-function: var(--color-blue-700);
+  --code-preprocessor: var(--color-rose-700);
+  --code-comment: var(--color-gray-600);
+  --code-keyword-weight: 600;
+}
 
-  /* ---- Focus ring ---- */
-  --focus-ring-width: 3px;
-  --focus-ring-offset: 2px;
+@theme inline {
+  --color-border-strong: var(--border-strong);
+  --color-input-border: var(--input-border);
+  --color-player-accent: var(--player-accent);
+  --color-player-accent-foreground: var(--player-accent-foreground);
+  --color-player-accent-soft: var(--player-accent-soft);
+  --color-player-accent-soft-foreground: var(--player-accent-soft-foreground);
+  --color-player-accent-soft-border: var(--player-accent-soft-border);
+  --color-player-selected-border: var(--player-selected-border);
+  --color-player-flag: var(--player-flag);
+  --color-player-flag-foreground: var(--player-flag-foreground);
+  --color-player-flag-border: var(--player-flag-border);
+  --color-player-table-header: var(--player-table-header);
+  --color-player-neutral-badge: var(--player-neutral-badge);
+  --color-player-neutral-badge-foreground: var(--player-neutral-badge-foreground);
+  --color-player-neutral-badge-border: var(--player-neutral-badge-border);
+  --color-player-option-badge: var(--player-option-badge);
+  --color-player-connected: var(--player-connected);
+}
 
-  /* ---- Spacing (thang thô có chủ đích) ---- */
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-6: 24px;
-  --space-8: 32px;
-  --space-12: 48px;
+.dark,
+[data-contrast="dark"] {
+  --background: var(--color-neutral-950);
+  --foreground: var(--color-neutral-50);
+  --card: var(--color-neutral-900);
+  --card-foreground: var(--color-neutral-50);
+  --popover: var(--color-neutral-900);
+  --popover-foreground: var(--color-neutral-50);
+  /* Primary is also link and text colour here: brand-400 is 6.3:1 on the page (brand-600 was 4.0:1), with black
+     button labels at 6.7:1 (white on brand-400 would fail). */
+  --primary: var(--color-brand-400);
+  --primary-foreground: var(--color-black);
+  --primary-hover: var(--color-brand-300);
+  --secondary: var(--color-neutral-800);
+  --secondary-foreground: var(--color-neutral-50);
+  --muted: var(--color-neutral-800);
+  --muted-foreground: var(--color-neutral-400);
+  --accent: var(--color-neutral-800);
+  --accent-foreground: var(--color-neutral-50);
+  --warning: var(--color-yellow-900);
+  --warning-foreground: var(--color-yellow-100);
+  --success: var(--color-green-900);
+  --success-foreground: var(--color-green-100);
+  --success-border: var(--color-green-500);
+  --info: var(--color-blue-900);
+  --info-foreground: var(--color-blue-100);
+  --destructive: var(--color-red-400);
+  /* Black on red-400 is 7.3:1; white was 2.9:1 (WCAG 1.4.3). */
+  --destructive-foreground: var(--color-black);
+  --danger: var(--color-red-950);
+  --danger-foreground: var(--color-red-200);
+  --border: var(--color-neutral-800);
+  --border-strong: var(--color-neutral-600);
+  --input: var(--color-neutral-800);
+  --input-border: var(--color-neutral-400);
+  /* Empty radio and checkbox outlines: 3:1 or more against the page (WCAG 1.4.11). */
+  --checkbox: var(--color-neutral-500);
+  --color-focus: var(--color-brand-100);
+  --ring: var(--color-brand-100);
+  --focus-ring-width: 4px;
+  --focus-ring-offset: 4px;
+  --chart-1: var(--color-sky-300);
+  --chart-2: var(--color-sky-500);
+  --chart-3: var(--color-sky-600);
+  --chart-4: var(--color-sky-700);
+  --chart-5: var(--color-sky-800);
+  --sidebar: var(--color-neutral-900);
+  --sidebar-foreground: var(--color-neutral-50);
+  --sidebar-primary: var(--color-brand-500);
+  --sidebar-primary-foreground: var(--color-brand-950);
+  --sidebar-accent: var(--color-neutral-800);
+  --sidebar-accent-foreground: var(--color-neutral-50);
+  --sidebar-border: var(--color-neutral-800);
+  --sidebar-ring: var(--color-brand-200);
+  /* White text on the current-question tile needs brand-600 (5.0:1); brand-500 was 3.9:1. */
+  --player-accent: var(--color-brand-600);
+  --player-accent-foreground: var(--color-white);
+  --player-accent-soft: var(--color-brand-950);
+  --player-accent-soft-foreground: var(--color-brand-100);
+  --player-accent-soft-border: var(--color-brand-600);
+  --player-selected-border: var(--color-brand-500);
+  --player-flag: var(--color-yellow-950);
+  --player-flag-foreground: var(--color-yellow-200);
+  --player-flag-border: var(--color-yellow-600);
+  --player-table-header: var(--color-neutral-900);
+  --player-neutral-badge: var(--color-neutral-800);
+  --player-neutral-badge-foreground: var(--color-neutral-300);
+  --player-neutral-badge-border: var(--color-neutral-700);
+  --player-option-badge: var(--color-neutral-700);
+  --player-connected: var(--color-green-400);
+}
 
-  --radius: 8px;
+/*
+ * The other themes a student can choose, one per value of the Backend's
+ * `ContrastTheme` (see `shared/a11y/contrastTheme.ts`). Every one stays at or above the default's contrast: text ≥ 7:1, non-text
+ * UI ≥ 4.5:1. They only swap the semantic tokens above, so every screen
+ * follows without knowing a theme exists. The dark ones are applied together
+ * with `.dark`, so `dark:` utilities keep working.
+ */
+
+/* Yellow on black: the classic low-vision pairing, less glare than white. */
+[data-contrast="yellow"] {
+  --background: var(--color-black);
+  --foreground: var(--color-yellow-300);
+  --card: var(--color-black);
+  --card-foreground: var(--color-yellow-300);
+  --popover: var(--color-black);
+  --popover-foreground: var(--color-yellow-300);
+  --primary: var(--color-yellow-300);
+  --primary-foreground: var(--color-black);
+  --primary-hover: var(--color-yellow-200);
+  --secondary: var(--color-neutral-900);
+  --secondary-foreground: var(--color-yellow-300);
+  --muted: var(--color-neutral-900);
+  --muted-foreground: var(--color-yellow-200);
+  --accent: var(--color-neutral-900);
+  --accent-foreground: var(--color-yellow-300);
+  --warning: var(--color-black);
+  --warning-foreground: var(--color-yellow-200);
+  --success: var(--color-black);
+  --success-foreground: var(--color-yellow-200);
+  --success-border: var(--color-yellow-300);
+  --info: var(--color-black);
+  --info-foreground: var(--color-cyan-300);
+  --destructive: var(--color-white);
+  --destructive-foreground: var(--color-black);
+  /* This theme keeps to its own colours: white stands for "wrong", as for --destructive. */
+  --danger: var(--color-black);
+  --danger-foreground: var(--color-white);
+  --border: var(--color-yellow-300);
+  --border-strong: var(--color-yellow-300);
+  --input: var(--color-yellow-300);
+  --input-border: var(--color-yellow-300);
+  --checkbox: var(--color-yellow-300);
+  --color-focus: var(--color-white);
+  --ring: var(--color-white);
+  --sidebar: var(--color-black);
+  --sidebar-foreground: var(--color-yellow-300);
+  --sidebar-primary: var(--color-yellow-300);
+  --sidebar-primary-foreground: var(--color-black);
+  --sidebar-accent: var(--color-neutral-900);
+  --sidebar-accent-foreground: var(--color-yellow-300);
+  --sidebar-border: var(--color-yellow-300);
+  --sidebar-ring: var(--color-white);
+  --player-accent: var(--color-yellow-300);
+  --player-accent-foreground: var(--color-black);
+  /* The current question is a filled tile with a cyan edge, not just a border. */
+  --player-accent-soft: var(--color-cyan-950);
+  --player-accent-soft-foreground: var(--color-yellow-300);
+  --player-accent-soft-border: var(--color-cyan-300);
+  --player-selected-border: var(--color-white);
+  --player-flag: var(--color-neutral-900);
+  --player-flag-foreground: var(--color-yellow-300);
+  --player-flag-border: var(--color-yellow-300);
+  --player-table-header: var(--color-black);
+  --player-neutral-badge: var(--color-neutral-900);
+  --player-neutral-badge-foreground: var(--color-yellow-300);
+  --player-neutral-badge-border: var(--color-yellow-300);
+  --player-option-badge: var(--color-neutral-800);
+  --player-connected: var(--color-cyan-300);
+}
+
+/* Black on white, with black borders and actions. */
+[data-contrast="white"] {
+  --background: var(--color-white);
+  --foreground: var(--color-black);
+  --card: var(--color-white);
+  --card-foreground: var(--color-black);
+  --popover: var(--color-white);
+  --popover-foreground: var(--color-black);
+  --primary: var(--color-black);
+  --primary-foreground: var(--color-white);
+  --primary-hover: var(--color-neutral-800);
+  --secondary: var(--color-neutral-200);
+  --secondary-foreground: var(--color-black);
+  --muted: var(--color-neutral-200);
+  --muted-foreground: var(--color-neutral-800);
+  --accent: var(--color-neutral-200);
+  --accent-foreground: var(--color-black);
+  --warning: var(--color-yellow-100);
+  --warning-foreground: var(--color-yellow-950);
+  --success: var(--color-green-100);
+  --success-foreground: var(--color-green-950);
+  --success-border: var(--color-green-800);
+  --info: var(--color-blue-100);
+  --info-foreground: var(--color-blue-950);
+  --destructive: var(--color-red-800);
+  --destructive-foreground: var(--color-white);
+  --danger: var(--color-red-100);
+  --danger-foreground: var(--color-red-950);
+  --border: var(--color-black);
+  --border-strong: var(--color-black);
+  --input: var(--color-black);
+  --input-border: var(--color-black);
+  --checkbox: var(--color-black);
+  --color-focus: var(--color-blue-700);
+  --ring: var(--color-blue-700);
+  --sidebar: var(--color-white);
+  --sidebar-foreground: var(--color-black);
+  --sidebar-primary: var(--color-black);
+  --sidebar-primary-foreground: var(--color-white);
+  --sidebar-accent: var(--color-neutral-200);
+  --sidebar-accent-foreground: var(--color-black);
+  --sidebar-border: var(--color-black);
+  --sidebar-ring: var(--color-blue-700);
+  --player-accent: var(--color-black);
+  --player-accent-foreground: var(--color-white);
+  --player-accent-soft: var(--color-neutral-200);
+  --player-accent-soft-foreground: var(--color-black);
+  --player-accent-soft-border: var(--color-black);
+  --player-selected-border: var(--color-black);
+  --player-flag: var(--color-yellow-100);
+  --player-flag-foreground: var(--color-yellow-950);
+  --player-flag-border: var(--color-black);
+  --player-table-header: var(--color-neutral-100);
+  --player-neutral-badge: var(--color-neutral-200);
+  --player-neutral-badge-foreground: var(--color-black);
+  --player-neutral-badge-border: var(--color-black);
+  --player-option-badge: var(--color-neutral-200);
+  --player-connected: var(--color-green-800);
+}
+
+/* Every theme other than the default light one shows code in monochrome:
+   weight and italics only, so no syntax colour has to pass contrast on it. */
+[data-contrast]:not([data-contrast="default"]) {
+  --code-keyword: var(--foreground);
+  --code-string: var(--foreground);
+  --code-number: var(--foreground);
+  --code-function: var(--foreground);
+  --code-preprocessor: var(--foreground);
+  --code-comment: var(--foreground);
+  --code-keyword-weight: 700;
 }

@@ -1,0 +1,131 @@
+[
+  {
+    "name": "320-200-light-checkIn",
+    "overflowingElements": [
+      {
+        "tag": "DIV",
+        "text": "Sign in, doneConfirm exam, done3Check-in4Check devices5Exam entryStudent Name · ",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 306.2857360839844,
+          "height": 1726.571533203125,
+          "right": 306.2857360839844,
+          "bottom": 1726.571533203125
+        }
+      },
+      {
+        "tag": "DIV",
+        "text": "Sign in, doneConfirm exam, done3Check-in4Check devices5Exam entryStudent Name · ",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 306.2857360839844,
+          "height": 1726.571533203125,
+          "right": 306.2857360839844,
+          "bottom": 1726.571533203125
+        }
+      },
+      {
+        "tag": "SPAN",
+        "text": ", done",
+        "rect": {
+          "x": 189.29464721679688,
+          "y": 39,
+          "width": 1,
+          "height": 1,
+          "right": 190.29464721679688,
+          "bottom": 40
+        }
+      },
+      {
+        "tag": "SPAN",
+        "text": ", done",
+        "rect": {
+          "x": 277.51788330078125,
+          "y": 127.00000762939453,
+          "width": 1,
+          "height": 1,
+          "right": 278.51788330078125,
+          "bottom": 128.00000762939453
+        }
+      },
+      {
+        "tag": "MAIN",
+        "text": "Exam preparationCheck your preparation progress above.",
+        "rect": {
+          "x": 0,
+          "y": 992.0000610351562,
+          "width": 306.2857360839844,
+          "height": 454.0000305175781,
+          "right": 306.2857360839844,
+          "bottom": 1446.0000915527344
+        }
+      },
+      {
+        "tag": "DIV",
+        "text": "Exam preparationCheck your preparation progress above.",
+        "rect": {
+          "x": 0,
+          "y": 992.0000610351562,
+          "width": 306.2857360839844,
+          "height": 454.0000305175781,
+          "right": 306.2857360839844,
+          "bottom": 1446.0000915527344
+        }
+      },
+      {
+        "tag": "H1",
+        "text": "Exam preparation",
+        "rect": {
+          "x": 48.000003814697266,
+          "y": 1032,
+          "width": 210.2857208251953,
+          "height": 160,
+          "right": 258.2857246398926,
+          "bottom": 1192
+        }
+      }
+    ],
+    "overflow": true,
+    "clippedLabels": 0,
+    "nav": {
+      "x": 0,
+      "y": 0,
+      "width": 306.2857360839844,
+      "height": 472.0000305175781,
+      "right": 306.2857360839844,
+      "bottom": 472.0000305175781
+    },
+    "marker": {
+      "x": 16,
+      "y": 200.00001525878906,
+      "width": 72,
+      "height": 72,
+      "right": 88,
+      "bottom": 272.00001525878906
+    },
+    "label": {
+      "x": 100.00000762939453,
+      "y": 216.00001525878906,
+      "width": 121.59822082519531,
+      "height": 40,
+      "right": 221.59822845458984,
+      "bottom": 256.00001525878906
+    },
+    "colors": {
+      "marker": "rgb(255, 255, 255)",
+      "fill": "oklch(0.44581 0.12896 39.689)",
+      "label": "oklch(0.13 0.028 261.692)",
+      "background": "rgba(0, 0, 0, 0)"
+    },
+    "identity": {
+      "x": 0,
+      "y": 472.0000305175781,
+      "width": 306.2857360839844,
+      "height": 519.4285888671875,
+      "right": 306.2857360839844,
+      "bottom": 991.4286193847656
+    }
+  }
+]

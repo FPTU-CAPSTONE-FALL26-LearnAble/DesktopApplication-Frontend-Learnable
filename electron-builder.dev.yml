@@ -1,0 +1,13 @@
+# Dev package: a single portable .exe against the GCP dev backend (npm run dist:dev).
+# Own name and app ID, so it keeps its own sign-in and settings next to the production app.
+extends: ./electron-builder.yml
+appId: vn.learnable.desktop.dev
+productName: LearnAble Dev
+extraMetadata:
+  name: learnable-desktop-dev
+  productName: LearnAble Dev
+directories:
+  output: release/dev
+# The target is chosen on the command line (--win portable): `extends` adds to the parent's target list.
+portable:
+  artifactName: LearnAble-Dev-${version}-portable.${ext}

@@ -20,8 +20,26 @@ export function _registerLiveRegion(politeness: Politeness, node: HTMLElement | 
   regions[politeness] = node;
 }
 
+type AnnounceListener = (message: string, opts: { assertive: boolean }) => void;
+
+const listeners = new Set<AnnounceListener>();
+
+/**
+ * Hears every announcement, for a host that adds its own feedback (a sound, or
+ * speech the user turned on for use without a screen reader). Returns the
+ * function that stops listening. Nothing listens unless a host subscribes.
+ */
+export function onAnnounce(listener: AnnounceListener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
 export function announce(message: string, opts?: { assertive?: boolean }): void {
-  const node = regions[opts?.assertive ? "assertive" : "polite"];
+  const assertive = opts?.assertive ?? false;
+  listeners.forEach((listener) => listener(message, { assertive }));
+  const node = regions[assertive ? "assertive" : "polite"];
   if (!node) return;
   // Xóa rồi ghi lại ở frame sau để thông báo lặp lại (vd. "Đã lưu" hai lần liên tiếp)
   // vẫn được screen reader đọc.

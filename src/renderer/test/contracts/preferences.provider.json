@@ -1,0 +1,77 @@
+{
+  "capturedAt": "2026-11-14T08:14:50.107896Z",
+  "cases": [
+    {
+      "name": "login-configured",
+      "method": "POST",
+      "path": "/auth/login",
+      "body": {
+        "identifier": "desktop-preferences-configured@example.test",
+        "password": "test-host-preferences-password"
+      },
+      "authorization": null,
+      "status": 200,
+      "response": "{\u0022success\u0022:true,\u0022message\u0022:\u0022Login successful\u0022,\u0022data\u0022:{\u0022mustChangePassword\u0022:false,\u0022role\u0022:\u0022Student\u0022,\u0022universityId\u0022:\u002210101010-0000-0000-0000-000000000001\u0022,\u0022accessToken\u0022:\u0022eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6ImFhNDk1MGIxLTQ1YzYtNGQ4NS05MjY3LTcwY2NjNWQwZjdiMCIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJQcmVmZXJlbmNlcyBDb250cmFjdCBjb25maWd1cmVkIiwiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvZW1haWxhZGRyZXNzIjoiZGVza3RvcC1wcmVmZXJlbmNlcy1jb25maWd1cmVkQGV4YW1wbGUudGVzdCIsImh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vd3MvMjAwOC8wNi9pZGVudGl0eS9jbGFpbXMvcm9sZSI6IlN0dWRlbnQiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwic2VjdXJpdHlfdmVyc2lvbiI6IjAiLCJtdXN0X2NoYW5nZV9wYXNzd29yZCI6ImZhbHNlIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6IjQ5YzVlY2I3LTBmOWYtNDhiOC1iNjBmLTMyY2Y5M2M4OGQxNiIsImV4cCI6MTc5NDY0NzY4OSwiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.OHEcaweGqlszahH9olUYlFWP_TOyu7Mc2WvEIZI8fJQ\u0022,\u0022refreshToken\u0022:\u0022s/qIFSLcCXGwygAyWxK\u002B55kE4zTaWCfQqSCmnKeUSabd6WbWfj//g7PHkuv9cQ9tAg7YgUJmtGz99aGEVtEI4A==\u0022,\u0022accessTokenExpiresAt\u0022:\u00222026-11-14T09:14:49.1163144Z\u0022},\u0022errors\u0022:null}"
+    },
+    {
+      "name": "preferences",
+      "method": "GET",
+      "path": "/studentprofiles/me/preferences",
+      "body": null,
+      "authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6ImFhNDk1MGIxLTQ1YzYtNGQ4NS05MjY3LTcwY2NjNWQwZjdiMCIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJQcmVmZXJlbmNlcyBDb250cmFjdCBjb25maWd1cmVkIiwiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvZW1haWxhZGRyZXNzIjoiZGVza3RvcC1wcmVmZXJlbmNlcy1jb25maWd1cmVkQGV4YW1wbGUudGVzdCIsImh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vd3MvMjAwOC8wNi9pZGVudGl0eS9jbGFpbXMvcm9sZSI6IlN0dWRlbnQiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwic2VjdXJpdHlfdmVyc2lvbiI6IjAiLCJtdXN0X2NoYW5nZV9wYXNzd29yZCI6ImZhbHNlIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6IjQ5YzVlY2I3LTBmOWYtNDhiOC1iNjBmLTMyY2Y5M2M4OGQxNiIsImV4cCI6MTc5NDY0NzY4OSwiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.OHEcaweGqlszahH9olUYlFWP_TOyu7Mc2WvEIZI8fJQ",
+      "status": 200,
+      "response": "{\u0022success\u0022:true,\u0022message\u0022:\u0022Request processed successfully\u0022,\u0022data\u0022:{\u0022voiceCode\u0022:\u0022vi-VN-HoaiMyNeural\u0022,\u0022speechRate\u0022:1.25,\u0022fontSize\u0022:24,\u0022zoomPercent\u0022:150,\u0022contrastTheme\u0022:\u0022Dark\u0022,\u0022preferredInputMethod\u0022:\u0022Voice\u0022,\u0022audioFeedbackEnabled\u0022:false},\u0022errors\u0022:null}"
+    },
+    {
+      "name": "login-beyond-player",
+      "method": "POST",
+      "path": "/auth/login",
+      "body": {
+        "identifier": "desktop-preferences-beyond-player@example.test",
+        "password": "test-host-preferences-password"
+      },
+      "authorization": null,
+      "status": 200,
+      "response": "{\u0022success\u0022:true,\u0022message\u0022:\u0022Login successful\u0022,\u0022data\u0022:{\u0022mustChangePassword\u0022:false,\u0022role\u0022:\u0022Student\u0022,\u0022universityId\u0022:\u002210101010-0000-0000-0000-000000000001\u0022,\u0022accessToken\u0022:\u0022eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6IjVmN2NjNzM5LWQ4OWMtNDFhMS1hZGVmLWU0YzVkOGM2NWYxZiIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJQcmVmZXJlbmNlcyBDb250cmFjdCBiZXlvbmQtcGxheWVyIiwiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvZW1haWxhZGRyZXNzIjoiZGVza3RvcC1wcmVmZXJlbmNlcy1iZXlvbmQtcGxheWVyQGV4YW1wbGUudGVzdCIsImh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vd3MvMjAwOC8wNi9pZGVudGl0eS9jbGFpbXMvcm9sZSI6IlN0dWRlbnQiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwic2VjdXJpdHlfdmVyc2lvbiI6IjAiLCJtdXN0X2NoYW5nZV9wYXNzd29yZCI6ImZhbHNlIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6ImFjMDc5OTRhLWM5MmItNGNkMS05YTU3LWU0ZTA4NmExMGVkYiIsImV4cCI6MTc5NDY0NzY4OSwiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.LI5OsyPS1TAF75zZ-236aJLtx9mNoKwSfLdMrU-deQk\u0022,\u0022refreshToken\u0022:\u0022vxrKpmEA7aRvmrK5yun\u002BP1dEqvhwEJch\u002BtVInJbiXTs8Nss5WkmDKIVSE3GN3LPtvVOyKjjj6Z8jk7bqJhwDaQ==\u0022,\u0022accessTokenExpiresAt\u0022:\u00222026-11-14T09:14:49.8139618Z\u0022},\u0022errors\u0022:null}"
+    },
+    {
+      "name": "preferences-beyond-player",
+      "method": "GET",
+      "path": "/studentprofiles/me/preferences",
+      "body": null,
+      "authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6IjVmN2NjNzM5LWQ4OWMtNDFhMS1hZGVmLWU0YzVkOGM2NWYxZiIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJQcmVmZXJlbmNlcyBDb250cmFjdCBiZXlvbmQtcGxheWVyIiwiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvZW1haWxhZGRyZXNzIjoiZGVza3RvcC1wcmVmZXJlbmNlcy1iZXlvbmQtcGxheWVyQGV4YW1wbGUudGVzdCIsImh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vd3MvMjAwOC8wNi9pZGVudGl0eS9jbGFpbXMvcm9sZSI6IlN0dWRlbnQiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwic2VjdXJpdHlfdmVyc2lvbiI6IjAiLCJtdXN0X2NoYW5nZV9wYXNzd29yZCI6ImZhbHNlIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6ImFjMDc5OTRhLWM5MmItNGNkMS05YTU3LWU0ZTA4NmExMGVkYiIsImV4cCI6MTc5NDY0NzY4OSwiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.LI5OsyPS1TAF75zZ-236aJLtx9mNoKwSfLdMrU-deQk",
+      "status": 200,
+      "response": "{\u0022success\u0022:true,\u0022message\u0022:\u0022Request processed successfully\u0022,\u0022data\u0022:{\u0022voiceCode\u0022:null,\u0022speechRate\u0022:2,\u0022fontSize\u0022:48,\u0022zoomPercent\u0022:300,\u0022contrastTheme\u0022:\u0022HighContrast\u0022,\u0022preferredInputMethod\u0022:\u0022Keyboard\u0022,\u0022audioFeedbackEnabled\u0022:true},\u0022errors\u0022:null}"
+    },
+    {
+      "name": "login-without-profile",
+      "method": "POST",
+      "path": "/auth/login",
+      "body": {
+        "identifier": "desktop-preferences-no-profile@example.test",
+        "password": "test-host-preferences-password"
+      },
+      "authorization": null,
+      "status": 200,
+      "response": "{\u0022success\u0022:true,\u0022message\u0022:\u0022Login successful\u0022,\u0022data\u0022:{\u0022mustChangePassword\u0022:false,\u0022role\u0022:\u0022Student\u0022,\u0022universityId\u0022:\u002210101010-0000-0000-0000-000000000001\u0022,\u0022accessToken\u0022:\u0022eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6ImZkZjQ1ZTg5LTY5NGMtNDU4Mi04N2ExLWJlYzQzODZmZDVjMSIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJQcmVmZXJlbmNlcyBDb250cmFjdCBuby1wcm9maWxlIiwiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvZW1haWxhZGRyZXNzIjoiZGVza3RvcC1wcmVmZXJlbmNlcy1uby1wcm9maWxlQGV4YW1wbGUudGVzdCIsImh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vd3MvMjAwOC8wNi9pZGVudGl0eS9jbGFpbXMvcm9sZSI6IlN0dWRlbnQiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwic2VjdXJpdHlfdmVyc2lvbiI6IjAiLCJtdXN0X2NoYW5nZV9wYXNzd29yZCI6ImZhbHNlIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6ImJjZTFmNjY0LTA0NDEtNDk3My05MGEwLThhMDhhYmQzY2RkYSIsImV4cCI6MTc5NDY0NzY5MCwiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.Kd3YulemkaHrXXo3z-zTr9jNbYr2fYU7FNHkBcZR9vg\u0022,\u0022refreshToken\u0022:\u002210pwk0pSupLDICheOxuuLnttkm4ZY2Rsmo\u002BCLAtcrsBwnXKWXT72BywpliSPKGtGEfC7i6desb0x9XkXirXrUQ==\u0022,\u0022accessTokenExpiresAt\u0022:\u00222026-11-14T09:14:50.0518899Z\u0022},\u0022errors\u0022:null}"
+    },
+    {
+      "name": "preferences-without-profile",
+      "method": "GET",
+      "path": "/studentprofiles/me/preferences",
+      "body": null,
+      "authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6ImZkZjQ1ZTg5LTY5NGMtNDU4Mi04N2ExLWJlYzQzODZmZDVjMSIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJQcmVmZXJlbmNlcyBDb250cmFjdCBuby1wcm9maWxlIiwiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvZW1haWxhZGRyZXNzIjoiZGVza3RvcC1wcmVmZXJlbmNlcy1uby1wcm9maWxlQGV4YW1wbGUudGVzdCIsImh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vd3MvMjAwOC8wNi9pZGVudGl0eS9jbGFpbXMvcm9sZSI6IlN0dWRlbnQiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwic2VjdXJpdHlfdmVyc2lvbiI6IjAiLCJtdXN0X2NoYW5nZV9wYXNzd29yZCI6ImZhbHNlIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6ImJjZTFmNjY0LTA0NDEtNDk3My05MGEwLThhMDhhYmQzY2RkYSIsImV4cCI6MTc5NDY0NzY5MCwiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.Kd3YulemkaHrXXo3z-zTr9jNbYr2fYU7FNHkBcZR9vg",
+      "status": 404,
+      "response": "{\u0022success\u0022:false,\u0022message\u0022:\u0022Student profile not found\u0022,\u0022data\u0022:null,\u0022errors\u0022:null}"
+    },
+    {
+      "name": "preferences-expired",
+      "method": "GET",
+      "path": "/studentprofiles/me/preferences",
+      "body": null,
+      "authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJodHRwOi8vc2NoZW1hcy54bWxzb2FwLm9yZy93cy8yMDA1LzA1L2lkZW50aXR5L2NsYWltcy9uYW1laWRlbnRpZmllciI6ImFhNDk1MGIxLTQ1YzYtNGQ4NS05MjY3LTcwY2NjNWQwZjdiMCIsImh0dHA6Ly9zY2hlbWFzLnhtbHNvYXAub3JnL3dzLzIwMDUvMDUvaWRlbnRpdHkvY2xhaW1zL25hbWUiOiJQcmVmZXJlbmNlcyBDb250cmFjdCBjb25maWd1cmVkIiwiaHR0cDovL3NjaGVtYXMueG1sc29hcC5vcmcvd3MvMjAwNS8wNS9pZGVudGl0eS9jbGFpbXMvZW1haWxhZGRyZXNzIjoiZGVza3RvcC1wcmVmZXJlbmNlcy1jb25maWd1cmVkQGV4YW1wbGUudGVzdCIsImh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vd3MvMjAwOC8wNi9pZGVudGl0eS9jbGFpbXMvcm9sZSI6IlN0dWRlbnQiLCJ1bml2ZXJzaXR5X2lkIjoiMTAxMDEwMTAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAxIiwic2VjdXJpdHlfdmVyc2lvbiI6IjAiLCJtdXN0X2NoYW5nZV9wYXNzd29yZCI6ImZhbHNlIiwiYWNjZXNzX3ZlcnNpb24iOiJzdGFmZi1hZG1pbi12MSIsImp0aSI6IjRlMjJiZWE0LTI4MDAtNDE0NC1hYWI4LTY5ZjJhZTUyYmRlYyIsImV4cCI6MTc5NDY0MDQ5MCwiaXNzIjoiQXVkaW9UZXN0cyIsImF1ZCI6IkF1ZGlvVGVzdHMifQ.tKL4xmLMk50LcRTSdpoXuS7BU644gx1O3IgbbIQAif8",
+      "status": 401,
+      "response": ""
+    }
+  ]
+}

@@ -1,52 +1,73 @@
 @import "tailwindcss";
-/* index.css của @fontsource-variable/inter chứa sẵn subset vietnamese (§9). */
-@import "@fontsource-variable/inter";
+@import "shadcn/tailwind.css";
+@import "tw-animate-css";
+
 @import "../shared/tokens/tokens.css";
 
+/* Cỡ chữ (nút Accessibility, lib/a11y): chỉ thang chữ nhân theo --text-scale.
+   Khoảng cách và bề rộng (rem) giữ nguyên để phần chỗ dư dành cho chữ; phần tử
+   cần lớn theo chữ của chính nó (ô nhập, nút) thì đo bằng em. */
 @theme {
-  --color-bg: var(--color-bg);
-  --color-surface: var(--color-surface);
-  --color-text: var(--color-text);
-  --color-text-muted: var(--color-text-muted);
-  --color-primary: var(--color-primary);
-  --color-primary-text: var(--color-primary-text);
-  --color-primary-hover: var(--color-primary-hover);
-  --color-border: var(--color-border);
-  --color-error: var(--color-error);
-  --color-error-text: var(--color-error-text);
-  --color-success: var(--color-success);
-  --color-warning-bg: var(--color-warning-bg);
-  --color-warning-text: var(--color-warning-text);
-  --color-focus: var(--color-focus);
-  --color-selected-bg: var(--color-selected-bg);
-  --color-selected-text: var(--color-selected-text);
+  --text-xs: calc(0.75rem * var(--text-scale));
+  --text-sm: calc(0.875rem * var(--text-scale));
+  --text-base: calc(1rem * var(--text-scale));
+  --text-lg: calc(1.125rem * var(--text-scale));
+  --text-xl: calc(1.25rem * var(--text-scale));
+  --text-2xl: calc(1.5rem * var(--text-scale));
+  --text-3xl: calc(1.875rem * var(--text-scale));
+  --text-4xl: calc(2.25rem * var(--text-scale));
+  --text-5xl: calc(3rem * var(--text-scale));
+  --container-player: calc(48rem * (1 + (var(--text-scale) - 1) * 0.5));
+  --container-navigator: calc(20rem * (1 + (var(--text-scale) - 1) * 0.5));
 }
 
-html {
-  /* RULE-17 / NFR-15: chữ lớn là mặc định, không phải cài đặt. */
-  font-size: 18px;
+:root {
+  --text-scale: 1;
+  --scrollbar-thumb-color: rgba(0, 0, 0, 0.4);
+  /* Zoom (Accessibility button, student preferences): enlarges the whole page. */
+  zoom: var(--page-zoom, 1);
 }
 
-body {
-  font-family: var(--font-body);
-  font-size: var(--text-body);
-  line-height: var(--leading-body);
-  color: var(--color-text);
-  background-color: var(--color-bg);
+.dark {
+  --scrollbar-thumb-color: rgba(255, 255, 255, 0.4);
 }
 
-h1,
-h2,
-h3,
-h4 {
-  line-height: var(--leading-heading);
+:root[data-contrast="yellow"] {
+  --scrollbar-thumb-color: rgba(255, 223, 32, 0.6);
 }
 
-:where(a, button, input, select, textarea, [tabindex]):focus-visible {
-  outline: var(--focus-ring-width) solid var(--color-focus);
-  outline-offset: var(--focus-ring-offset);
+:root[data-contrast="white"] {
+  --scrollbar-thumb-color: rgba(0, 0, 0, 0.6);
 }
 
+code,
+kbd,
+samp,
+pre {
+  font-family: var(--font-mono);
+}
+
+/* Focus ring thống nhất: 3px solid #16306e (hoặc --ring), offset 2px, tương phản với cả nền trang lẫn phần tử.
+   `outline: none` bị cấm (ESLint + review). */
+/* :where(
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  [tabindex],
+  [role="button"],
+  [role="checkbox"],
+  [role="radio"],
+  [role="switch"],
+  [role="tab"]
+):focus-visible,
+:focus-visible {
+  outline: var(--focus-ring-width, 3px) solid var(--ring) !important;
+  outline-offset: var(--focus-ring-offset, 2px) !important;
+} */
+
+/* Tôn trọng người dùng giảm chuyển động */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -55,4 +76,118 @@ h4 {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+:root[data-reduce-motion="true"],
+:root[data-reduce-motion="true"] *,
+:root[data-reduce-motion="true"] *::before,
+:root[data-reduce-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+@custom-variant dark (&:is(.dark *));
+
+/* Theme variables for the application from shadcn/ui */
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans:
+    system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --font-mono:
+    "IBM Plex Mono", ui-monospace, monospace, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-focus: var(--color-focus);
+  --focus-ring-width: var(--focus-ring-width);
+  --focus-ring-offset: var(--focus-ring-offset);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-input-border: var(--input-border);
+  --color-checkbox: var(--checkbox);
+  --color-kbd: var(--kbd);
+  --color-kbd-foreground: var(--kbd-foreground);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-primary-hover: var(--primary-hover);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  /* Bo góc lớn theo cỡ chữ (--text-scale) để ô nhập/nút phóng em vẫn cân. */
+  --radius-sm: calc(var(--radius) * 0.6 * var(--text-scale));
+  --radius-md: calc(var(--radius) * 0.8 * var(--text-scale));
+  --radius-lg: calc(var(--radius) * var(--text-scale));
+  --radius-xl: calc(var(--radius) * 1.4 * var(--text-scale));
+  --radius-2xl: calc(var(--radius) * 1.8 * var(--text-scale));
+  --radius-3xl: calc(var(--radius) * 2.2 * var(--text-scale));
+  --radius-4xl: calc(var(--radius) * 2.6 * var(--text-scale));
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring;
+  }
+  /*
+   * Whatever the keyboard moves to is highlighted, on every page and in every
+   * theme. Components that draw their own focus ring override this.
+   */
+  :focus-visible {
+    outline: var(--focus-ring-width) solid var(--ring);
+    outline-offset: 2px;
+  }
+  body {
+    @apply bg-background text-base text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+::-webkit-scrollbar {
+  -webkit-appearance: none;
+  width: 17px !important;
+}
+
+::-webkit-scrollbar:vertical {
+  width: 17px;
+}
+
+::-webkit-scrollbar:horizontal {
+  height: 17px;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(0, 0, 0, 0.4); /* CSS variable fallback */
+  background-color: var(--scrollbar-thumb-color, rgba(0, 0, 0, 0.4));
 }

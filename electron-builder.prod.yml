@@ -1,0 +1,7 @@
+# Production package: a single portable .exe against the production backend (npm run dist:prod).
+# The target is chosen on the command line (--win portable): `extends` adds to the parent's target list.
+extends: ./electron-builder.yml
+directories:
+  output: release/prod
+portable:
+  artifactName: LearnAble-${version}-portable.${ext}
