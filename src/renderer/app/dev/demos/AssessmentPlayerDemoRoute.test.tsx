@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { AssessmentPlayerDemoRoute } from "./AssessmentPlayerDemoRoute";
@@ -178,7 +178,7 @@ describe("AssessmentPlayerDemoRoute", () => {
 
     expect(screen.queryByRole("complementary", { name: "Hand gesture camera" })).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Gesture input" }));
+    await user.click(screen.getByRole("switch", { name: "Gesture input" }));
     expect(startGestureRecognition).toHaveBeenCalledOnce();
     expect(screen.getByRole("complementary", { name: "Hand gesture camera" })).toBeInTheDocument();
     await expectNoAxeViolations(container);
@@ -186,9 +186,27 @@ describe("AssessmentPlayerDemoRoute", () => {
     await user.click(screen.getByRole("button", { name: "Hide camera preview" }));
     expect(screen.getByRole("button", { name: "Show camera preview" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Gesture input" }));
+    await user.click(screen.getByRole("switch", { name: "Gesture input" }));
     expect(stopGesture).toHaveBeenCalledOnce();
     expect(screen.queryByRole("complementary", { name: "Hand gesture camera" })).toBeNull();
+  });
+
+  it("shows the floating fallback alert when gesture startup fails, allows dismissing it, and opens controls help with F1", async () => {
+    const user = userEvent.setup();
+    startGestureRecognition.mockRejectedValueOnce(new Error("no camera"));
+    const { container } = renderPlayer();
+
+    await user.click(screen.getByRole("switch", { name: "Gesture input" }));
+    const notice = await screen.findByRole("note");
+    expect(notice).toHaveTextContent("Camera recognition is unavailable — use the keyboard");
+    await expectNoAxeViolations(container);
+
+    await user.click(screen.getByRole("button", { name: "Dismiss notice" }));
+    expect(screen.queryByRole("note")).toBeNull();
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { code: "F1", key: "F1" });
+    const dialog = await screen.findByRole("dialog", { name: "Keyboard and gestures" });
+    expect(within(dialog).getByText(/Gesture input is switched off/i)).toBeVisible();
   });
 
   it("asks for confirmation before submitting from the review screen", async () => {

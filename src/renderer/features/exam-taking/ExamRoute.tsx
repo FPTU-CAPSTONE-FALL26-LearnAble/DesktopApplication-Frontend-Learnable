@@ -136,11 +136,15 @@ function ActiveAttempt({ admission, candidateCode, candidateName, exam, summary,
   });
   // Alt+G switches gesture input on or off (UC-13: back to gestures after a keyboard fallback). Not while the camera is
   // starting, over the submit confirmation, or where the student bound Alt+G to something of their own.
+  const gesturesUsable = Boolean(input.deviceResult?.cameraOk && input.deviceResult.gestureAvailable);
+  const gestureKeyBoundByStudent = useMemo(
+    () => userShortcutBindings(shortcuts).some(({ chord }) => chord.code === GESTURE_KEY_CHORD.code && chord.alt && !chord.ctrl && !chord.shift && !chord.meta),
+    [shortcuts],
+  );
+  const gestureShortcutActive = gesture.offered && gesturesUsable && !gestureKeyBoundByStudent;
   useGestureKey({
-    enabled: !player.submitted && !player.confirmOpen && gesture.offered && !gesture.starting
-      && Boolean(input.deviceResult?.cameraOk && input.deviceResult.gestureAvailable),
+    enabled: !player.submitted && !player.confirmOpen && gestureShortcutActive && !gesture.starting,
     onPress: gesture.toggle,
-    yieldsTo: () => userShortcutBindings(shortcuts).some(({ chord }) => chord.code === GESTURE_KEY_CHORD.code && chord.alt && !chord.ctrl && !chord.shift && !chord.meta),
   });
   const canConfirmSubmit = input.answeringAllowed && !player.timeUp;
   // Ctrl+Shift+Enter opens the submit confirmation from any view; pressing it again while open submits the attempt.
@@ -161,8 +165,8 @@ function ActiveAttempt({ admission, candidateCode, candidateName, exam, summary,
   );
   const controls = useMemo(() => playerControls({
     shortcuts, gestures: gesture.settings, gestureMode: gesture.mode,
-    gesturesUsable: Boolean(input.deviceResult?.cameraOk && input.deviceResult.gestureAvailable),
-  }), [shortcuts, gesture.settings, gesture.mode, input.deviceResult]);
+    gesturesUsable,
+  }), [shortcuts, gesture.settings, gesture.mode, gesturesUsable]);
 
   if (player.submitted) return <SubmissionReceipt admission={admission} snapshot={input.snapshot} submission={player.submissionState} summary={summary}
     storageError={player.storageError} onRetryStorage={player.retryStorage} afterSubmission={afterSubmission} />;
@@ -196,7 +200,17 @@ function ActiveAttempt({ admission, candidateCode, candidateName, exam, summary,
       optionsOpen={player.optionsOpen} onOptionsOpenChange={player.setOptionsOpen}
       optionsView={player.optionsView} onOptionsViewChange={player.setOptionsView}
       controls={controls} controlsShortcut={examPlayer.controls.openKey}
-      inputModeIndicator={<GestureIndicator mode={gesture.mode} starting={gesture.starting} onToggle={gesture.toggle} offered={gesture.offered} notice={gesture.fallbackNotice} />}
+      inputModeIndicator={
+        <GestureIndicator
+          mode={gesture.mode}
+          starting={gesture.starting}
+          onToggle={gesture.toggle}
+          offered={gesture.offered}
+          shortcut={gestureShortcutActive ? examPlayer.gestureToggle.shortcut : undefined}
+          notice={gesture.fallbackNotice}
+          onDismissNotice={gesture.dismissFallbackNotice}
+        />
+      }
       timeLimit={player.timeLimit} exam={exam}
       selectedSetting={player.timerVisible ? undefined : "remainingTime"} onSelectSetting={player.selectSetting} {...player.playerView}
       // The save state sits under the student code, in place of the player's default "Connected".

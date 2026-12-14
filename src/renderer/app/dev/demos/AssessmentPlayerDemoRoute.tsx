@@ -8,7 +8,7 @@ import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { announce } from "@/shared/a11y/announcer";
 import { AssessmentPlayer } from "@/shared/ui/patterns/exam/AssessmentPlayer";
 import { applyContrastTheme } from "@/shared/a11y/contrastTheme";
-import type { ContrastOption } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
+import type { ContrastOption, OptionsView } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
 import type { TextScaleOption } from "@/shared/ui/patterns/exam/AssessmentPlayerTextSizeOptions";
 import {
   answerState,
@@ -28,7 +28,9 @@ import {
   readFocusedContent,
   SubmitConfirmDialog,
   SubmittedScreen,
+  useControlsKey,
   useGestureInput,
+  useGestureKey,
   useQuestionAudio,
   useSubmitKey,
 } from "@/features/exam-taking";
@@ -112,6 +114,8 @@ export function AssessmentPlayerDemoRoute() {
   const [textScale, setTextScale] = useState<TextScaleOption>(100);
   const [contrast, setContrast] = useState<ContrastOption>("default");
   const [remainingMs, setRemainingMs] = useState(DEMO_REMAINING_MS);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [optionsView, setOptionsView] = useState<OptionsView>("menu");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submittedAt, setSubmittedAt] = useState<string | null>(null);
   const [checkedOut, setCheckedOut] = useState(false);
@@ -133,6 +137,7 @@ export function AssessmentPlayerDemoRoute() {
       setAnswers((previous) => ({ ...previous, [questionId]: optionIds })),
   };
 
+  const actionsBlocked = Boolean(submittedAt) || optionsOpen || confirmOpen;
   const gesture = useGestureInput({
     settings: DEFAULT_GESTURE_SETTINGS,
     autoStart: false,
@@ -140,8 +145,10 @@ export function AssessmentPlayerDemoRoute() {
     debug: false,
     onAction: (action) => {
       if (action === "read") { readFocusedContent(); return; }
+      if (actionsBlocked) return;
       applyGestureAction(action, actionTarget);
     },
+    onSubmitHold: actionsBlocked ? undefined : () => setConfirmOpen(true),
   });
 
   const audio = useQuestionAudio(
@@ -182,6 +189,21 @@ export function AssessmentPlayerDemoRoute() {
     setFlagged([]);
     setNavigation({ questionId: null, view: "contents", filter: "all" });
   };
+
+  // F1 shows or hides Options → Keyboard and gestures, matching ExamRoute.
+  useControlsKey({
+    enabled: !submittedAt && !confirmOpen,
+    onPress: () => {
+      const showing = optionsOpen && optionsView === "controls";
+      setOptionsView(showing ? "menu" : "controls");
+      setOptionsOpen(!showing);
+    },
+  });
+
+  useGestureKey({
+    enabled: !submittedAt && !confirmOpen && gesture.offered && !gesture.starting,
+    onPress: gesture.toggle,
+  });
 
   useSubmitKey({
     enabled: !submittedAt,
@@ -270,12 +292,19 @@ export function AssessmentPlayerDemoRoute() {
         flagged={flagged}
         navigation={navigation}
         onNavigationChange={setNavigation}
+        optionsOpen={optionsOpen}
+        onOptionsOpenChange={setOptionsOpen}
+        optionsView={optionsView}
+        onOptionsViewChange={setOptionsView}
         inputModeIndicator={
           <GestureIndicator
             mode={gesture.mode}
             starting={gesture.starting}
             onToggle={gesture.toggle}
             offered={gesture.offered}
+            shortcut={gesture.offered ? examPlayer.gestureToggle.shortcut : undefined}
+            notice={gesture.fallbackNotice}
+            onDismissNotice={gesture.dismissFallbackNotice}
           />
         }
         sidebarFooter={
