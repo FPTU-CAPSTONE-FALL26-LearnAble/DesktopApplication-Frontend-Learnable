@@ -729,13 +729,15 @@ export const examPlayer = {
     showList: "Show or hide this list",
     toggleGestures: "Switch gesture input on or off",
     gesturesUnavailable: "Hand gestures cannot be used on this computer because the camera check did not pass. Use the keyboard.",
-    gesturesSwitchedOff: "Gesture input is switched off. Switch it on with Alt+G or the Gesture button at the top of the screen.",
+    gesturesSwitchedOff: "Gesture input is switched off. Switch it on with Alt+G or the Gesture input switch at the top of the screen.",
   },
-  /**
-   * The gesture switch's fixed name: with `aria-pressed` it reads "Gesture input, pressed" while gestures are on. Its
-   * visible text names what pressing it switches to.
-   */
-  gestureToggle: "Gesture input",
+  /** Top-bar gesture switch (FR-05 / RULE-08). Visible label matches the accessible name (WCAG 2.5.3). */
+  gestureToggle: {
+    label: "Gesture input",
+    /** As aria-keyshortcuts (ARIA key token). */
+    shortcut: "Alt+G",
+    dismissNotice: "Dismiss notice",
+  },
   /** Floating webcam preview shown while hand gestures are active during an exam. */
   gestureCamera: {
     regionLabel: "Hand gesture camera",
@@ -926,6 +928,8 @@ export const readAloud = {
     editText: "Edit text",
     password: "Password field",
     comboBox: "Combo box",
+    switch: "Switch",
+    slider: "Slider",
   },
   heading: (level: string) => `Heading level ${level}`,
   pressed: "Pressed",
@@ -937,7 +941,22 @@ export const readAloud = {
   shortcut: (keys: string) => `Shortcut ${keys}`,
   selected: "Selected",
   notSelected: "Not selected",
+  checked: "Checked",
+  notChecked: "Not checked",
+  partlyChecked: "Partly checked",
+  on: "On",
+  off: "Off",
+  expanded: "Expanded",
+  collapsed: "Collapsed",
   currentStep: "Current step",
+  /** An empty text field. */
+  blank: "Blank",
+  /** A filled password field: how much is typed, never what. */
+  characters: (count: number) => `${count} ${count === 1 ? "character" : "characters"}`,
+  /** A long text box: its length instead of its text. */
+  words: (count: number) => `${count} ${count === 1 ? "word" : "words"}`,
+  /** Typing echo for a typed space. */
+  space: "Space",
 };
 
 /** Turning Read aloud on and off from the keyboard, the start-up hint, and the warning about hearing two voices. */

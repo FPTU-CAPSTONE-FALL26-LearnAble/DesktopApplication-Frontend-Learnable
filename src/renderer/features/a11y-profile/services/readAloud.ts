@@ -1,4 +1,5 @@
-import { describeElement, enteredAreas } from "@/lib/accessibility/describeElement";
+import { describeElement, enteredAreas, joinSpoken, readOn, valueText } from "@/lib/accessibility/describeElement";
+import { readAloud as words } from "@/strings";
 import { a11ySettingsStore } from "../store/a11ySettings";
 import type { Locale } from "@/shared/strings/catalog";
 import { en } from "@/shared/strings/en";
@@ -110,6 +111,33 @@ export function toggleReadAloudPause(): boolean {
   return false;
 }
 
+/** Attributes that hold a slider's value. */
+const VALUE_ATTRIBUTES = new Set(["aria-valuenow", "aria-valuetext"]);
+
+/** A screen's main heading with no description of its own: Read aloud reads on into the text that introduces it. */
+const isScreenHeading = (target: HTMLElement) =>
+  target.tagName === "H1" && !target.hasAttribute("aria-describedby") && target.closest("main") !== null;
+
+const ONE_LINE = new Set(["text", "email", "search", "tel", "url", "number"]);
+
+/**
+ * What typing says, as a screen reader echoes it: each character in a one-line field ("Space" for a space), each word
+ * in a text box once it is ended by a space or punctuation. Nothing for a password, a deletion or pasted text, or
+ * in other editors (the code editor has its own Ctrl+Shift+L).
+ */
+export function typedEcho(event: InputEvent): string {
+  const field = event.target;
+  if (event.inputType !== "insertText" || !event.data) return "";
+  if (field instanceof HTMLInputElement && ONE_LINE.has(field.type)) {
+    return event.data === " " ? words.space : event.data;
+  }
+  if (field instanceof HTMLTextAreaElement && /[\s.,;:!?]$/.test(event.data)) {
+    const before = field.value.slice(0, field.selectionStart ?? field.value.length).replace(/[\s.,;:!?]+$/, "");
+    return /(\S+)$/.exec(before)?.[1] ?? "";
+  }
+  return "";
+}
+
 /**
  * Explicit alternative for students without an external screen reader.
  * Speaks focused context and changed live messages only after opt-in.
@@ -127,9 +155,12 @@ export function startReadAloud(): () => void {
     const own = describeElement(target);
     if (!own) return;
     if (lastFocus?.target === target && lastFocus.text === own) return;
-    const entered = previousTarget === target ? [] : enteredAreas(previousTarget, target);
+    // An area named like the element itself (a panel inside a section of the same name) is said once.
+    const entered = (previousTarget === target ? [] : enteredAreas(previousTarget, target))
+      .filter((area) => !own.startsWith(area));
     previousTarget = target;
-    const text = [...entered, own].join(". ");
+    const intro = isScreenHeading(target) ? readOn(target) : "";
+    const text = joinSpoken([...entered, own, intro]);
     lastFocus = { target, text: own };
     speakFresh(synth, [utterance(text, target)]);
   };
@@ -156,9 +187,13 @@ export function startReadAloud(): () => void {
   const observer = new MutationObserver((records) => {
     if (!a11ySettingsStore.getState().readAloud) return;
     const regions = new Set<Element>();
+    let valueChanged: HTMLElement | undefined;
     for (const record of records) {
       if (record.type === "attributes") {
-        if (record.target === document.activeElement) onControlChange();
+        if (record.target !== document.activeElement) continue;
+        // A slider being moved says only its new value, not its whole description again.
+        if (VALUE_ATTRIBUTES.has(record.attributeName ?? "")) valueChanged = record.target as HTMLElement;
+        else onControlChange();
         continue;
       }
       const region = (record.target instanceof Element
@@ -172,6 +207,13 @@ export function startReadAloud(): () => void {
         node.querySelectorAll(liveSelector).forEach((live) => regions.add(live));
       }
     }
+    if (valueChanged) {
+      const value = valueText(valueChanged);
+      if (value) {
+        lastFocus = { target: valueChanged, text: describeElement(valueChanged) };
+        speakFresh(synth, [utterance(value, valueChanged)]);
+      }
+    }
     const messages = [...regions].filter((region) => region.isConnected && region.getAttribute("aria-live") !== "off" && region.textContent?.trim());
     if (!messages.length) return;
     // Discard stale queued context; each region contributes its final text once.
@@ -179,7 +221,14 @@ export function startReadAloud(): () => void {
   });
 
   observer.observe(document.body, { childList: true, characterData: true, subtree: true,
-    attributes: true, attributeFilter: ["aria-checked", "aria-pressed"] });
+    attributes: true, attributeFilter: ["aria-checked", "aria-pressed", "aria-selected", "aria-expanded", ...VALUE_ATTRIBUTES] });
+
+  const onTyped = (event: Event) => {
+    if (!a11ySettingsStore.getState().readAloud || !(event instanceof InputEvent)) return;
+    const echo = typedEcho(event);
+    if (echo) speakFresh(synth, [utterance(echo, event.target as Element)]);
+  };
+  document.addEventListener("input", onTyped);
 
   const stopWhenOff = a11ySettingsStore.subscribe((s, prev) => {
     if (prev.readAloud && !s.readAloud) {
@@ -194,6 +243,7 @@ export function startReadAloud(): () => void {
     clearTimeout(stateTimer);
     document.removeEventListener("focusin", onFocus);
     document.removeEventListener("change", onControlChange);
+    document.removeEventListener("input", onTyped);
     stopWhenOff();
     synth.cancel();
   };

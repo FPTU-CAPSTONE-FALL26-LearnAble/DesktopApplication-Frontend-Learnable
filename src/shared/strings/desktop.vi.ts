@@ -892,9 +892,13 @@ const examPlayer: Vi<"examPlayer"> = {
     showList: "Hiện hoặc ẩn danh sách này",
     toggleGestures: "Bật hoặc tắt nhập bằng cử chỉ",
     gesturesUnavailable: "Không dùng được cử chỉ tay trên máy tính này vì kiểm tra camera chưa đạt. Hãy dùng bàn phím.",
-    gesturesSwitchedOff: "Nhập bằng cử chỉ đang tắt. Bật lại bằng Alt+G hoặc nút Cử chỉ ở đầu màn hình.",
+    gesturesSwitchedOff: "Nhập bằng cử chỉ đang tắt. Bật lại bằng Alt+G hoặc công tắc Nhập bằng cử chỉ ở đầu màn hình.",
   },
-  gestureToggle: "Nhập bằng cử chỉ",
+  gestureToggle: {
+    label: "Nhập bằng cử chỉ",
+    shortcut: "Alt+G",
+    dismissNotice: "Đóng thông báo",
+  },
   gestureCamera: {
     regionLabel: "Camera nhận cử chỉ tay",
     title: "Camera cử chỉ",
@@ -1062,6 +1066,8 @@ const readAloud: Vi<"readAloud"> = {
     editText: "Ô nhập văn bản",
     password: "Ô mật khẩu",
     comboBox: "Hộp chọn",
+    switch: "Công tắc",
+    slider: "Thanh trượt",
   },
   heading: (level: string) => `Tiêu đề mức ${level}`,
   pressed: "Đang bật",
@@ -1072,7 +1078,18 @@ const readAloud: Vi<"readAloud"> = {
   shortcut: (keys: string) => `Phím tắt ${keys}`,
   selected: "Đã chọn",
   notSelected: "Chưa chọn",
+  checked: "Đã đánh dấu",
+  notChecked: "Chưa đánh dấu",
+  partlyChecked: "Đánh dấu một phần",
+  on: "Bật",
+  off: "Tắt",
+  expanded: "Đang mở rộng",
+  collapsed: "Đang thu gọn",
   currentStep: "Bước hiện tại",
+  blank: "Trống",
+  characters: (count: number) => `${count} ký tự`,
+  words: (count: number) => `${count} từ`,
+  space: "Khoảng trắng",
 };
 
 const readAloudControl: Vi<"readAloudControl"> = {
