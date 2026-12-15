@@ -28,7 +28,11 @@ import {
   readFocusedContent,
   SubmitConfirmDialog,
   SubmittedScreen,
+  briefingSummary,
+  reviewSummary,
   useControlsKey,
+  useSummaryKey,
+  useTimeLeftKey,
   useGestureInput,
   useGestureKey,
   useQuestionAudio,
@@ -153,7 +157,8 @@ export function AssessmentPlayerDemoRoute() {
 
   const audio = useQuestionAudio(
     demoAudioSnapshot,
-    navigation.view === "question" ? navigation.questionId : null,
+    // Like ExamRoute: no question is open once submitted, so the receipt's own Ctrl+5 is heard.
+    !submittedAt && navigation.view === "question" ? navigation.questionId : null,
     demoClips,
     (optionId) => chooseOptionById(actionTarget, optionId),
   );
@@ -189,6 +194,19 @@ export function AssessmentPlayerDemoRoute() {
     setFlagged([]);
     setNavigation({ questionId: null, view: "contents", filter: "all" });
   };
+
+  // Ctrl+5 off a question and Ctrl+T, matching ExamRoute.
+  useSummaryKey({
+    enabled: !submittedAt && !confirmOpen && navigation.view !== "question",
+    summary: () => navigation.view === "review"
+      ? reviewSummary({
+          answered: assessmentPlayerQuestions.map(q => answerState(answers[q.id])),
+          flagged: assessmentPlayerQuestions.map(q => flagged.includes(q.id)),
+          remainingMs,
+        })
+      : briefingSummary({ title: assessmentPlayerTitle, questionTitles: assessmentPlayerQuestions.map(q => q.title), remainingMs }),
+  });
+  useTimeLeftKey({ enabled: !submittedAt, remainingMs: () => remainingMs });
 
   // F1 shows or hides Options → Keyboard and gestures, matching ExamRoute.
   useControlsKey({
@@ -273,9 +291,8 @@ export function AssessmentPlayerDemoRoute() {
             room: "AL-R302",
             seat: "A12",
           }}
-        >
-          <CheckOutPanel checkedOut={checkedOut} onSignOut={resetDemo} />
-        </SubmittedScreen>
+          next={<CheckOutPanel checkedOut={checkedOut} onSignOut={resetDemo} />}
+        />
       </>
     );
   }

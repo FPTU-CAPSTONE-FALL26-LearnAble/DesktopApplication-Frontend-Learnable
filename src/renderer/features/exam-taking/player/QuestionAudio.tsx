@@ -9,7 +9,7 @@ import { createClipLoader, screenReaderActive, type ClipLoader } from "@/api/exa
 import { speakAndWait } from "@/features/a11y-profile";
 import { examPlayer } from "@/strings";
 import { rulesFor } from "../question-types/rules";
-import { LEAD_IN_KEY, readingPlan } from "./questionReading";
+import { LEAD_IN_KEY, plainText, questionIntro, questionText, readingPlan } from "./questionReading";
 
 type Playing = { key: string; state: "loading" | "playing" } | null;
 
@@ -31,7 +31,8 @@ const OPTION_KEYS = ["Digit1", "Digit2", "Digit3", "Digit4"];
 /**
  * The exam service's recorded audio for the open question and its options. With a screen reader running, the question's
  * audio starts by itself each time a question opens. Anyone can play it again (its speaker button or Ctrl+5), play one
- * option (its speaker button or Ctrl+1–4) without choosing it, or hear the question read through (Ctrl+Shift+5): its
+ * option (its speaker button or Ctrl+1–4) without choosing it; where there is no recording, the computer voice reads
+ * the text instead (a coding question's whole problem and samples), or hear the question read through (Ctrl+Shift+5): its
  * number and kind and how many options it has, the question, "Option A" before each option, then an end tone and line.
  * While it reads, Ctrl+1–4 jumps to that option and reads on, Ctrl+Right / Ctrl+Left skip to the next or previous
  * option, and Ctrl+Enter chooses the option being read (also after Ctrl+1–4 played one alone) without stopping.
@@ -93,8 +94,11 @@ export function useQuestionAudio(
     setPlaying(null);
   };
 
-  /** Plays one clip; resolves once it ends (true) or is cut off, missing or refused (false). */
-  const playClip = async (key: string, load: () => Promise<string | null>, quiet = false): Promise<boolean> => {
+  /**
+   * Plays one clip; resolves once it ends (true) or is cut off, missing or refused (false). A missing clip with a
+   * `fallback` has the fallback said instead, and resolves as the saying does.
+   */
+  const playClip = async (key: string, load: () => Promise<string | null>, quiet = false, fallback?: string): Promise<boolean> => {
     halt();
     const ticket = request.current;
     setPlaying({ key, state: "loading" });
@@ -102,6 +106,7 @@ export function useQuestionAudio(
     if (ticket !== request.current) return false;
     if (!url) {
       setPlaying(null);
+      if (fallback) return say(key, fallback);
       if (!quiet) announce(examPlayer.audioUnavailable);
       return false;
     }
@@ -147,12 +152,23 @@ export function useQuestionAudio(
       : Promise.resolve(null);
   };
 
-  /** `quiet`: started by itself, so a missing clip is not reported. */
+  /** What the computer voice says for a clip the student asked for that cannot be played. */
+  const textOf = (optionId?: string) => {
+    if (!question) return undefined;
+    if (!optionId) return `${questionIntro(snapshot, question)} ${questionText(question)}`;
+    const option = options.find(o => o.optionId === optionId);
+    return option ? `${examPlayer.readingOption(option.label)} ${plainText(option.content)}` : undefined;
+  };
+
+  /**
+   * `quiet`: started by itself, so a missing clip is not reported and nothing is read in its place. Asked for, a
+   * missing recording is replaced by its text in the computer voice.
+   */
   const play = async (optionId?: string, quiet = false) => {
     const load = clipOf(optionId);
     if (!load) return;
     sequence.current++;
-    await playClip(optionId ?? "question", load, quiet);
+    await playClip(optionId ?? "question", load, quiet, quiet ? undefined : textOf(optionId));
   };
 
   /**

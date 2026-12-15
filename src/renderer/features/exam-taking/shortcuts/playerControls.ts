@@ -3,16 +3,18 @@ import type { GestureSettings } from "@shared/domain/gestures";
 import type { PlayerControls } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
 import { userShortcutBindings, type KeyChord } from "@/lib/keymap/userShortcuts";
 import { examPlayer } from "@/strings";
+import { TIME_KEY } from "../player/useScreenKeys";
 
 const t = examPlayer.controls;
 
 /** A built-in key's label: a key of `t`, read when the list is built, so it is in the interface language of the moment. */
-type LabelKey = "replayAudio" | "playEveryRecording" | "playOptionRecording" | "chooseHeardOption" | "nextHeardOption" | "previousHeardOption" | "stopRecording" | "submitExam" | "showList" | "toggleGestures";
+type LabelKey = "replayAudio" | "timeLeft" | "playEveryRecording" | "playOptionRecording" | "chooseHeardOption" | "nextHeardOption" | "previousHeardOption" | "stopRecording" | "submitExam" | "showList" | "toggleGestures";
 
 /** The player's own keys that are always on, unless the student bound the same keys to something else. */
 const BUILT_IN: { chord: KeyChord; label: LabelKey }[] = [
   { chord: { ctrl: true, alt: false, shift: false, meta: false, code: "Digit5" }, label: "replayAudio" },
   { chord: { ctrl: true, alt: false, shift: true, meta: false, code: "Digit5" }, label: "playEveryRecording" },
+  { chord: TIME_KEY, label: "timeLeft" },
   // Ctrl+1 … Ctrl+4, listed once; "OptionDigits" is a display name only, never a key the browser reports.
   { chord: { ctrl: true, alt: false, shift: false, meta: false, code: "OptionDigits" }, label: "playOptionRecording" },
   { chord: { ctrl: true, alt: false, shift: false, meta: false, code: "Enter" }, label: "chooseHeardOption" },

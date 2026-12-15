@@ -6,6 +6,8 @@ export { useSubmitKey } from "./shortcuts/useSubmitKey";
 export { useControlsKey } from "./shortcuts/useControlsKey";
 export { useGestureKey } from "./shortcuts/useGestureKey";
 export { playerControls } from "./shortcuts/playerControls";
+export { useSummaryKey, useTimeLeftKey } from "./player/useScreenKeys";
+export { briefingSummary, reviewSummary } from "./player/screenSummary";
 export type { BackendSubmissionState } from "./submission/openBackendSubmission";
 /** Gesture controls exported for the assessment player demo route. */
 export { GestureCamera } from "./gestures/GestureCamera";

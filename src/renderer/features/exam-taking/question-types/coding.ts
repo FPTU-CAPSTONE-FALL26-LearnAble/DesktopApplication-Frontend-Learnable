@@ -6,7 +6,7 @@ import { isCode, isSelection } from "./value";
 type CodingSpec = NonNullable<AttemptQuestion["coding"]>;
 
 /** The problem text, then its Input, Output and Constraints, and the run limits, as limited Markdown. */
-function codingStatement(content: string, coding: CodingSpec) {
+export function codingStatement(content: string, coding: CodingSpec) {
   const sections = [
     [examPlayer.codingInput, coding.inputDescription],
     [examPlayer.codingOutput, coding.outputDescription],

@@ -17,8 +17,9 @@ describe("playerControls", () => {
     expect(keyboard).toEqual([
       { action: "Next question", keys: ["Ctrl", "Shift", "Right arrow"] },
       { action: "Choose option A", keys: ["Alt", "1"] },
-      { action: "Play the question's recording again", keys: ["Ctrl", "5"] },
+      { action: "Play the question's recording again, or read the question where it has none. Off a question, say where you are and what comes next", keys: ["Ctrl", "5"] },
       { action: "Read the question through: its number, the question, then each option", keys: ["Ctrl", "Shift", "5"] },
+      { action: "Say how much time is left", keys: ["Ctrl", "T"] },
       { action: "Play an option's recording without choosing it (1 for A to 4 for D); while reading through, jump to that option", keys: ["Ctrl", "1 to 4"] },
       { action: "Choose the option being read", keys: ["Ctrl", "Enter"] },
       { action: "While reading through, skip to the next option", keys: ["Ctrl", "Right arrow"] },
@@ -32,7 +33,7 @@ describe("playerControls", () => {
   it("leaves out a built-in key the student bound to something else", () => {
     const { keyboard } = playerControls({ ...base, shortcuts: [{ actionCode: "READ_FOCUSED_CONTENT", keyCombination: "Ctrl+Digit5", isEnabled: true }] });
     expect(keyboard.map(row => row.action)).toEqual(["Read what has focus", "Read the question through: its number, the question, then each option",
-      "Play an option's recording without choosing it (1 for A to 4 for D); while reading through, jump to that option", "Choose the option being read", "While reading through, skip to the next option",
+      "Say how much time is left", "Play an option's recording without choosing it (1 for A to 4 for D); while reading through, jump to that option", "Choose the option being read", "While reading through, skip to the next option",
       "While reading through, go back to the previous option", "Stop the recording", "Submit exam", "Show or hide this list"]);
   });
 

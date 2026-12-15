@@ -297,7 +297,7 @@ export function useActivePlayer({ snapshot, candidateId, title, authoritativeDea
     opened: Boolean(attempt), answersStatus: answers.status, submissionState, submitted, storageError, canEdit, problem,
     cameraNotice, questions, flagged, essays, gesture, actionTarget, actionsBlocked, entryDescription, lockdownReportsOutage, offline,
     navigation, setNavigation, optionsOpen, setOptionsOpen, optionsView, setOptionsView, confirmOpen, setConfirmOpen,
-    playerView, timerVisible, timeLimit, selectSetting, timeUp, runCode, presence,
+    playerView, timerVisible, timeLimit, remainingMs, selectSetting, timeUp, runCode, presence,
     retryStorage: () => attempt?.retryStorage(),
     toggleFlag: (questionId: string) => {
       if (!canEdit) return;

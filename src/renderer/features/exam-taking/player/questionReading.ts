@@ -1,5 +1,6 @@
 import type { AttemptQuestion, AttemptSnapshot } from "@shared/domain/attempt";
-import { examPlayer } from "@/strings";
+import { examPlayer, strings } from "@/strings";
+import { codingStatement } from "../question-types/coding";
 import { rulesFor } from "../question-types/rules";
 
 /**
@@ -35,6 +36,27 @@ export function plainText(markdown: string): string {
     .trim();
 }
 
+/**
+ * The question as the computer voice reads it: its text, and for a coding question the whole problem the screen shows
+ * (Input, Output, Constraints, limits) and each sample's input and output.
+ */
+export function questionText(question: AttemptQuestion): string {
+  const coding = question.coding;
+  if (!coding) return plainText(question.content);
+  const labels = strings.exam.coding;
+  const samples = coding.examples.map((example, index) =>
+    `${labels.sample(index + 1)}. ${labels.input}: ${example.input.trim()}. ${labels.output}: ${example.expectedOutput.trim()}.`);
+  return [plainText(codingStatement(question.content, coding)), ...samples].join(" ");
+}
+
+/** "Question 3 of 10. Multiple choice, choose one, 4 options.": where the question is and what kind it is. */
+export function questionIntro(snapshot: AttemptSnapshot, question: AttemptQuestion): string {
+  const ordered = [...snapshot.questions].sort((a, b) => a.position - b.position);
+  const number = ordered.findIndex(q => q.attemptQuestionId === question.attemptQuestionId) + 1;
+  const options = rulesFor(question).choosesOptions ? question.options.length : 0;
+  return examPlayer.readingIntro(number, ordered.length, kindOf(question), options);
+}
+
 function kindOf(question: AttemptQuestion): string {
   switch (question.questionType) {
     case "Single": return examPlayer.readingKindSingle;
@@ -55,12 +77,12 @@ export function readingPlan(snapshot: AttemptSnapshot, question: AttemptQuestion
   const options = rulesFor(question).choosesOptions
     ? [...question.options].sort((a, b) => a.position - b.position)
     : [];
-  const questionText = plainText(question.content);
+  const text = questionText(question);
   const steps: ReadingStep[] = [
-    { kind: "say", key: LEAD_IN_KEY, text: examPlayer.readingIntro(number, ordered.length, kindOf(question), options.length), section: 0 },
+    { kind: "say", key: LEAD_IN_KEY, text: questionIntro(snapshot, question), section: 0 },
     question.audio
-      ? { kind: "clip", key: "question", fallback: questionText, section: 0 }
-      : { kind: "say", key: "question", text: questionText, section: 0 },
+      ? { kind: "clip", key: "question", fallback: text, section: 0 }
+      : { kind: "say", key: "question", text, section: 0 },
   ];
   options.forEach((option, index) => {
     const section = index + 1;

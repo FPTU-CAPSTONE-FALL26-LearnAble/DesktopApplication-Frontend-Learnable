@@ -7,6 +7,11 @@ import { cn } from "@/shared/ui/cn";
 import type { BackendSubmissionState } from "../submission/openBackendSubmission";
 import { VerifiedRelease } from "./VerifiedRelease";
 import { examPlayer } from "@/strings";
+import { SUMMARY_LINE, receiptSummary } from "./screenSummary";
+import { useSummaryKey } from "./useScreenKeys";
+
+/** Marks a line Ctrl+5 reads on the receipt (see receiptSummary). */
+const summaryLine = { [SUMMARY_LINE]: "" };
 
 const t = examPlayer.receipt;
 
@@ -71,9 +76,10 @@ export function ReleaseAfterReceipt({ admission, verify, children }: { admission
 
 /**
  * The page after a submission: a heading that takes focus, so a screen reader lands on the result rather than on
- * the player that just closed, then the submission summary behind the lockdown release.
+ * the player that just closed, then the submission summary behind the lockdown release. Ctrl+5 says that the exam is
+ * submitted, any problem to act on, the release check, and the next step (`children`).
  */
-export function SubmittedScreen({ admission, verify, receipt, summary, notices, children }: {
+export function SubmittedScreen({ admission, verify, receipt, summary, notices, children, next }: {
   admission?: Admission;
   verify?: VerifyRelease;
   receipt: Receipt | null | undefined;
@@ -81,10 +87,14 @@ export function SubmittedScreen({ admission, verify, receipt, summary, notices, 
   /** Shown whatever the release check says: local storage problems the student can act on now. */
   notices?: ReactNode;
   children?: ReactNode;
+  /** What the student does next (the room's check-out), shown last once released; Ctrl+5 reads it. */
+  next?: ReactNode;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const main = useRef<HTMLElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
-  return <main id="main" aria-label={t.label} className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-6 py-10">
+  useSummaryKey({ enabled: true, summary: () => main.current ? receiptSummary(main.current) : "" });
+  return <main ref={main} id="main" aria-label={t.label} className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-6 py-10">
     <header className="flex items-start gap-4">
       <CircleCheck aria-hidden className="mt-1 size-10 shrink-0 text-[var(--success-border)]" />
       <div className="space-y-1">
@@ -97,6 +107,7 @@ export function SubmittedScreen({ admission, verify, receipt, summary, notices, 
       <div className="flex flex-col gap-6">
         <ReceiptDetails receipt={receipt} summary={summary} />
         {children}
+        {next ? <div {...summaryLine}>{next}</div> : null}
       </div>
     </ReleaseAfterReceipt>
   </main>;
@@ -125,16 +136,17 @@ export function SubmissionReceipt({ admission, verify, snapshot, submission, sum
     {storageError ? <div role="alert"
       className="flex flex-wrap items-center gap-4 rounded-lg bg-[color-mix(in_srgb,var(--destructive)_10%,var(--background))] px-5 py-4 text-base font-semibold text-destructive">
       <CircleAlert aria-hidden className="size-5 shrink-0" />
-      <p className="m-0 flex-1 basis-60">{t.storageFailed}</p>
+      <p {...summaryLine} className="m-0 flex-1 basis-60">{t.storageFailed}</p>
       <Button size="xl" onClick={onRetryStorage}>{t.retryStorage}</Button>
     </div> : null}
     {!submission.result ? <div className="flex items-center gap-3 rounded-lg bg-info px-5 py-4 text-base text-info-foreground">
       <Info aria-hidden className="size-5 shrink-0" />
-      <p className="m-0">{t.pendingRetained}</p>
+      <p {...summaryLine} className="m-0">{t.pendingRetained}</p>
     </div> : null}
   </>;
   const outcomes = submission.outcomes;
-  return <SubmittedScreen admission={admission} verify={verify} receipt={submission.receipt} summary={summary} notices={notices}>
+  return <SubmittedScreen admission={admission} verify={verify} receipt={submission.receipt} summary={summary} notices={notices}
+    next={afterSubmission}>
     {outcomes.length ? <section aria-labelledby="receipt-outcomes" className="space-y-3">
       <h2 id="receipt-outcomes" className="m-0 text-xl font-semibold">{t.outcomesHeading}</h2>
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
@@ -142,11 +154,11 @@ export function SubmissionReceipt({ admission, verify, snapshot, submission, sum
           const tone = outcomeTone[result.outcome];
           return <li key={result.operationId} className={cn("flex items-start gap-3 rounded-md px-4 py-3 text-base", tone.className)}>
             <span aria-hidden className="mt-0.5 flex shrink-0 [&_svg]:size-5">{tone.icon}</span>
-            <span>{t.outcome(position(result.questionId), result.outcome)}</span>
+            {/* Only an answer that did not reach the server is a problem Ctrl+5 repeats. */}
+            <span {...(result.outcome === "NotApplied" ? summaryLine : {})}>{t.outcome(position(result.questionId), result.outcome)}</span>
           </li>;
         })}
       </ul>
     </section> : null}
-    {afterSubmission}
   </SubmittedScreen>;
 }
