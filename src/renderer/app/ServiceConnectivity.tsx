@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { LockdownState } from "@shared/contracts/lockdown";
 import { serviceConnectivity as messages } from "@/strings";
+import { statusToneClass } from "@/lib/accessibility/statusTone";
+import { cn } from "@/shared/ui/cn";
 
 /**
  * True while the suspension panel explains a 30-second outage itself. Its alert then carries the speech, so this
@@ -26,7 +28,8 @@ export function ServiceConnectivity({ state }: { state: LockdownState }) {
   }, [state.connectivity, live]);
   const text = !live ? "" : state.connectivity === "connected" ? (restored ? messages.restored : "") : messages[state.connectivity];
   const silent = text !== "" && suspensionExplainsOutage(state);
-  const banner = "border-b border-amber-500 bg-amber-50 px-4 py-2 text-xl text-slate-950";
+  // Theme tones, so the bar follows every contrast theme: a warning while the service is out, success once it is back.
+  const banner = cn("border-b border-border px-4 py-2 text-xl", statusToneClass[state.connectivity === "connected" ? "success" : "warning"]);
   // The live region stays mounted so later changes are spoken; a silent banner is shown outside it.
   return <>
     <div role="status" aria-atomic="true" className={text && !silent ? banner : "sr-only"}>{silent ? "" : text}</div>

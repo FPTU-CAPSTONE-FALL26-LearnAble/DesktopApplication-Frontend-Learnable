@@ -5,6 +5,10 @@ import { ApiFailure } from "@/api/client";
 import { login } from "@/api/auth";
 import { CircleAlert } from "lucide-react";
 import { signInAgain as text } from "@/strings";
+import { statusToneClass } from "@/lib/accessibility/statusTone";
+import { Button } from "@/shared/ui/primitives/button";
+import { Input } from "@/shared/ui/primitives/input";
+import { cn } from "@/shared/ui/cn";
 
 function loginMessage(error: unknown): string {
   if (error instanceof ApiFailure) {
@@ -50,7 +54,7 @@ export function SignInAgainPanel({ state, api = window.learnable?.lockdown }: { 
     return () => clearTimeout(timer);
   }, [restored, held]);
   // Once main keeps the new sign-in the prompt gives way to one spoken confirmation, whether or not main's new state has arrived yet.
-  if (restored) return <p role="status" className="border-b border-emerald-700 bg-emerald-50 px-4 py-3 text-xl text-slate-950">{text.restored}</p>;
+  if (restored) return <p role="status" className={cn("border-b border-border px-4 py-3 text-xl", statusToneClass.success)}>{text.restored}</p>;
   if (!held) return null;
 
   async function submit(event: React.FormEvent) {
@@ -73,19 +77,17 @@ export function SignInAgainPanel({ state, api = window.learnable?.lockdown }: { 
   }
 
   return <section ref={region} tabIndex={-1} aria-labelledby={`${id}-title`} aria-describedby={`${id}-explain`}
-    className="border-b border-amber-600 bg-amber-50 px-4 py-3 text-xl text-slate-950 focus:outline focus:outline-2">
+    className={cn("border-b border-border px-4 py-3 text-xl focus:outline focus:outline-2", statusToneClass.warning)}>
     <h2 id={`${id}-title`} className="text-2xl font-medium">{text.title}</h2>
     <p id={`${id}-explain`} className="max-w-prose">{text.explain}</p>
-    {error && <p ref={alert} role="alert" tabIndex={-1} className="flex max-w-prose items-start gap-2 text-lg text-red-800">
+    {error && <p ref={alert} role="alert" tabIndex={-1} className="flex max-w-prose items-start gap-2 text-lg font-semibold">
       <CircleAlert aria-hidden="true" className="mt-1 size-5 shrink-0" /><span>{text.error(error)}</span></p>}
     <form onSubmit={event => void submit(event)} className="mt-2 grid max-w-prose gap-2" noValidate>
       <label htmlFor={`${id}-identifier`} className="text-lg font-medium">{text.identifier}</label>
-      <input id={`${id}-identifier`} value={identifier} onChange={event => setIdentifier(event.target.value)} autoComplete="username" required disabled={busy}
-        className="min-h-10 rounded border border-current bg-white px-2" />
+      <Input id={`${id}-identifier`} size="exam" value={identifier} onChange={event => setIdentifier(event.target.value)} autoComplete="username" required disabled={busy} />
       <label htmlFor={`${id}-password`} className="text-lg font-medium">{text.password}</label>
-      <input id={`${id}-password`} type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" required disabled={busy}
-        className="min-h-10 rounded border border-current bg-white px-2" />
-      <button type="submit" disabled={busy} className="min-h-10 justify-self-start rounded bg-slate-900 px-4 text-lg font-medium text-white disabled:opacity-60">{busy ? text.busy : text.submit}</button>
+      <Input id={`${id}-password`} size="exam" type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" required disabled={busy} />
+      <Button type="submit" size="exam" disabled={busy} className="justify-self-start">{busy ? text.busy : text.submit}</Button>
     </form>
   </section>;
 }
