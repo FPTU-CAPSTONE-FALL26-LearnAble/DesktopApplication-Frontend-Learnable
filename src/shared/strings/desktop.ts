@@ -674,6 +674,15 @@ export const examPlayer = {
   resumedReview: "Review",
   /** Read with the contents heading after the time left: where the list of controls is. */
   controlsHint: "Press F1 for your keyboard shortcuts and hand gestures.",
+  /** Ctrl+5 where no question is open, and Ctrl+T anywhere in the attempt. */
+  screenSummary: {
+    timeLeft: (minutes: number) => `About ${minutes} ${minutes === 1 ? "minute" : "minutes"} left.`,
+    lessThanAMinute: "Less than a minute left.",
+    timeUp: "Time is up. Editing is closed.",
+    /** `button`: the briefing's one button, as printed on it. */
+    briefingNext: (button: string) => `Next: the ${button} button.`,
+    reviewNext: (button: string) => `Tab to a question to open it, or go on to the ${button} button.`,
+  },
   /** Options → Keyboard and gestures: the controls in force in this attempt. */
   controls: {
     /** The key that opens the list, as ARIA names it; also shown beside its Options row. */
@@ -718,7 +727,8 @@ export const examPlayer = {
       PageUp: "Page Up", PageDown: "Page Down", Home: "Home", End: "End", Space: "Space", Enter: "Enter", Escape: "Esc",
       OptionDigits: "1 to 4",
     } as Record<string, string>,
-    replayAudio: "Play the question's recording again",
+    replayAudio: "Play the question's recording again, or read the question where it has none. Off a question, say where you are and what comes next",
+    timeLeft: "Say how much time is left",
     playEveryRecording: "Read the question through: its number, the question, then each option",
     playOptionRecording: "Play an option's recording without choosing it (1 for A to 4 for D); while reading through, jump to that option",
     chooseHeardOption: "Choose the option being read",

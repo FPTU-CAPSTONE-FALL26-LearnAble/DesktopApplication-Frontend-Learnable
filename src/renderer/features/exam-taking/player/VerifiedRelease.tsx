@@ -4,6 +4,10 @@ import type { Admission } from "@shared/contracts/lockdown";
 import { verifyProtectedSubmission } from "@/api/admission";
 import { Button } from "@/shared/ui/primitives/button";
 import { examPlayer } from "@/strings";
+import { SUMMARY_LINE } from "./screenSummary";
+
+/** Ctrl+5 on the receipt says where the release check stands. */
+const summaryLine = { [SUMMARY_LINE]: "" };
 
 const t = examPlayer.verification;
 const band = "flex items-center gap-3 rounded-lg px-5 py-4 text-base";
@@ -32,19 +36,19 @@ export function VerifiedRelease({ admission, children, verify = verifyProtectedS
   if (phase === "verified") return <>
     <div ref={outcome} tabIndex={-1} className={`${band} bg-success text-success-foreground outline-none`}>
       <LockOpen aria-hidden className="size-5 shrink-0" />
-      <p role="status" className="m-0">{t.verified}</p>
+      <p {...summaryLine} role="status" className="m-0">{t.verified}</p>
     </div>
     {children}
   </>;
   if (phase === "checking") return <div ref={outcome} tabIndex={-1} className={`${band} bg-secondary outline-none`}>
     <LoaderCircle aria-hidden className="size-5 shrink-0 motion-safe:animate-spin" />
-    <p role="status" className="m-0">{t.checking}</p>
+    <p {...summaryLine} role="status" className="m-0">{t.checking}</p>
   </div>;
   return <section ref={outcome} tabIndex={-1} aria-label={t.label}
     className="flex flex-col items-start gap-4 rounded-lg outline-none bg-[color-mix(in_srgb,var(--destructive)_10%,var(--background))] px-5 py-4 text-destructive">
     <div className="flex items-start gap-3">
       <CircleAlert aria-hidden className="mt-0.5 size-5 shrink-0" />
-      <p role="alert" className="m-0 max-w-prose text-base font-semibold">{t.failed}</p>
+      <p {...summaryLine} role="alert" className="m-0 max-w-prose text-base font-semibold">{t.failed}</p>
     </div>
     <Button size="xl" onClick={() => { setPhase("checking"); setAttempt(value => value + 1); }}>{t.retry}</Button>
   </section>;

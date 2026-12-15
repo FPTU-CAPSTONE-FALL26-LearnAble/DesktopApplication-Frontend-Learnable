@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { AttemptQuestion, AttemptSnapshot } from "@shared/domain/attempt";
 import { examPlayer } from "@/strings";
-import { LEAD_IN_KEY, plainText, readingPlan } from "./questionReading";
+import { LEAD_IN_KEY, plainText, questionText, readingPlan } from "./questionReading";
 
 const link = { url: "https://bucket.example/q.wav", expiresAt: "2099-01-01T00:00:00Z" };
 const question = (id: string, position: number, extra: Partial<AttemptQuestion> = {}) => ({
@@ -47,4 +47,17 @@ it("drops Markdown marks a voice would read as symbols", () => {
   expect(plainText("# Title\n- **bold** and `code` and [link](https://x.y)\n```c\nint x;\n```")).toBe(
     "Title bold and code and link int x;",
   );
+});
+
+it("reads a coding question's whole problem and each sample, not only its first paragraph", () => {
+  const coding = {
+    attemptQuestionId: "c1", questionType: "Coding", position: 1, content: "Add two **numbers**.", maxWords: null, audio: null, options: [],
+    coding: {
+      languageCode: "c-gcc", starterCode: "", starterCodes: {}, inputDescription: "Two integers.", outputDescription: "Their sum.",
+      constraints: "", cpuSeconds: 1, wallSeconds: 2, memoryKb: 65536, examples: [{ input: "1 2\n", expectedOutput: "3\n" }],
+    },
+  } as unknown as AttemptQuestion;
+  expect(questionText(coding)).toBe(
+    `Add two numbers. ${examPlayer.codingInput} Two integers. ${examPlayer.codingOutput} Their sum. ${examPlayer.codingLimits(1, 65536)} `
+    + "Sample 1. Input: 1 2. Output: 3.");
 });

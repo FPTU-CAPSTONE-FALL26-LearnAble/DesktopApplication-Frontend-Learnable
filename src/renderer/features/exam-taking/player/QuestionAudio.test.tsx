@@ -149,6 +149,20 @@ it("says a recording's text when it cannot be loaded, and a new request ends the
   expect(screen.queryByRole("button", { name: examPlayer.stopAudio })).toBeNull();
 });
 
+it("Ctrl+5 and Ctrl+number read the text where there is no recording, instead of saying none is available", async () => {
+  withScreenReader(false);
+  withSpeech();
+  // Neither the question nor option B has a recording.
+  const partial: ClipLoader = { load: vi.fn(async r => r.optionId === OPT ? `blob:${OPT}` : null), dispose: vi.fn() };
+  render(<Harness questionId={Q} loader={partial} />);
+  await act(async () => {});
+  await userEvent.keyboard("{Control>}5{/Control}");
+  await waitFor(() => expect(played).toEqual([`say:${examPlayer.readingIntro(1, 1, examPlayer.readingKindSingle, 2)} Q`]));
+  await userEvent.keyboard("{Control>}2{/Control}");
+  await waitFor(() => expect(played.at(-1)).toBe(`say:${examPlayer.readingOption("B")} Stack`));
+  expect(document.body.textContent).not.toContain(examPlayer.audioUnavailable);
+});
+
 it("Ctrl+Enter chooses the option being read, and the reading goes on", async () => {
   withScreenReader(false);
   const speech = withSpeech({ hold: true });

@@ -841,6 +841,13 @@ const examPlayer: Vi<"examPlayer"> = {
   resumedQuestion: (number: number) => `câu ${number}`,
   resumedReview: "trang Xem lại",
   controlsHint: "Nhấn F1 để xem các phím tắt và cử chỉ tay.",
+  screenSummary: {
+    timeLeft: (minutes: number) => `Còn khoảng ${minutes} phút.`,
+    lessThanAMinute: "Còn chưa đến một phút.",
+    timeUp: "Đã hết giờ. Không sửa được câu trả lời nữa.",
+    briefingNext: (button: string) => `Tiếp theo: nút ${button}.`,
+    reviewNext: (button: string) => `Nhấn Tab đến một câu để mở câu đó, hoặc đi tiếp đến nút ${button}.`,
+  },
   controls: {
     openKey: "F1",
     shortcutActions: {
@@ -881,7 +888,8 @@ const examPlayer: Vi<"examPlayer"> = {
       PageUp: "Page Up", PageDown: "Page Down", Home: "Home", End: "End", Space: "Phím cách", Enter: "Enter", Escape: "Esc",
       OptionDigits: "1 đến 4",
     },
-    replayAudio: "Phát lại bản ghi âm của câu hỏi",
+    replayAudio: "Phát lại bản ghi âm của câu hỏi, hoặc đọc câu hỏi nếu câu đó không có bản ghi âm. Ngoài câu hỏi, cho biết bạn đang ở đâu và bước tiếp theo",
+    timeLeft: "Cho biết thời gian còn lại",
     playEveryRecording: "Đọc hết câu hỏi: số câu, nội dung câu hỏi, rồi từng phương án",
     playOptionRecording: "Phát bản ghi âm của một phương án mà không chọn nó (1 cho A đến 4 cho D); khi đang đọc hết câu, nhảy đến phương án đó",
     chooseHeardOption: "Chọn phương án đang được đọc",

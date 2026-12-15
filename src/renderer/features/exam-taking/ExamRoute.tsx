@@ -15,6 +15,7 @@ import { useAttemptSnapshot } from "./session/useAttemptSnapshot";
 import { useActivePlayer, type ActivePlayerInput } from "./session/useActivePlayer";
 import { useLoadingCue } from "./session/useActionCues";
 import { ExamAssessmentPlayer } from "./player/ExamAssessmentPlayer";
+import { adaptExamQuestions } from "./player/adapt";
 import { CameraRecordingBanner } from "./player/CameraRecordingBanner";
 import { ProblemDialog, SubmitConfirmDialog } from "./player/AttemptDialogs";
 import { ReceiptDetails, SubmissionReceipt, SubmittedScreen, type SubmissionSummary } from "./player/SubmissionReceipt";
@@ -29,6 +30,8 @@ import { useAttemptShortcuts } from "./shortcuts/useAttemptShortcuts";
 import { useControlsKey } from "./shortcuts/useControlsKey";
 import { useGestureKey } from "./shortcuts/useGestureKey";
 import { useSubmitKey } from "./shortcuts/useSubmitKey";
+import { useSummaryKey, useTimeLeftKey } from "./player/useScreenKeys";
+import { briefingSummary, reviewSummary } from "./player/screenSummary";
 import { GESTURE_KEY_CHORD, playerControls } from "./shortcuts/playerControls";
 import { playerRulesFor } from "./question-types/player";
 
@@ -96,7 +99,7 @@ export function ExamRoute({ answeringAllowed = true, deviceResult = null, ...pro
 function ClosedAttempt({ admission, snapshot, summary, unsupported, authoritativeDeadline, afterSubmission }: {
   admission?: Admission; snapshot: AttemptSnapshot; summary?: SubmissionSummary; unsupported: string[]; authoritativeDeadline?: number; afterSubmission?: ReactNode;
 }) {
-  if (admission && snapshot.receipt) return <SubmittedScreen admission={admission} receipt={snapshot.receipt} summary={summary}>{afterSubmission}</SubmittedScreen>;
+  if (admission && snapshot.receipt) return <SubmittedScreen admission={admission} receipt={snapshot.receipt} summary={summary} next={afterSubmission} />;
   const message = snapshot.status === "Submitted" ? admission ? examPlayer.checkingSubmission : examPlayer.attemptSubmitted
     : snapshot.status === "Cancelled" ? examPlayer.attemptCancelled
     : examPlayer.unsupportedPaper(unsupported);
@@ -163,6 +166,24 @@ function ActiveAttempt({ admission, candidateCode, candidateName, exam, summary,
     () => player.questions.filter(q => answerState(essays.answers[q.id])).length,
     [player.questions, essays.answers],
   );
+  // The briefing counts questions by the kind the player shows ("Multiple choice"); a paper the player refuses shows
+  // its own error, so nothing is counted.
+  const questionTitles = useMemo(() => {
+    try { return adaptExamQuestions(player.questions).map(q => q.title); } catch { return []; }
+  }, [player.questions]);
+  // Ctrl+5 on the briefing and on Review, where no question owns it; Ctrl+T anywhere until the attempt is submitted.
+  const view = player.navigation.view;
+  useSummaryKey({
+    enabled: !player.submitted && !player.confirmOpen && view !== "question",
+    summary: () => view === "review"
+      ? reviewSummary({
+          answered: player.questions.map(q => answerState(essays.answers[q.id])),
+          flagged: player.questions.map(q => player.flagged.includes(q.id)),
+          remainingMs: player.remainingMs,
+        })
+      : briefingSummary({ title: input.title, questionTitles, remainingMs: player.remainingMs }),
+  });
+  useTimeLeftKey({ enabled: !player.submitted, remainingMs: () => player.remainingMs });
   const controls = useMemo(() => playerControls({
     shortcuts, gestures: gesture.settings, gestureMode: gesture.mode,
     gesturesUsable,
