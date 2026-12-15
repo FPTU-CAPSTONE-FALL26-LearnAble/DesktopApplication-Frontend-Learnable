@@ -51,7 +51,7 @@ function renderExam(attemptId: string, element: React.ReactNode) {
 }
 
 const outageRegions = () => [...document.querySelectorAll('[role="status"], [role="alert"], [aria-live]')]
-  .filter(node => node.getAttribute("aria-live") !== "off" && /cannot be reached|interrupted/.test(node.textContent ?? ""));
+  .filter(node => node.getAttribute("aria-live") !== "off" && /cannot be reached|service lost/.test(node.textContent ?? ""));
 
 it("speaks an outage once when the lockdown banner already reports it", async () => {
   const server = outageServer();
@@ -66,6 +66,6 @@ it("speaks an outage once when the lockdown banner already reports it", async ()
     await userEvent.click(screen.getByRole("radio", { name: server.data.questions[0].options[0].content }));
     await screen.findByText("Offline. Answers are kept on this device.");
     expect(outageRegions()).toHaveLength(1);
-    expect(outageRegions()[0]).toHaveTextContent(/interrupted/);
+    expect(outageRegions()[0]).toHaveTextContent(/service lost/);
   } finally { client.clear(); }
 });

@@ -25,53 +25,52 @@ const boot: Vi<"boot"> = {
   clear: "Xoá thông tin đăng nhập đã lưu",
 };
 
-const securityLogLocalOnly = " Các sự kiện được ghi trên máy tính này và máy chủ thi chưa nhận được.";
+const securityLogLocalOnly = "Các sự kiện bảo mật chỉ được ghi trên máy tính này, không gửi tới máy chủ thi.";
 
 const suspension: Vi<"suspension"> = {
   title: "Tạm dừng làm bài",
   reasons: {
-    "forbidden-process-detected": "Có một ứng dụng bị cấm đang chạy. Câu trả lời của bạn không bị ảnh hưởng. Chỉ đóng ứng dụng đó thì bài thi chưa tiếp tục.",
-    "process-inspection-unavailable": "Không kiểm tra được các ứng dụng bị cấm, nên việc làm bài tạm dừng cho đến khi kiểm tra hoạt động trở lại.",
-    "required-window-control-failed": "Một chức năng điều khiển cửa sổ bắt buộc của bài thi đã ngừng hoạt động.",
-    "required-input-control-failed": "Các phím chặn chuyển ứng dụng đã ngừng hoạt động. Câu trả lời của bạn không bị ảnh hưởng. Việc làm bài sẽ tự tiếp tục khi chúng hoạt động trở lại. Với lý do này, bạn không cần giám thị hỗ trợ.",
-    "service-disconnected": "Không kết nối được máy chủ thi trong 30 giây. Câu trả lời của bạn được lưu trên máy này. Việc làm bài sẽ tự tiếp tục khi máy chủ được xác nhận lại. Với lý do này, bạn không cần giám thị hỗ trợ.",
+    "forbidden-process-detected": "Có một ứng dụng bị cấm đang chạy.",
+    "process-inspection-unavailable": "Không kiểm tra được các ứng dụng đang chạy.",
+    "required-window-control-failed": "Một chức năng điều khiển cửa sổ thi đã ngừng hoạt động.",
+    "required-input-control-failed": "Các phím chặn chuyển ứng dụng đã ngừng hoạt động. Việc làm bài sẽ tự tiếp tục khi chúng hoạt động lại.",
+    "service-disconnected": "Không kết nối được máy chủ thi trong 30 giây. Việc làm bài sẽ tự tiếp tục khi có kết nối lại.",
     "deadline-expired": "Đã hết thời gian làm bài.",
     "submission-reconciliation": "Bài thi đã được nộp và đang được xác nhận.",
-    "sign-in-refused": "Máy chủ thi đã kết thúc phiên đăng nhập của bạn. Hãy đăng nhập lại bên dưới bằng đúng tài khoản đó để tiếp tục. Với lý do này, bạn không cần giám thị hỗ trợ.",
+    "sign-in-refused": "Phiên đăng nhập của bạn đã kết thúc. Hãy đăng nhập lại bên dưới để tiếp tục.",
   },
-  genericReason: "Một điều kiện bắt buộc của bài thi đã thay đổi.",
-  reassurance: "Câu trả lời của bạn đã được lưu, và đồng hồ bài thi vẫn chạy đến giờ kết thúc ban đầu.",
-  closeApps: (apps: readonly string[]) =>
-    `Hãy tự đóng ${apps.join(", ")}. Ứng dụng thi sẽ không đóng giúp bạn, và các ứng dụng khác của bạn được giữ nguyên.`,
-  staffCannotResume: "Giám thị không thể tiếp tục phiên này từ đây. Hãy khắc phục vấn đề nêu trên, rồi dùng khôi phục khẩn cấp hoặc khởi động lại ứng dụng. Câu trả lời đã lưu và giờ kết thúc ban đầu được giữ nguyên, và ứng dụng sẽ đọc lại bài làm của bạn từ máy chủ thi trước khi bạn làm tiếp.",
+  genericReason: "Một yêu cầu của bài thi đã thay đổi.",
+  reassurance: "Câu trả lời của bạn đã được lưu. Đồng hồ vẫn chạy đến giờ kết thúc ban đầu.",
+  closeApps: (apps: readonly string[]) => `Hãy đóng ${apps.join(", ")}. Ứng dụng thi sẽ không đóng giúp bạn.`,
+  staffCannotResume: "Để tiếp tục, hãy khắc phục vấn đề này, rồi dùng khôi phục khẩn cấp hoặc khởi động lại ứng dụng. Giám thị không thể tiếp tục giúp bạn.",
   loggingDegraded: (unrecorded: number) =>
-    `Nhật ký bảo mật trên máy tính này đang bị gián đoạn: ${unrecorded} sự kiện bảo mật gần đây chưa được lưu.${securityLogLocalOnly} Câu trả lời của bạn không bị ảnh hưởng.`,
+    `${securityLogLocalOnly} ${unrecorded} sự kiện gần đây chưa được ghi. Câu trả lời của bạn không bị ảnh hưởng.`,
   loggingTrimmed: (dropped: number) =>
-    `Nhật ký bảo mật đang bật.${securityLogLocalOnly} Đã xoá ${dropped} sự kiện cũ trên máy để giữ trong giới hạn dung lượng và thời gian, nên nhật ký của máy tính này không đầy đủ.`,
-  loggingOn: `Nhật ký bảo mật đang bật.${securityLogLocalOnly} Nhật ký trên máy chỉ có ở máy tính này, có giới hạn dung lượng và thời gian, và quản trị viên có thể thay đổi nó.`,
-  emergencyNote: "Khôi phục khẩn cấp gỡ bỏ các hạn chế nhưng không nộp bài thi. Nhấn Ctrl+Alt+Shift+F12 để gỡ bỏ ngay.",
+    `${securityLogLocalOnly} Đã xoá ${dropped} sự kiện cũ, nên nhật ký không đầy đủ.`,
+  loggingOn: `${securityLogLocalOnly} Quản trị viên có thể thay đổi nhật ký này.`,
+  emergencyNote: "Khôi phục khẩn cấp (Ctrl+Alt+Shift+F12) gỡ bỏ các hạn chế. Bài thi không bị nộp.",
 };
 
 const signInAgain: Vi<"signInAgain"> = {
   title: "Đăng nhập lại để tiếp tục",
-  explain: "Máy chủ thi đã kết thúc phiên đăng nhập của bạn, nên việc làm bài tạm dừng. Câu trả lời của bạn được giữ trên máy tính này và sẽ được gửi khi bạn đăng nhập lại. Đồng hồ bài thi vẫn chạy đến giờ kết thúc ban đầu. Hãy đăng nhập bằng đúng tài khoản bạn đã dùng để bắt đầu bài thi này. Bạn vẫn ở trong bài thi này.",
+  explain: "Phiên đăng nhập của bạn đã kết thúc, nên việc làm bài tạm dừng. Hãy đăng nhập bằng tài khoản bạn đã dùng để bắt đầu bài thi. Câu trả lời được giữ và đồng hồ vẫn chạy.",
   identifier: "Mã sinh viên",
   password: "Mật khẩu",
   submit: "Đăng nhập và tiếp tục",
   busy: "Đang đăng nhập…",
-  restored: "Bạn đã đăng nhập lại. Việc làm bài tiếp tục, và các câu trả lời đã giữ đang được gửi.",
+  restored: "Bạn đã đăng nhập lại. Việc làm bài tiếp tục.",
   error: (message: string) => `Lỗi: ${message}`,
-  otherAccount: "Đó là một tài khoản khác. Hãy đăng nhập bằng đúng tài khoản bạn đã dùng để bắt đầu bài thi này.",
-  passwordChange: "Tài khoản này cần đổi mật khẩu trước khi làm tiếp bài thi. Hãy nhờ giảng viên hỗ trợ.",
-  invalid: "Mã sinh viên hoặc mật khẩu không đúng. Vui lòng thử lại.",
-  notStudent: "Bài thi này cần tài khoản sinh viên. Hãy đăng nhập bằng đúng tài khoản bạn đã dùng để bắt đầu bài thi này.",
-  notAccepted: "Máy chủ thi không chấp nhận lần đăng nhập đó. Vui lòng thử lại.",
+  otherAccount: "Đó là tài khoản khác. Hãy dùng tài khoản bạn đã dùng để bắt đầu bài thi.",
+  passwordChange: "Tài khoản này cần đổi mật khẩu trước. Hãy nhờ giảng viên hỗ trợ.",
+  invalid: "Mã sinh viên hoặc mật khẩu không đúng. Hãy thử lại.",
+  notStudent: "Bài thi này cần tài khoản sinh viên. Hãy dùng tài khoản bạn đã dùng để bắt đầu bài thi.",
+  notAccepted: "Máy chủ thi không chấp nhận lần đăng nhập đó. Hãy thử lại.",
   unavailable: "Không kiểm tra được thông tin đăng nhập. Hãy kiểm tra kết nối rồi thử lại.",
 };
 
 const serviceConnectivity: Vi<"serviceConnectivity"> = {
-  interrupted: "Kết nối tới máy chủ thi bị gián đoạn. Bạn vẫn có thể làm bài thêm một lúc. Câu trả lời của bạn được lưu trên máy này và sẽ được gửi khi kết nối lại được máy chủ.",
-  disconnected: "Việc làm bài tạm dừng vì không kết nối được máy chủ thi. Câu trả lời của bạn được lưu trên máy này, và đồng hồ bài thi vẫn chạy. Việc làm bài sẽ tự tiếp tục khi máy chủ được xác nhận. Bạn không cần giám thị để tiếp tục.",
+  interrupted: "Mất kết nối tới máy chủ thi. Hãy tiếp tục làm bài. Câu trả lời được lưu và sẽ được gửi khi có kết nối lại.",
+  disconnected: "Việc làm bài tạm dừng vì không kết nối được máy chủ thi. Câu trả lời đã được lưu, và việc làm bài sẽ tự tiếp tục khi có kết nối lại.",
   restored: "Đã kết nối lại máy chủ thi.",
 };
 
@@ -92,7 +91,7 @@ const blockedResource: Vi<"blockedResource"> = {
     print: "Không được in hoặc lưu trang trong bài thi này.",
     "developer-tools": "Công cụ cho nhà phát triển không dùng được trong bài thi này.",
     "view-source": "Không xem được mã nguồn trang trong bài thi này.",
-    reload: "Không tải lại được trang trong lúc thi, vì làm vậy sẽ kết thúc phiên thi được bảo vệ.",
+    reload: "Không tải lại được trang trong lúc thi.",
     "context-menu": "Menu chuột phải không dùng được trong bài thi này.",
     "alt-tab": "Phím Alt+Tab để chuyển ứng dụng bị chặn trong bài thi này.",
     "alt-esc": "Phím Alt+Esc để chuyển ứng dụng bị chặn trong bài thi này.",
@@ -101,7 +100,7 @@ const blockedResource: Vi<"blockedResource"> = {
     "windows-tab": "Task View (phím Windows+Tab) bị chặn trong bài thi này.",
     "alt-f4": "Phím Alt+F4 để đóng cửa sổ bị chặn trong bài thi này.",
   },
-  notice: (what: string) => `${what} Bài thi và câu trả lời của bạn không bị ảnh hưởng.`,
+  notice: (what: string) => `${what} Câu trả lời của bạn không bị ảnh hưởng.`,
   address: "Địa chỉ bị chặn:",
   dismiss: "Đóng thông báo",
 };

@@ -40,7 +40,7 @@ it("appears only while the sign-in is refused during an attempt, takes focus and
   rerender(<SignInAgainPanel state={held} api={api} />);
   const region = screen.getByRole("region", { name: "Sign in again to continue" });
   expect(region).toHaveFocus();
-  expect(region).toHaveAccessibleDescription(/answers are kept on this computer.*exam clock keeps running/i);
+  expect(region).toHaveAccessibleDescription(/answers are kept.*clock keeps running/i);
   expect(screen.queryAllByRole("alert")).toHaveLength(0);
 });
 
@@ -59,7 +59,7 @@ it("rejects another account with a clear message, keeps the prompt and lets the 
   const { api, resumeSignIn } = main({ ok: false, error: "DENIED", retryable: false, detail: "other-account" });
   render(<SignInAgainPanel state={held} api={api} />);
   await signIn("someone-else@example.edu");
-  expect(await screen.findByRole("alert")).toHaveTextContent(/different account.*same account you used to start this exam/i);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/different account.*account you started this exam with/i);
   expect(screen.getByRole("alert")).toHaveFocus();
   expect(screen.getByLabelText("Password")).toHaveValue("");
   expect(screen.getByLabelText("Student code")).toHaveValue("someone-else@example.edu");
