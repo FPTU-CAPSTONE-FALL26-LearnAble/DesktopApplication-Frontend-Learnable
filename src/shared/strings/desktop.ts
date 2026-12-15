@@ -1069,57 +1069,56 @@ export const examEntry = {
 };
 
 /** Nothing is uploaded (ADR 0011): the security log stays on this computer, and the copy says so. */
-const securityLogLocalOnly = " Events are recorded on this computer and have not been received by the exam service.";
+const securityLogLocalOnly = "Security events are logged on this computer only, not sent to the exam service.";
 
 /** Why answering is suspended and how the student recovers. There is no staff authorization (ADR 0009). */
 export const suspension = {
   title: "Answering is suspended",
   reasons: {
-    "forbidden-process-detected": "A forbidden application is running. Your answers are untouched; closing it alone does not resume the exam.",
-    "process-inspection-unavailable": "Forbidden applications could not be checked, so answering is paused until the check works again.",
-    "required-window-control-failed": "A required exam window control stopped working.",
-    "required-input-control-failed": "The keyboard controls that restrict switching applications stopped working. Your answers are untouched. Answering resumes automatically once they work again; no staff action is needed for this reason alone.",
-    "service-disconnected": "The exam service could not be reached for 30 seconds. Your answers are saved on this device. Answering resumes automatically once the service is verified again; no staff action is needed for this reason alone.",
+    "forbidden-process-detected": "A forbidden app is running.",
+    "process-inspection-unavailable": "Running apps could not be checked.",
+    "required-window-control-failed": "An exam window control stopped working.",
+    "required-input-control-failed": "The keys that block app switching stopped working. Answering resumes when they work again.",
+    "service-disconnected": "The exam service could not be reached for 30 seconds. Answering resumes when it is back.",
     "deadline-expired": "The exam time has ended.",
-    "submission-reconciliation": "The exam is already submitted and is being confirmed.",
-    "sign-in-refused": "The exam service ended your sign-in. Sign in again below with the same account to continue; no staff action is needed for this reason alone.",
+    "submission-reconciliation": "The exam is submitted and is being confirmed.",
+    "sign-in-refused": "Your sign-in ended. Sign in again below to continue.",
   } as Record<string, string>,
-  genericReason: "A required exam condition changed.",
-  reassurance: "Your answers are saved and the exam clock keeps running to the original deadline.",
-  closeApps: (apps: readonly string[]) =>
-    `Close ${apps.join(", ")} yourself. The exam app will not close it for you, and your other applications are left alone.`,
-  staffCannotResume: "Staff cannot resume this session from here. Resolve the problem described above, then use emergency recovery or restart the app. Your saved answers and the original deadline are kept, and the app re-reads your attempt from the exam service before you can answer again.",
+  genericReason: "An exam requirement changed.",
+  reassurance: "Your answers are saved. The clock keeps running to the original deadline.",
+  closeApps: (apps: readonly string[]) => `Close ${apps.join(", ")}. The exam app will not close it for you.`,
+  staffCannotResume: "To continue, fix this, then use emergency recovery or restart the app. Staff cannot resume it for you.",
   loggingDegraded: (unrecorded: number) =>
-    `Security logging on this computer is degraded: ${unrecorded} recent security event${unrecorded === 1 ? " was" : "s were"} not saved.${securityLogLocalOnly} Your answers are not affected.`,
+    `${securityLogLocalOnly} ${unrecorded} recent event${unrecorded === 1 ? "" : "s"} could not be logged. Your answers are not affected.`,
   loggingTrimmed: (dropped: number) =>
-    `Security logging is on.${securityLogLocalOnly} Older local events (${dropped}) were removed to respect the local size and age limits, so this computer's log is not a complete history.`,
-  loggingOn: `Security logging is on.${securityLogLocalOnly} The local log is private to this computer, limited in size and age, and can be changed by an administrator.`,
-  emergencyNote: "Emergency recovery ends restrictions but does not submit the exam. Ctrl+Alt+Shift+F12 ends them at once.",
+    `${securityLogLocalOnly} ${dropped} older event${dropped === 1 ? " was" : "s were"} removed, so the log is not complete.`,
+  loggingOn: `${securityLogLocalOnly} An administrator can change this log.`,
+  emergencyNote: "Emergency recovery (Ctrl+Alt+Shift+F12) ends the restrictions. It does not submit the exam.",
 };
 
 /** The re-sign-in prompt shown when the exam service refused to renew the sign-in during an attempt. */
 export const signInAgain = {
   title: "Sign in again to continue",
-  explain: "The exam service ended your sign-in, so answering is paused. Your answers are kept on this computer and will be sent once you sign in again. The exam clock keeps running to the original deadline. Sign in with the same account you used to start this exam; you stay in this exam.",
+  explain: "Your sign-in ended, so answering is paused. Sign in with the account you started this exam with. Your answers are kept and the clock keeps running.",
   identifier: "Student code",
   password: "Password",
   submit: "Sign in and continue",
   busy: "Signing in…",
-  restored: "You are signed in again. Answering resumes and your kept answers are being sent.",
+  restored: "You are signed in again. Answering resumes.",
   error: (message: string) => `Error: ${message}`,
-  otherAccount: "That is a different account. Sign in with the same account you used to start this exam.",
-  passwordChange: "This account needs a new password before it can continue the exam. Ask your lecturer for help.",
-  invalid: "Incorrect student code or password. Please try again.",
-  notStudent: "This exam needs a student account. Sign in with the same account you used to start this exam.",
-  notAccepted: "The exam service did not accept that sign-in. Please try again.",
+  otherAccount: "That is a different account. Use the account you started this exam with.",
+  passwordChange: "This account needs a new password first. Ask your lecturer for help.",
+  invalid: "Incorrect student code or password. Try again.",
+  notStudent: "This exam needs a student account. Use the account you started this exam with.",
+  notAccepted: "The exam service did not accept that sign-in. Try again.",
   unavailable: "Your sign-in could not be checked. Check the connection and try again.",
 };
 
 /** Main's view of exam-service reachability, announced once per change. */
 export const serviceConnectivity = {
-  interrupted: "The connection to the exam service was interrupted. You can keep answering for a short time. Your answers are saved on this device and will be sent when the service is reachable.",
-  disconnected: "Answering is paused because the exam service cannot be reached. Your answers are saved on this device and the exam clock keeps running. Answering resumes automatically once the service is verified. You do not need staff to resume.",
-  restored: "The exam service connection was restored.",
+  interrupted: "Connection to the exam service lost. Keep answering. Your answers are saved and will be sent when it is back.",
+  disconnected: "Answering is paused because the exam service cannot be reached. Your answers are saved, and answering resumes when it is back.",
+  restored: "Connection to the exam service restored.",
 } as const;
 
 export const blockedResource = {
@@ -1137,7 +1136,7 @@ export const blockedResource = {
     print: "Printing and saving the page are not permitted in this exam.",
     "developer-tools": "Developer tools are not available in this exam.",
     "view-source": "Viewing page source is not available in this exam.",
-    reload: "Reloading is not available during the exam, because it would end the protected session.",
+    reload: "Reloading is not available during the exam.",
     "context-menu": "The context menu is not available in this exam.",
     "alt-tab": "Switching applications with Alt+Tab is blocked during this exam.",
     "alt-esc": "Switching applications with Alt+Esc is blocked during this exam.",
@@ -1146,7 +1145,7 @@ export const blockedResource = {
     "windows-tab": "Task View (Windows key + Tab) is blocked during this exam.",
     "alt-f4": "Closing the window with Alt+F4 is blocked during this exam.",
   } satisfies Record<BlockedKind, string>,
-  notice: (what: string) => `${what} Your exam and answers are not affected.`,
+  notice: (what: string) => `${what} Your answers are not affected.`,
   address: "Blocked address:",
   dismiss: "Dismiss",
 };

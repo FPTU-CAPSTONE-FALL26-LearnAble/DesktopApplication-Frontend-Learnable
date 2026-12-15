@@ -1,6 +1,8 @@
 import { useId } from "react";
 import type { LockdownState } from "@shared/contracts/lockdown";
 import { suspension as t } from "@/strings";
+import { statusToneClass } from "@/lib/accessibility/statusTone";
+import { cn } from "@/shared/ui/cn";
 
 // Reasons the student clears by fixing the problem and using emergency recovery or a restart (ADR 0009).
 // Lost keyboard controls resume by themselves once the controls hold again.
@@ -15,7 +17,7 @@ export function SuspensionPanel({ state }: { state: LockdownState }) {
   if (reasons.every(reason => reason === "sign-in-refused")) return null;
   const canResume = reasons.some(reason => securityReasons.has(reason));
   const reasonKey = [...reasons].sort().join("|");
-  return <section aria-labelledby={`${field}-title`} className="border-b border-red-700 bg-red-50 px-4 py-3 text-xl text-slate-950">
+  return <section aria-labelledby={`${field}-title`} className={cn("border-b border-border px-4 py-3 text-xl", statusToneClass.danger)}>
     {/* One alert says what happened, why, and that work is safe, with no hidden copy to be read twice. It is keyed by
         the set of reasons, so it is spoken again only when that set changes, not on every state update. */}
     <div key={reasonKey} role="alert">

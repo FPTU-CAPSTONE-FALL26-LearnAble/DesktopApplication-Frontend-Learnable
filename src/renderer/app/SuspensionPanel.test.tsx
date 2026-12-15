@@ -10,17 +10,17 @@ it("explains every concurrent reason, preserves the deadline message and offers 
   render(<SuspensionPanel state={base} />);
   expect(screen.getByRole("heading", { name: "Answering is suspended" })).toBeVisible();
   expect(screen.getByRole("alert")).toHaveTextContent("original deadline");
-  expect(screen.getByText(/Forbidden applications could not be checked/)).toBeVisible();
+  expect(screen.getByText(/Running apps could not be checked/)).toBeVisible();
   expect(screen.getByText("The exam time has ended.")).toBeVisible();
   expect(screen.queryByLabelText("Staff challenge code")).toBeNull();
   expect(screen.queryByLabelText("Staff authorization code")).toBeNull();
-  expect(screen.getByText(/Staff cannot resume this session from here/)).toBeVisible();
+  expect(screen.getByText(/Staff cannot resume it for you/)).toBeVisible();
 });
 
 it("names the forbidden applications to close, says the app will not close them, and does not resume on closing alone", () => {
   const detected = { ...base, reason: "forbidden-process-detected", suspensions: ["forbidden-process-detected"], detectedApplications: ["game.exe", "chat.exe"] };
   render(<SuspensionPanel state={detected} />);
-  expect(screen.getByText(/Close game\.exe, chat\.exe yourself/)).toBeVisible();
+  expect(screen.getByText(/Close game\.exe, chat\.exe\./)).toBeVisible();
   expect(screen.getByText(/will not close/)).toBeVisible();
   expect(screen.queryByRole("button", { name: "Resume answering" })).toBeNull();
 });
@@ -39,11 +39,11 @@ it("renders nothing while answering is active", () => {
 
 it("states local security logging honestly, including degradation and removed events", () => {
   const { rerender } = render(<SuspensionPanel state={{ ...base, securityLogging: { status: "recording", unrecordedEvents: 0, droppedEvents: 0 } }} />);
-  expect(screen.getByTestId("security-logging")).toHaveTextContent(/can be changed by an administrator/);
+  expect(screen.getByTestId("security-logging")).toHaveTextContent(/An administrator can change this log/);
   rerender(<SuspensionPanel state={{ ...base, securityLogging: { status: "recording", unrecordedEvents: 0, droppedEvents: 3 } }} />);
-  expect(screen.getByTestId("security-logging")).toHaveTextContent(/not a complete history/);
+  expect(screen.getByTestId("security-logging")).toHaveTextContent(/3 older events were removed, so the log is not complete/);
   rerender(<SuspensionPanel state={{ ...base, securityLogging: { status: "degraded", unrecordedEvents: 2, droppedEvents: 0 } }} />);
-  expect(screen.getByTestId("security-logging")).toHaveTextContent(/degraded: 2 recent security events were not saved/);
+  expect(screen.getByTestId("security-logging")).toHaveTextContent(/2 recent events could not be logged/);
 });
 
 it("says that events stay on this computer and that no one at the exam service has them", () => {
@@ -55,8 +55,8 @@ it("says that events stay on this computer and that no one at the exam service h
   for (const securityLogging of states) {
     const { unmount } = render(<SuspensionPanel state={{ ...base, securityLogging }} />);
     const text = screen.getByTestId("security-logging").textContent ?? "";
-    expect(text).toMatch(/recorded on this computer/);
-    expect(text).toMatch(/have not been received by the exam service/);
+    expect(text).toMatch(/logged on this computer only/);
+    expect(text).toMatch(/not sent to the exam service/);
     expect(text).not.toMatch(/invigilator|proctor|lecturer|staff can see|monitored by/i);
     unmount();
   }
@@ -66,14 +66,14 @@ it("offers no staff code entry when this build has no staff authorization and ex
   render(<SuspensionPanel state={{ ...base }} />);
   expect(screen.queryByLabelText("Staff authorization code")).toBeNull();
   expect(screen.queryByRole("button", { name: "Resume answering" })).toBeNull();
-  expect(screen.getByText(/Staff cannot resume this session from here/)).toBeVisible();
-  expect(screen.getByText(/saved answers and the original deadline are kept/)).toBeVisible();
+  expect(screen.getByText(/Staff cannot resume it for you/)).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent(/answers are saved.*original deadline/);
 });
 
 it("does not tell the student to use emergency recovery for a reason that resumes by itself", () => {
   const lost = { ...base, reason: "service-disconnected", suspensions: ["service-disconnected"] };
   render(<SuspensionPanel state={lost} />);
-  expect(screen.queryByText(/Staff cannot resume this session/)).toBeNull();
+  expect(screen.queryByText(/Staff cannot resume it/)).toBeNull();
   expect(screen.queryByLabelText("Staff authorization code")).toBeNull();
 });
 
@@ -88,15 +88,15 @@ it("leaves a refused sign-in alone to the re-sign-in prompt, and lists it alongs
 it("says lost keyboard controls resume by themselves and asks no staff code for them", () => {
   const lost = { ...base, reason: "required-input-control-failed", suspensions: ["required-input-control-failed"] };
   render(<SuspensionPanel state={lost} />);
-  expect(screen.getByText(/keyboard controls that restrict switching applications stopped working/)).toHaveTextContent(/resumes automatically/);
-  expect(screen.queryByText(/Staff cannot resume this session/)).toBeNull();
+  expect(screen.getByText(/keys that block app switching stopped working/)).toHaveTextContent(/resumes when they work again/);
+  expect(screen.queryByText(/Staff cannot resume it/)).toBeNull();
 });
 
 it("says in one alert what happened and that work is safe, again only when the reasons change", () => {
   const first = { ...base, suspensions: ["process-inspection-unavailable"] };
   const { rerender } = render(<SuspensionPanel state={first} />);
   const alert = screen.getByRole("alert");
-  expect(alert).toHaveTextContent(/^Answering is suspended\s*Forbidden applications could not be checked.*Your answers are saved and the exam clock keeps running/);
+  expect(alert).toHaveTextContent(/^Answering is suspended\s*Running apps could not be checked.*Your answers are saved\. The clock keeps running to the original deadline/);
   // A later update with the same reasons keeps the same alert, so nothing is spoken again.
   rerender(<SuspensionPanel state={{ ...first, sequence: 7, suspensions: ["process-inspection-unavailable"] }} />);
   expect(screen.getByRole("alert")).toBe(alert);

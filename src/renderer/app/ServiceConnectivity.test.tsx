@@ -16,7 +16,7 @@ it("announces each connectivity change once, without a countdown", () => {
   expect(region).toBeEmptyDOMElement();
   rerender(<ServiceConnectivity state={{ ...active, sequence: 6, connectivity: "interrupted", graceEndsAt: 31_000 }} />);
   const interrupted = region.textContent;
-  expect(interrupted).toMatch(/interrupted/i);
+  expect(interrupted).toMatch(/connection to the exam service lost/i);
   rerender(<ServiceConnectivity state={{ ...active, sequence: 7, connectivity: "interrupted", graceEndsAt: 31_000 }} />);
   expect(region.textContent).toBe(interrupted);
   rerender(<ServiceConnectivity state={{ ...active, sequence: 8, phase: "Suspended", canAnswer: false, connectivity: "disconnected", suspensions: ["service-disconnected"], reason: "service-disconnected" }} />);
