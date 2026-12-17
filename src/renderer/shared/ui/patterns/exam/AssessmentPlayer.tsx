@@ -85,6 +85,8 @@ export interface AssessmentPlayerProps {
   controls?: PlayerControls;
   /** The key the host binds to open that list (ARIA key name, e.g. "F1"). */
   controlsShortcut?: string;
+  /** The host app's own settings, shown in the Options menu (see AssessmentPlayerOptions). */
+  optionsHostSettings?: ReactNode;
   /** Host feedback inside the frame, above the scrolling questions. */
   feedback?: ReactNode;
   /** Focus the recovered view when a full-page host finishes loading it. */
@@ -150,6 +152,7 @@ export function AssessmentPlayer({
   onOptionsViewChange,
   controls,
   controlsShortcut,
+  optionsHostSettings,
   feedback,
   focusOnMount = false,
   entryDescription,
@@ -457,6 +460,7 @@ export function AssessmentPlayer({
           controlsShortcut={controlsShortcut}
           view={optionsView}
           onViewChange={onOptionsViewChange}
+          hostSettings={optionsHostSettings}
         />
         {feedback}
         {/* DOM order = reading/Tab order: scenario (when open), question, its controls, then the navigator. */}
