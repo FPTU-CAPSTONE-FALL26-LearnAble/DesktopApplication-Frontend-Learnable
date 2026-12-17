@@ -61,3 +61,12 @@ it("reads a coding question's whole problem and each sample, not only its first 
     `Add two numbers. ${examPlayer.codingInput} Two integers. ${examPlayer.codingOutput} Their sum. ${examPlayer.codingLimits(1, 65536)} `
     + "Sample 1. Input: 1 2. Output: 3.");
 });
+
+it("says the question is answered in the lead-in once it has an answer", () => {
+  const single = question("s", 4);
+  const plan = readingPlan(snapshot([question("q1", 1), question("q2", 2), question("q3", 3), single]), single, { answered: true });
+  expect(plan.steps[0]).toMatchObject({ text: "Question 4 of 4, answered. Multiple choice, choose one, 2 options." });
+  expect(readingPlan(snapshot([single]), single, { answered: false }).steps[0]).toMatchObject({
+    text: "Question 1 of 1. Multiple choice, choose one, 2 options.",
+  });
+});

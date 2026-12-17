@@ -623,12 +623,15 @@ export const examPlayer = {
    * Ctrl+Shift+5 reads a question through: this lead-in first, "Option A" before each option, then a tone and the end
    * line, so a listener knows where the question stops and how many options follow (review 2026-12-10).
    */
-  readingIntro: (number: number, total: number, kind: string, optionCount: number) =>
-    `Question ${number} of ${total}. ${kind}${optionCount > 0 ? `, ${optionCount} ${optionCount === 1 ? "option" : "options"}` : ""}.`,
+  readingIntro: (number: number, total: number, kind: string, optionCount: number, answered = false) =>
+    `Question ${number} of ${total}${answered ? ", answered" : ""}. ${kind}${optionCount > 0 ? `, ${optionCount} ${optionCount === 1 ? "option" : "options"}` : ""}.`,
   readingKindSingle: "Multiple choice, choose one",
   readingKindMultiple: "Multiple response, choose all that apply",
   readingOption: (letter: string) => `Option ${letter}.`,
   readingEnd: (number: number) => `End of question ${number}. Press Control Shift 5 to hear it again.`,
+  /** Ctrl+Left on the first question, Ctrl+Right on the last: the keys never leave the questions. */
+  firstQuestion: "This is the first question.",
+  lastQuestion: "This is the last question.",
   singleChoice: "Multiple choice",
   multipleResponse: "Multiple response",
   coding: "Coding (C)",
@@ -732,8 +735,8 @@ export const examPlayer = {
     playEveryRecording: "Read the question through: its number, the question, then each option",
     playOptionRecording: "Play an option's recording without choosing it (1 for A to 4 for D); while reading through, jump to that option",
     chooseHeardOption: "Choose the option being read",
-    nextHeardOption: "While reading through, skip to the next option",
-    previousHeardOption: "While reading through, go back to the previous option",
+    nextQuestionKey: "On a choice question, open the next question",
+    previousQuestionKey: "On a choice question, open the previous question",
     stopRecording: "Stop the recording",
     submitExam: "Submit exam",
     showList: "Show or hide this list",

@@ -6,3 +6,4 @@ export { startFromStudentPreferences, usePreferencesNotice } from "./studentPref
 export { startReadAloudShortcut, useReadAloudStartHint } from "./readAloudControl";
 export { TwoVoicesNotice } from "./TwoVoicesNotice";
 export { actionSoundsStore, startActionSounds, useActionSounds } from "./store/actionSounds";
+export { questionReadingStore, useQuestionReading } from "./store/questionReading";

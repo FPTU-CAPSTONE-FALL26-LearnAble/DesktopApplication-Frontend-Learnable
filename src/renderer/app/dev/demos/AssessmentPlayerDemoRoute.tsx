@@ -161,6 +161,11 @@ export function AssessmentPlayerDemoRoute() {
     !submittedAt && navigation.view === "question" ? navigation.questionId : null,
     demoClips,
     (optionId) => chooseOptionById(actionTarget, optionId),
+    {
+      answered: (questionId) => answerState(answers[questionId]),
+      openQuestion: (questionId) => setNavigation({ ...navigation, questionId, view: "question" }),
+      movingBlocked: actionsBlocked || confirmOpen,
+    },
   );
 
   const tones = useDemoCues({ questions: assessmentPlayerQuestions, answers, flagged, navigation });

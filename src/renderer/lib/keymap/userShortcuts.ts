@@ -100,7 +100,8 @@ export interface ShortcutKeyEvent {
 /** Ctrl with these keys edits text: in a text field they keep that meaning, whatever the student bound to them. */
 const EDITING_KEYS = new Set(["KeyA", "KeyC", "KeyV", "KeyX", "KeyY", "KeyZ"]);
 
-const isTextEntry = (target: EventTarget | null): boolean =>
+/** A field the student types in, where Ctrl with arrows or editing keys keeps its text meaning. */
+export const isTextEntry = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && (target.isContentEditable || target.matches("textarea, input:not([type=radio], [type=checkbox], [type=button], [type=submit])"));
 
 /** The student's shortcut this key press makes, or null. */
