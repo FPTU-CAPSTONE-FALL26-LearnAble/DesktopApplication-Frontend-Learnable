@@ -7,15 +7,12 @@ import { DEFAULT_GESTURE_SETTINGS } from "@shared/domain/gestures";
 import { useRouteAnnouncer } from "@/shared/a11y/useRouteAnnouncer";
 import { announce } from "@/shared/a11y/announcer";
 import { AssessmentPlayer } from "@/shared/ui/patterns/exam/AssessmentPlayer";
-import { applyContrastTheme } from "@/shared/a11y/contrastTheme";
-import type { ContrastOption, OptionsView } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
-import type { TextScaleOption } from "@/shared/ui/patterns/exam/AssessmentPlayerTextSizeOptions";
+import type { OptionsView, PlayerSetting } from "@/shared/ui/patterns/exam/AssessmentPlayerOptions";
 import {
   answerState,
   type Answers,
   type PlayerNavigation,
 } from "@/shared/ui/patterns/exam/assessment-player-types";
-import { a11ySettingsStore } from "@/features/a11y-profile";
 import { examPlayer } from "@/strings";
 import {
   applyGestureAction,
@@ -35,6 +32,7 @@ import {
   useTimeLeftKey,
   useGestureInput,
   useGestureKey,
+  useExamPlayerView,
   useQuestionAudio,
   ReadQuestionsAloudSetting,
   useSubmitKey,
@@ -116,9 +114,13 @@ export function AssessmentPlayerDemoRoute() {
     view: "contents",
     filter: "all",
   });
-  const [textScale, setTextScale] = useState<TextScaleOption>(100);
-  const [contrast, setContrast] = useState<ContrastOption>("default");
+  // Contrast and Text size as the exam keeps them: the app's theme, and the player's saved text size.
+  const playerView = useExamPlayerView();
+  const [timerVisible, setTimerVisible] = useState(true);
   const [remainingMs, setRemainingMs] = useState(DEMO_REMAINING_MS);
+  // Said once on entry, like the exam: the time left, then where the shortcuts are.
+  const [entryDescription] = useState(() =>
+    `${examPlayer.entryTimeRemaining(Math.ceil(DEMO_REMAINING_MS / 60_000))} ${examPlayer.controlsHint}`);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [optionsView, setOptionsView] = useState<OptionsView>("menu");
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -161,11 +163,12 @@ export function AssessmentPlayerDemoRoute() {
     // Like ExamRoute: no question is open once submitted, so the receipt's own Ctrl+5 is heard.
     !submittedAt && navigation.view === "question" ? navigation.questionId : null,
     demoClips,
-    (optionId) => chooseOptionById(actionTarget, optionId),
+    // Like ExamRoute, Ctrl+Enter answers only while answering is open.
+    (optionId) => { if (!actionsBlocked) chooseOptionById(actionTarget, optionId); },
     {
       answered: (questionId) => answerState(answers[questionId]),
       openQuestion: (questionId) => setNavigation({ ...navigation, questionId, view: "question" }),
-      movingBlocked: actionsBlocked || confirmOpen,
+      movingBlocked: actionsBlocked,
     },
   );
 
@@ -259,23 +262,6 @@ export function AssessmentPlayerDemoRoute() {
     };
   }, []);
 
-  useEffect(() => {
-    const root = document.documentElement;
-    if (textScale === 100) root.style.removeProperty("--text-scale");
-    else root.style.setProperty("--text-scale", String(textScale / 100));
-    return () => {
-      const storedScale = a11ySettingsStore.getState().textScale;
-      if (storedScale === 100) root.style.removeProperty("--text-scale");
-      else root.style.setProperty("--text-scale", String(storedScale / 100));
-    };
-  }, [textScale]);
-
-  useEffect(() => {
-    applyContrastTheme(contrast);
-    // Give the app's own theme back on leaving.
-    return () => applyContrastTheme(a11ySettingsStore.getState().theme);
-  }, [contrast]);
-
   if (submittedAt) {
     return (
       <>
@@ -306,10 +292,16 @@ export function AssessmentPlayerDemoRoute() {
   return (
     <>
       <AssessmentPlayer
+        focusOnMount
+        entryDescription={entryDescription}
         title={assessmentPlayerTitle}
         candidate={assessmentPlayerCandidate}
         exam={{ name: "PRO192 - Final Exam", id: "07342" }}
-        timeLimit={{ remainingMs, totalMs: DEMO_TOTAL_MS }}
+        timeLimit={timerVisible ? { remainingMs, totalMs: DEMO_TOTAL_MS } : undefined}
+        selectedSetting={timerVisible ? undefined : "remainingTime"}
+        onSelectSetting={(setting: PlayerSetting) => {
+          if (setting === "remainingTime") setTimerVisible((visible) => !visible);
+        }}
         questions={assessmentPlayerQuestions}
         answers={answers}
         flagged={flagged}
@@ -340,10 +332,7 @@ export function AssessmentPlayerDemoRoute() {
             docked
           />
         }
-        contrast={contrast}
-        onContrastChange={setContrast}
-        textScale={textScale}
-        onTextScaleChange={setTextScale}
+        {...playerView}
         questionActions={questionAudioActions(audio)}
         feedback={audio.question ? <QuestionAudioControls player={audio} /> : undefined}
         controls={controls}
@@ -365,10 +354,6 @@ export function AssessmentPlayerDemoRoute() {
             return;
           }
           setConfirmOpen(true);
-        }}
-        onStartOver={() => {
-          setAnswers({});
-          setFlagged([]);
         }}
       />
       <SubmitConfirmDialog
