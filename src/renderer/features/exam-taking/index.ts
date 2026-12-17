@@ -22,3 +22,4 @@ export { usePresenceMonitor } from "./presence/usePresenceMonitor";
 export { PresenceNotice } from "./presence/PresenceNotice";
 /** Recorded question audio and the Ctrl+Shift+5 read-through, for the assessment player demo route. */
 export { QuestionAudioControls, questionAudioActions, useQuestionAudio } from "./player/QuestionAudio";
+export { ReadQuestionsAloudSetting } from "./player/ReadQuestionsAloudSetting";

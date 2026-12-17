@@ -632,6 +632,10 @@ export const examPlayer = {
   /** Ctrl+Left on the first question, Ctrl+Right on the last: the keys never leave the questions. */
   firstQuestion: "This is the first question.",
   lastQuestion: "This is the last question.",
+  /** Options switch: a choice question reads itself through when it opens. */
+  readOnOpen: "Read questions aloud when opened",
+  readOnOpenHint:
+    "Each multiple choice question reads itself through when you open it: its number, the question, then each option. Esc stops it. On by default when a screen reader is running.",
   singleChoice: "Multiple choice",
   multipleResponse: "Multiple response",
   coding: "Coding (C)",

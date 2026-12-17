@@ -809,6 +809,9 @@ const examPlayer: Vi<"examPlayer"> = {
   readingEnd: (number: number) => `Hết câu ${number}. Nhấn Control Shift 5 để nghe lại.`,
   firstQuestion: "Đây là câu đầu tiên.",
   lastQuestion: "Đây là câu cuối cùng.",
+  readOnOpen: "Tự đọc câu hỏi khi mở",
+  readOnOpenHint:
+    "Mỗi câu trắc nghiệm tự đọc từ đầu đến cuối khi bạn mở: số câu, câu hỏi, rồi từng phương án. Nhấn Esc để dừng. Mặc định bật khi có trình đọc màn hình.",
   singleChoice: "Trắc nghiệm",
   multipleResponse: "Trắc nghiệm nhiều đáp án",
   coding: "Lập trình (C)",

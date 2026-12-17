@@ -36,6 +36,7 @@ import {
   useGestureInput,
   useGestureKey,
   useQuestionAudio,
+  ReadQuestionsAloudSetting,
   useSubmitKey,
 } from "@/features/exam-taking";
 import { CheckOutPanel } from "@/features/exam-day";
@@ -347,6 +348,7 @@ export function AssessmentPlayerDemoRoute() {
         feedback={audio.question ? <QuestionAudioControls player={audio} /> : undefined}
         controls={controls}
         controlsShortcut={examPlayer.controls.openKey}
+        optionsHostSettings={<ReadQuestionsAloudSetting />}
         onAnswerChange={(questionId, value) =>
           setAnswers((previous) => ({ ...previous, [questionId]: value }))
         }

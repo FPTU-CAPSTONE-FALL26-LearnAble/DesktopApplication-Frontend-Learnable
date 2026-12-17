@@ -25,6 +25,7 @@ import { chooseOptionById } from "./gestures/actions";
 import { PresenceNotice } from "./presence/PresenceNotice";
 import { QuestionAudioControls, ScenarioAudioControl, questionAudioActions, useQuestionAudio } from "./player/QuestionAudio";
 import { usePlantUmlRenderer } from "./player/plantUmlPreview";
+import { ReadQuestionsAloudSetting } from "./player/ReadQuestionsAloudSetting";
 import { answerState } from "@/shared/ui/patterns/exam/assessment-player-types";
 import { useAttemptShortcuts } from "./shortcuts/useAttemptShortcuts";
 import { useControlsKey } from "./shortcuts/useControlsKey";
@@ -198,10 +199,11 @@ function ActiveAttempt({ admission, candidateCode, candidateName, exam, summary,
       : briefingSummary({ title: input.title, questionTitles, remainingMs: player.remainingMs }),
   });
   useTimeLeftKey({ enabled: !player.submitted, remainingMs: () => player.remainingMs });
+  const hasChoiceQuestions = input.snapshot.questions.some(q => rulesFor(q).choosesOptions);
   const controls = useMemo(() => playerControls({
     shortcuts, gestures: gesture.settings, gestureMode: gesture.mode,
-    gesturesUsable, choiceQuestions: input.snapshot.questions.some(q => rulesFor(q).choosesOptions),
-  }), [shortcuts, gesture.settings, gesture.mode, gesturesUsable, input.snapshot.questions]);
+    gesturesUsable, choiceQuestions: hasChoiceQuestions,
+  }), [shortcuts, gesture.settings, gesture.mode, gesturesUsable, hasChoiceQuestions]);
 
   if (player.submitted) return <SubmissionReceipt admission={admission} snapshot={input.snapshot} submission={player.submissionState} summary={summary}
     storageError={player.storageError} onRetryStorage={player.retryStorage} afterSubmission={afterSubmission} />;
@@ -235,6 +237,7 @@ function ActiveAttempt({ admission, candidateCode, candidateName, exam, summary,
       optionsOpen={player.optionsOpen} onOptionsOpenChange={player.setOptionsOpen}
       optionsView={player.optionsView} onOptionsViewChange={player.setOptionsView}
       controls={controls} controlsShortcut={examPlayer.controls.openKey}
+      optionsHostSettings={hasChoiceQuestions ? <ReadQuestionsAloudSetting /> : undefined}
       inputModeIndicator={
         <GestureIndicator
           mode={gesture.mode}
