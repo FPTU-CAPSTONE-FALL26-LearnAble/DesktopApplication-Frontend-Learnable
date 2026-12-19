@@ -4,8 +4,10 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
 import type { ClipLoader } from "@/api/examAudio";
-import { AUTO_AUDIO_DELAY_MS, QuestionAudioControls, questionAudioActions, useQuestionAudio } from "./QuestionAudio";
+import { AUTO_AUDIO_DELAY_MS, QuestionAudioControls, questionAudioActions, useQuestionAudio, type QuestionAudioOptions } from "./QuestionAudio";
 import { examPlayer } from "@/strings";
+import { questionReadingStore } from "@/features/a11y-profile";
+import { onAnnounce } from "@/shared/a11y/announcer";
 
 const Q = "80110a50-ff6f-4a53-8d1c-4d422f2f1fda", OPT = "9fc59a4d-dcf6-46e4-b9fe-6e79e63ce4eb", OPT_B = "5d1c7a0e-2b3f-4c8d-9e6a-1f2b3c4d5e6f";
 const link = { url: "https://bucket.example/q.wav", expiresAt: "2099-01-01T00:00:00Z" };
@@ -23,6 +25,7 @@ beforeEach(() => {
   played.length = 0;
   paused.length = 0;
   clips.length = 0;
+  questionReadingStore.setState({ readOnOpen: null });
   vi.stubGlobal("Audio", class { onended: (() => void) | null = null; onerror: (() => void) | null = null;
     constructor(readonly src: string) { clips.push(this); }
     play() { played.push(this.src); return Promise.resolve(); } pause() { paused.push(this.src); } });
@@ -30,8 +33,10 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); delete (window as { learnable?: unknown }).learnable; });
 
 /** The player's slots as the shared player places them, plus the button above essay and coding questions. */
-function Harness({ questionId, loader, choose }: { questionId: string | null; loader?: ClipLoader; choose?: (optionId: string) => void }) {
-  const player = useQuestionAudio(snapshot, questionId, loader, choose);
+function Harness({ questionId, loader, choose, more, paper = snapshot }: {
+  questionId: string | null; loader?: ClipLoader; choose?: (optionId: string) => void; more?: QuestionAudioOptions; paper?: AttemptSnapshot;
+}) {
+  const player = useQuestionAudio(paper, questionId, loader, choose, more);
   const actions = questionAudioActions(player);
   return <>
     <QuestionAudioControls player={player} />
@@ -44,11 +49,32 @@ const withScreenReader = (active: boolean) => {
   (window as { learnable?: unknown }).learnable = { examAudio: { screenReaderActive: async () => active, get: vi.fn() } };
 };
 
-it("plays the question's audio by itself after the pause when a screen reader is running", { timeout: 10_000 }, async () => {
+it("reads a choice question through by itself after the pause when a screen reader is running", { timeout: 10_000 }, async () => {
   withScreenReader(true);
+  withSpeech();
   render(<Harness questionId={Q} loader={loader()} />);
   await new Promise(resolve => setTimeout(resolve, AUTO_AUDIO_DELAY_MS - 500));
   expect(played).toEqual([]);
+  await waitFor(() => expect(played).toEqual([
+    "say:" + examPlayer.readingIntro(1, 1, examPlayer.readingKindSingle, 2), "blob:question",
+  ]), { timeout: AUTO_AUDIO_DELAY_MS + 1000 });
+});
+
+it("reads a choice question through at once without a screen reader when the student turned reading on", async () => {
+  withScreenReader(false);
+  withSpeech();
+  questionReadingStore.setState({ readOnOpen: true });
+  render(<Harness questionId={Q} loader={loader()} />);
+  await waitFor(() => expect(played).toEqual([
+    "say:" + examPlayer.readingIntro(1, 1, examPlayer.readingKindSingle, 2), "blob:question",
+  ]), { timeout: 500 });
+});
+
+it("plays only the question's recording for a screen-reader user who turned reading off", { timeout: 10_000 }, async () => {
+  withScreenReader(true);
+  withSpeech();
+  questionReadingStore.setState({ readOnOpen: false });
+  render(<Harness questionId={Q} loader={loader()} />);
   await waitFor(() => expect(played).toEqual(["blob:question"]), { timeout: AUTO_AUDIO_DELAY_MS + 1000 });
 });
 
@@ -131,6 +157,15 @@ it("Ctrl+Shift+5 reads the question through: lead-in, question, \"Option A\" bef
   ]), { timeout: 2000 });
 });
 
+it("says the question is answered in the lead-in of a read-through", async () => {
+  withScreenReader(false);
+  withSpeech();
+  render(<Harness questionId={Q} loader={loader()} more={{ answered: id => id === Q }} />);
+  await act(async () => {});
+  await userEvent.keyboard("{Control>}{Shift>}5{/Shift}{/Control}");
+  await waitFor(() => expect(played[0]).toBe("say:Question 1 of 1, answered. Multiple choice, choose one, 2 options."));
+});
+
 it("says a recording's text when it cannot be loaded, and a new request ends the run", async () => {
   withScreenReader(false);
   withSpeech();
@@ -205,29 +240,73 @@ it("leaves Ctrl+Enter to the page when no option is being heard", async () => {
   expect(choose).toHaveBeenCalledWith(OPT);
 });
 
-it("Ctrl+Right skips to the next option and Ctrl+Left goes back, keeping the arrow from the page", async () => {
+/** Three questions, given out of order: Ctrl+Right and Ctrl+Left follow their positions. */
+const Q2 = "2a0f4c1e-7d3b-4e9a-8c5f-6b1d2e3f4a5b", Q3 = "3b1e5d2f-8e4c-4fab-9d6a-7c2e3f4a5b6c";
+const three = { ...snapshot, questions: [
+  { ...snapshot.questions[0], attemptQuestionId: Q3, position: 3 },
+  snapshot.questions[0],
+  { ...snapshot.questions[0], attemptQuestionId: Q2, position: 2 },
+] } as AttemptSnapshot;
+const ctrlArrow = (code: "ArrowRight" | "ArrowLeft") => {
+  const event = new KeyboardEvent("keydown", { key: code, code, ctrlKey: true, bubbles: true, cancelable: true });
+  act(() => { window.dispatchEvent(event); });
+  return event;
+};
+const heard = () => {
+  const said: string[] = [];
+  const stop = onAnnounce(message => said.push(message));
+  return { said, stop };
+};
+
+it("Ctrl+Right opens the next question and Ctrl+Left the previous one, keeping the arrow from the page", async () => {
   withScreenReader(false);
-  const speech = withSpeech({ hold: true });
-  const pageKeys = vi.fn();
-  render(<div onKeyDown={pageKeys}><Harness questionId={Q} loader={loader()} /><button>page</button></div>);
+  const openQuestion = vi.fn();
+  render(<Harness paper={three} questionId={Q2} loader={loader()} more={{ openQuestion }} />);
   await act(async () => {});
-  screen.getByRole("button", { name: "page" }).focus();
+  expect(ctrlArrow("ArrowRight").defaultPrevented).toBe(true);
+  expect(openQuestion).toHaveBeenLastCalledWith(Q3);
+  expect(ctrlArrow("ArrowLeft").defaultPrevented).toBe(true);
+  expect(openQuestion).toHaveBeenLastCalledWith(Q);
+});
+
+it("Ctrl+Right moves to the next question while reading through, instead of skipping an option", async () => {
+  withScreenReader(false);
+  withSpeech({ hold: true });
+  const openQuestion = vi.fn();
+  render(<Harness paper={three} questionId={Q} loader={loader()} more={{ openQuestion }} />);
+  await act(async () => {});
   await userEvent.keyboard("{Control>}{Shift>}5{/Shift}{/Control}");
   await waitFor(() => expect(played.at(-1)).toMatch(/^say:Question 1/));
-  await userEvent.keyboard("{Control>}{ArrowRight}{/Control}");
-  // Straight past the question to option A: its lead-in, then its recording.
-  await waitFor(() => expect(played.at(-1)).toBe("say:" + examPlayer.readingOption("A")));
-  speech.finish();
-  await waitFor(() => expect(played.at(-1)).toBe("blob:" + OPT));
-  expect(played).not.toContain("blob:question");
-  await userEvent.keyboard("{Control>}{ArrowRight}{/Control}");
-  await waitFor(() => expect(played.at(-1)).toBe(`say:${examPlayer.readingOption("B")} Stack`));
-  await userEvent.keyboard("{Control>}{ArrowLeft}{/Control}");
-  await waitFor(() => expect(played.at(-1)).toBe("say:" + examPlayer.readingOption("A")));
-  speech.finish();
-  await waitFor(() => expect(played.at(-1)).toBe("blob:" + OPT));
-  // The arrows never reached the page, where an option's radio would also have moved.
-  expect(pageKeys.mock.calls.map(([event]) => (event as { key: string }).key).filter(key => key.startsWith("Arrow"))).toEqual([]);
+  ctrlArrow("ArrowRight");
+  expect(openQuestion).toHaveBeenCalledWith(Q2);
+  expect(played.filter(item => item.startsWith("say:Option"))).toEqual([]);
+});
+
+it("stays on the first and last question and says so", async () => {
+  withScreenReader(false);
+  const openQuestion = vi.fn();
+  const { said, stop } = heard();
+  try {
+    const { rerender } = render(<Harness paper={three} questionId={Q} loader={loader()} more={{ openQuestion }} />);
+    await act(async () => {});
+    ctrlArrow("ArrowLeft");
+    rerender(<Harness paper={three} questionId={Q3} loader={loader()} more={{ openQuestion }} />);
+    await act(async () => {});
+    ctrlArrow("ArrowRight");
+    expect(openQuestion).not.toHaveBeenCalled();
+    expect(said).toEqual(["This is the first question.", "This is the last question."]);
+  } finally { stop(); }
+});
+
+it("leaves Ctrl+Right and Ctrl+Left to the student's own shortcut that uses them", async () => {
+  withScreenReader(false);
+  const openQuestion = vi.fn();
+  render(<Harness paper={three} questionId={Q2} loader={loader()} more={{ openQuestion, keysTaken: { next: true, previous: false } }} />);
+  await act(async () => {});
+  expect(ctrlArrow("ArrowRight").defaultPrevented).toBe(false);
+  expect(openQuestion).not.toHaveBeenCalled();
+  ctrlArrow("ArrowLeft");
+  expect(openQuestion).toHaveBeenCalledWith(Q);
 });
 
 it("Ctrl+number during a read-through jumps to that option and reads on", async () => {
@@ -274,6 +353,8 @@ it("still loads clips from main after StrictMode runs its effects twice", async 
 
 it("plays nothing when an option takes focus, even with a screen reader: listening never goes through choosing", { timeout: 10_000 }, async () => {
   (snapshot.questions[0] as { audio: unknown }).audio = null;
+  // With "Read questions aloud when opened" off, only the question's recording could start by itself, and it has none.
+  questionReadingStore.setState({ readOnOpen: false });
   try {
     withScreenReader(true);
     render(<>
@@ -285,4 +366,31 @@ it("plays nothing when an option takes focus, even with a screen reader: listeni
     await new Promise(resolve => setTimeout(resolve, AUTO_AUDIO_DELAY_MS + 200));
     expect(played).toEqual([]);
   } finally { (snapshot.questions[0] as { audio: unknown }).audio = link; }
+});
+
+it("leaves Ctrl+Right to an essay, where it moves by word", async () => {
+  const question = snapshot.questions[0] as { questionType: string };
+  question.questionType = "Essay";
+  try {
+    withScreenReader(false);
+    const openQuestion = vi.fn();
+    render(<Harness paper={three} questionId={Q} loader={loader()} more={{ openQuestion }} />);
+    await act(async () => {});
+    expect(ctrlArrow("ArrowRight").defaultPrevented).toBe(false);
+    expect(openQuestion).not.toHaveBeenCalled();
+  } finally { question.questionType = "Single"; }
+});
+
+it("leaves Ctrl+Right to the page, and says nothing, while the screen does not allow moving", async () => {
+  withScreenReader(false);
+  const openQuestion = vi.fn();
+  const { said, stop } = heard();
+  try {
+    render(<Harness paper={three} questionId={Q3} loader={loader()} more={{ openQuestion, movingBlocked: true }} />);
+    await act(async () => {});
+    expect(ctrlArrow("ArrowRight").defaultPrevented).toBe(false);
+    expect(ctrlArrow("ArrowLeft").defaultPrevented).toBe(false);
+    expect(openQuestion).not.toHaveBeenCalled();
+    expect(said).toEqual([]);
+  } finally { stop(); }
 });

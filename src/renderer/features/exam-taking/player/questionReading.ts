@@ -49,12 +49,21 @@ export function questionText(question: AttemptQuestion): string {
   return [plainText(codingStatement(question.content, coding)), ...samples].join(" ");
 }
 
-/** "Question 3 of 10. Multiple choice, choose one, 4 options.": where the question is and what kind it is. */
-export function questionIntro(snapshot: AttemptSnapshot, question: AttemptQuestion): string {
+/** What the read-through needs to know beyond the paper itself. */
+export interface ReadingState {
+  /** The question has an answer (a multiple-response question: at least one option chosen). */
+  answered?: boolean;
+}
+
+/**
+ * "Question 3 of 10, answered. Multiple choice, choose one, 4 options.": where the question is, whether it is
+ * answered, and what kind it is.
+ */
+export function questionIntro(snapshot: AttemptSnapshot, question: AttemptQuestion, { answered = false }: ReadingState = {}): string {
   const ordered = [...snapshot.questions].sort((a, b) => a.position - b.position);
   const number = ordered.findIndex(q => q.attemptQuestionId === question.attemptQuestionId) + 1;
   const options = rulesFor(question).choosesOptions ? question.options.length : 0;
-  return examPlayer.readingIntro(number, ordered.length, kindOf(question), options);
+  return examPlayer.readingIntro(number, ordered.length, kindOf(question), options, answered);
 }
 
 function kindOf(question: AttemptQuestion): string {
@@ -71,7 +80,7 @@ function kindOf(question: AttemptQuestion): string {
  * "Option A." and its recording for each option, and an end line. Every option is read, recorded or not, so the count
  * in the lead-in always matches what follows.
  */
-export function readingPlan(snapshot: AttemptSnapshot, question: AttemptQuestion): ReadingPlan {
+export function readingPlan(snapshot: AttemptSnapshot, question: AttemptQuestion, state: ReadingState = {}): ReadingPlan {
   const ordered = [...snapshot.questions].sort((a, b) => a.position - b.position);
   const number = ordered.findIndex(q => q.attemptQuestionId === question.attemptQuestionId) + 1;
   const options = rulesFor(question).choosesOptions
@@ -79,7 +88,7 @@ export function readingPlan(snapshot: AttemptSnapshot, question: AttemptQuestion
     : [];
   const text = questionText(question);
   const steps: ReadingStep[] = [
-    { kind: "say", key: LEAD_IN_KEY, text: questionIntro(snapshot, question), section: 0 },
+    { kind: "say", key: LEAD_IN_KEY, text: questionIntro(snapshot, question, state), section: 0 },
     question.audio
       ? { kind: "clip", key: "question", fallback: text, section: 0 }
       : { kind: "say", key: "question", text, section: 0 },

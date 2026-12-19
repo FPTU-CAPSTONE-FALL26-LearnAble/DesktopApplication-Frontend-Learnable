@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Square, Volume2 } from "lucide-react";
 import type { AttemptSnapshot } from "@shared/domain/attempt";
-import { Button } from "@/shared/ui/primitives/button";
-import type { QuestionActionSlots } from "@/shared/ui/patterns/exam/AssessmentPlayer";
 import { announce } from "@/shared/a11y/announcer";
 import { cues } from "@/lib/audio/cues";
 import { createClipLoader, screenReaderActive, type ClipLoader } from "@/api/examAudio";
-import { speakAndWait } from "@/features/a11y-profile";
+import { isTextEntry } from "@/lib/keymap/userShortcuts";
+import { questionReadingStore, speakAndWait } from "@/features/a11y-profile";
 import { examPlayer } from "@/strings";
 import { rulesFor } from "../question-types/rules";
 import { LEAD_IN_KEY, plainText, questionIntro, questionText, readingPlan } from "./questionReading";
@@ -26,7 +24,22 @@ const END_TONE_MS = 320;
  * Ctrl+1 … Ctrl+4 play options A–D, next to Ctrl+5 for the question. Not Alt+number: admins often give those to
  * choosing an option (FR-52), and the student's own shortcuts win.
  */
-const OPTION_KEYS = ["Digit1", "Digit2", "Digit3", "Digit4"];
+export const OPTION_KEYS = ["Digit1", "Digit2", "Digit3", "Digit4"];
+
+/** What the exam screen tells the question audio beyond the paper. */
+export interface QuestionAudioOptions {
+  /** Whether a question has an answer now: the read-through's lead-in says so. */
+  answered?: (questionId: string) => boolean;
+  /**
+   * Opens another question: Ctrl+Right / Ctrl+Left call it with the next or previous question by position. Without it
+   * those keys are left to the page. The screen decides whether moving is allowed now.
+   */
+  openQuestion?: (questionId: string) => void;
+  /** Moving between questions is not allowed now (a dialog is open, or editing is closed): the keys stay with the page. */
+  movingBlocked?: boolean;
+  /** Ctrl+Right (`next`) or Ctrl+Left (`previous`) is one of the student's own shortcuts, which win. */
+  keysTaken?: { next?: boolean; previous?: boolean };
+}
 
 /**
  * The exam service's recorded audio for the open question and its options. With a screen reader running, the question's
@@ -34,9 +47,10 @@ const OPTION_KEYS = ["Digit1", "Digit2", "Digit3", "Digit4"];
  * option (its speaker button or Ctrl+1–4) without choosing it; where there is no recording, the computer voice reads
  * the text instead (a coding question's whole problem and samples), or hear the question read through (Ctrl+Shift+5): its
  * number and kind and how many options it has, the question, "Option A" before each option, then an end tone and line.
- * While it reads, Ctrl+1–4 jumps to that option and reads on, Ctrl+Right / Ctrl+Left skip to the next or previous
- * option, and Ctrl+Enter chooses the option being read (also after Ctrl+1–4 played one alone) without stopping.
- * Esc stops. Opening another question, or leaving the questions, stops it too.
+ * While it reads, Ctrl+1–4 jumps to that option and reads on, and Ctrl+Enter chooses the option being read (also after
+ * Ctrl+1–4 played one alone) without stopping. Esc stops. Opening another question, or leaving the questions, stops it
+ * too. Ctrl+Right / Ctrl+Left open the next or previous question at any time (see `openQuestion`); on the last or first
+ * question they stay and say so.
  *
  * `choose` chooses an option of the open question (selects it, or toggles it in a multiple-response question) and says
  * so; the option's own note plays with the choice.
@@ -46,6 +60,7 @@ export function useQuestionAudio(
   questionId: string | null,
   loader?: ClipLoader,
   choose?: (optionId: string) => void,
+  { answered, openQuestion, movingBlocked = false, keysTaken }: QuestionAudioOptions = {},
 ) {
   // Created and disposed by the same effect: a disposed loader never loads again, and React may run an effect's
   // cleanup and then the effect again on the same component (StrictMode in development does it on every mount).
@@ -152,10 +167,12 @@ export function useQuestionAudio(
       : Promise.resolve(null);
   };
 
+  const readingState = (id: string) => ({ answered: answered?.(id) ?? false });
+
   /** What the computer voice says for a clip the student asked for that cannot be played. */
   const textOf = (optionId?: string) => {
     if (!question) return undefined;
-    if (!optionId) return `${questionIntro(snapshot, question)} ${questionText(question)}`;
+    if (!optionId) return `${questionIntro(snapshot, question, readingState(question.attemptQuestionId))} ${questionText(question)}`;
     const option = options.find(o => o.optionId === optionId);
     return option ? `${examPlayer.readingOption(option.label)} ${plainText(option.content)}` : undefined;
   };
@@ -178,7 +195,7 @@ export function useQuestionAudio(
   const playAll = async (fromSection = 0) => {
     if (!question) return;
     const run = ++sequence.current;
-    const plan = readingPlan(snapshot, question);
+    const plan = readingPlan(snapshot, question, readingState(question.attemptQuestionId));
     const own = { run, section: fromSection, options: plan.options };
     reading.current = own;
     const done = () => { if (reading.current === own) reading.current = null; };
@@ -231,32 +248,59 @@ export function useQuestionAudio(
     );
   };
 
-  const latest = useRef({ play, playAll, stop, playing, options, activeReading, chooseHeard });
-  latest.current = { play, playAll, stop, playing, options, activeReading, chooseHeard };
+  /** Opens the question `step` places after (1) or before (-1) this one; at either end says so instead. */
+  const moveQuestion = (step: 1 | -1) => {
+    if (!question || !openQuestion) return;
+    const ordered = [...snapshot.questions].sort((a, b) => a.position - b.position);
+    const next = ordered[ordered.findIndex(q => q.attemptQuestionId === question.attemptQuestionId) + step];
+    if (next) openQuestion(next.attemptQuestionId);
+    else announce(step > 0 ? examPlayer.lastQuestion : examPlayer.firstQuestion);
+  };
+  /**
+   * Only on a choice question, and never in a text field: there, and in an essay or coding question, Ctrl+arrow moves
+   * by word.
+   */
+  const movesQuestion = (step: 1 | -1, target: EventTarget | null) =>
+    Boolean(openQuestion && question && rulesFor(question).choosesOptions) && !movingBlocked
+    && !(step > 0 ? keysTaken?.next : keysTaken?.previous) && !isTextEntry(target);
 
-  // A new question: stop what was playing, and for a screen-reader user start this one's audio after the pause. Any
-  // clip already started by then (the student pressed play) is left alone.
+  const latest = useRef({ play, playAll, stop, playing, options, activeReading, chooseHeard, moveQuestion, movesQuestion });
+  latest.current = { play, playAll, stop, playing, options, activeReading, chooseHeard, moveQuestion, movesQuestion };
+
+  // A new question: stop what was playing, then start this one by itself. A choice question is read through when
+  // "Read questions aloud when opened" is on (by default, when a screen reader is running); otherwise a screen-reader
+  // user hears the question's own recording, as before. With a screen reader it waits for the pause; without one it
+  // starts at once. Anything already started by then (the student pressed play) is left alone.
   useEffect(() => {
     stop();
-    if (!question?.audio) return;
+    if (!question) return;
+    const readsThrough = rulesFor(question).choosesOptions;
+    if (!readsThrough && !question.audio) return;
     let cancelled = false;
     let pending: ReturnType<typeof setTimeout> | undefined;
     void screenReaderActive().then(active => {
-      if (!active || cancelled) return;
-      pending = setTimeout(() => { if (!latest.current.playing) void latest.current.play(undefined, true); }, AUTO_AUDIO_DELAY_MS);
+      if (cancelled) return;
+      const later = (start: () => void, delay: number) => {
+        pending = setTimeout(() => { if (!latest.current.playing) start(); }, delay);
+      };
+      if (readsThrough && (questionReadingStore.getState().readOnOpen ?? active)) {
+        later(() => void latest.current.playAll(), active ? AUTO_AUDIO_DELAY_MS : 0);
+      } else if (active && question.audio) {
+        later(() => void latest.current.play(undefined, true), AUTO_AUDIO_DELAY_MS);
+      }
     });
     return () => { cancelled = true; clearTimeout(pending); stop(); };
   }, [question?.attemptQuestionId]);
 
   // Ctrl+5 (BR-19 "replay") plays the question's audio again, Ctrl+Shift+5 reads it through, Ctrl+1–4 plays one option
   // without choosing it (or, while reading through, jumps there and reads on). Ctrl+Enter chooses the option heard,
-  // Ctrl+Right / Ctrl+Left skip while reading through. Esc stops. Heard before the page (capture), and taken from it only
-  // when acted on: an option's radio would otherwise also move on Ctrl+arrow.
+  // Ctrl+Right / Ctrl+Left open the next or previous question. Esc stops. Heard before the page (capture), and taken from
+  // it only when acted on: an option's radio would otherwise also move on Ctrl+arrow.
   useEffect(() => {
     if (!question) return;
     const take = (event: KeyboardEvent) => { event.preventDefault(); event.stopPropagation(); };
     const onKey = (event: KeyboardEvent) => {
-      const { play, playAll, stop, playing, options, activeReading, chooseHeard } = latest.current;
+      const { play, playAll, stop, playing, options, activeReading, chooseHeard, moveQuestion, movesQuestion } = latest.current;
       if (event.key === "Escape" && playing && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) {
         stop();
         return;
@@ -275,10 +319,10 @@ export function useQuestionAudio(
         return;
       }
       if (event.code === "ArrowRight" || event.code === "ArrowLeft") {
-        if (!run) return;
+        const step = event.code === "ArrowRight" ? 1 : -1;
+        if (!movesQuestion(step, event.target)) return;
         take(event);
-        const section = event.code === "ArrowRight" ? run.section + 1 : Math.max(0, run.section - 1);
-        void playAll(Math.min(section, run.options.length + 1));
+        moveQuestion(step);
         return;
       }
       const position = OPTION_KEYS.indexOf(event.code);
@@ -293,73 +337,6 @@ export function useQuestionAudio(
   return { question, options, scenarioAudio, playing, play, playAll, playScenario, stop };
 }
 
-type QuestionAudioPlayer = ReturnType<typeof useQuestionAudio>;
+export type QuestionAudioPlayer = ReturnType<typeof useQuestionAudio>;
 
-/** Choice questions show their speakers inside the question; the others keep a button above it. */
-const isChoice = (player: QuestionAudioPlayer) => Boolean(player.question && rulesFor(player.question).choosesOptions);
-
-/** Speaker button for one clip: plays it, or stops it while it plays. */
-function ClipButton({ player, clip, optionId, idle, shortcut, inTabOrder }: {
-  player: QuestionAudioPlayer; clip: string; optionId?: string; idle: string; shortcut?: string; inTabOrder: boolean;
-}) {
-  const state = player.playing?.key === clip ? player.playing.state : null;
-  const label = state === "loading" ? examPlayer.audioLoading : state === "playing" ? examPlayer.stopAudio : idle;
-  return <Button type="button" variant="ghost" size="icon-exam" data-question-audio
-    // Option speakers stay out of the Tab order, so the options remain one stop; Ctrl+1–4 reach them from the keyboard.
-    tabIndex={inTabOrder ? undefined : -1}
-    aria-label={label} aria-keyshortcuts={shortcut} title={shortcut ? `${label} (${shortcut.replace("Control", "Ctrl")})` : label}
-    className={state ? "bg-player-accent-soft text-player-accent-soft-foreground" : "text-muted-foreground hover:text-foreground"}
-    onClick={() => { if (state) player.stop(); else void player.play(optionId); }}>
-    {state === "loading" ? <Loader2 aria-hidden className="animate-spin motion-reduce:animate-none" />
-      : state === "playing" ? <Square aria-hidden className="fill-current" /> : <Volume2 aria-hidden />}
-  </Button>;
-}
-
-/** Speaker buttons the shared player places beside a choice question's text and at the end of each option's row. */
-export function questionAudioActions(player: QuestionAudioPlayer): QuestionActionSlots {
-  const question = player.question;
-  if (!question || !isChoice(player)) return {};
-  return {
-    stem: id => id === question.attemptQuestionId && question.audio
-      ? <ClipButton player={player} clip="question" idle={examPlayer.listenQuestion} shortcut="Control+5" inTabOrder />
-      : null,
-    option: (id, optionId) => {
-      if (id !== question.attemptQuestionId) return null;
-      const index = player.options.findIndex(o => o.optionId === optionId);
-      const option = player.options[index];
-      if (!option?.audio) return null;
-      return <ClipButton player={player} clip={optionId} optionId={optionId} idle={examPlayer.listenOption(option.label)}
-        shortcut={index < OPTION_KEYS.length ? `Control+${index + 1}` : undefined} inTabOrder={false} />;
-    },
-  };
-}
-
-/** Play/stop button for the shared exam scenario's recorded audio. Renders nothing when none exists. */
-export function ScenarioAudioControl({ player }: { player: QuestionAudioPlayer }) {
-  const { scenarioAudio, playing, playScenario, stop } = player;
-  if (!scenarioAudio) return null;
-  const active = playing?.key === "scenario";
-  const label = !active ? examPlayer.playScenarioAudio
-    : playing.state === "loading" ? examPlayer.audioLoading : examPlayer.stopAudio;
-  return <div data-question-audio>
-    <Button type="button" variant="outline" size="exam" onClick={() => { if (active) stop(); else void playScenario(); }}>
-      {label}
-    </Button>
-  </div>;
-}
-
-/**
- * The question's audio button above an essay or coding question, which have no speaker beside their text. Renders
- * nothing for choice questions (see questionAudioActions) and for questions without audio.
- */
-export function QuestionAudioControls({ player }: { player: QuestionAudioPlayer }) {
-  const { question, playing, play, stop } = player;
-  if (!question?.audio || isChoice(player)) return null;
-  const label = playing?.key !== "question" ? examPlayer.playQuestionAudio
-    : playing.state === "loading" ? examPlayer.audioLoading : examPlayer.stopAudio;
-  return <div role="group" aria-label={examPlayer.audioGroup} data-question-audio className="flex flex-wrap gap-2">
-    <Button type="button" variant="outline" onClick={() => { if (playing?.key === "question") stop(); else void play(); }}>
-      {label}
-    </Button>
-  </div>;
-}
+export { QuestionAudioControls, ScenarioAudioControl, questionAudioActions } from "./QuestionAudioButtons";

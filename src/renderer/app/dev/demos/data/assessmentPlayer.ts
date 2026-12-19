@@ -3,6 +3,12 @@ import economistPortrait from "@/app/dev/demos/assets/economist-portrait.png";
 // Copies of the mock backend's recordings (Windows speech) of its question 1 and that question's option A.
 import hardwareQuestionClip from "@/app/dev/demos/assets/audio/hardware-question.wav";
 import hardwareOptionAClip from "@/app/dev/demos/assets/audio/hardware-option-a.wav";
+// Made by the dev backend's text-to-speech (Google Cloud TTS, vi-VN-Wavenet-A), the voice its question audio uses.
+import stackQuestionClip from "@/app/dev/demos/assets/audio/stack-question.wav";
+import stackOptionAClip from "@/app/dev/demos/assets/audio/stack-option-a.wav";
+import stackOptionBClip from "@/app/dev/demos/assets/audio/stack-option-b.wav";
+import stackOptionCClip from "@/app/dev/demos/assets/audio/stack-option-c.wav";
+import stackOptionDClip from "@/app/dev/demos/assets/audio/stack-option-d.wav";
 
 export const assessmentPlayerTitle = "HE MC, MR, T/F, Inline";
 
@@ -61,14 +67,36 @@ const recordedQuestion: PlayerQuestion = {
   ],
 };
 
+/**
+ * Fully recorded, like a question the exam service has finished voicing: the question and every option have a clip.
+ * The dev backend's voices are Vietnamese only, so the question is in Vietnamese.
+ */
+const fullyRecordedQuestion: PlayerQuestion = {
+  id: "stack",
+  kind: "single",
+  title: "Multiple choice",
+  prompt: "Cấu trúc dữ liệu nào hoạt động theo nguyên tắc vào sau ra trước (LIFO)?",
+  options: [
+    { id: "stack-a", text: "Hàng đợi (queue)" },
+    { id: "stack-b", text: "Ngăn xếp (stack)" },
+    { id: "stack-c", text: "Danh sách liên kết đôi" },
+    { id: "stack-d", text: "Bảng băm" },
+  ],
+};
+
 /** Demo recordings by question id, and by `questionId/optionId` for an option. */
 export const assessmentPlayerRecordings: Record<string, string> = {
   hardware: hardwareQuestionClip,
   "hardware/hardware-a": hardwareOptionAClip,
+  stack: stackQuestionClip,
+  "stack/stack-a": stackOptionAClip,
+  "stack/stack-b": stackOptionBClip,
+  "stack/stack-c": stackOptionCClip,
+  "stack/stack-d": stackOptionDClip,
 };
 
-const extraQuestions: PlayerQuestion[] = Array.from({ length: 47 }, (_, index) => {
-  const number = index + 4;
+const extraQuestions: PlayerQuestion[] = Array.from({ length: 46 }, (_, index) => {
+  const number = index + 5;
   return {
     id: `demo-q-${number}`,
     kind: "single",
@@ -81,5 +109,6 @@ const extraQuestions: PlayerQuestion[] = Array.from({ length: 47 }, (_, index) =
 export const assessmentPlayerQuestions: PlayerQuestion[] = [
   ...baseQuestions,
   recordedQuestion,
+  fullyRecordedQuestion,
   ...extraQuestions,
 ];

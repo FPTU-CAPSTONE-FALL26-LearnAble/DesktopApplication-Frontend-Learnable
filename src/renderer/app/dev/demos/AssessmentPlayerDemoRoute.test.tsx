@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { AssessmentPlayerDemoRoute } from "./AssessmentPlayerDemoRoute";
 import { expectNoAxeViolations } from "@/shared/ui/testing/expectNoAxeViolations";
+import { a11ySettingsStore, applyA11ySettings } from "@/features/a11y-profile";
 
 const stopGesture = vi.hoisted(() => vi.fn());
 const startGestureRecognition = vi.hoisted(() => vi.fn(async () => ({ stop: stopGesture })));
@@ -125,46 +126,31 @@ describe("AssessmentPlayerDemoRoute", () => {
     expect(document.documentElement.style.getPropertyValue("--text-scale")).toBe("");
   });
 
-  it("applies the selected contrast option to the document root and cleans up on unmount", async () => {
+  it("makes the chosen contrast the app's theme, which stays after leaving, like the exam", async () => {
     const user = userEvent.setup();
+    const stopApply = applyA11ySettings();
     const { unmount } = renderPlayer();
-
-    expect(document.documentElement).not.toHaveAttribute("data-contrast");
+    const root = document.documentElement;
 
     await user.click(screen.getByRole("button", { name: "Open options" }));
     await user.click(screen.getByRole("button", { name: "Contrast" }));
+    expect(screen.getByRole("radio", { name: "Light" })).toBeChecked();
 
-    const defaultOption = screen.getByRole("radio", { name: "Light" });
-    const darkOption = screen.getByRole("radio", { name: "Dark" });
-    const yellowOption = screen.getByRole("radio", { name: "Yellow on black" });
-    const whiteOption = screen.getByRole("radio", { name: "Black on white" });
-    const root = document.documentElement;
-
-    expect(defaultOption).toBeChecked();
-
-    await user.click(darkOption);
-    expect(darkOption).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: "Dark" }));
+    expect(screen.getByRole("radio", { name: "Dark" })).toBeChecked();
     expect(root).toHaveAttribute("data-contrast", "dark");
     expect(root).toHaveClass("dark");
 
-    await user.click(yellowOption);
-    expect(yellowOption).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: "Yellow on black" }));
     expect(root).toHaveAttribute("data-contrast", "yellow");
 
-    await user.click(whiteOption);
-    expect(root).toHaveAttribute("data-contrast", "white");
-    expect(root).not.toHaveClass("dark");
-
-    await user.click(defaultOption);
-    expect(defaultOption).toBeChecked();
-    expect(root).not.toHaveAttribute("data-contrast");
-
-    await user.click(darkOption);
-    expect(root).toHaveAttribute("data-contrast", "dark");
-
     unmount();
+    expect(a11ySettingsStore.getState().theme).toBe("yellow");
+    expect(root).toHaveAttribute("data-contrast", "yellow");
+
+    a11ySettingsStore.getState().set({ theme: "default" });
     expect(root).not.toHaveAttribute("data-contrast");
-    expect(root).not.toHaveClass("dark");
+    stopApply();
   });
 
   it("passes axe accessibility checks", async () => {

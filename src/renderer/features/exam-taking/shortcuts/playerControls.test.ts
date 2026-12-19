@@ -22,8 +22,8 @@ describe("playerControls", () => {
       { action: "Say how much time is left", keys: ["Ctrl", "T"] },
       { action: "Play an option's recording without choosing it (1 for A to 4 for D); while reading through, jump to that option", keys: ["Ctrl", "1 to 4"] },
       { action: "Choose the option being read", keys: ["Ctrl", "Enter"] },
-      { action: "While reading through, skip to the next option", keys: ["Ctrl", "Right arrow"] },
-      { action: "While reading through, go back to the previous option", keys: ["Ctrl", "Left arrow"] },
+      { action: "On a choice question, open the next question", keys: ["Ctrl", "Right arrow"] },
+      { action: "On a choice question, open the previous question", keys: ["Ctrl", "Left arrow"] },
       { action: "Stop the recording", keys: ["Esc"] },
       { action: "Submit exam", keys: ["Ctrl", "Shift", "Enter"] },
       { action: "Show or hide this list", keys: ["F1"] },
@@ -33,8 +33,20 @@ describe("playerControls", () => {
   it("leaves out a built-in key the student bound to something else", () => {
     const { keyboard } = playerControls({ ...base, shortcuts: [{ actionCode: "READ_FOCUSED_CONTENT", keyCombination: "Ctrl+Digit5", isEnabled: true }] });
     expect(keyboard.map(row => row.action)).toEqual(["Read what has focus", "Read the question through: its number, the question, then each option",
-      "Say how much time is left", "Play an option's recording without choosing it (1 for A to 4 for D); while reading through, jump to that option", "Choose the option being read", "While reading through, skip to the next option",
-      "While reading through, go back to the previous option", "Stop the recording", "Submit exam", "Show or hide this list"]);
+      "Say how much time is left", "Play an option's recording without choosing it (1 for A to 4 for D); while reading through, jump to that option", "Choose the option being read", "On a choice question, open the next question",
+      "On a choice question, open the previous question", "Stop the recording", "Submit exam", "Show or hide this list"]);
+  });
+
+  it("leaves out Ctrl+Right when the student's own shortcut uses it", () => {
+    const { keyboard } = playerControls({ ...base, shortcuts: [{ actionCode: "NEXT_QUESTION", keyCombination: "Ctrl+ArrowRight", isEnabled: true }] });
+    expect(keyboard.filter(row => row.keys.join("+") === "Ctrl+Right arrow")).toEqual([{ action: "Next question", keys: ["Ctrl", "Right arrow"] }]);
+    expect(keyboard.map(row => row.action)).toContain("On a choice question, open the previous question");
+  });
+
+  it("leaves out Ctrl+Right and Ctrl+Left on a paper with no choice questions, where they do nothing", () => {
+    const { keyboard } = playerControls({ ...base, choiceQuestions: false });
+    expect(keyboard.map(row => row.action)).not.toContain("On a choice question, open the next question");
+    expect(keyboard.map(row => row.action)).not.toContain("On a choice question, open the previous question");
   });
 
   it("lists the gestures in force, or none when gesture input is off", () => {

@@ -22,3 +22,6 @@ export { usePresenceMonitor } from "./presence/usePresenceMonitor";
 export { PresenceNotice } from "./presence/PresenceNotice";
 /** Recorded question audio and the Ctrl+Shift+5 read-through, for the assessment player demo route. */
 export { QuestionAudioControls, questionAudioActions, useQuestionAudio } from "./player/QuestionAudio";
+export { ReadQuestionsAloudSetting } from "./player/ReadQuestionsAloudSetting";
+/** The player's saved Text size and the app's Contrast theme, as the exam keeps them. */
+export { useExamPlayerView } from "./player/useExamPlayerView";
