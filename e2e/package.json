@@ -1,0 +1,9 @@
+{
+  "name": "learnable-desktop-e2e",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@guidepup/guidepup": "^0.41.0",
+    "@playwright/test": "^1.64.1"
+  }
+}
