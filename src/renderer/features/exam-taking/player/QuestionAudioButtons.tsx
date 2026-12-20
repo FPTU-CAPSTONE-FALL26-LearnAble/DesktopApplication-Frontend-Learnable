@@ -9,14 +9,14 @@ import { OPTION_KEYS, type QuestionAudioPlayer } from "./QuestionAudio";
 const isChoice = (player: QuestionAudioPlayer) => Boolean(player.question && rulesFor(player.question).choosesOptions);
 
 /** Speaker button for one clip: plays it, or stops it while it plays. */
-function ClipButton({ player, clip, optionId, idle, shortcut, inTabOrder }: {
-  player: QuestionAudioPlayer; clip: string; optionId?: string; idle: string; shortcut?: string; inTabOrder: boolean;
+function ClipButton({ player, clip, optionId, idle, shortcut }: {
+  player: QuestionAudioPlayer; clip: string; optionId?: string; idle: string; shortcut?: string;
 }) {
   const state = player.playing?.key === clip ? player.playing.state : null;
   const label = state === "loading" ? examPlayer.audioLoading : state === "playing" ? examPlayer.stopAudio : idle;
+  // Every speaker is a Tab stop, like any visible button (WCAG 2.1.1). The options themselves stay one stop: Tab moves
+  // from the chosen option through the speakers after it; Ctrl+1–4 are a shortcut, not the only way.
   return <Button type="button" variant="ghost" size="icon-exam" data-question-audio
-    // Option speakers stay out of the Tab order, so the options remain one stop; Ctrl+1–4 reach them from the keyboard.
-    tabIndex={inTabOrder ? undefined : -1}
     aria-label={label} aria-keyshortcuts={shortcut} title={shortcut ? `${label} (${shortcut.replace("Control", "Ctrl")})` : label}
     className={state ? "bg-player-accent-soft text-player-accent-soft-foreground" : "text-muted-foreground hover:text-foreground"}
     onClick={() => { if (state) player.stop(); else void player.play(optionId); }}>
@@ -31,7 +31,7 @@ export function questionAudioActions(player: QuestionAudioPlayer): QuestionActio
   if (!question || !isChoice(player)) return {};
   return {
     stem: id => id === question.attemptQuestionId && question.audio
-      ? <ClipButton player={player} clip="question" idle={examPlayer.listenQuestion} shortcut="Control+5" inTabOrder />
+      ? <ClipButton player={player} clip="question" idle={examPlayer.listenQuestion} shortcut="Control+5" />
       : null,
     option: (id, optionId) => {
       if (id !== question.attemptQuestionId) return null;
@@ -39,7 +39,7 @@ export function questionAudioActions(player: QuestionAudioPlayer): QuestionActio
       const option = player.options[index];
       if (!option?.audio) return null;
       return <ClipButton player={player} clip={optionId} optionId={optionId} idle={examPlayer.listenOption(option.label)}
-        shortcut={index < OPTION_KEYS.length ? `Control+${index + 1}` : undefined} inTabOrder={false} />;
+        shortcut={index < OPTION_KEYS.length ? `Control+${index + 1}` : undefined} />;
     },
   };
 }

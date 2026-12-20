@@ -8,6 +8,7 @@ import { AUTO_AUDIO_DELAY_MS, QuestionAudioControls, questionAudioActions, useQu
 import { examPlayer } from "@/strings";
 import { questionReadingStore } from "@/features/a11y-profile";
 import { onAnnounce } from "@/shared/a11y/announcer";
+import { MultipleChoiceQuestion } from "@/shared/ui/patterns/exam/MultipleChoiceQuestion";
 
 const Q = "80110a50-ff6f-4a53-8d1c-4d422f2f1fda", OPT = "9fc59a4d-dcf6-46e4-b9fe-6e79e63ce4eb", OPT_B = "5d1c7a0e-2b3f-4c8d-9e6a-1f2b3c4d5e6f";
 const link = { url: "https://bucket.example/q.wav", expiresAt: "2099-01-01T00:00:00Z" };
@@ -78,12 +79,12 @@ it("plays only the question's recording for a screen-reader user who turned read
   await waitFor(() => expect(played).toEqual(["blob:question"]), { timeout: AUTO_AUDIO_DELAY_MS + 1000 });
 });
 
-it("puts a speaker beside the question and each option that has a clip; option speakers are not Tab stops", async () => {
+it("puts a speaker beside the question and each option that has a clip, each one a Tab stop", async () => {
   withScreenReader(false);
   render(<Harness questionId={Q} loader={loader()} />);
   await act(async () => {});
   expect(screen.getByRole("button", { name: examPlayer.listenQuestion })).not.toHaveAttribute("tabindex");
-  expect(screen.getByRole("button", { name: examPlayer.listenOption("A") })).toHaveAttribute("tabindex", "-1");
+  expect(screen.getByRole("button", { name: examPlayer.listenOption("A") })).not.toHaveAttribute("tabindex");
   expect(screen.getByRole("button", { name: examPlayer.listenOption("A") })).toHaveAttribute("aria-keyshortcuts", "Control+1");
   // B has no clip, so no speaker; a choice question has no button above it.
   expect(screen.queryByRole("button", { name: examPlayer.listenOption("B") })).toBeNull();
@@ -393,4 +394,26 @@ it("leaves Ctrl+Right to the page, and says nothing, while the screen does not a
     expect(openQuestion).not.toHaveBeenCalled();
     expect(said).toEqual([]);
   } finally { stop(); }
+});
+
+it("reaches an option's speaker with Tab right after the options, and plays it without choosing", async () => {
+  withScreenReader(false);
+  const choose = vi.fn();
+  function Question() {
+    const actions = questionAudioActions(useQuestionAudio(snapshot, Q, loader()));
+    return <MultipleChoiceQuestion questionNumber={1} stem="Q" value={null} onValueChange={choose}
+      options={[{ id: OPT, text: "Heap" }, { id: OPT_B, text: "Stack" }]}
+      stemAction={actions.stem?.(Q)} optionAction={id => actions.option?.(Q, id)} />;
+  }
+  render(<Question />);
+  await act(async () => {});
+  await userEvent.tab();
+  expect(screen.getByRole("button", { name: examPlayer.listenQuestion })).toHaveFocus();
+  await userEvent.tab();
+  expect(screen.getByRole("radio", { name: "Heap" })).toHaveFocus();
+  await userEvent.tab();
+  expect(screen.getByRole("button", { name: examPlayer.listenOption("A") })).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  await waitFor(() => expect(played).toEqual(["blob:" + OPT]));
+  expect(choose).not.toHaveBeenCalled();
 });
