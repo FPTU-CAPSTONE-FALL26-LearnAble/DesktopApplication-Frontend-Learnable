@@ -87,7 +87,7 @@ function useClipPlayer(log: (entry: string) => void) {
 export function QuestionAudioDemoRoute() {
   const [layout, setLayout] = useState<Layout>("inline");
   const [reveal, setReveal] = useState<Reveal>("always");
-  const [speakersInTabOrder, setSpeakersInTabOrder] = useState(false);
+  const [speakersInTabOrder, setSpeakersInTabOrder] = useState(true);
   const [autoDelay, setAutoDelay] = useState<number | null>(null);
   const [showBar, setShowBar] = useState(true);
   const [answer, setAnswer] = useState<string | null>(null);
