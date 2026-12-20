@@ -81,4 +81,22 @@ describe("Read aloud", () => {
     type(answer, " ");
     expect(said).toEqual(["S", "Space", "Hello"]);
   });
+
+  it("skips focus fallback on body and documentElement instead of reading the whole page", async () => {
+    document.body.innerHTML = `<main><h1>Sign in</h1><button id="s">Sign in</button></main>`;
+    document.body.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    document.documentElement.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    await settle();
+    expect(said).toEqual([]);
+  });
+
+  it("skips live regions marked data-no-read-aloud so screen-reader-only alerts are not duplicated", async () => {
+    const alert = document.createElement("p");
+    alert.setAttribute("role", "alert");
+    alert.setAttribute("data-no-read-aloud", "");
+    alert.textContent = "A screen reader is running and Read aloud is on.";
+    document.body.appendChild(alert);
+    await settle();
+    expect(said).toEqual([]);
+  });
 });

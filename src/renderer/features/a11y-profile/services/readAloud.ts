@@ -152,6 +152,7 @@ export function startReadAloud(): () => void {
   const speakFocus = (event: { target: EventTarget | null }) => {
     if (!a11ySettingsStore.getState().readAloud || !(event.target instanceof HTMLElement)) return;
     const target = event.target;
+    if (target === document.body || target === document.documentElement) return;
     const own = describeElement(target);
     if (!own) return;
     if (lastFocus?.target === target && lastFocus.text === own) return;
@@ -214,7 +215,12 @@ export function startReadAloud(): () => void {
         speakFresh(synth, [utterance(value, valueChanged)]);
       }
     }
-    const messages = [...regions].filter((region) => region.isConnected && region.getAttribute("aria-live") !== "off" && region.textContent?.trim());
+    const messages = [...regions].filter((region) =>
+      region.isConnected &&
+      region.getAttribute("aria-live") !== "off" &&
+      !region.hasAttribute("data-no-read-aloud") &&
+      region.textContent?.trim(),
+    );
     if (!messages.length) return;
     // Discard stale queued context; each region contributes its final text once.
     speakFresh(synth, messages.map((region) => utterance(region.textContent!.trim(), region)));

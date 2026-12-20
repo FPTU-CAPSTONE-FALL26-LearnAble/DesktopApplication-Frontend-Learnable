@@ -39,7 +39,8 @@ export function TwoVoicesNotice({ watch = watchScreenReader }: { watch?: typeof 
 
   return (
     <section data-two-voices aria-label={t.label} className="flex flex-wrap items-center gap-4 border-b border-border bg-muted px-6 py-3 text-base text-foreground">
-      <p role="alert" className="m-0 flex-1">{t.message}</p>
+      {/* Screen reader announces this alert; skip Read aloud so the two-voices warning is not spoken twice. */}
+      <p role="alert" data-no-read-aloud className="m-0 flex-1">{t.message}</p>
       <div className="flex gap-3">
         <Button size="exam" onClick={() => close(true)}>{t.turnOff}</Button>
         <Button size="exam" variant="outline" onClick={() => close(false)}>{t.keep}</Button>
