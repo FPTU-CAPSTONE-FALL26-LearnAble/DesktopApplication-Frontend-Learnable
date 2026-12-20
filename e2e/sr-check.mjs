@@ -149,7 +149,7 @@ async function main() {
       }
       const focusTrail = [];
       await fn({ focusTrail });
-      await page.waitForTimeout(600);
+      await page.waitForTimeout(nvda ? 1200 : 600);
       const events = await getSpeechEvents(page);
       const h1 = await h1Text(page);
       const axeViolations = await axeScreen(page).catch(() => null);
@@ -172,17 +172,27 @@ async function main() {
       );
     };
 
-    // Wait for Welcome / Sign-in
+    // Wait for Welcome / Sign-in and give the Electron window OS focus so NVDA reads it
+    await page.locator("h1").first().waitFor({ timeout: 30_000 });
+    await page.bringToFront();
     await page.waitForTimeout(1500);
+
     await captureStep("Initial screen & tab focus", async ({ focusTrail }) => {
       const go = page.getByRole("link", { name: /Continue to take an exam/ });
       if (await go.isVisible().catch(() => false)) {
         await go.click();
-        await page.waitForTimeout(700);
+        await page.locator("h1", { hasText: /Sign in/i }).waitFor({ timeout: 15_000 }).catch(() => {});
+        await page.waitForTimeout(800);
+      }
+      if (nvda) {
+        try {
+          await nvda.next();
+          await page.waitForTimeout(500);
+        } catch { /* fallback to Playwright keyboard below */ }
       }
       for (let i = 0; i < 4; i++) {
         await page.keyboard.press("Tab");
-        await page.waitForTimeout(120);
+        await page.waitForTimeout(400);
         focusTrail.push(await describeFocus(page));
       }
     });
