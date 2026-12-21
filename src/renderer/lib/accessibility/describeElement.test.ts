@@ -50,6 +50,12 @@ describe("describeElement", () => {
     expect(describeElement(byId("g"))).toBe("Gesture input. Switch. Shortcut Alt + G. On");
     expect(describeElement(byId("r"))).toBe("Read aloud. Switch. Off");
   });
+
+  it("returns empty text for body and html so focus fallback never dumps the whole page", () => {
+    mount(`<main><h1>Sign in</h1><p>Enter your details.</p></main>`);
+    expect(describeElement(document.body)).toBe("");
+    expect(describeElement(document.documentElement)).toBe("");
+  });
 });
 
 describe("what a control holds and its state", () => {

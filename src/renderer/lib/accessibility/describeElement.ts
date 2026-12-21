@@ -215,6 +215,8 @@ export function joinSpoken(parts: string[]): string {
  * nothing to say.
  */
 export function describeElement(target: HTMLElement): string {
+  // Never dump the entire document if focus falls back to <body> or <html> (e.g. a submit button becomes disabled).
+  if (target === target.ownerDocument.body || target === target.ownerDocument.documentElement) return "";
   const readingStop = target.hasAttribute("data-readable");
   const panel = !readingStop && isReadablePanel(target);
   const labelText = [...target.ownerDocument.querySelectorAll("label")]
