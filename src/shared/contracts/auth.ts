@@ -14,6 +14,21 @@ export const PASSWORD_CHANGE_REQUIRED = "PASSWORD_CHANGE_REQUIRED";
 /** Backend error code for a password change refused because the current password is wrong. */
 export const CURRENT_PASSWORD_INCORRECT = "CURRENT_PASSWORD_INCORRECT";
 
+/** Face sign-in error codes returned by POST /auth/face/match and POST /auth/face/confirm. */
+export const FACE_NOT_CLEAR = "FACE_NOT_CLEAR";
+export const FACE_NO_MATCH = "FACE_NO_MATCH";
+export const FACE_TICKET_INVALID = "FACE_TICKET_INVALID";
+export const FACE_RATE_LIMITED = "FACE_RATE_LIMITED";
+export const FACE_UNAVAILABLE = "FACE_UNAVAILABLE";
+
+export const faceMatchSchema = z.object({
+  ticket: z.string().min(1),
+  expiresAt: z.string().datetime({ offset: true }),
+  displayName: z.string().trim().min(1),
+  universityName: z.string().trim().min(1),
+});
+export type FaceMatch = z.infer<typeof faceMatchSchema>;
+
 export const loginResponseSchema = z.object({
   accessToken: z.string().min(1),
   refreshToken: z.string().min(1),

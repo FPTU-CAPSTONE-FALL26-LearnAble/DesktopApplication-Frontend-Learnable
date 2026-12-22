@@ -1,9 +1,23 @@
 /** API-01 — POST /auth/login (endpoint duy nhất trùng với learnable-web) */
 import { z } from "zod";
 import { ApiFailure, request } from "./client";
-import { PASSWORD_CHANGE_REQUIRED, currentUserSchema, loginResponseSchema, type LoginResponse } from "@shared/contracts/auth";
+import {
+  PASSWORD_CHANGE_REQUIRED,
+  currentUserSchema,
+  faceMatchSchema,
+  loginResponseSchema,
+  type FaceMatch,
+  type LoginResponse,
+} from "@shared/contracts/auth";
 import type { User } from "@shared/domain/auth";
 const passwordChangeRequired = () => new ApiFailure({ kind: "forbidden", status: 403, code: PASSWORD_CHANGE_REQUIRED });
+
+function validateLoginResponse(result: LoginResponse, options: { allowPasswordChange?: boolean } = {}): LoginResponse {
+  if (Date.parse(result.accessTokenExpiresAt) <= Date.now()) throw new ApiFailure({ kind: "unauthorized", status: 401, code: "expired_token" });
+  if (result.role !== "Student") throw new ApiFailure({ kind: "forbidden", status: 403 });
+  if (result.mustChangePassword && !options.allowPasswordChange) throw passwordChangeRequired();
+  return result;
+}
 
 /**
  * `allowPasswordChange` hands back an issued sign-in whose account must change its password, so the sign-in screen
@@ -11,10 +25,39 @@ const passwordChangeRequired = () => new ApiFailure({ kind: "forbidden", status:
  */
 export async function login(body: { identifier: string; password: string }, options: { allowPasswordChange?: boolean } = {}): Promise<LoginResponse> {
   const result = await request("/auth/login", loginResponseSchema, { method: "POST", json: body, envelope: true, token: null });
-  if (Date.parse(result.accessTokenExpiresAt) <= Date.now()) throw new ApiFailure({ kind: "unauthorized", status: 401, code: "expired_token" });
-  if (result.role !== "Student") throw new ApiFailure({ kind: "forbidden", status: 403 });
-  if (result.mustChangePassword && !options.allowPasswordChange) throw passwordChangeRequired();
-  return result;
+  return validateLoginResponse(result, options);
+}
+
+/**
+ * POST /auth/face/match with 3–5 in-memory JPEG frames as multipart/form-data (`frames`).
+ * Returns a short-lived one-time ticket and identity summary; never issues tokens.
+ */
+export async function matchFace(frames: readonly Blob[], signal?: AbortSignal): Promise<FaceMatch> {
+  const form = new FormData();
+  frames.forEach((frame, index) => {
+    form.append("frames", frame, `frame-${index + 1}.jpg`);
+  });
+  return request("/auth/face/match", faceMatchSchema, {
+    method: "POST",
+    body: form,
+    envelope: true,
+    token: null,
+    signal,
+  });
+}
+
+/**
+ * POST /auth/face/confirm with a matched one-time ticket. Returns the same login response
+ * and applies the same expiry, role, and password-change checks as `login()`.
+ */
+export async function confirmFace(ticket: string, options: { allowPasswordChange?: boolean } = {}): Promise<LoginResponse> {
+  const result = await request("/auth/face/confirm", loginResponseSchema, {
+    method: "POST",
+    json: { ticket },
+    envelope: true,
+    token: null,
+  });
+  return validateLoginResponse(result, options);
 }
 
 export async function currentUser(token: string, universityId?: string): Promise<User> {

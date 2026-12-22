@@ -240,6 +240,41 @@ const testDay: Vi<"testDay"> = {
     errNetwork: "Không kết nối được máy chủ. Hãy kiểm tra kết nối rồi thử lại.",
   },
 
+  // TODO: native-speaker review needed for Vietnamese face sign-in copy.
+  faceSignIn: {
+    button: "Đăng nhập bằng khuôn mặt",
+    usePassword: "Dùng mật khẩu thay thế",
+    lead: "Đăng nhập bằng khuôn mặt, hoặc dùng mật khẩu thay thế.",
+    cancel: "Hủy",
+    cameraLabel: "Camera",
+    opening: "Đang mở camera.",
+    matching: "Đang kiểm tra khuôn mặt.",
+    signingIn: "Đang đăng nhập.",
+    confirmHeading: (displayName: string, universityName: string) =>
+      `Bạn có phải ${displayName}, từ ${universityName} không?`,
+    confirmYes: "Đúng, đăng nhập giúp tôi",
+    confirmNo: "Không phải tôi",
+    framing: {
+      noImage: "Camera không có hình. Hãy kiểm tra xem ống kính có bị che không.",
+      noFace: "Không thấy khuôn mặt của bạn. Hãy quay mặt về phía màn hình.",
+      multipleFaces: "Tôi thấy nhiều hơn một người. Hãy đảm bảo bạn ở một mình.",
+      tooSmall: "Hãy lại gần hơn.",
+      tooLarge: "Hãy lùi ra một chút.",
+      moveLeft: "Hãy di chuyển sang bên trái của bạn.",
+      moveRight: "Hãy di chuyển sang bên phải của bạn.",
+      lowerHead: "Hãy cúi đầu xuống một chút.",
+      raiseHead: "Hãy ngẩng đầu lên một chút.",
+      good: "Hãy giữ yên.",
+    },
+    errNotClear: "Khuôn mặt của bạn chưa đủ rõ. Hãy thử lại.",
+    errNoMatch: "Không nhận ra bạn. Hãy thử lại hoặc dùng mật khẩu.",
+    errTicketInvalid: "Thao tác quá lâu. Hãy thử lại hoặc dùng mật khẩu.",
+    errRateLimited: "Quá nhiều lần thử. Hãy dùng mật khẩu.",
+    errUnavailable: "Đăng nhập bằng khuôn mặt hiện không khả dụng. Hãy dùng mật khẩu.",
+    errCameraOpen: "Không thể mở camera. Hãy dùng mật khẩu.",
+    errFramingTimeout: "Không lấy được hình rõ. Hãy dùng mật khẩu hoặc thử lại.",
+  },
+
   changePassword: {
     pageTitle: pageTitle("Đổi mật khẩu"),
     title: "Đổi mật khẩu",

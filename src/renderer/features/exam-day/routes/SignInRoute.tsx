@@ -25,13 +25,38 @@ import {
 import { TestDayShell } from "../components/TestDayShell";
 import { TestDayFooter } from "../components/TestDayFooter";
 import { StatusBanner } from "../components/StatusBanner";
+import { FaceSignInPanel } from "../components/FaceSignInPanel";
 import { ChangePasswordScreen } from "./ChangePasswordScreen";
 import { useTestDayScreen } from "../hooks/useTestDayScreen";
 import { useTestDayState } from "../store/testDayStore";
 import { testDayController } from "../runtime";
 import { testDay } from "@/strings";
+import { Button } from "@/shared/ui/primitives/button";
 
 const t = testDay.signIn;
+const tf = testDay.faceSignIn;
+const LAST_METHOD_KEY = "learnable.signIn.lastMethod";
+const FACE_SIGN_IN_ENABLED = import.meta.env.VITE_FACE_SIGN_IN === "true";
+
+function lastUsedPassword(): boolean {
+  try {
+    return window.localStorage.getItem(LAST_METHOD_KEY) === "password";
+  } catch {
+    return false;
+  }
+}
+
+function rememberPasswordSignIn(): void {
+  try {
+    window.localStorage.setItem(LAST_METHOD_KEY, "password");
+  } catch { /* ignore */ }
+}
+
+function clearRememberedPassword(): void {
+  try {
+    window.localStorage.removeItem(LAST_METHOD_KEY);
+  } catch { /* ignore */ }
+}
 
 /** Built per screen, so its messages are in the interface language of the moment. */
 const schemaFor = () => z.object({
@@ -82,7 +107,17 @@ function SignInScreen() {
           ? t.errSignInEnded
           : null;
   const [showPassword, setShowPassword] = useState(false);
+  const [faceUnavailable, setFaceUnavailable] = useState(false);
+  const [faceSigningIn, setFaceSigningIn] = useState(false);
+  const [showPasswordForm, setShowPasswordForm] = useState(
+    () => !FACE_SIGN_IN_ENABLED || lastUsedPassword(),
+  );
   const errorSummary = useRef<HTMLSpanElement>(null);
+  const emailInputRef = useRef<HTMLInputElement | null>(null);
+  const focusEmailOnOpen = useRef(false);
+
+  const faceMode = FACE_SIGN_IN_ENABLED && !faceUnavailable;
+  const passwordVisible = !faceMode || showPasswordForm;
 
   const {
     register,
@@ -91,11 +126,29 @@ function SignInScreen() {
     formState: { errors },
   } = useForm<SignInForm>({ resolver: zodResolver(schemaFor()) });
 
+  const emailField = register("email");
+
+  const openPasswordForm = () => {
+    focusEmailOnOpen.current = true;
+    setShowPasswordForm(true);
+    window.setTimeout(() => emailInputRef.current?.focus(), 0);
+  };
+
+  useEffect(() => {
+    if (passwordVisible && focusEmailOnOpen.current) {
+      focusEmailOnOpen.current = false;
+      emailInputRef.current?.focus();
+    }
+  }, [passwordVisible]);
+
   const mutation = useMutation({
     mutationFn: async (values: SignInForm) => {
       const result = await signIn(values);
       // Read once per sign-in, before any attempt, so the player never changes under the student.
-      if (result === "signed-in") await startFromStudentPreferences();
+      if (result === "signed-in") {
+        rememberPasswordSignIn();
+        await startFromStudentPreferences();
+      }
       return result;
     },
     // An account that must change its password stays on this step: the change-password screen takes over.
@@ -107,7 +160,20 @@ function SignInScreen() {
     },
   });
 
-  const busy = mutation.isPending || flow.step === "loading";
+  const handleFaceSignedIn = async (result: "signed-in" | "password-change-required") => {
+    if (result === "signed-in") {
+      clearRememberedPassword();
+      await startFromStudentPreferences();
+      void testDayController.signedIn();
+    }
+  };
+
+  const handleFaceUnavailable = () => {
+    setFaceUnavailable(true);
+    openPasswordForm();
+  };
+
+  const busy = mutation.isPending || flow.step === "loading" || faceSigningIn;
   const serverError = mutation.isError
     ? messageFor(mutation.error)
     : endedBecause;
@@ -128,9 +194,10 @@ function SignInScreen() {
         ? t.statusAfterError
         : t.status;
 
+  const lead = faceMode && !passwordVisible ? tf.lead : t.lead;
   const entry = entryNotice
-    ? `${t.title}. ${entryNotice} ${t.lead}`
-    : `${t.title}. ${t.lead}`;
+    ? `${t.title}. ${entryNotice} ${lead}`
+    : `${t.title}. ${lead}`;
   useTestDayScreen({
     pageTitle: t.pageTitle,
     entry,
@@ -146,28 +213,30 @@ function SignInScreen() {
       step="signIn"
       width="form"
       footer={
-        <TestDayFooter
-          action={
-            loadFailed
-              ? {
-                  label: testDay.common.retry,
-                  onPress: () => void testDayController.retryLoad(),
-                }
-              : {
-                  label: busy ? t.signingIn : t.action,
-                  onPress: () => void submit(),
-                  disabled: busy,
-                  form: "signin",
-                }
-          }
-        />
+        loadFailed ? (
+          <TestDayFooter
+            action={{
+              label: testDay.common.retry,
+              onPress: () => void testDayController.retryLoad(),
+            }}
+          />
+        ) : passwordVisible ? (
+          <TestDayFooter
+            action={{
+              label: busy ? t.signingIn : t.action,
+              onPress: () => void submit(),
+              disabled: busy,
+              form: "signin",
+            }}
+          />
+        ) : undefined
       }
     >
       <h1 className="m-0 text-3xl/snug font-semibold outline-none">
         {t.title}
       </h1>
       <section aria-label={t.introLabel} className="flex flex-col gap-5.5">
-        <p className="m-0 max-w-225 text-base">{t.lead}</p>
+        <p className="m-0 max-w-225 text-base">{lead}</p>
         <p className="m-0 max-w-225 text-base">{t.next}</p>
       </section>
 
@@ -194,90 +263,119 @@ function SignInScreen() {
         </StatusBanner>
       ) : null}
 
-      <form
-        id="signin"
-        aria-label={t.formLabel}
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!busy) void submit();
-        }}
-        className="mx-auto mt-4 w-full max-w-[32.5em]"
-      >
-        <FieldGroup className="gap-4">
-          <Field data-invalid={Boolean(errors.email) || undefined}>
-            <FieldLabel htmlFor="email" size="exam">
-              {t.email}
-            </FieldLabel>
-            <Input
-              id="email"
-              size="exam"
-              type="text"
-              placeholder={t.emailPlaceholder}
-              autoComplete="username"
-              aria-required="true"
-              aria-invalid={Boolean(errors.email)}
-              aria-describedby={errors.email ? "email-error" : undefined}
-              {...register("email")}
-            />
-            {errors.email ? (
-              <FieldError id="email-error" errors={[errors.email]} />
-            ) : null}
-          </Field>
+      {faceMode ? (
+        <div className="mx-auto mt-2 flex w-full max-w-[32.5em] flex-col gap-3">
+          <FaceSignInPanel
+            disabled={mutation.isPending || flow.step === "loading"}
+            autoFocusStart={!passwordVisible}
+            onUsePassword={openPasswordForm}
+            onSignedIn={(result) => void handleFaceSignedIn(result)}
+            onSigningInChange={setFaceSigningIn}
+            onUnavailable={handleFaceUnavailable}
+          />
+          {!passwordVisible ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={faceSigningIn}
+              onClick={openPasswordForm}
+              className="w-full"
+            >
+              {tf.usePassword}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
 
-          <Field
-            data-invalid={
-              Boolean(errors.password) || Boolean(serverError) || undefined
-            }
-          >
-            <FieldLabel htmlFor="password" size="exam">
-              {t.password}
-            </FieldLabel>
-            <InputGroup size="exam">
-              <InputGroupInput
-                id="password"
+      {passwordVisible ? (
+        <form
+          id="signin"
+          aria-label={t.formLabel}
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!busy) void submit();
+          }}
+          className="mx-auto mt-4 w-full max-w-[32.5em]"
+        >
+          <FieldGroup className="gap-4">
+            <Field data-invalid={Boolean(errors.email) || undefined}>
+              <FieldLabel htmlFor="email" size="exam">
+                {t.email}
+              </FieldLabel>
+              <Input
+                id="email"
                 size="exam"
-                type={showPassword ? "text" : "password"}
-                placeholder={t.passwordPlaceholder}
-                autoComplete="current-password"
+                type="text"
+                placeholder={t.emailPlaceholder}
+                autoComplete="username"
                 aria-required="true"
-                aria-invalid={Boolean(errors.password) || Boolean(serverError)}
-                aria-describedby={
-                  errors.password
-                    ? "password-error"
-                    : serverError
-                      ? "signin-server-error password-again"
-                      : undefined
-                }
-                {...register("password")}
+                aria-invalid={Boolean(errors.email)}
+                aria-describedby={errors.email ? "email-error" : undefined}
+                {...emailField}
+                ref={(node) => {
+                  emailField.ref(node);
+                  emailInputRef.current = node;
+                }}
               />
-              <InputGroupAddon
-                align="inline-end"
-                className="self-stretch py-0 pr-0 has-[>button]:mr-0"
-              >
-                <InputGroupButton
-                  variant="ghost"
-                  size="sm"
-                  className="h-full rounded-none rounded-r-[calc(var(--radius-md)-2px)] border-0 border-l-2 border-l-input-border px-3 text-base font-medium text-foreground"
-                  // Keep visible text and accessible name identical alongside aria-pressed (WCAG 2.5.3).
-                  aria-pressed={showPassword}
-                  aria-controls="password"
-                  onClick={() => setShowPassword((v) => !v)}
+              {errors.email ? (
+                <FieldError id="email-error" errors={[errors.email]} />
+              ) : null}
+            </Field>
+
+            <Field
+              data-invalid={
+                Boolean(errors.password) || Boolean(serverError) || undefined
+              }
+            >
+              <FieldLabel htmlFor="password" size="exam">
+                {t.password}
+              </FieldLabel>
+              <InputGroup size="exam">
+                <InputGroupInput
+                  id="password"
+                  size="exam"
+                  type={showPassword ? "text" : "password"}
+                  placeholder={t.passwordPlaceholder}
+                  autoComplete="current-password"
+                  aria-required="true"
+                  aria-invalid={Boolean(errors.password) || Boolean(serverError)}
+                  aria-describedby={
+                    errors.password
+                      ? "password-error"
+                      : serverError
+                        ? "signin-server-error password-again"
+                        : undefined
+                  }
+                  {...register("password")}
+                />
+                <InputGroupAddon
+                  align="inline-end"
+                  className="self-stretch py-0 pr-0 has-[>button]:mr-0"
                 >
-                  {t.showPassword}
-                </InputGroupButton>
-              </InputGroupAddon>
-            </InputGroup>
-            {errors.password ? (
-              <FieldError id="password-error" errors={[errors.password]} />
-            ) : serverError ? (
-              <FieldDescription id="password-again">
-                {t.passwordAgain}
-              </FieldDescription>
-            ) : null}
-          </Field>
-        </FieldGroup>
-      </form>
+                  <InputGroupButton
+                    variant="ghost"
+                    size="sm"
+                    className="h-full rounded-none rounded-r-[calc(var(--radius-md)-2px)] border-0 border-l-2 border-l-input-border px-3 text-base font-medium text-foreground"
+                    aria-pressed={showPassword}
+                    aria-controls="password"
+                    onClick={() => setShowPassword((v) => !v)}
+                  >
+                    {t.showPassword}
+                  </InputGroupButton>
+                </InputGroupAddon>
+              </InputGroup>
+              {errors.password ? (
+                <FieldError id="password-error" errors={[errors.password]} />
+              ) : serverError ? (
+                <FieldDescription id="password-again">
+                  {t.passwordAgain}
+                </FieldDescription>
+              ) : null}
+            </Field>
+          </FieldGroup>
+        </form>
+      ) : null}
     </TestDayShell>
   );
 }
