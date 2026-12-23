@@ -2,6 +2,12 @@ import type { FaceMatch } from "@shared/contracts/auth";
 
 export const MAX_FACE_FAILURES = 3;
 
+/**
+ * How long the student may take to confirm, counted here from when the match arrives. The server's ticket lasts 60
+ * seconds; its `expiresAt` is not compared with this computer's clock, which may be wrong by more than that.
+ */
+export const FACE_TICKET_USABLE_MS = 55_000;
+
 export type FaceSignInPhase =
   | "idle"
   | "opening"
@@ -58,6 +64,7 @@ export function canRetryFaceSignIn(state: FaceSignInState): boolean {
     state.failure === "not-clear" ||
     state.failure === "no-match" ||
     state.failure === "ticket-invalid" ||
+    state.failure === "rate-limited" ||
     state.failure === "network" ||
     state.failure === "framing-timeout"
   );
@@ -151,7 +158,8 @@ export function faceSignInReducer(
         runId: state.runId + 1,
         match: null,
         failure: event.reason,
-        failures: state.failures + 1,
+        // A busy server says nothing about the student's face, so it does not use up one of their tries.
+        failures: event.reason === "rate-limited" ? state.failures : state.failures + 1,
         unavailable: state.unavailable || event.reason === "unavailable",
       };
     }

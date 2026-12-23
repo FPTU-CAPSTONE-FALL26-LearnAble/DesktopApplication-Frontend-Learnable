@@ -145,6 +145,7 @@ export const testDay = {
     cameraLabel: "Camera",
     opening: "Opening the camera.",
     matching: "Checking your face.",
+    busy: "The server is busy. Please wait.",
     signingIn: "Signing in.",
     confirmHeading: (displayName: string, universityName: string) =>
       `Are you ${displayName}, from ${universityName}?`,
@@ -165,7 +166,7 @@ export const testDay = {
     errNotClear: "Your face was not clear enough. Try again.",
     errNoMatch: "We couldn't recognise you. Try again, or use your password.",
     errTicketInvalid: "That took too long. Try again or use your password.",
-    errRateLimited: "Too many attempts. Use your password.",
+    errRateLimited: "The server is still busy. Try again, or use your password.",
     errUnavailable: "Face sign-in is not available. Use your password.",
     errCameraOpen: "The camera could not be opened. Use your password.",
     errFramingTimeout: "I couldn't get a clear view. Use your password, or try again.",

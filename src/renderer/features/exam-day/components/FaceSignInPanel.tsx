@@ -2,9 +2,11 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { CircleAlert, Camera } from "lucide-react";
 import { matchFace } from "@/api/auth";
 import {
+  FACE_TICKET_USABLE_MS,
   canRetryFaceSignIn,
   faceSignInReducer,
   initialFaceSignInState,
+  retryWhileBusy,
   shouldFocusEmailOnFailure,
   signInWithFace,
 } from "@/features/auth";
@@ -30,6 +32,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/shared/ui/primitives/select";
+import { useServerBusyNotice } from "../hooks/useServerBusyNotice";
 import { StatusBanner } from "./StatusBanner";
 import { failureFromApi, messageForFailure } from "./faceSignInMessages";
 import { testDay } from "@/strings";
@@ -57,6 +60,8 @@ export function FaceSignInPanel({
   const [cameras, setCameras] = useState<FaceCameraOption[]>([]);
   const [selectedCameraId, setSelectedCameraId] = useState<string>("");
   const [framingStatus, setFramingStatus] = useState<FramingStatus | null>(null);
+
+  const { serverBusy, showBusy, clearBusy } = useServerBusyNotice();
 
   const startButtonRef = useRef<HTMLButtonElement>(null);
   const retryButtonRef = useRef<HTMLButtonElement>(null);
@@ -109,15 +114,10 @@ export function FaceSignInPanel({
   // Ticket expiry timer while confirming.
   useEffect(() => {
     if (state.phase !== "confirming" || !state.match) return;
-    const msLeft = Date.parse(state.match.expiresAt) - Date.now();
     const runId = state.runId;
-    if (msLeft <= 0) {
-      dispatch({ type: "TICKET_EXPIRED", runId });
-      return;
-    }
     const timer = window.setTimeout(() => {
       dispatch({ type: "TICKET_EXPIRED", runId });
-    }, msLeft);
+    }, FACE_TICKET_USABLE_MS);
     return () => window.clearTimeout(timer);
   }, [state.phase, state.match, state.runId]);
 
@@ -128,9 +128,10 @@ export function FaceSignInPanel({
     pacerRef.current = initialPacerState();
     prevFramingRef.current = null;
     lastInFrameCueRef.current = null;
+    clearBusy();
     dispatch({ type: "CANCEL" });
     window.setTimeout(() => startButtonRef.current?.focus(), 0);
-  }, []);
+  }, [clearBusy]);
 
   // Esc cancels from opening through confirming.
   useEffect(() => {
@@ -159,6 +160,7 @@ export function FaceSignInPanel({
       prevFramingRef.current = null;
       lastInFrameCueRef.current = null;
       setFramingStatus(null);
+      clearBusy();
 
       const nextRunId = runIdRef.current + 1;
       dispatch({ type: "START" });
@@ -223,15 +225,20 @@ export function FaceSignInPanel({
       announce(tf.matching);
 
       try {
-        const matched = await matchFace(result.frames, controller.signal);
+        const matched = await retryWhileBusy(() => matchFace(result.frames, controller.signal), {
+          signal: controller.signal,
+          onBusy: showBusy,
+        });
         if (controller.signal.aborted) return;
+        clearBusy();
         dispatch({ type: "MATCHED", runId: nextRunId, match: matched });
       } catch (error) {
         if (controller.signal.aborted) return;
+        clearBusy();
         dispatch({ type: "FAILED", runId: nextRunId, reason: failureFromApi(error) });
       }
     },
-    [selectedCameraId],
+    [selectedCameraId, clearBusy, showBusy],
   );
 
   const handleConfirmYes = useCallback(async () => {
@@ -241,14 +248,20 @@ export function FaceSignInPanel({
     dispatch({ type: "CONFIRM_YES" });
     announce(tf.signingIn);
     try {
-      const result = await signInWithFace(ticket);
+      // A refusal for being busy leaves the ticket unused, so the same one is sent again.
+      const result = await retryWhileBusy(() => signInWithFace(ticket), {
+        signal: abortRef.current?.signal,
+        onBusy: showBusy,
+      });
+      clearBusy();
       cues.play("saved");
       dispatch({ type: "SIGN_IN_SUCCEEDED", runId });
       onSignedIn(result);
     } catch (error) {
+      clearBusy();
       dispatch({ type: "FAILED", runId, reason: failureFromApi(error) });
     }
-  }, [state.match, state.runId, onSignedIn]);
+  }, [state.match, state.runId, onSignedIn, clearBusy, showBusy]);
 
   const handleConfirmNo = useCallback(() => {
     dispatch({ type: "CONFIRM_NO" });
@@ -286,7 +299,7 @@ export function FaceSignInPanel({
               {state.phase === "opening"
                 ? tf.opening
                 : state.phase === "matching"
-                  ? tf.matching
+                  ? serverBusy ? tf.busy : tf.matching
                   : framingStatus
                     ? tf.framing[framingStatus]
                     : tf.opening}
@@ -360,7 +373,7 @@ export function FaceSignInPanel({
       ) : null}
 
       {state.phase === "signing-in" ? (
-        <p className="m-0 text-base font-medium">{tf.signingIn}</p>
+        <p className="m-0 text-base font-medium">{serverBusy ? tf.busy : tf.signingIn}</p>
       ) : null}
 
       {state.phase === "failed" ? (

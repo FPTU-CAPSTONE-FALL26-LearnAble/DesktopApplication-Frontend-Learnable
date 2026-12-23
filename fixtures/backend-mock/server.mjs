@@ -248,9 +248,12 @@ const GESTURE_BINDINGS = [
   isEnabled: true,
 }));
 // Face sign-in mock state (POST /dev/face switches scenario).
-const FACE_SCENARIOS = ["match", "no-match", "not-clear", "rate-limited", "unavailable", "expired-ticket", "slow"];
+const FACE_SCENARIOS = ["match", "no-match", "not-clear", "rate-limited", "busy", "unavailable", "expired-ticket", "slow"];
 let faceScenario = process.env.MOCK_FACE_SCENARIO || "match";
 const faceTickets = new Map();
+/** "busy" refuses this many match requests, then answers normally, like a server with a full exam room signing in. */
+const FACE_BUSY_REFUSALS = 3;
+let faceBusyLeft = FACE_BUSY_REFUSALS;
 
 // The student's own keyboard shortcuts (MyShortcutsController), as the web's personal shortcuts screen saves them.
 // MOCK_SHORTCUTS=none starts with none; POST /dev/shortcuts switches them on or off.
@@ -690,6 +693,7 @@ const server = createServer(async (req, res) => {
       const body = await parseJson(req);
       if (FACE_SCENARIOS.includes(body.scenario)) faceScenario = body.scenario;
       faceTickets.clear();
+      faceBusyLeft = FACE_BUSY_REFUSALS;
       ok(res, { faceScenario }, `Face sign-in scenario set to ${faceScenario}`);
       return;
     }
@@ -756,7 +760,7 @@ const server = createServer(async (req, res) => {
         fail(res, 503, "Face sign-in is unavailable", ["FACE_UNAVAILABLE"]);
         return;
       }
-      if (faceScenario === "rate-limited") {
+      if (faceScenario === "rate-limited" || (faceScenario === "busy" && faceBusyLeft-- > 0)) {
         fail(res, 429, "Too many attempts", ["FACE_RATE_LIMITED"]);
         return;
       }

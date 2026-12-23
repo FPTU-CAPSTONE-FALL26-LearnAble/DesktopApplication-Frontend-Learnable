@@ -249,6 +249,7 @@ const testDay: Vi<"testDay"> = {
     cameraLabel: "Camera",
     opening: "Đang mở camera.",
     matching: "Đang kiểm tra khuôn mặt.",
+    busy: "Máy chủ đang bận. Vui lòng đợi.",
     signingIn: "Đang đăng nhập.",
     confirmHeading: (displayName: string, universityName: string) =>
       `Bạn có phải ${displayName}, từ ${universityName} không?`,
@@ -269,7 +270,7 @@ const testDay: Vi<"testDay"> = {
     errNotClear: "Khuôn mặt của bạn chưa đủ rõ. Hãy thử lại.",
     errNoMatch: "Không nhận ra bạn. Hãy thử lại hoặc dùng mật khẩu.",
     errTicketInvalid: "Thao tác quá lâu. Hãy thử lại hoặc dùng mật khẩu.",
-    errRateLimited: "Quá nhiều lần thử. Hãy dùng mật khẩu.",
+    errRateLimited: "Máy chủ vẫn đang bận. Hãy thử lại hoặc dùng mật khẩu.",
     errUnavailable: "Đăng nhập bằng khuôn mặt hiện không khả dụng. Hãy dùng mật khẩu.",
     errCameraOpen: "Không thể mở camera. Hãy dùng mật khẩu.",
     errFramingTimeout: "Không lấy được hình rõ. Hãy dùng mật khẩu hoặc thử lại.",
