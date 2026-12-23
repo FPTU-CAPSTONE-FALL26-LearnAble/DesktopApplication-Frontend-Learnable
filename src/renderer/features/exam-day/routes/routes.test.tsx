@@ -86,6 +86,39 @@ afterEach(() => {
 });
 
 describe("TD-01 Sign in", () => {
+  /** The screen opens on face sign-in; the password form is one press away. */
+  function renderPasswordForm() {
+    renderScreen(<SignInRoute />);
+    fireEvent.click(screen.getByRole("button", { name: testDay.faceSignIn.usePassword }));
+  }
+
+  it("opens on face sign-in for every student, even after a password sign-in on this computer", async () => {
+    localStorage.setItem("learnable.signIn.lastMethod", "password");
+    renderScreen(<SignInRoute />);
+    const face = screen.getByRole("button", { name: testDay.faceSignIn.button });
+    expect(face).toHaveAccessibleDescription(testDay.faceSignIn.notice);
+    expect(screen.queryByLabelText(testDay.signIn.email)).toBeNull();
+    await waitFor(() => expect(face).toHaveFocus());
+    localStorage.clear();
+  });
+
+  it("opens the password form at once when the last sign-in ended, keeping face sign-in above it", () => {
+    useAuthStore.setState({ user: null, signInEnded: true });
+    renderScreen(<SignInRoute />);
+    expect(screen.getByLabelText(testDay.signIn.email)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: testDay.faceSignIn.button })).toBeInTheDocument();
+    useAuthStore.setState({ signInEnded: false });
+  });
+
+  it("shows only the password form in a build without face sign-in", () => {
+    vi.stubEnv("VITE_FACE_SIGN_IN", "false");
+    renderScreen(<SignInRoute />);
+    expect(screen.getByLabelText(testDay.signIn.email)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: testDay.faceSignIn.button })).toBeNull();
+    expect(screen.queryByText(testDay.faceSignIn.notice)).toBeNull();
+    vi.unstubAllEnvs();
+  });
+
   it("with Read aloud on, speaks interactive controls on Tab without making static text focusable", async () => {
     const { a11ySettingsStore, startReadAloud } = await import("@/features/a11y-profile");
     const speak = vi.fn();
@@ -95,11 +128,12 @@ describe("TD-01 Sign in", () => {
     a11ySettingsStore.setState({ readAloud: true });
     const stop = startReadAloud();
     try {
-      renderScreen(<SignInRoute />);
+      renderPasswordForm();
+      await waitFor(() => expect(screen.getByLabelText(testDay.signIn.email)).toHaveFocus());
       (document.activeElement as HTMLElement).blur();
       speak.mockClear();
-      // The header's language switch (two buttons) and Accessibility button come first, then the form.
-      for (let i = 0; i < 8; i += 1) await user.tab();
+      // The header's language switch (two buttons) and Accessibility button come first, then the face button and the form.
+      for (let i = 0; i < 9; i += 1) await user.tab();
       const spoken = speak.mock.calls.map(([utterance]) => utterance.text as string);
       const s = testDay.signIn;
       expect(spoken).toEqual(expect.arrayContaining([
@@ -126,7 +160,7 @@ describe("TD-01 Sign in", () => {
     renderScreen(<SignInRoute />);
     const heading = screen.getByRole("heading", { name: testDay.signIn.title });
     expect(heading).toHaveFocus();
-    expect(heading).toHaveAccessibleDescription(testDay.signIn.lead);
+    expect(heading).toHaveAccessibleDescription(testDay.faceSignIn.lead);
     expect(announcements).not.toHaveBeenCalled();
     ctrl("5");
     expect(announcements).toHaveBeenCalledOnce();
@@ -140,7 +174,7 @@ describe("TD-01 Sign in", () => {
   });
 
   it("shows MSG01 for empty fields and does not call the API", async () => {
-    renderScreen(<SignInRoute />);
+    renderPasswordForm();
     ctrl("Enter");
     expect(await screen.findByText(testDay.signIn.errRequired(testDay.signIn.email))).toBeInTheDocument();
     expect(login).not.toHaveBeenCalled();
@@ -150,7 +184,7 @@ describe("TD-01 Sign in", () => {
 
   it("wrong password: shows MSG03, keeps the email, clears the password", async () => {
     login.mockRejectedValueOnce(new ApiFailure({ kind: "unauthorized" }));
-    renderScreen(<SignInRoute />);
+    renderPasswordForm();
     fireEvent.change(screen.getByLabelText(testDay.signIn.email), { target: { value: "s@fpt.edu.vn" } });
     fireEvent.change(screen.getByLabelText(testDay.signIn.password), { target: { value: "wrong" } });
     screen.getByLabelText(testDay.signIn.password).focus();
@@ -170,7 +204,7 @@ describe("TD-01 Sign in", () => {
       user: { id: "SE180291", fullName: "Student Name", email: "s@fpt.edu.vn", role: "student" },
     });
     currentUser.mockResolvedValueOnce({ id: "SE180291", fullName: "Student Name", email: "s@fpt.edu.vn", role: "student" });
-    renderScreen(<SignInRoute />);
+    renderPasswordForm();
     fireEvent.change(screen.getByLabelText(testDay.signIn.email), { target: { value: "s@fpt.edu.vn" } });
     fireEvent.change(screen.getByLabelText(testDay.signIn.password), { target: { value: "ok" } });
     ctrl("Enter");
@@ -179,7 +213,7 @@ describe("TD-01 Sign in", () => {
 
   it("offers a retry when the exams could not be loaded", () => {
     seed("loading", { error: "load" });
-    renderScreen(<SignInRoute />);
+    renderPasswordForm();
     fireEvent.click(screen.getByRole("button", { name: /Try again/ }));
     expect(controller.retryLoad).toHaveBeenCalled();
   });

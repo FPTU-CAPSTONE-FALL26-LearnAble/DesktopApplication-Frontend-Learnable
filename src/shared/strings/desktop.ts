@@ -141,6 +141,7 @@ export const testDay = {
     button: "Sign in with face",
     usePassword: "Use password instead",
     lead: "Sign in with your face, or use your password instead.",
+    notice: "The camera takes pictures of your face and compares them with student ID photos. The pictures are not kept.",
     cancel: "Cancel",
     cameraLabel: "Camera",
     opening: "Opening the camera.",

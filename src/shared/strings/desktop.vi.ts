@@ -245,6 +245,7 @@ const testDay: Vi<"testDay"> = {
     button: "Đăng nhập bằng khuôn mặt",
     usePassword: "Dùng mật khẩu thay thế",
     lead: "Đăng nhập bằng khuôn mặt, hoặc dùng mật khẩu thay thế.",
+    notice: "Camera sẽ chụp khuôn mặt của bạn và so sánh với ảnh thẻ sinh viên. Hình chụp không được lưu lại.",
     cancel: "Hủy",
     cameraLabel: "Camera",
     opening: "Đang mở camera.",

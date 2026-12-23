@@ -281,6 +281,7 @@ export function FaceSignInPanel({
       {state.phase === "idle" ? (
         <Button
           ref={startButtonRef}
+            aria-describedby="face-sign-in-notice"
           type="button"
           size="lg"
           disabled={disabled}

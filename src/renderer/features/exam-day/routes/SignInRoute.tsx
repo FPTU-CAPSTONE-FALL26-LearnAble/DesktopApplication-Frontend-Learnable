@@ -35,28 +35,8 @@ import { Button } from "@/shared/ui/primitives/button";
 
 const t = testDay.signIn;
 const tf = testDay.faceSignIn;
-const LAST_METHOD_KEY = "learnable.signIn.lastMethod";
-const FACE_SIGN_IN_ENABLED = import.meta.env.VITE_FACE_SIGN_IN === "true";
-
-function lastUsedPassword(): boolean {
-  try {
-    return window.localStorage.getItem(LAST_METHOD_KEY) === "password";
-  } catch {
-    return false;
-  }
-}
-
-function rememberPasswordSignIn(): void {
-  try {
-    window.localStorage.setItem(LAST_METHOD_KEY, "password");
-  } catch { /* ignore */ }
-}
-
-function clearRememberedPassword(): void {
-  try {
-    window.localStorage.removeItem(LAST_METHOD_KEY);
-  } catch { /* ignore */ }
-}
+/** Face sign-in is the main way in. A build can leave it out with `VITE_FACE_SIGN_IN=false`. */
+const faceSignInEnabled = () => import.meta.env.VITE_FACE_SIGN_IN !== "false";
 
 /** Built per screen, so its messages are in the interface language of the moment. */
 const schemaFor = () => z.object({
@@ -109,14 +89,14 @@ function SignInScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [faceUnavailable, setFaceUnavailable] = useState(false);
   const [faceSigningIn, setFaceSigningIn] = useState(false);
-  const [showPasswordForm, setShowPasswordForm] = useState(
-    () => !FACE_SIGN_IN_ENABLED || lastUsedPassword(),
-  );
+  // Every student starts with face sign-in, whoever used this computer before. The exception is a sign-in that ended:
+  // the Backend refuses a face during an attempt or when the password must change, so the form is open at once.
+  const [showPasswordForm, setShowPasswordForm] = useState(endedBecause !== null);
   const errorSummary = useRef<HTMLSpanElement>(null);
   const emailInputRef = useRef<HTMLInputElement | null>(null);
   const focusEmailOnOpen = useRef(false);
 
-  const faceMode = FACE_SIGN_IN_ENABLED && !faceUnavailable;
+  const faceMode = faceSignInEnabled() && !faceUnavailable;
   const passwordVisible = !faceMode || showPasswordForm;
 
   const {
@@ -146,7 +126,6 @@ function SignInScreen() {
       const result = await signIn(values);
       // Read once per sign-in, before any attempt, so the player never changes under the student.
       if (result === "signed-in") {
-        rememberPasswordSignIn();
         await startFromStudentPreferences();
       }
       return result;
@@ -162,7 +141,6 @@ function SignInScreen() {
 
   const handleFaceSignedIn = async (result: "signed-in" | "password-change-required") => {
     if (result === "signed-in") {
-      clearRememberedPassword();
       await startFromStudentPreferences();
       void testDayController.signedIn();
     }
@@ -202,7 +180,11 @@ function SignInScreen() {
     pageTitle: t.pageTitle,
     entry,
     status,
-    repeat: serverError ? `${serverError} ${t.passwordAgain}` : entry,
+    repeat: serverError
+      ? `${serverError} ${t.passwordAgain}`
+      : faceMode && !passwordVisible
+        ? `${entry} ${tf.notice}`
+        : entry,
     urgent: loadFailed,
   });
 
@@ -237,6 +219,12 @@ function SignInScreen() {
       </h1>
       <section aria-label={t.introLabel} className="flex flex-col gap-5.5">
         <p className="m-0 max-w-225 text-base">{lead}</p>
+        {/* Also describes the face button: focus moves there at once, which can cut the heading's speech short. */}
+        {faceMode ? (
+          <p id="face-sign-in-notice" className="m-0 max-w-225 text-base">
+            {tf.notice}
+          </p>
+        ) : null}
         <p className="m-0 max-w-225 text-base">{t.next}</p>
       </section>
 
