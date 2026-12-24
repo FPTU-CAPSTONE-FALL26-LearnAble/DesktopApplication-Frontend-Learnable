@@ -1,4 +1,8 @@
+import { createElement } from "react";
+import { render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ANNOUNCE_GAP_MS, announce } from "@/shared/a11y/announcer";
+import { LiveRegion } from "@/shared/a11y/LiveRegion";
 import { a11ySettingsStore } from "../store/a11ySettings";
 import { startReadAloud } from "./readAloud";
 
@@ -98,5 +102,17 @@ describe("Read aloud", () => {
     document.body.appendChild(alert);
     await settle();
     expect(said).toEqual([]);
+  });
+
+  it.each([false, true])("says an announcement once, and once more when it is repeated (assertive: %s)", async (assertive) => {
+    const written = () => new Promise((resolve) => setTimeout(resolve, ANNOUNCE_GAP_MS + 50));
+    const view = render(createElement(LiveRegion));
+    announce("Answer saved", { assertive });
+    await written();
+    expect(said).toEqual(["Answer saved"]);
+    announce("Answer saved", { assertive });
+    await written();
+    expect(said).toEqual(["Answer saved", "Answer saved"]);
+    view.unmount();
   });
 });

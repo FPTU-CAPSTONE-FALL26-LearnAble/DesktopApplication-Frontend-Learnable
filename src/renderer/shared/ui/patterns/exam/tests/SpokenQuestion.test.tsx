@@ -8,6 +8,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { useState } from "react";
 import { AssessmentPlayer } from "../AssessmentPlayer";
 import { LiveRegion } from "@/shared/a11y/LiveRegion";
+import { ANNOUNCE_GAP_MS } from "@/shared/a11y/announcer";
 
 it("reads question position and stem from focused heading without a named region or selection announcement", async () => {
   function Attempt() {
@@ -22,7 +23,7 @@ it("reads question position and stem from focused heading without a named region
   expect(screen.queryByRole("region", { name: /Which collection/ })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("radio", { name: "HashSet" }));
   expect(screen.getByRole("radio", { name: "HashSet" })).toBeChecked();
-  await new Promise(resolve => requestAnimationFrame(resolve));
+  await new Promise(resolve => setTimeout(resolve, ANNOUNCE_GAP_MS + 50));
   expect(container.querySelector('[aria-live="polite"]')).toBeEmptyDOMElement();
 });
 
@@ -53,6 +54,6 @@ it("focuses the new question in the compact exam shell and keeps native answer f
   expect(screen.queryByRole("group", { name: /Question 2/ })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("radio", { name: "A. Answer" }));
   expect(screen.getByRole("radio", { name: "A. Answer" })).toBeChecked();
-  await new Promise(resolve => requestAnimationFrame(resolve));
+  await new Promise(resolve => setTimeout(resolve, ANNOUNCE_GAP_MS + 50));
   expect(container.querySelector('[aria-live="polite"]')).toBeEmptyDOMElement();
 });
