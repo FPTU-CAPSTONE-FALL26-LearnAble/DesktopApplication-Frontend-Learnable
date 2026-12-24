@@ -11,5 +11,6 @@ export async function startDevRenderer(root) {
   await build(config.preload);
   const server = await createServer(config.renderer);
   await server.listen();
-  return { url: `http://localhost:${server.config.server.port}`, close: () => server.close() };
+  // The real port: Vite takes the next free one when another project already uses the configured port.
+  return { url: `http://localhost:${server.httpServer.address().port}`, close: () => server.close() };
 }
