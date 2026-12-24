@@ -252,8 +252,10 @@ const testDay: Vi<"testDay"> = {
     matching: "Đang kiểm tra khuôn mặt.",
     busy: "Máy chủ đang bận. Vui lòng đợi.",
     signingIn: "Đang đăng nhập.",
-    confirmHeading: (displayName: string, universityName: string) =>
-      `Bạn có phải ${displayName}, từ ${universityName} không?`,
+    confirmHeading: (displayName: string, universityName: string, studentCode?: string) =>
+      studentCode
+        ? `Bạn có phải ${displayName}, mã sinh viên ${studentCode}, từ ${universityName} không?`
+        : `Bạn có phải ${displayName}, từ ${universityName} không?`,
     confirmYes: "Đúng, đăng nhập giúp tôi",
     confirmNo: "Không phải tôi",
     framing: {

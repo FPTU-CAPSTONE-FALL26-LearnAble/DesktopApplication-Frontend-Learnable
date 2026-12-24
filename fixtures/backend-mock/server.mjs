@@ -780,6 +780,7 @@ const server = createServer(async (req, res) => {
         expiresAt,
         displayName: "Dinh Van Noi",
         universityName: "FPT University",
+        userCode: "se190001",
       }, "Face matched");
       return;
     }

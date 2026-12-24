@@ -7,6 +7,7 @@ const calls = vi.hoisted(() => ({
   announce: vi.fn(),
   matchFace: vi.fn(),
   confirmFace: vi.fn(),
+  release: vi.fn(),
 }));
 vi.mock("@/shared/a11y/announcer", () => ({ announce: calls.announce }));
 vi.mock("@/lib/audio/cues", () => ({ cues: { play: vi.fn() } }));
@@ -17,7 +18,7 @@ vi.mock("@/api/auth", async (original) => ({
 }));
 vi.mock("@/lib/vision/faceCapture", () => ({
   listFaceCameras: async () => [{ deviceId: "a", label: "Camera" }],
-  captureFaceFrames: async () => ({ kind: "captured", frames: [new Blob(["x"])] }),
+  captureFaceFrames: async () => ({ kind: "captured", frames: [new Blob(["x"])], release: calls.release }),
 }));
 
 import { FaceSignInPanel } from "./FaceSignInPanel";
@@ -46,11 +47,74 @@ beforeEach(() => {
   calls.matchFace.mockReset();
   calls.confirmFace.mockReset();
   calls.announce.mockReset();
+  calls.release.mockReset();
   usePassword.mockReset();
 });
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+});
+
+const preview = () => document.querySelector("video");
+
+it("keeps the camera on while the server checks, and turns it off once it answers", async () => {
+  let answer!: (value: ReturnType<typeof match>) => void;
+  calls.matchFace.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+  await start();
+  expect(screen.getByText("Checking your face.")).toBeTruthy();
+  expect(preview()?.classList.contains("hidden")).toBe(false);
+  expect(calls.release).not.toHaveBeenCalled();
+  answer(match());
+  await advance(0);
+  expect(calls.release).toHaveBeenCalledTimes(1);
+  expect(preview()).toBeNull();
+});
+
+it("turns the camera off when the server refuses", async () => {
+  calls.matchFace.mockRejectedValue(noMatch());
+  await start();
+  expect(calls.release).toHaveBeenCalledTimes(1);
+});
+
+const announced = () => calls.announce.mock.calls.map(([text]) => text);
+
+it("says it is checking when the server takes a moment", async () => {
+  calls.matchFace.mockReturnValue(new Promise(() => {}));
+  await start();
+  await advance(500);
+  expect(announced()).toContain("Checking your face.");
+});
+
+it.each([["refuses", noMatch], ["is busy", busy]])("does not say it is checking after a server that %s at once", async (_, refusal) => {
+  calls.matchFace.mockRejectedValue(refusal());
+  await start();
+  await advance(2_000);
+  expect(announced()).not.toContain("Checking your face.");
+});
+
+it("empties the last refusal before a new try, so the same refusal is spoken again", async () => {
+  calls.matchFace.mockRejectedValue(noMatch());
+  await start();
+  calls.announce.mockClear();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await advance(0);
+  const urgent = calls.announce.mock.calls.filter(([, options]) => options?.assertive).map(([text]) => text);
+  expect(urgent).toEqual(["", "We couldn't recognise you. Try again, or use your password."]);
+});
+
+it("does not say it is checking after the student cancels", async () => {
+  calls.matchFace.mockReturnValue(new Promise(() => {}));
+  await start();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await advance(2_000);
+  expect(announced()).not.toContain("Checking your face.");
+});
+
+it("asks with the student code when the server sends one", async () => {
+  calls.matchFace.mockResolvedValue({ ...match(), userCode: "se190001" });
+  await start();
+  const question = screen.getByRole("heading", { name: "Are you Nguyen Van A, student code se190001, from FPT University?" });
+  expect(document.activeElement).toBe(question);
 });
 
 it("waits for a busy server, says so once, and then asks the student to confirm", async () => {

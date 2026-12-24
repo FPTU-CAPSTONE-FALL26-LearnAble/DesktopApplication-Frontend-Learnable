@@ -148,8 +148,10 @@ export const testDay = {
     matching: "Checking your face.",
     busy: "The server is busy. Please wait.",
     signingIn: "Signing in.",
-    confirmHeading: (displayName: string, universityName: string) =>
-      `Are you ${displayName}, from ${universityName}?`,
+    confirmHeading: (displayName: string, universityName: string, studentCode?: string) =>
+      studentCode
+        ? `Are you ${displayName}, student code ${studentCode}, from ${universityName}?`
+        : `Are you ${displayName}, from ${universityName}?`,
     confirmYes: "Yes, sign me in",
     confirmNo: "No, that's not me",
     framing: {

@@ -29,7 +29,8 @@ export interface FaceCameraOption {
 }
 
 export type FaceCaptureResult =
-  | { kind: "captured"; frames: Blob[] }
+  /** The camera is still on, so the preview keeps moving; call `release` when the server has answered. */
+  | { kind: "captured"; frames: Blob[]; release: () => void }
   | { kind: "cancelled" }
   | { kind: "timeout" }
   | { kind: "camera-error" };
@@ -104,8 +105,8 @@ function wait(ms: number, signal: AbortSignal): Promise<boolean> {
 
 /**
  * Opens the selected camera at 640×480, guides the student until framing is good
- * for 1 second, captures 5 JPEG frames 200 ms apart in memory, and immediately
- * releases the camera before returning.
+ * for 1 second, and captures 5 JPEG frames 200 ms apart in memory. After a capture
+ * the camera stays on until `release` or an abort; every other result has released it.
  */
 export async function captureFaceFrames(
   options: FaceCaptureOptions,
@@ -130,7 +131,12 @@ export async function captureFaceFrames(
   let detector: PersonDetector | null = null;
   let releaseHold: (() => void) | null = null;
 
+  let released = false;
+
   const cleanup = () => {
+    // Once only: a late release must not blank the preview of a newer capture.
+    if (released) return;
+    released = true;
     try {
       detector?.close();
     } catch { /* ignore */ }
@@ -258,8 +264,16 @@ export async function captureFaceFrames(
               }
             }
           }
-          cleanup();
-          return { kind: "captured", frames };
+          if (signal.aborted) {
+            cleanup();
+            return { kind: "cancelled" };
+          }
+          signal.addEventListener("abort", cleanup, { once: true });
+          const release = () => {
+            signal.removeEventListener("abort", cleanup);
+            cleanup();
+          };
+          return { kind: "captured", frames, release };
         }
       } else {
         goodSince = null;
