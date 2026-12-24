@@ -247,6 +247,14 @@ const GESTURE_BINDINGS = [
   actionCode,
   isEnabled: true,
 }));
+// Face sign-in mock state (POST /dev/face switches scenario).
+const FACE_SCENARIOS = ["match", "no-match", "not-clear", "rate-limited", "busy", "unavailable", "expired-ticket", "slow"];
+let faceScenario = process.env.MOCK_FACE_SCENARIO || "match";
+const faceTickets = new Map();
+/** "busy" refuses this many match requests, then answers normally, like a server with a full exam room signing in. */
+const FACE_BUSY_REFUSALS = 3;
+let faceBusyLeft = FACE_BUSY_REFUSALS;
+
 // The student's own keyboard shortcuts (MyShortcutsController), as the web's personal shortcuts screen saves them.
 // MOCK_SHORTCUTS=none starts with none; POST /dev/shortcuts switches them on or off.
 let shortcutsEnabled = process.env.MOCK_SHORTCUTS !== "none";
@@ -507,6 +515,9 @@ button{font:inherit;padding:.5rem 1rem;margin:.25rem .25rem .25rem 0;cursor:poin
 <p><button data-network="online">Online</button><button data-network="unreachable">Unreachable</button><button data-network="lose-responses">Lose responses</button></p>
 <h2>Other cases</h2>
 <p><button data-hook="empty">Toggle no exams</button><button data-hook="gestures">New gesture settings</button></p>
+<h2>Face sign-in</h2>
+<p>Scenario for <code>POST /auth/face/match</code> and <code>POST /auth/face/confirm</code>.</p>
+<p>${FACE_SCENARIOS.map((s) => `<button data-face="${s}">${s}</button>`).join("")} <span id="face-saved" role="status"></span></p>
 <h2>Consent screens</h2>
 <p>Pick what each notice does, then sign in again (or reach the screen) to see it. The pick stays across sign-ins.</p>
 <form id="consent">
@@ -526,6 +537,9 @@ document.querySelectorAll("[data-stage]").forEach(b => b.onclick = () =>
 document.querySelectorAll("[data-network]").forEach(b => b.onclick = () =>
   fetch("/dev/network", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: b.dataset.network }) }).then(refresh));
 document.querySelectorAll("[data-hook]").forEach(b => b.onclick = () => fetch("/dev/" + b.dataset.hook, { method: "POST" }).then(refresh));
+document.querySelectorAll("[data-face]").forEach(b => b.onclick = () =>
+  fetch("/dev/face", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scenario: b.dataset.face }) })
+    .then(r => r.json()).then(r => { document.getElementById("face-saved").textContent = r.message || ""; refresh(); }));
 const form = document.getElementById("consent");
 fetch("/dev/flow").then(r => r.json()).then(r => {
   const c = r.data.consent;
@@ -675,6 +689,15 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    if (pathname === "/dev/face" && method === "POST") {
+      const body = await parseJson(req);
+      if (FACE_SCENARIOS.includes(body.scenario)) faceScenario = body.scenario;
+      faceTickets.clear();
+      faceBusyLeft = FACE_BUSY_REFUSALS;
+      ok(res, { faceScenario }, `Face sign-in scenario set to ${faceScenario}`);
+      return;
+    }
+
     if (pathname === "/dev/activity" && method === "POST") {
       const body = await parseJson(req);
       const on = consent.toggle("activity", body.enabled);
@@ -720,6 +743,65 @@ const server = createServer(async (req, res) => {
       }
       ok(res, {
         mustChangePassword: isMustChange,
+        role: "Student",
+        universityId: UNIVERSITY_ID,
+        accessToken: `mock-jwt-${randomUUID()}`,
+        refreshToken: `mock-refresh-${randomUUID()}`,
+        accessTokenExpiresAt: iso(Date.now() + 3600 * 1000),
+      }, "Login successful");
+      return;
+    }
+
+    if (pathname === `${BASE}/auth/face/match` && method === "POST") {
+      // Drain the multipart request body without saving or logging frames.
+      for await (const _chunk of req) { /* discard */ }
+      if (faceScenario === "slow") await new Promise((resolve) => setTimeout(resolve, 2500));
+      if (faceScenario === "unavailable") {
+        fail(res, 503, "Face sign-in is unavailable", ["FACE_UNAVAILABLE"]);
+        return;
+      }
+      if (faceScenario === "rate-limited" || (faceScenario === "busy" && faceBusyLeft-- > 0)) {
+        fail(res, 429, "Too many attempts", ["FACE_RATE_LIMITED"]);
+        return;
+      }
+      if (faceScenario === "not-clear") {
+        fail(res, 422, "Face was not clear enough", ["FACE_NOT_CLEAR"]);
+        return;
+      }
+      if (faceScenario === "no-match") {
+        fail(res, 401, "No matching student", ["FACE_NO_MATCH"]);
+        return;
+      }
+      const ticket = randomUUID().replaceAll("-", "") + randomUUID().replaceAll("-", "");
+      const expiresAt = iso(Date.now() + 60_000);
+      faceTickets.set(ticket, { expiresAt: faceScenario === "expired-ticket" ? Date.now() - 1000 : Date.now() + 60_000 });
+      ok(res, {
+        ticket,
+        expiresAt,
+        displayName: "Dinh Van Noi",
+        universityName: "FPT University",
+      }, "Face matched");
+      return;
+    }
+
+    if (pathname === `${BASE}/auth/face/confirm` && method === "POST") {
+      const body = await parseJson(req);
+      if (faceScenario === "unavailable") {
+        fail(res, 503, "Face sign-in is unavailable", ["FACE_UNAVAILABLE"]);
+        return;
+      }
+      const record = body.ticket ? faceTickets.get(body.ticket) : null;
+      faceTickets.delete(body.ticket);
+      if (!record || record.expiresAt <= Date.now()) {
+        fail(res, 401, "Face ticket invalid or expired", ["FACE_TICKET_INVALID"]);
+        return;
+      }
+      if (!attemptStarted) {
+        resetFlow();
+        consent.reset();
+      }
+      ok(res, {
+        mustChangePassword: false,
         role: "Student",
         universityId: UNIVERSITY_ID,
         accessToken: `mock-jwt-${randomUUID()}`,

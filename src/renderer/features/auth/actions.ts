@@ -1,19 +1,12 @@
 import { runAuthOperation } from "./sessionQueue";
-import { changePassword as sendPasswordChange, currentUser, login, revokeRefreshToken } from "@/api/auth";
+import { changePassword as sendPasswordChange, confirmFace, currentUser, login, revokeRefreshToken } from "@/api/auth";
 import { ApiFailure, onAuthenticationRejected, onPasswordChangeRequired } from "@/api/client";
 import { tokenStore } from "@/lib/auth/tokenStore";
-import { PASSWORD_CHANGE_REQUIRED } from "@shared/contracts/auth";
+import { PASSWORD_CHANGE_REQUIRED, type LoginResponse } from "@shared/contracts/auth";
 import { useAuthStore } from "./store/authStore";
 const signInNotices = { passwordChangeRequired: false, signInEnded: false, passwordChange: null, passwordChangeOutcome: null } as const;
 
-/**
- * Signs in and saves the sign-in. An account that must change its password is not signed in: its issued sign-in is
- * kept in memory for the change-password screen and nothing is saved.
- */
-export function signIn(values: { email: string; password: string }): Promise<"signed-in" | "password-change-required"> {
- return runAuthOperation(async () => {
-  useAuthStore.setState({ user: null, ...signInNotices });
-  const result = await login({ identifier: values.email, password: values.password }, { allowPasswordChange: true });
+async function completeSignIn(result: LoginResponse): Promise<"signed-in" | "password-change-required"> {
   if (result.mustChangePassword) {
     useAuthStore.setState({ passwordChange: { accessToken: result.accessToken, refreshToken: result.refreshToken } });
     return "password-change-required";
@@ -24,7 +17,30 @@ export function signIn(values: { email: string; password: string }): Promise<"si
   catch { throw new ApiFailure({ kind: "storage" }); }
   useAuthStore.getState().setUser(user);
   return "signed-in";
- });
+}
+
+/**
+ * Signs in and saves the sign-in. An account that must change its password is not signed in: its issued sign-in is
+ * kept in memory for the change-password screen and nothing is saved.
+ */
+export function signIn(values: { email: string; password: string }): Promise<"signed-in" | "password-change-required"> {
+  return runAuthOperation(async () => {
+    useAuthStore.setState({ user: null, ...signInNotices });
+    const result = await login({ identifier: values.email, password: values.password }, { allowPasswordChange: true });
+    return completeSignIn(result);
+  });
+}
+
+/**
+ * Confirms a matched face sign-in ticket and saves the resulting session using the exact same
+ * post-login checks and storage flow as password sign-in.
+ */
+export function signInWithFace(ticket: string): Promise<"signed-in" | "password-change-required"> {
+  return runAuthOperation(async () => {
+    useAuthStore.setState({ user: null, ...signInNotices });
+    const result = await confirmFace(ticket, { allowPasswordChange: true });
+    return completeSignIn(result);
+  });
 }
 
 /**

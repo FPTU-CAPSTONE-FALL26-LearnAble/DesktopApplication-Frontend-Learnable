@@ -23,7 +23,9 @@ export type CueName =
   | "submitted"
   | "loadingTick"
   | "ready"
-  | "endOfQuestion";
+  | "endOfQuestion"
+  | "inFrame"
+  | "outOfFrame";
 
 export type Timbre = "soft" | "bright" | "square";
 
@@ -85,6 +87,10 @@ export const CUES: Record<CueName, readonly Note[]> = {
     { freq: 988, at: 0, dur: 0.09, gain: 0.5 },
     { freq: 659, at: 0.11, dur: 0.16, gain: 0.5 },
   ],
+  /** Face entered good framing or stayed steady during the capture hold. */
+  inFrame: [{ freq: 880, at: 0, dur: 0.05, gain: 0.35 }],
+  /** Face drifted out of good framing: soft falling nudge so the student corrects right away. */
+  outOfFrame: [{ freq: 523, to: 392, at: 0, dur: 0.08, gain: 0.4 }],
 };
 
 /**

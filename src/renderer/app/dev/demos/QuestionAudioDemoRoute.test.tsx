@@ -4,11 +4,11 @@ import userEvent from "@testing-library/user-event";
 import { QuestionAudioDemoRoute } from "./QuestionAudioDemoRoute";
 
 describe("QuestionAudioDemoRoute", () => {
-  it("has a speaker beside the question and each option, outside the radio group's Tab stop", () => {
+  it("has a speaker beside the question and each option, each a Tab stop", () => {
     render(<QuestionAudioDemoRoute />);
     expect(screen.getByRole("button", { name: "Listen to the question" })).not.toHaveAttribute("tabindex", "-1");
     for (const letter of ["A", "B", "C", "D"]) {
-      expect(screen.getByRole("button", { name: `Listen to option ${letter}` })).toHaveAttribute("tabindex", "-1");
+      expect(screen.getByRole("button", { name: `Listen to option ${letter}` })).not.toHaveAttribute("tabindex", "-1");
     }
   });
 
