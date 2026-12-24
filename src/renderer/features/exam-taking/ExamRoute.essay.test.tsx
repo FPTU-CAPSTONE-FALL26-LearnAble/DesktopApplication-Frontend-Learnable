@@ -129,8 +129,9 @@ it("opens a PlantUML question in the PlantUML workspace, shows its line count an
     const editor = screen.getByRole("textbox", { name: "PlantUML code editor" });
     await user.click(editor);
     await user.keyboard("@startuml{Enter}A -> B{Enter}@enduml");
-    expect(await screen.findByText("3 lines")).toBeInTheDocument();
+    // The count follows the editor's 1 s save delay, which is also how long findByText waits by default.
+    expect(await screen.findByText("3 lines", undefined, { timeout: 5000 })).toBeInTheDocument();
     await waitFor(() => expect(saves()).toContainEqual([expect.stringContaining(essay.attemptQuestionId),
       expect.objectContaining({ text: expect.stringMatching(/^@startuml\nA -> B\n@enduml/) })]), { timeout: 5000 });
   } finally { client.clear(); }
-});
+}, 20_000);

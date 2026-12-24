@@ -245,14 +245,17 @@ const testDay: Vi<"testDay"> = {
     button: "Đăng nhập bằng khuôn mặt",
     usePassword: "Dùng mật khẩu thay thế",
     lead: "Đăng nhập bằng khuôn mặt, hoặc dùng mật khẩu thay thế.",
+    notice: "Camera sẽ chụp khuôn mặt của bạn và so sánh với ảnh thẻ sinh viên. Hình chụp không được lưu lại.",
     cancel: "Hủy",
     cameraLabel: "Camera",
     opening: "Đang mở camera.",
     matching: "Đang kiểm tra khuôn mặt.",
     busy: "Máy chủ đang bận. Vui lòng đợi.",
     signingIn: "Đang đăng nhập.",
-    confirmHeading: (displayName: string, universityName: string) =>
-      `Bạn có phải ${displayName}, từ ${universityName} không?`,
+    confirmHeading: (displayName: string, universityName: string, studentCode?: string) =>
+      studentCode
+        ? `Bạn có phải ${displayName}, mã sinh viên ${studentCode}, từ ${universityName} không?`
+        : `Bạn có phải ${displayName}, từ ${universityName} không?`,
     confirmYes: "Đúng, đăng nhập giúp tôi",
     confirmNo: "Không phải tôi",
     framing: {

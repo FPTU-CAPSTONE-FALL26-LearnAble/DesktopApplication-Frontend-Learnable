@@ -48,6 +48,7 @@ function show() {
 }
 async function signInWithTemporaryPassword() {
   show();
+  fireEvent.click(screen.getByRole("button", { name: testDay.faceSignIn.usePassword }));
   fireEvent.change(screen.getByLabelText(testDay.signIn.email), { target: { value: login.body!.identifier } });
   fireEvent.change(screen.getByLabelText(testDay.signIn.password), { target: { value: login.body!.password } });
   fireEvent.submit(document.getElementById("signin")!);

@@ -33,11 +33,15 @@ import {
   SelectValue,
 } from "@/shared/ui/primitives/select";
 import { useServerBusyNotice } from "../hooks/useServerBusyNotice";
+import { FaceConfirmCard } from "./FaceConfirmCard";
 import { StatusBanner } from "./StatusBanner";
 import { failureFromApi, messageForFailure } from "./faceSignInMessages";
 import { testDay } from "@/strings";
 
 const tf = testDay.faceSignIn;
+
+/** An answer that comes sooner is spoken alone: NVDA would read an urgent refusal first and "Checking" after it. */
+const MATCHING_ANNOUNCE_DELAY_MS = 400;
 
 export interface FaceSignInPanelProps {
   disabled?: boolean;
@@ -164,6 +168,8 @@ export function FaceSignInPanel({
 
       const nextRunId = runIdRef.current + 1;
       dispatch({ type: "START" });
+      // Empty the last refusal: NVDA says nothing when the same words replace themselves.
+      announce("", { assertive: true });
       announce(tf.opening);
 
       let chosenId = cameraIdOverride ?? selectedCameraId;
@@ -222,12 +228,17 @@ export function FaceSignInPanel({
 
       cues.play("ready");
       dispatch({ type: "FRAMES_CAPTURED", runId: nextRunId });
-      announce(tf.matching);
+      const matchingTimer = window.setTimeout(() => {
+        if (!controller.signal.aborted) announce(tf.matching);
+      }, MATCHING_ANNOUNCE_DELAY_MS);
 
       try {
         const matched = await retryWhileBusy(() => matchFace(result.frames, controller.signal), {
           signal: controller.signal,
-          onBusy: showBusy,
+          onBusy: () => {
+            window.clearTimeout(matchingTimer);
+            showBusy();
+          },
         });
         if (controller.signal.aborted) return;
         clearBusy();
@@ -236,6 +247,9 @@ export function FaceSignInPanel({
         if (controller.signal.aborted) return;
         clearBusy();
         dispatch({ type: "FAILED", runId: nextRunId, reason: failureFromApi(error) });
+      } finally {
+        window.clearTimeout(matchingTimer);
+        result.release();
       }
     },
     [selectedCameraId, clearBusy, showBusy],
@@ -281,6 +295,7 @@ export function FaceSignInPanel({
       {state.phase === "idle" ? (
         <Button
           ref={startButtonRef}
+          aria-describedby="face-sign-in-notice"
           type="button"
           size="lg"
           disabled={disabled}
@@ -343,33 +358,18 @@ export function FaceSignInPanel({
             playsInline
             aria-hidden="true"
             tabIndex={-1}
-            className={
-              state.phase === "opening" || state.phase === "framing"
-                ? "mx-auto aspect-[4/3] w-full max-w-sm rounded-md border border-border bg-black object-cover"
-                : "hidden"
-            }
+            className="mx-auto aspect-[4/3] w-full max-w-sm rounded-md border border-border bg-black object-cover"
           />
         </div>
       ) : null}
 
       {state.phase === "confirming" && state.match ? (
-        <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-5">
-          <h2
-            ref={confirmHeadingRef}
-            tabIndex={-1}
-            className="m-0 text-xl font-semibold outline-none"
-          >
-            {tf.confirmHeading(state.match.displayName, state.match.universityName)}
-          </h2>
-          <div className="flex flex-wrap gap-3">
-            <Button type="button" onClick={() => void handleConfirmYes()}>
-              {tf.confirmYes}
-            </Button>
-            <Button type="button" variant="outline" onClick={handleConfirmNo}>
-              {tf.confirmNo}
-            </Button>
-          </div>
-        </div>
+        <FaceConfirmCard
+          match={state.match}
+          headingRef={confirmHeadingRef}
+          onYes={() => void handleConfirmYes()}
+          onNo={handleConfirmNo}
+        />
       ) : null}
 
       {state.phase === "signing-in" ? (

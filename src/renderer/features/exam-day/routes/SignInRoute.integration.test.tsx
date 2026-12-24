@@ -48,6 +48,9 @@ function replayStudent() {
 }
 function showSignIn() {
   render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><SignInRoute /></MemoryRouter></QueryClientProvider>);
+  // Not offered when the last sign-in ended: the form is open already.
+  const usePassword = screen.queryByRole("button", { name: testDay.faceSignIn.usePassword });
+  if (usePassword) fireEvent.click(usePassword);
   fireEvent.change(screen.getByLabelText(testDay.signIn.email), { target: { value: sample.login.body.identifier } });
   fireEvent.change(screen.getByLabelText(testDay.signIn.password), { target: { value: sample.login.body.password } });
   fireEvent.submit(document.getElementById("signin")!);

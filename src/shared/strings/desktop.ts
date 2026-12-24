@@ -141,14 +141,17 @@ export const testDay = {
     button: "Sign in with face",
     usePassword: "Use password instead",
     lead: "Sign in with your face, or use your password instead.",
+    notice: "The camera takes pictures of your face and compares them with student ID photos. The pictures are not kept.",
     cancel: "Cancel",
     cameraLabel: "Camera",
     opening: "Opening the camera.",
     matching: "Checking your face.",
     busy: "The server is busy. Please wait.",
     signingIn: "Signing in.",
-    confirmHeading: (displayName: string, universityName: string) =>
-      `Are you ${displayName}, from ${universityName}?`,
+    confirmHeading: (displayName: string, universityName: string, studentCode?: string) =>
+      studentCode
+        ? `Are you ${displayName}, student code ${studentCode}, from ${universityName}?`
+        : `Are you ${displayName}, from ${universityName}?`,
     confirmYes: "Yes, sign me in",
     confirmNo: "No, that's not me",
     framing: {

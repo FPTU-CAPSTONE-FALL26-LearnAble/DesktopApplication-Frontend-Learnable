@@ -26,6 +26,8 @@ export const faceMatchSchema = z.object({
   expiresAt: z.string().datetime({ offset: true }),
   displayName: z.string().trim().min(1),
   universityName: z.string().trim().min(1),
+  /** The student code. Backends up to a81d4dc do not send it; the question then leaves it out. */
+  userCode: z.string().trim().nullish(),
 });
 export type FaceMatch = z.infer<typeof faceMatchSchema>;
 
