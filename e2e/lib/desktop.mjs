@@ -12,13 +12,13 @@ const AXE = readFileSync(path.join(ROOT, "node_modules/axe-core/axe.min.js"), "u
  * One desktop app = one "exam computer". Each profile folder is its own computer as far as the app's local state goes
  * (sign-in vault, answer cache, device id), so two profiles stand in for two computers.
  */
-export async function launchDesktop(profileDir, { log = () => {}, rendererUrl, fakeVideo } = {}) {
+export async function launchDesktop(profileDir, { log = () => {}, rendererUrl, fakeVideo, realCamera = false } = {}) {
   mkdirSync(profileDir, { recursive: true });
   const app = await _electron.launch({
     executablePath: ELECTRON,
     args: [ROOT, `--user-data-dir=${profileDir}`,
       // A fake camera and microphone: the microphone plays a recorded voice so the device check hears speech.
-      "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${SPEECH}`, ...(fakeVideo ? [`--use-file-for-fake-video-capture=${fakeVideo}`] : [])],
+      ...(realCamera ? [] : ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${SPEECH}`, ...(fakeVideo ? [`--use-file-for-fake-video-capture=${fakeVideo}`] : [])])],
     cwd: ROOT,
     env: { ...process.env, ...(rendererUrl ? { ELECTRON_RENDERER_URL: rendererUrl } : {}) },
     timeout: 90_000,
