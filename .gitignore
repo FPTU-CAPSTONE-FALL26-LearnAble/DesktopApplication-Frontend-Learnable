@@ -15,3 +15,5 @@ coverage
 .agents
 # MediaPipe runtime and models, filled by scripts/vision-assets.mjs
 src/renderer/public/mediapipe/
+# e2e run output: results, screenshots and app profiles
+e2e/results*/
