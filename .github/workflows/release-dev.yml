@@ -57,6 +57,17 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
+      # Without this, GitHub creates the tag on the default branch (main) and every release gets the same notes.
+      # Pushed with git: the releases API can refuse a commit whose workflow files differ from the default branch.
+      - name: Tag the built commit
+        id: tag
+        shell: pwsh
+        run: |
+          $tag = "v${{ steps.version.outputs.value }}"
+          $previous = git tag --merged HEAD --list "v*-dev.*" --sort=-v:refname | Where-Object { $_ -ne $tag } | Select-Object -First 1
+          "previous=$previous" >> $env:GITHUB_OUTPUT
+          git push origin "HEAD:refs/tags/$tag"
+
       - name: Publish GitHub prerelease
         uses: softprops/action-gh-release@v2
         with:
@@ -64,4 +75,5 @@ jobs:
           name: LearnAble Dev v${{ steps.version.outputs.value }}
           prerelease: true
           generate_release_notes: true
+          previous_tag: ${{ steps.tag.outputs.previous }}
           files: release/dev/LearnAble-Dev-*.exe
