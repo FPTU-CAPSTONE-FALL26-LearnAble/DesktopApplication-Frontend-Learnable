@@ -1,0 +1,25 @@
+{
+  "branches": ["main"],
+  "tagFormat": "v${version}",
+  "preset": "conventionalcommits",
+  "plugins": [
+    "@semantic-release/commit-analyzer",
+    "@semantic-release/release-notes-generator",
+    [
+      "@semantic-release/exec",
+      {
+        "prepareCmd": "npm version --no-git-tag-version --allow-same-version ${nextRelease.version} && npm run dist:prod -- --publish never && node scripts/verify-package-trust.mjs out/main release/prod/win-unpacked/resources/app.asar"
+      }
+    ],
+    [
+      "@semantic-release/github",
+      {
+        "releaseNameTemplate": "LearnAble <%= nextRelease.gitTag %>",
+        "assets": ["release/prod/LearnAble-*-portable.exe"],
+        "successCommentCondition": false,
+        "failCommentCondition": false,
+        "releasedLabels": false
+      }
+    ]
+  ]
+}

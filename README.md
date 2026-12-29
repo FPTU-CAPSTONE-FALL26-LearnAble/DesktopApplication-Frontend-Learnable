@@ -134,6 +134,7 @@ Every variable is documented in [.env.example](.env.example).
 | `npm run dist` | Build and package the Windows installer |
 | `npm run dist:prod` | Package `release/prod/LearnAble-<version>-portable.exe` against production |
 | `npm run dist:dev` | Package `release/dev/LearnAble-Dev-<version>-portable.exe` against the dev backend |
+| `npm run release:preview` | Print the next release number |
 | `npm run test:package-trust` | Fail if a build still contains development-only allowances |
 
 ## Project structure
@@ -192,6 +193,10 @@ VITE_PLANTUML_URL=<your PlantUML server>
 - Run `npm run test:package-trust` on anything you are about to hand out.
 - **Build one package at a time.** Every build writes under `release/`, so two builds at once lock or replace each other's files and 7-Zip fails with "The system cannot find the file specified" or "Cannot open the file as archive". Before retrying a failed build, delete `release/<mode>/win-unpacked` and any `release/<mode>/*.7z`. The last step compresses about 320 MB and prints nothing for a minute or two; it is not stuck.
 
+### Releases
+
+Merging `develop` into `main` publishes a release: CI picks the version from the commit messages, builds the exe, and creates the tag and GitHub release. See [docs/releasing.md](docs/releasing.md).
+
 ## Working in this repo
 
 - **UI copied from the web repo.** `src/renderer/shared` is synced unchanged from `Web-Frontend-LearnAble`. Change it there, then run `npm run sync:ui -- ../Web-Frontend-LearnAble`. See [UI_SYNC.md](UI_SYNC.md).
@@ -217,6 +222,7 @@ VITE_PLANTUML_URL=<your PlantUML server>
 - [docs/architecture.md](docs/architecture.md): how the app is put together, and how a lockdown session runs.
 - [docs/backend-integration.md](docs/backend-integration.md): which backend endpoints are used and what is not wired yet.
 - [docs/testing.md](docs/testing.md): the test layout and how to test lockdown code.
+- [docs/releasing.md](docs/releasing.md): how release numbers are chosen and how to cut a release.
 - [docs/manual-acceptance.md](docs/manual-acceptance.md): what still needs a real device, screen reader or backend.
 - [docs/adr/](docs/adr/): the decisions behind the design.
 - [fixtures/backend-mock/README.md](fixtures/backend-mock/README.md): the local mock backend.

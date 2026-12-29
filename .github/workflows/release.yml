@@ -1,0 +1,59 @@
+# Stable release: a push to main (merging develop) picks the version from the commits, builds, tags and publishes.
+# Dev prereleases come from release-dev.yml. How it works: docs/releasing.md
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only show the next version and notes
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run check
+
+      - name: Create .env.production
+        shell: pwsh
+        env:
+          # Optional. Empty means diagram previews are off and no answer leaves the computer.
+          PROD_PLANTUML_URL: ${{ secrets.PROD_PLANTUML_URL }}
+        run: |
+          @(
+            "VITE_API_BASE_URL=https://api.learnable.site/api/v1"
+            "VITE_PLANTUML_URL=$($env:PROD_PLANTUML_URL)"
+          ) | Set-Content -Encoding utf8 .env.production
+
+      - name: Version, build, tag and publish
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if ($env:DRY_RUN -eq 'true') { npx semantic-release --dry-run } else { npx semantic-release }
